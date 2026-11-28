@@ -85,8 +85,8 @@ remains in version control).
 
 - **Status:** resolved (→ [ADR-0031](adr/ADR-0031-wrapping-arithmetic-and-rotation.md):
   free functions in a builtin `std::int` module — `wrapping_add`/`_sub`/`_mul`,
-  `rotate_left`/`_right`, and `checked_add`/`_sub`/`_mul` returning `Option`;
-  `saturating_*` is reserved by the naming rule but not landed)
+  `rotate_left`/`_right`, `checked_add`/`_sub`/`_mul` returning `Option`, and
+  `saturating_add`/`_sub`/`_mul` clamping to the type's range, all landed)
 - **Area:** types / stdlib
 - **Constitution ref:** §24
 - **Question:** The exact names/forms of opt-in wrapping/saturating/checked

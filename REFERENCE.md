@@ -166,7 +166,7 @@ let wide: I64 = small as I64;
 | `[T; N]` | Fixed-capacity inline array, length is part of the type |
 | `String` | Owned, growable, heap-backed byte buffer (`std::string`; runnable since ADR-0009) |
 | `Array[T]` | Owned, growable, heap-backed sequence (`std::array`; runnable since ADR-0009, element-generic since ADR-0012). Supported elements: `Int`, `Float` (since ADR-0016), `Bool`, `Str`, `String`, and structs/enums built from them |
-| `Map[K, V]` | Owned, heap-backed hash map (`std::map`; since ADR-0011). The v0 operation surface is `Map[Int, Int]` and `Map[Str, Int]` |
+| `Map[K, V]` | Owned, heap-backed hash map (`std::map`; since ADR-0011). The v0 operation surface is an `Int`/`Str` key with an `Int`/`Bool`/`Float`/`Str`/`String` value (ADR-0023); struct and enum values are not yet supported |
 | `Box[T]` | A unique, owning heap pointer: `std::boxed::new(v)`, `get(b)` (a copy), `into(b)` (move out). Native since ADR-0028 Stage B |
 | `Shared[T]`, `Weak[T]` | Heap-wrapper **values** (declared; no constructor, not in the runnable core) |
 | `()` | Unit |
@@ -368,9 +368,9 @@ let c = Color::Red;
 let sh = Shape::Circle { r: 4 };
 ```
 
-- Field access is `p.x`. **Method syntax is not lowered in v0** — `impl` blocks
-  and interfaces parse, but you write free functions (`area(s)`, not
-  `s.area()`). The stdlib follows the same rule.
+- Field access is `p.x`. **There is no method syntax**: `s.area()` is the
+  error `T0024`. Write free functions (`area(s)`), or an interface member
+  called by its path (`Area::area(s)`, §9a). The stdlib is free functions only.
 - **A struct or enum may not reach itself** through its own fields/payloads —
   through any chain of by-value fields, array/map elements, `Option`/`Result`
   payloads, or tuple/fixed-array components. That is a type error at the
@@ -378,6 +378,59 @@ let sh = Shape::Circle { r: 4 };
   `Box`/`Shared`/`Weak` indirection. Recursive data holds itself behind a
   `Box` (`next: Option[Box[Node]]`, built with `std::boxed::new`), or uses the
   index-arena pattern (the way `std::json` does).
+
+---
+
+## 9a. Interfaces and impls (ADR-0032 Stage B)
+
+An interface declares members whose first parameter is the receiver
+(`in self`, `mut self` or `take self`); `Self` is the implementing type. An
+`impl Interface for Type` supplies every member with exactly that signature,
+`Self` replaced by the type, modes included. A member is called by its path,
+receiver first, and the type of the first argument selects the impl:
+
+```tuo
+struct Point { x: Int, y: Int }
+
+interface Area {
+    fn area(in self) -> Int;
+    fn scaled(in self, in by: Int) -> Int;
+}
+
+impl Area for Point {
+    fn area(in self) -> Int { self.x * self.y }
+    fn scaled(in self, in by: Int) -> Int { Area::area(self) * by }
+}
+
+impl Area for Int {
+    fn area(in self) -> Int { self * self }
+    fn scaled(in self, in by: Int) -> Int { self * by }
+}
+
+fn main() -> Int {
+    let p = Point { x: 2, y: 3 };
+    Area::area(p) + Area::scaled(p, 2) + Area::area(4)   // 6 + 12 + 16
+}
+```
+
+- **Qualified calls only.** `area(p)` does not name the member (`R0002`), and
+  `p.area()` is a method call (`T0024`). A spec cannot target an impl member;
+  spec the ordinary function that calls it.
+- **Conformance** is checked: a missing member is `T0032`, an extra one `T0033`,
+  a different signature (a mode, a parameter or return type, the count) `T0034`.
+- **Targets** are non-generic structs and enums and the builtin scalars
+  (integers, floats, `Bool`, `Char`, `Str`). `impl[T] …` is `T0035`; `Pair[Int]`,
+  `Array[Int]`, `Option[Int]`, tuples, arrays and function types are `T0036`.
+- **Placement and coherence:** an impl lives in the module that declares the
+  interface or the one that declares the type (with the interface, for a
+  builtin type), `T0037` otherwise; one impl per interface and type, `T0038`.
+- **Not supported:** members without a receiver first (`fn zero() -> Self;`,
+  `T0029`), default member bodies (`T0030`), generic interfaces and generic
+  members (`T0031`). Bounds such as `fn f[T: Area]` resolve but are **not
+  enforced**, and a generic body cannot call an interface member:
+  `Area::area(v)` with `v: T` is `T0025` until ADR-0032 Stage C.
+- Impl members run on every engine: each lowers as an ordinary function
+  (`Area::area[Point]` in `tuo debug mir`) and the call is a direct call.
 
 ---
 
@@ -543,11 +596,12 @@ it is heap-backed, **non-Copy** (passing one by value moves it), exposed as
 builtin free functions under `std::map::…` — no literal syntax, no `.method` —
 and it runs in all three engines.
 
-The **type** `Map[K, V]` is generic, but the v0 **operation surface is
-monomorphic** over two instantiations: **`Map[Int, Int]`** and
-**`Map[Str, Int]`**. A call with any other key or value type is an ordinary
-`T0001`. Key and value types are witnessed by context, so an `empty()` whose
-pair never gets determined is `T0011`.
+The **type** `Map[K, V]` is generic, but the v0 **operation surface** is a
+fixed set: the key `K` is **`Int`** or **`Str`**, and the value `V` is
+**`Int`**, **`Bool`**, **`Float`**, **`Str`**, or **`String`** (ADR-0023). A
+call with any other key or value type — a struct, an enum, or a nested `Map`
+value — is an ordinary `T0001`. Key and value types are witnessed by context,
+so an `empty()` whose pair never gets determined is `T0011`.
 
 ```tuo
 var m = std::map::empty();
@@ -602,6 +656,24 @@ let ks = std::map::keys(m);
 `Map[Str, Int]` is the identical surface with `K = Str`, which composes with
 `std::string::as_str` (ADR-0010) to key a map by an owned `String`'s bytes.
 
+An owned **`String` value** (ADR-0023 Stage B2.2) follows the ownership rules
+an `Array[String]` element does. `insert` moves the value in. `get` returns a
+**copy**: mutating it leaves the stored value unchanged. The previous value
+`insert` returns and the value `remove` returns are **moved out** of the map,
+and the caller owns them. Dropping the map frees every value still in it.
+
+```tuo
+var names = std::map::empty();
+let _ = std::map::insert(names, "ada", std::string::from_str("Lovelace"));
+match std::map::get(names, "ada") {
+    Some { value } => {
+        var copy = value;
+        std::string::push_byte(copy, 33);   // the stored value is unchanged
+    },
+    None => {},
+}
+```
+
 Map operations are **pure** (allocation is deterministic, not an effect), so
 specs may build maps in the sandbox. `std::collections::counts(in xs:
 Array[Int]) -> Map[Int, Int]` is the stdlib's frequency table over this surface:
@@ -616,9 +688,10 @@ spec distinct_count {
 }
 ```
 
-Deferred, honestly: map **values** beyond `Int` (`Map[Str, String]` and friends
-are an additive later increment — the *type* admits any `V`, the v0 *ops* are
-`V = Int`), and a `Set[K]` (a set is a `Map[K, Unit]`; the map ships first).
+Deferred, honestly: struct, enum, and nested `Map` **values** (the rest of
+ADR-0023 Stage B2.2 — the *type* admits any `V`, the v0 *ops* are the value set
+above), user key types (they need the trait system's `Hash`/`Eq`), and a
+`Set[K]` (a set is a `Map[K, Unit]`; the map ships first).
 
 ---
 
@@ -920,7 +993,7 @@ Float operations (where they run at all) follow IEEE-754 and never trap.
 | Floats (`F32`/`F64`) arithmetic, comparison, casts | ✅ | ✅ | ✅ |
 | `Str` values (literals, `==`, `std::str::len`/`byte_at`/`slice`) | ✅ | ✅ | ✅ |
 | Owned `String`, growable `Array[T]` (`std::string`/`std::array` incl. `set`; elements `Int`/`Float`/`Bool`/`Str`/`String` + supported structs/enums) | ✅ | ✅ | ✅ |
-| `Map[K, V]` hash map (`std::map`; surface `Map[Int, Int]` / `Map[Str, Int]`), insertion-ordered `keys` | ✅ | ✅ | ✅ |
+| `Map[K, V]` hash map (`std::map`; `Int`/`Str` key, `Int`/`Bool`/`Float`/`Str`/`String` value), insertion-ordered `keys` | ✅ | ✅ | ✅ |
 | `std::json` (`parse`/`render`, arena accessors — all pure) | ✅ | ✅ | ✅ |
 | First-class (non-capturing) function values `fn(mode T, …) -> R`, indirect calls | ✅ | ✅ | ✅ |
 | `std::rt::write`/`read_byte`/`write_string`/`exit` host effects | ✅ | ❌ (sandbox; specs gated by `R0007`) | ✅ |
@@ -933,7 +1006,9 @@ Float operations (where they run at all) follow IEEE-754 and never trap.
 | Stdlib effect tier: `std::io::print`/`println`/`read_line`, `std::process::exit`/`arg_count`/`arg`, `std::time::now`, `std::fs::read`/`write`/`exists`/`remove`, `std::net::listen`/`bound_port`/`accept`/`connect`/`close`/`accept_timeout`/`connect_timeout`/`read_byte_timeout`/`listen6`/`peer_family`/`udp_bind`/`udp_send`/`udp_recv`/`udp_byte_at`/`udp_peer_port`, `std::sync::par_map`/`channel`/`send`/`recv`/`close`/`mutex`/`lock`/`unlock` | ✅ | ❌ (sandbox; specs gated by `R0007`) | ✅ |
 | `Box[T]` values (`std::boxed::new`/`get`/`into`), recursive types through `Box` (ADR-0028 Stage B) | ✅ | ✅ | ✅ |
 | Capturing closures (Tier 2), `Shared`/`Weak` heap-wrapper values | declared / refused | ❌ | ❌ refused |
-| Method calls, `impl` bodies | parse | not lowered | not lowered |
+| Interface members called as `Interface::member(x, …)` on a concrete type (ADR-0032 Stage B) | ✅ | ✅ | ✅ |
+| Interface calls on a generic type (`T0025`), enforced bounds (ADR-0032 Stage C) | ❌ refused / not enforced | ❌ | ❌ |
+| Method calls `x.f()` | ❌ refused (`T0024`) | ❌ | ❌ |
 | Recursive nominal types (a struct/enum reaching itself without a `Box`/`Shared`/`Weak` indirection) | ❌ refused (`T0016`) | ❌ | ❌ |
 
 "Refused" means a clear `Unsupported` error naming the construct, pointing you
@@ -956,8 +1031,15 @@ invalid cast · `T0009` invalid `?` · `T0010` wrong type-argument count ·
 break/continue outside loop · `T0014` invalid fixed-array length · `T0015` a
 builtin or generic function is not first-class (cannot be used as a value) ·
 `T0016` recursive struct/enum without a `Box`/`Shared`/`Weak` indirection ·
+`T0024` method call · `T0025` interface call on a generic type (Stage C) ·
 `T0027` integer literal out of range · `T0028` `const` initializer is not a
-constant expression.
+constant expression · `T0029` interface member without a receiver first ·
+`T0030` default member body · `T0031` generic interface or member · `T0032`
+impl missing a member · `T0033` impl member not in the interface · `T0034`
+impl member signature differs · `T0035` generic impl · `T0036` impl target not
+a concrete nominal or scalar type · `T0037` misplaced impl · `T0038` duplicate
+impl · `T0039` not a member of the interface · `T0040` type does not implement
+the interface · `T0041` `impl` of something that is not an interface.
 
 **Ownership** — `O0001` use of moved value · `O0003` move out of borrowed
 param · `O0005` conflicting borrows in a call · `O0006` move of borrowed value

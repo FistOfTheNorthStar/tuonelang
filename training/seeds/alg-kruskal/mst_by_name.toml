@@ -1,0 +1,23 @@
+task = """
+Apply Kruskal's minimum spanning tree algorithm to a graph whose vertices \
+are identified by name. Write `mst_by_name(in names: Array[Str], in from: \
+Array[Str], in to: Array[Str], in cost: Array[Int]) -> Int`: `names` lists \
+the vertices, and edge `i` is the undirected link between the vertices \
+named `from[i]` and `to[i]` with cost `cost[i]`. Return the minimum total \
+cost of a spanning tree. Resolve names with `index_names(in names: \
+Array[Str]) -> Map[Str, Int]`, sort the edges with a stable binary \
+insertion sort, `stable_order(in costs: Array[Int]) -> Array[Int]`, built \
+on `upper_bound(in costs: Array[Int], in order: Array[Int], take count: \
+Int, take weight: Int) -> Int`, and find roots with `chase(in parent: \
+Array[Int], take v: Int) -> Int`. Return -1 if `names` is empty or has a \
+duplicate, the edge arrays have different lengths, an edge mentions a \
+name that is not in `names`, or the graph is disconnected."""
+notes = """
+`std::map::get` answers `Option[Int]`, and an unknown name is exactly the \
+`None` case: test it with `std::core::is_none` before unwrapping, because \
+`unwrap_or(a, 0)` alone would quietly attach the edge to vertex 0. The map \
+also catches duplicate names for free, since its length is then shorter \
+than the name list."""
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core"]

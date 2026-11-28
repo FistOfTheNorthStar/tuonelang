@@ -1,0 +1,18 @@
+// `Char` literal `match` arms (issue #102: one multi-way `switch` on the code
+// point), including a non-ASCII character and an or-pattern.
+fn class(take c: Char) -> Int {
+    match c {
+        'a' => 1,
+        'e' | 'i' => 2,
+        'z' => 3,
+        'ä' => 4,
+        '0' => 5,
+        _ => 6,
+    }
+}
+
+fn main() -> Int {
+    // a, e, i, z, ä, 0, b -> 1, 2, 2, 3, 4, 5, 6, weighted 1..7:
+    // 1 + 4 + 6 + 12 + 20 + 30 + 42 = 115.
+    class('a') + 2 * class('e') + 3 * class('i') + 4 * class('z') + 5 * class('ä') + 6 * class('0') + 7 * class('b')
+}

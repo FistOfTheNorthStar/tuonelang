@@ -1,0 +1,26 @@
+task = """
+Write a complete program that builds a minimum spanning tree with Prim's \
+algorithm and then audits it with an independent checker. The graph is \
+`struct Wires { n: Int, a: Array[Int], b: Array[Int], w: Array[Int] }` \
+(parallel wires allowed). Write \
+`edge_weight(in g: Wires, take u: Int, take v: Int) -> Int` (lightest \
+wire, `NONE` = -1 if absent), `prim_parent(in g: Wires) -> Array[Int]` \
+(parents from root 0; root and unreachable vertices hold `NONE`; empty for \
+`n` = 0), `count_edges(in parent: Array[Int]) -> Int`, \
+`depth_of(in parent: Array[Int], take v: Int) -> Int` (`NONE` on a broken \
+chain), `path_max(in g: Wires, in parent: Array[Int], take u: Int, take v: Int) -> Int` \
+and `audit(in g: Wires, in parent: Array[Int], take claimed: Int) -> Int`: \
+0 for a valid minimum tree, 1 not a spanning tree, 2 a parent link that \
+is no wire, 3 a weight other than `claimed`, 4 a wire lighter than the \
+heaviest tree edge on its cycle. `main` audits Prim's tree of the CLRS \
+graph (0) and the same tree with vertex 7 re-hung on vertex 0 (4), and \
+exits with 10 times the second code plus the first, 40."""
+notes = """
+The checker uses the cycle property, not a second MST algorithm: a tree \
+is minimum exactly when no non-tree wire is lighter than the heaviest \
+edge on the tree path it closes. Because every step returns a plain \
+`Int` code, a failing case shows in a spec as one scalar comparison \
+rather than as a trap."""
+run_exit = 40
+tier = "executable"
+difficulty = 5

@@ -1,0 +1,24 @@
+task = """
+Run Kruskal's algorithm on a graph that may be disconnected and report \
+the minimum spanning forest. `spanning_forest(take n: Int, in sources: \
+Array[Int], in targets: Array[Int], in weights: Array[Int]) -> Forest` \
+returns `struct Forest { weight: Int, trees: Int }`: the forest's total \
+weight and its number of trees, where every isolated vertex is a tree of \
+its own. The undirected edge `i` joins `sources[i]` and `targets[i]` on \
+the vertices `0..n` with weight `weights[i]`. Order edges with a selection \
+sort, `selection_order(in weights: Array[Int]) -> Array[Int]`, using \
+`earlier(in weights: Array[Int], take a: Int, take b: Int) -> Bool` (lighter \
+first, then lower index), and find roots with `leader(in parent: \
+Array[Int], take v: Int) -> Int` under union by rank. Invalid input \
+(`n <= 0`, unequal array lengths, an endpoint outside `0..n`) returns \
+`Forest { weight: -1, trees: 0 }`. `main` exits with 100 * trees + weight \
+for the CLRS graph cut into two pieces."""
+notes = """
+A spec compares scalars, so two results travel in a record and each spec \
+line reads one field (`clrs.trees == 1`). A rejected edge is skipped with \
+`continue`, not `break`: a cycle edge says nothing about the heavier edges \
+after it, and stopping there leaves the forest with too many trees."""
+run_exit = 230
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

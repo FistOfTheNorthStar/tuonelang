@@ -1,0 +1,192 @@
+const NO_EDGE: Int = 0 - 1;
+
+/// Sets the weight of the undirected edge `u`-`v` in the 9 x 9 matrix.
+fn connect(mut cost: [Int; 81], take u: Int, take v: Int, take w: Int) -> () {
+    cost[u * 9 + v] = w;
+    cost[v * 9 + u] = w;
+}
+
+/// The parent of each vertex in a minimum spanning tree of the graph on
+/// the first `n` vertices of the 9 x 9 matrix `cost`, rooted at `root`.
+/// The root, every slot past `n` and every vertex `root` cannot reach keep
+/// `NO_EDGE`; so does every slot when `n` is not 1..9 or `root` is not
+/// below `n`. Time O(V^2). Loop invariant: the `inside` vertices and their
+/// `parent` links form a minimum spanning tree of themselves, and `best[x]`
+/// of each outside vertex is the weight of the edge `parent[x]`-`x`, the
+/// lightest from `x` into the tree.
+fn tree_parents(in cost: [Int; 81], take n: Int, take root: Int) -> [Int; 9] {
+    var parent = [NO_EDGE; 9];
+    if n < 1 || n > 9 || root < 0 || root >= n {
+        return parent;
+    }
+    var best = [NO_EDGE; 9];
+    var inside = [false; 9];
+    best[root] = 0;
+    loop {
+        var u = NO_EDGE;
+        var v = 0;
+        while v < n {
+            if !inside[v] && best[v] != NO_EDGE && (u == NO_EDGE || best[v] < best[u]) {
+                u = v;
+            }
+            v = v + 1;
+        }
+        if u == NO_EDGE {
+            break;
+        }
+        inside[u] = true;
+        var x = 0;
+        while x < n {
+            let w = cost[u * 9 + x];
+            if w != NO_EDGE && (best[x] == NO_EDGE || w < best[x]) {
+                best[x] = w;
+                parent[x] = u;
+            }
+            x = x + 1;
+        }
+    }
+    parent
+}
+
+/// How many of the first `n` vertices have a parent: the tree's edges.
+fn edge_count(in parent: [Int; 9], take n: Int) -> Int {
+    var count = 0;
+    var v = 0;
+    while v < n {
+        if parent[v] != NO_EDGE {
+            count = count + 1;
+        }
+        v = v + 1;
+    }
+    count
+}
+
+/// Whether `parent` describes a tree on the first `n` vertices rooted at
+/// `root`: only the root lacks a parent, and every vertex reaches the root
+/// in fewer than `n` steps, so no parent chain is a cycle.
+fn is_spanning(in parent: [Int; 9], take n: Int, take root: Int) -> Bool {
+    if parent[root] != NO_EDGE {
+        return false;
+    }
+    var v = 0;
+    while v < n {
+        var at = v;
+        var steps = 0;
+        while at != root && steps < n {
+            at = parent[at];
+            if at < 0 || at >= n {
+                return false;
+            }
+            steps = steps + 1;
+        }
+        if at != root {
+            return false;
+        }
+        v = v + 1;
+    }
+    true
+}
+
+/// The summed weight of the edges `parent[v]`-`v`, or `NO_EDGE` when one of
+/// them is not in the graph.
+fn parent_weight(in cost: [Int; 81], in parent: [Int; 9], take n: Int) -> Int {
+    var sum = 0;
+    var v = 0;
+    while v < n {
+        let p = parent[v];
+        if p != NO_EDGE {
+            let w = cost[p * 9 + v];
+            if w == NO_EDGE {
+                return NO_EDGE;
+            }
+            sum = sum + w;
+        }
+        v = v + 1;
+    }
+    sum
+}
+
+spec tree_parents {
+    when var clrs = [NO_EDGE; 81];
+    when connect(clrs, 0, 1, 4);
+    when connect(clrs, 0, 7, 8);
+    when connect(clrs, 1, 2, 8);
+    when connect(clrs, 1, 7, 11);
+    when connect(clrs, 2, 3, 7);
+    when connect(clrs, 2, 5, 4);
+    when connect(clrs, 2, 8, 2);
+    when connect(clrs, 3, 4, 9);
+    when connect(clrs, 3, 5, 14);
+    when connect(clrs, 4, 5, 10);
+    when connect(clrs, 5, 6, 2);
+    when connect(clrs, 6, 7, 1);
+    when connect(clrs, 6, 8, 6);
+    when connect(clrs, 7, 8, 7);
+    when let p = tree_parents(clrs, 9, 0);
+    then p[0] == NO_EDGE;
+    then p[1] == 0;
+    then p[2] == 1;
+    then p[3] == 2;
+    then p[4] == 3;
+    then p[5] == 2;
+    then p[6] == 5;
+    then p[7] == 6;
+    then p[8] == 2;
+    then edge_count(p, 9) == 8;
+    then is_spanning(p, 9, 0);
+    then parent_weight(clrs, p, 9) == 37;
+    when let q = tree_parents(clrs, 9, 4);
+    then is_spanning(q, 9, 4);
+    then edge_count(q, 9) == 8;
+    then parent_weight(clrs, q, 9) == 37;
+}
+
+spec "tree_parents on boundary graphs" {
+    when var grid = [NO_EDGE; 81];
+    when connect(grid, 0, 1, 3);
+    when connect(grid, 1, 2, 3);
+    when let one = tree_parents(grid, 1, 0);
+    then one[0] == NO_EDGE;
+    then edge_count(one, 1) == 0;
+    then is_spanning(one, 1, 0);
+    when let two = tree_parents(grid, 2, 1);
+    then two[0] == 1;
+    then two[1] == NO_EDGE;
+    then parent_weight(grid, two, 2) == 3;
+    when let cut = tree_parents(grid, 4, 0);
+    then edge_count(cut, 4) == 2;
+    then cut[3] == NO_EDGE;
+    then is_spanning(cut, 4, 0) == false;
+    when let bad = tree_parents(grid, 2, 5);
+    then edge_count(bad, 9) == 0;
+    when let none = tree_parents(grid, 0, 0);
+    then edge_count(none, 9) == 0;
+}
+
+spec connect {
+    when var m = [NO_EDGE; 81];
+    when connect(m, 1, 3, 4);
+    then m[12] == 4;
+    then m[28] == 4;
+    then m[0] == NO_EDGE;
+}
+
+spec edge_count {
+    then edge_count([NO_EDGE, 0, 0, 1, NO_EDGE, NO_EDGE, NO_EDGE, NO_EDGE, NO_EDGE], 4) == 3;
+    then edge_count([NO_EDGE, 0, 0, 1, NO_EDGE, NO_EDGE, NO_EDGE, NO_EDGE, NO_EDGE], 2) == 1;
+}
+
+spec is_spanning {
+    then is_spanning([NO_EDGE, 0, 1, 1, 0, 0, 0, 0, 0], 4, 0);
+    then is_spanning([NO_EDGE, 2, 1, 0, 0, 0, 0, 0, 0], 3, 0) == false;
+    then is_spanning([1, NO_EDGE, 0, 0, 0, 0, 0, 0, 0], 3, 0) == false;
+    then is_spanning([NO_EDGE, 0, NO_EDGE, 0, 0, 0, 0, 0, 0], 3, 0) == false;
+}
+
+spec parent_weight {
+    when var m = [NO_EDGE; 81];
+    when connect(m, 0, 1, 5);
+    when connect(m, 1, 2, 6);
+    then parent_weight(m, [NO_EDGE, 0, 1, 0, 0, 0, 0, 0, 0], 3) == 11;
+    then parent_weight(m, [NO_EDGE, 0, 0, 0, 0, 0, 0, 0, 0], 3) == NO_EDGE;
+}

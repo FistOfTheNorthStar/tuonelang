@@ -1,0 +1,157 @@
+module app;
+
+/// The error message of `r`, or the empty string when `r` is `Ok`.
+fn error_of(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Checks the flat edge list `triples` (u, v, w, u, v, w, ...) against
+/// `n` vertices and returns `Ok` with the edge count, or the first problem.
+fn validate(in triples: Array[Int], take n: Int) -> Result[Int, Str] {
+    if n < 1 {
+        return Err { error: "no vertices" };
+    }
+    if std::array::len(triples) % 3 != 0 {
+        return Err { error: "ragged edge list" };
+    }
+    var i = 0;
+    while i < std::array::len(triples) {
+        let u = triples[i];
+        let v = triples[i + 1];
+        if u < 0 || u >= n || v < 0 || v >= n {
+            return Err { error: "endpoint out of range" };
+        }
+        if triples[i + 2] < 0 {
+            return Err { error: "negative weight" };
+        }
+        i = i + 3;
+    }
+    Ok { value: std::array::len(triples) / 3 }
+}
+
+/// The `n` x `n` matrix of the lightest weight between each pair in a
+/// validated `triples` list, with -1 for no edge.
+fn densify(in triples: Array[Int], take n: Int) -> Array[Int] {
+    var cell = std::array::filled(n * n, 0 - 1);
+    var i = 0;
+    while i < std::array::len(triples) {
+        let u = triples[i];
+        let v = triples[i + 1];
+        let w = triples[i + 2];
+        if cell[u * n + v] < 0 || w < cell[u * n + v] {
+            cell[u * n + v] = w;
+            cell[v * n + u] = w;
+        }
+        i = i + 3;
+    }
+    cell
+}
+
+/// The weight of a minimum spanning tree grown from `root` by Prim's
+/// algorithm, hardened so that no input can trap: a bad vertex count,
+/// ragged list, endpoint, weight or root, a disconnected graph and a total
+/// that overflows `Int` each come back as an `Err` naming the problem.
+/// Time O(V^2 + E). Loop invariant: the `reached` vertices form a minimum
+/// spanning tree whose weight `total` has not overflowed, and `link[v]`
+/// of every other vertex is its lightest edge into it, or -1.
+fn safe_prim(in triples: Array[Int], take n: Int, take root: Int) -> Result[Int, Str] {
+    let checked = validate(triples, n);
+    if std::core::is_err(checked) {
+        return checked;
+    }
+    if root < 0 || root >= n {
+        return Err { error: "root out of range" };
+    }
+    let cell = densify(triples, n);
+    var link = std::array::filled(n, 0 - 1);
+    var reached = std::array::filled(n, false);
+    link[root] = 0;
+    var total = 0;
+    var round = 0;
+    while round < n {
+        var u = 0 - 1;
+        var v = 0;
+        while v < n {
+            if !reached[v] && link[v] >= 0 && (u < 0 || link[v] < link[u]) {
+                u = v;
+            }
+            v = v + 1;
+        }
+        if u < 0 {
+            return Err { error: "disconnected" };
+        }
+        reached[u] = true;
+        match std::int::checked_add(total, link[u]) {
+            Some { value } => {
+                total = value;
+            },
+            None => {
+                return Err { error: "weight overflow" };
+            },
+        }
+        v = 0;
+        while v < n {
+            let w = cell[u * n + v];
+            if !reached[v] && w >= 0 && (link[v] < 0 || w < link[v]) {
+                link[v] = w;
+            }
+            v = v + 1;
+        }
+        round = round + 1;
+    }
+    Ok { value: total }
+}
+
+spec safe_prim {
+    when let clrs: Array[Int] = [0, 1, 4, 0, 7, 8, 1, 2, 8, 1, 7, 11, 2, 3, 7, 2, 5, 4, 2, 8, 2, 3, 4, 9, 3, 5, 14, 4, 5, 10, 5, 6, 2, 6, 7, 1, 6, 8, 6, 7, 8, 7];
+    then std::core::ok_or(safe_prim(clrs, 9, 0), 0 - 1) == 37;
+    then std::core::ok_or(safe_prim(clrs, 9, 5), 0 - 1) == 37;
+    then std::core::ok_or(safe_prim([0, 1, 3, 1, 2, 3, 0, 2, 1, 0, 2, 7], 3, 1), 0 - 1) == 4;
+}
+
+spec "safe_prim on boundary and invalid input" {
+    then std::core::ok_or(safe_prim([], 1, 0), 0 - 1) == 0;
+    then std::core::ok_or(safe_prim([1, 0, 12], 2, 0), 0 - 1) == 12;
+    then error_of(safe_prim([], 0, 0)) == "no vertices";
+    then error_of(safe_prim([0, 1], 2, 0)) == "ragged edge list";
+    then error_of(safe_prim([0, 2, 1], 2, 0)) == "endpoint out of range";
+    then error_of(safe_prim([0, 0 - 1, 1], 2, 0)) == "endpoint out of range";
+    then error_of(safe_prim([0, 1, 0 - 4], 2, 0)) == "negative weight";
+    then error_of(safe_prim([0, 1, 4], 2, 2)) == "root out of range";
+    then error_of(safe_prim([0, 1, 4], 3, 0)) == "disconnected";
+    then error_of(safe_prim([0, 1, 9223372036854775807, 1, 2, 1], 3, 0)) == "weight overflow";
+}
+
+spec error_of {
+    then error_of(Ok { value: 3 }) == "";
+    then error_of(Err { error: "boom" }) == "boom";
+}
+
+spec validate {
+    then std::core::ok_or(validate([0, 1, 2, 1, 2, 3], 3), 0 - 1) == 2;
+    then std::core::ok_or(validate([], 1), 0 - 1) == 0;
+    then error_of(validate([0, 3, 1], 3)) == "endpoint out of range";
+    then error_of(validate([0, 1, 1], 0)) == "no vertices";
+}
+
+spec densify {
+    when let cell = densify([0, 1, 5, 1, 0, 2, 1, 2, 7], 3);
+    then cell[1] == 2;
+    then cell[3] == 2;
+    then cell[5] == 7;
+    then cell[2] == 0 - 1;
+}
+
+/// Exits with the CLRS tree weight, 37, once an edge list naming a
+/// vertex out of range has been refused, and with 0 if it was accepted.
+fn main() -> Int {
+    let clrs: Array[Int] = [0, 1, 4, 0, 7, 8, 1, 2, 8, 1, 7, 11, 2, 3, 7, 2, 5, 4, 2, 8, 2, 3, 4, 9, 3, 5, 14, 4, 5, 10, 5, 6, 2, 6, 7, 1, 6, 8, 6, 7, 8, 7];
+    let broken: Array[Int] = [0, 1, 4, 0, 9, 8];
+    match safe_prim(broken, 9, 0) {
+        Ok { value } => 0,
+        Err { error } => std::core::ok_or(safe_prim(clrs, 9, 0), 0),
+    }
+}

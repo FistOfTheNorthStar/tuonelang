@@ -1,0 +1,31 @@
+task = """
+Cluster a graph into `k` groups with Kruskal's algorithm stopped early \
+(single-linkage clustering). Write `clustering(take n: Int, in sources: \
+Array[Int], in targets: Array[Int], in weights: Array[Int], take k: Int) \
+-> Clustering` returning `struct Clustering { cost: Int, spacing: Int }`: \
+merge clusters along the lightest edges until exactly `k` remain, report \
+the weight of the forest built so far as `cost`, and report as `spacing` \
+the weight of the lightest remaining edge that joins two different \
+clusters (-1 if none does). The graph is undirected on `0..n` with edge \
+`i` between `sources[i]` and `targets[i]` of weight `weights[i]`; ties go \
+to the lower index. Draw edges from a binary min-heap of indices built \
+with `sift_down(mut heap: Array[Int], in weights: Array[Int], take start: \
+Int) -> Int` and drained with `pop_first(mut heap: Array[Int], in weights: \
+Array[Int]) -> Int`, ordered by `sooner(in weights: Array[Int], take a: \
+Int, take b: Int) -> Bool`, and track clusters with `cluster_of(mut \
+parent: Array[Int], take v: Int) -> Int`. Also write `cluster_cost` and \
+`cluster_spacing`, each with `clustering`'s parameters, returning one \
+field. Return cost -1 and spacing -1 when `n <= 0`, `k` is outside \
+`1..=n`, the arrays differ in length, an endpoint is outside `0..n`, or \
+the edges cannot bring the graph down to `k` clusters. `main` exits with \
+10 * spacing + cost for the CLRS graph with `k = 3`."""
+notes = """
+The stop count is the whole difference from plain Kruskal: the merge loop \
+runs while `groups > k`, and running it to one cluster instead returns \
+the full tree's cost. `std::array::pop` returns an `Option`, so popping \
+the heap's last slot goes through `std::core::unwrap_or`; a `when let` \
+step in a spec keeps the heap's mutations for the `then` lines after it."""
+run_exit = 100
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core"]

@@ -1,0 +1,279 @@
+module app;
+
+/// An undirected graph on `n` vertices as parallel edge arrays: edge `e`
+/// joins `from[e]` and `to[e]` at weight `cost[e]`.
+struct EdgeSet {
+    n: Int,
+    from: Array[Int],
+    to: Array[Int],
+    cost: Array[Int],
+}
+
+/// Adds edge id `edge` to a min-heap of edge ids ordered by `cost`.
+fn heap_insert(mut heap: Array[Int], in cost: Array[Int], take edge: Int) -> () {
+    std::array::push(heap, edge);
+    var i = std::array::len(heap) - 1;
+    while i > 0 && cost[heap[(i - 1) / 2]] > cost[heap[i]] {
+        let up = heap[(i - 1) / 2];
+        heap[(i - 1) / 2] = heap[i];
+        heap[i] = up;
+        i = (i - 1) / 2;
+    }
+}
+
+/// Removes and returns the cheapest edge id from a non-empty heap.
+fn heap_take(mut heap: Array[Int], in cost: Array[Int]) -> Int {
+    let top = heap[0];
+    let last = std::array::len(heap) - 1;
+    heap[0] = heap[last];
+    let gone = std::array::pop(heap);
+    var i = 0;
+    while 2 * i + 1 < last {
+        var c = 2 * i + 1;
+        if c + 1 < last && cost[heap[c + 1]] < cost[heap[c]] {
+            c = c + 1;
+        }
+        if cost[heap[i]] <= cost[heap[c]] {
+            return top;
+        }
+        let down = heap[i];
+        heap[i] = heap[c];
+        heap[c] = down;
+        i = c;
+    }
+    top
+}
+
+/// Pushes every edge between `v` and a vertex not yet `inside`.
+fn offer_edges(in g: EdgeSet, in inside: Array[Bool], mut heap: Array[Int], take v: Int) -> () {
+    var e = 0;
+    while e < std::array::len(g.cost) {
+        if g.from[e] == v && !inside[g.to[e]] || g.to[e] == v && !inside[g.from[e]] {
+            heap_insert(heap, g.cost, e);
+        }
+        e = e + 1;
+    }
+}
+
+/// The minimum spanning tree weight by Prim's algorithm from vertex 0,
+/// with a lazy heap of edges: an edge whose ends have both joined is
+/// discarded when popped. Returns -1 for no vertices or a disconnected
+/// graph. Time O(V * E + E log E), since each joining vertex scans every
+/// edge. Loop invariant: `count` vertices are `inside`, joined by a
+/// minimum spanning tree of weight `total`, and every edge leaving them is
+/// in the heap.
+fn prim_total(in g: EdgeSet) -> Int {
+    if g.n <= 0 {
+        return 0 - 1;
+    }
+    var inside = std::array::filled(g.n, false);
+    var heap: Array[Int] = [];
+    inside[0] = true;
+    offer_edges(g, inside, heap, 0);
+    var count = 1;
+    var total = 0;
+    while std::array::len(heap) > 0 && count < g.n {
+        let e = heap_take(heap, g.cost);
+        if inside[g.from[e]] && inside[g.to[e]] {
+            continue;
+        }
+        let fresh = if inside[g.from[e]] {
+            g.to[e]
+        } else {
+            g.from[e]
+        };
+        inside[fresh] = true;
+        count = count + 1;
+        total = total + g.cost[e];
+        offer_edges(g, inside, heap, fresh);
+    }
+    if count < g.n {
+        return 0 - 1;
+    }
+    total
+}
+
+/// The edge ids of `g` sorted by ascending cost, by insertion sort.
+fn by_weight(in g: EdgeSet) -> Array[Int] {
+    var order: Array[Int] = [];
+    var e = 0;
+    while e < std::array::len(g.cost) {
+        std::array::push(order, e);
+        var i = e;
+        while i > 0 && g.cost[order[i - 1]] > g.cost[order[i]] {
+            let held = order[i];
+            order[i] = order[i - 1];
+            order[i - 1] = held;
+            i = i - 1;
+        }
+        e = e + 1;
+    }
+    order
+}
+
+/// The representative of `v`'s set, halving the path on the way up.
+fn find_root(mut up: Array[Int], take v: Int) -> Int {
+    var x = v;
+    while up[x] != x {
+        up[x] = up[up[x]];
+        x = up[x];
+    }
+    x
+}
+
+/// The minimum spanning tree weight by Kruskal's algorithm, the
+/// independent oracle for `prim_total`: edges in cost order, each kept
+/// when it joins two different union-find sets (the smaller set hangs
+/// under the larger). Returns -1 for no vertices or a disconnected graph.
+fn kruskal_total(in g: EdgeSet) -> Int {
+    if g.n <= 0 {
+        return 0 - 1;
+    }
+    var up = std::array::filled(g.n, 0);
+    var size = std::array::filled(g.n, 1);
+    var v = 0;
+    while v < g.n {
+        up[v] = v;
+        v = v + 1;
+    }
+    var total = 0;
+    var merged = 0;
+    for e in by_weight(g) {
+        let ra = find_root(up, g.from[e]);
+        let rb = find_root(up, g.to[e]);
+        if ra != rb {
+            if size[ra] < size[rb] {
+                up[ra] = rb;
+                size[rb] = size[rb] + size[ra];
+            } else {
+                up[rb] = ra;
+                size[ra] = size[ra] + size[rb];
+            }
+            total = total + g.cost[e];
+            merged = merged + 1;
+        }
+    }
+    if merged < g.n - 1 {
+        return 0 - 1;
+    }
+    total
+}
+
+/// A `side` x `side` grid graph whose edge weights follow a fixed formula,
+/// a second input on which the two algorithms must agree.
+fn grid(take side: Int) -> EdgeSet {
+    var g = EdgeSet { n: side * side, from: [], to: [], cost: [] };
+    var v = 0;
+    while v < side * side {
+        if v % side + 1 < side {
+            std::array::push(g.from, v);
+            std::array::push(g.to, v + 1);
+            std::array::push(g.cost, (v * 5 + 3) % 7 + 1);
+        }
+        if v + side < side * side {
+            std::array::push(g.from, v);
+            std::array::push(g.to, v + side);
+            std::array::push(g.cost, (v * 3 + 2) % 5 + 1);
+        }
+        v = v + 1;
+    }
+    g
+}
+
+spec prim_total {
+    when let clrs = EdgeSet { n: 9, from: [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], to: [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], cost: [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7] };
+    then prim_total(clrs) == 37;
+    then prim_total(clrs) == kruskal_total(clrs);
+    when let ring = EdgeSet { n: 5, from: [0, 1, 2, 3, 4, 0], to: [1, 2, 3, 4, 0, 2], cost: [6, 2, 9, 4, 5, 3] };
+    then prim_total(ring) == 14;
+    then prim_total(ring) == kruskal_total(ring);
+    then prim_total(grid(4)) == kruskal_total(grid(4));
+    then prim_total(grid(5)) == kruskal_total(grid(5));
+}
+
+spec "prim_total and kruskal_total on boundary graphs" {
+    when let single = EdgeSet { n: 1, from: [], to: [], cost: [] };
+    then prim_total(single) == 0;
+    then kruskal_total(single) == 0;
+    when let pair = EdgeSet { n: 2, from: [1, 0], to: [0, 1], cost: [8, 3] };
+    then prim_total(pair) == 3;
+    then kruskal_total(pair) == 3;
+    when let apart = EdgeSet { n: 3, from: [0], to: [1], cost: [1] };
+    then prim_total(apart) == 0 - 1;
+    then kruskal_total(apart) == 0 - 1;
+    when let empty = EdgeSet { n: 0, from: [], to: [], cost: [] };
+    then prim_total(empty) == 0 - 1;
+    then kruskal_total(empty) == 0 - 1;
+}
+
+spec kruskal_total {
+    when let clrs = EdgeSet { n: 9, from: [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], to: [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], cost: [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7] };
+    then kruskal_total(clrs) == 37;
+    when let triangle = EdgeSet { n: 3, from: [0, 1, 2], to: [1, 2, 0], cost: [5, 5, 1] };
+    then kruskal_total(triangle) == 6;
+}
+
+spec heap_insert {
+    when var heap: Array[Int] = [];
+    when heap_insert(heap, [9, 2, 5], 0);
+    when heap_insert(heap, [9, 2, 5], 2);
+    when heap_insert(heap, [9, 2, 5], 1);
+    then heap[0] == 1;
+    then std::array::len(heap) == 3;
+}
+
+spec heap_take {
+    when var heap: Array[Int] = [];
+    when heap_insert(heap, [9, 2, 5], 0);
+    when heap_insert(heap, [9, 2, 5], 1);
+    when heap_insert(heap, [9, 2, 5], 2);
+    when let first = heap_take(heap, [9, 2, 5]);
+    when let second = heap_take(heap, [9, 2, 5]);
+    then first == 1;
+    then second == 2;
+    then heap[0] == 0;
+}
+
+spec offer_edges {
+    when let g = EdgeSet { n: 3, from: [0, 1, 2], to: [1, 2, 0], cost: [4, 5, 6] };
+    when var heap: Array[Int] = [];
+    when offer_edges(g, [false, true, false], heap, 1);
+    then std::array::len(heap) == 2;
+    then heap[0] == 0;
+}
+
+spec by_weight {
+    when let g = EdgeSet { n: 3, from: [0, 1, 2], to: [1, 2, 0], cost: [7, 3, 5] };
+    when let order = by_weight(g);
+    then order[0] == 1;
+    then order[1] == 2;
+    then order[2] == 0;
+}
+
+spec find_root {
+    when var up: Array[Int] = [0, 0, 1, 2];
+    when let top = find_root(up, 3);
+    then top == 0;
+    then up[3] == 1;
+}
+
+spec grid {
+    when let g = grid(3);
+    then g.n == 9;
+    then std::array::len(g.cost) == 12;
+    then g.to[1] == 3;
+}
+
+/// Exits with the CLRS tree weight, 37, when Prim and Kruskal agree on it
+/// and on an 8 x 8 grid, and with 0 when they do not.
+fn main() -> Int {
+    let clrs = EdgeSet { n: 9, from: [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], to: [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], cost: [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7] };
+    let big = grid(8);
+    if prim_total(big) != kruskal_total(big) {
+        return 0;
+    }
+    if prim_total(clrs) != kruskal_total(clrs) {
+        return 0;
+    }
+    prim_total(clrs)
+}

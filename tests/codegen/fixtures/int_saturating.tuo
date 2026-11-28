@@ -1,0 +1,447 @@
+// ADR-0031 Stage E: `std::int::saturating_*`, the exact result clamped to
+// `[T::MIN, T::MAX]`. Every operand reaches the operation through a
+// parameter, so no engine sees a constant. For each of the ten integer
+// types it probes `MIN` and `MAX`: both clamping directions for a signed
+// type (upward for add and mul, and to `0` for sub, on an unsigned one), and
+// the non-clamping case next to each boundary. It also covers the products
+// the interpreter must clamp without panicking: `U64::MAX * U64::MAX` (beyond
+// `i128`), `I64::MIN * -1`, `I64::MIN * I64::MIN`, `I64::MAX * -2`, and `I8`
+// `-128 * -1`. Each result is folded into a checksum with the wrapping
+// operations; the spec pins individual values and the checksum on the
+// interpreter. Exit 189.
+fn add_i8(take a: I8, take b: I8) -> I8 {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_i8(take a: I8, take b: I8) -> I8 {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_i8(take a: I8, take b: I8) -> I8 {
+    std::int::saturating_mul(a, b)
+}
+
+fn add_i16(take a: I16, take b: I16) -> I16 {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_i16(take a: I16, take b: I16) -> I16 {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_i16(take a: I16, take b: I16) -> I16 {
+    std::int::saturating_mul(a, b)
+}
+
+fn add_i32(take a: I32, take b: I32) -> I32 {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_i32(take a: I32, take b: I32) -> I32 {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_i32(take a: I32, take b: I32) -> I32 {
+    std::int::saturating_mul(a, b)
+}
+
+fn add_i64(take a: I64, take b: I64) -> I64 {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_i64(take a: I64, take b: I64) -> I64 {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_i64(take a: I64, take b: I64) -> I64 {
+    std::int::saturating_mul(a, b)
+}
+
+fn add_isize(take a: Isize, take b: Isize) -> Isize {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_isize(take a: Isize, take b: Isize) -> Isize {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_isize(take a: Isize, take b: Isize) -> Isize {
+    std::int::saturating_mul(a, b)
+}
+
+fn add_u8(take a: U8, take b: U8) -> U8 {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_u8(take a: U8, take b: U8) -> U8 {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_u8(take a: U8, take b: U8) -> U8 {
+    std::int::saturating_mul(a, b)
+}
+
+fn add_u16(take a: U16, take b: U16) -> U16 {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_u16(take a: U16, take b: U16) -> U16 {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_u16(take a: U16, take b: U16) -> U16 {
+    std::int::saturating_mul(a, b)
+}
+
+fn add_u32(take a: U32, take b: U32) -> U32 {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_u32(take a: U32, take b: U32) -> U32 {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_u32(take a: U32, take b: U32) -> U32 {
+    std::int::saturating_mul(a, b)
+}
+
+fn add_u64(take a: U64, take b: U64) -> U64 {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_u64(take a: U64, take b: U64) -> U64 {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_u64(take a: U64, take b: U64) -> U64 {
+    std::int::saturating_mul(a, b)
+}
+
+fn add_usize(take a: Usize, take b: Usize) -> Usize {
+    std::int::saturating_add(a, b)
+}
+
+fn sub_usize(take a: Usize, take b: Usize) -> Usize {
+    std::int::saturating_sub(a, b)
+}
+
+fn mul_usize(take a: Usize, take b: Usize) -> Usize {
+    std::int::saturating_mul(a, b)
+}
+
+fn mix(take acc: Int, take x: Int) -> Int {
+    std::int::wrapping_add(std::int::wrapping_mul(acc, 1000003), x)
+}
+
+fn checksum() -> Int {
+    var acc = 7;
+    acc = mix(acc, add_i8(127, 1) as Int);
+    acc = mix(acc, add_i8(126, 1) as Int);
+    acc = mix(acc, add_i8(-128, -1) as Int);
+    acc = mix(acc, add_i8(-127, -1) as Int);
+    acc = mix(acc, sub_i8(-128, 1) as Int);
+    acc = mix(acc, sub_i8(-127, 1) as Int);
+    acc = mix(acc, sub_i8(127, -1) as Int);
+    acc = mix(acc, sub_i8(126, -1) as Int);
+    acc = mix(acc, mul_i8(127, 2) as Int);
+    acc = mix(acc, mul_i8(63, 2) as Int);
+    acc = mix(acc, mul_i8(-128, 2) as Int);
+    acc = mix(acc, mul_i8(-64, 2) as Int);
+    acc = mix(acc, add_i16(32767, 1) as Int);
+    acc = mix(acc, add_i16(32766, 1) as Int);
+    acc = mix(acc, add_i16(-32768, -1) as Int);
+    acc = mix(acc, add_i16(-32767, -1) as Int);
+    acc = mix(acc, sub_i16(-32768, 1) as Int);
+    acc = mix(acc, sub_i16(-32767, 1) as Int);
+    acc = mix(acc, sub_i16(32767, -1) as Int);
+    acc = mix(acc, sub_i16(32766, -1) as Int);
+    acc = mix(acc, mul_i16(32767, 2) as Int);
+    acc = mix(acc, mul_i16(16383, 2) as Int);
+    acc = mix(acc, mul_i16(-32768, 2) as Int);
+    acc = mix(acc, mul_i16(-16384, 2) as Int);
+    acc = mix(acc, add_i32(2147483647, 1) as Int);
+    acc = mix(acc, add_i32(2147483646, 1) as Int);
+    acc = mix(acc, add_i32(-2147483648, -1) as Int);
+    acc = mix(acc, add_i32(-2147483647, -1) as Int);
+    acc = mix(acc, sub_i32(-2147483648, 1) as Int);
+    acc = mix(acc, sub_i32(-2147483647, 1) as Int);
+    acc = mix(acc, sub_i32(2147483647, -1) as Int);
+    acc = mix(acc, sub_i32(2147483646, -1) as Int);
+    acc = mix(acc, mul_i32(2147483647, 2) as Int);
+    acc = mix(acc, mul_i32(1073741823, 2) as Int);
+    acc = mix(acc, mul_i32(-2147483648, 2) as Int);
+    acc = mix(acc, mul_i32(-1073741824, 2) as Int);
+    acc = mix(acc, add_i64(9223372036854775807, 1) as Int);
+    acc = mix(acc, add_i64(9223372036854775806, 1) as Int);
+    acc = mix(acc, add_i64(0 - 9223372036854775807 - 1, -1) as Int);
+    acc = mix(acc, add_i64(-9223372036854775807, -1) as Int);
+    acc = mix(acc, sub_i64(0 - 9223372036854775807 - 1, 1) as Int);
+    acc = mix(acc, sub_i64(-9223372036854775807, 1) as Int);
+    acc = mix(acc, sub_i64(9223372036854775807, -1) as Int);
+    acc = mix(acc, sub_i64(9223372036854775806, -1) as Int);
+    acc = mix(acc, mul_i64(9223372036854775807, 2) as Int);
+    acc = mix(acc, mul_i64(4611686018427387903, 2) as Int);
+    acc = mix(acc, mul_i64(0 - 9223372036854775807 - 1, 2) as Int);
+    acc = mix(acc, mul_i64(-4611686018427387904, 2) as Int);
+    acc = mix(acc, add_isize(9223372036854775807, 1) as Int);
+    acc = mix(acc, add_isize(9223372036854775806, 1) as Int);
+    acc = mix(acc, add_isize(0 - 9223372036854775807 - 1, -1) as Int);
+    acc = mix(acc, add_isize(-9223372036854775807, -1) as Int);
+    acc = mix(acc, sub_isize(0 - 9223372036854775807 - 1, 1) as Int);
+    acc = mix(acc, sub_isize(-9223372036854775807, 1) as Int);
+    acc = mix(acc, sub_isize(9223372036854775807, -1) as Int);
+    acc = mix(acc, sub_isize(9223372036854775806, -1) as Int);
+    acc = mix(acc, mul_isize(9223372036854775807, 2) as Int);
+    acc = mix(acc, mul_isize(4611686018427387903, 2) as Int);
+    acc = mix(acc, mul_isize(0 - 9223372036854775807 - 1, 2) as Int);
+    acc = mix(acc, mul_isize(-4611686018427387904, 2) as Int);
+    acc = mix(acc, add_u8(255, 1) as Int);
+    acc = mix(acc, add_u8(254, 1) as Int);
+    acc = mix(acc, sub_u8(0, 1) as Int);
+    acc = mix(acc, sub_u8(1, 1) as Int);
+    acc = mix(acc, sub_u8(255, 255) as Int);
+    acc = mix(acc, sub_u8(0, 0) as Int);
+    acc = mix(acc, mul_u8(255, 2) as Int);
+    acc = mix(acc, mul_u8(127, 2) as Int);
+    acc = mix(acc, add_u16(65535, 1) as Int);
+    acc = mix(acc, add_u16(65534, 1) as Int);
+    acc = mix(acc, sub_u16(0, 1) as Int);
+    acc = mix(acc, sub_u16(1, 1) as Int);
+    acc = mix(acc, sub_u16(65535, 65535) as Int);
+    acc = mix(acc, sub_u16(0, 0) as Int);
+    acc = mix(acc, mul_u16(65535, 2) as Int);
+    acc = mix(acc, mul_u16(32767, 2) as Int);
+    acc = mix(acc, add_u32(4294967295, 1) as Int);
+    acc = mix(acc, add_u32(4294967294, 1) as Int);
+    acc = mix(acc, sub_u32(0, 1) as Int);
+    acc = mix(acc, sub_u32(1, 1) as Int);
+    acc = mix(acc, sub_u32(4294967295, 4294967295) as Int);
+    acc = mix(acc, sub_u32(0, 0) as Int);
+    acc = mix(acc, mul_u32(4294967295, 2) as Int);
+    acc = mix(acc, mul_u32(2147483647, 2) as Int);
+    acc = mix(acc, add_u64(18446744073709551615, 1) as Int);
+    acc = mix(acc, add_u64(18446744073709551614, 1) as Int);
+    acc = mix(acc, sub_u64(0, 1) as Int);
+    acc = mix(acc, sub_u64(1, 1) as Int);
+    acc = mix(acc, sub_u64(18446744073709551615, 18446744073709551615) as Int);
+    acc = mix(acc, sub_u64(0, 0) as Int);
+    acc = mix(acc, mul_u64(18446744073709551615, 2) as Int);
+    acc = mix(acc, mul_u64(9223372036854775807, 2) as Int);
+    acc = mix(acc, add_usize(18446744073709551615, 1) as Int);
+    acc = mix(acc, add_usize(18446744073709551614, 1) as Int);
+    acc = mix(acc, sub_usize(0, 1) as Int);
+    acc = mix(acc, sub_usize(1, 1) as Int);
+    acc = mix(acc, sub_usize(18446744073709551615, 18446744073709551615) as Int);
+    acc = mix(acc, sub_usize(0, 0) as Int);
+    acc = mix(acc, mul_usize(18446744073709551615, 2) as Int);
+    acc = mix(acc, mul_usize(9223372036854775807, 2) as Int);
+    acc = mix(acc, mul_u64(18446744073709551615, 18446744073709551615) as Int);
+    acc = mix(acc, mul_i64(0 - 9223372036854775807 - 1, -1) as Int);
+    acc = mix(acc, mul_i64(0 - 9223372036854775807 - 1, 0 - 9223372036854775807 - 1) as Int);
+    acc = mix(acc, mul_i64(9223372036854775807, -2) as Int);
+    acc = mix(acc, mul_i8(-128, -1) as Int);
+    acc
+}
+
+fn main() -> Int {
+    checksum() & 255
+}
+
+spec add_i8 {
+    then add_i8(127, 1) == 127;
+    then add_i8(126, 1) == 127;
+    then add_i8(-128, -1) == -128;
+    then add_i8(-127, -1) == -128;
+}
+
+spec sub_i8 {
+    then sub_i8(-128, 1) == -128;
+    then sub_i8(-127, 1) == -128;
+    then sub_i8(127, -1) == 127;
+    then sub_i8(126, -1) == 127;
+}
+
+spec mul_i8 {
+    then mul_i8(127, 2) == 127;
+    then mul_i8(63, 2) == 126;
+    then mul_i8(-128, 2) == -128;
+    then mul_i8(-64, 2) == -128;
+    then mul_i8(-128, -1) == 127;
+}
+
+spec add_i16 {
+    then add_i16(32767, 1) == 32767;
+    then add_i16(32766, 1) == 32767;
+    then add_i16(-32768, -1) == -32768;
+    then add_i16(-32767, -1) == -32768;
+}
+
+spec sub_i16 {
+    then sub_i16(-32768, 1) == -32768;
+    then sub_i16(-32767, 1) == -32768;
+    then sub_i16(32767, -1) == 32767;
+    then sub_i16(32766, -1) == 32767;
+}
+
+spec mul_i16 {
+    then mul_i16(32767, 2) == 32767;
+    then mul_i16(16383, 2) == 32766;
+    then mul_i16(-32768, 2) == -32768;
+    then mul_i16(-16384, 2) == -32768;
+}
+
+spec add_i32 {
+    then add_i32(2147483647, 1) == 2147483647;
+    then add_i32(2147483646, 1) == 2147483647;
+    then add_i32(-2147483648, -1) == -2147483648;
+    then add_i32(-2147483647, -1) == -2147483648;
+}
+
+spec sub_i32 {
+    then sub_i32(-2147483648, 1) == -2147483648;
+    then sub_i32(-2147483647, 1) == -2147483648;
+    then sub_i32(2147483647, -1) == 2147483647;
+    then sub_i32(2147483646, -1) == 2147483647;
+}
+
+spec mul_i32 {
+    then mul_i32(2147483647, 2) == 2147483647;
+    then mul_i32(1073741823, 2) == 2147483646;
+    then mul_i32(-2147483648, 2) == -2147483648;
+    then mul_i32(-1073741824, 2) == -2147483648;
+}
+
+spec add_i64 {
+    then add_i64(9223372036854775807, 1) == 9223372036854775807;
+    then add_i64(9223372036854775806, 1) == 9223372036854775807;
+    then add_i64(0 - 9223372036854775807 - 1, -1) == 0 - 9223372036854775807 - 1;
+    then add_i64(-9223372036854775807, -1) == 0 - 9223372036854775807 - 1;
+}
+
+spec sub_i64 {
+    then sub_i64(0 - 9223372036854775807 - 1, 1) == 0 - 9223372036854775807 - 1;
+    then sub_i64(-9223372036854775807, 1) == 0 - 9223372036854775807 - 1;
+    then sub_i64(9223372036854775807, -1) == 9223372036854775807;
+    then sub_i64(9223372036854775806, -1) == 9223372036854775807;
+}
+
+spec mul_i64 {
+    then mul_i64(9223372036854775807, 2) == 9223372036854775807;
+    then mul_i64(4611686018427387903, 2) == 9223372036854775806;
+    then mul_i64(0 - 9223372036854775807 - 1, 2) == 0 - 9223372036854775807 - 1;
+    then mul_i64(-4611686018427387904, 2) == 0 - 9223372036854775807 - 1;
+    then mul_i64(0 - 9223372036854775807 - 1, -1) == 9223372036854775807;
+    then mul_i64(0 - 9223372036854775807 - 1, 0 - 9223372036854775807 - 1) == 9223372036854775807;
+    then mul_i64(9223372036854775807, -2) == 0 - 9223372036854775807 - 1;
+}
+
+spec add_isize {
+    then add_isize(9223372036854775807, 1) == 9223372036854775807;
+    then add_isize(9223372036854775806, 1) == 9223372036854775807;
+    then add_isize(0 - 9223372036854775807 - 1, -1) == 0 - 9223372036854775807 - 1;
+    then add_isize(-9223372036854775807, -1) == 0 - 9223372036854775807 - 1;
+}
+
+spec sub_isize {
+    then sub_isize(0 - 9223372036854775807 - 1, 1) == 0 - 9223372036854775807 - 1;
+    then sub_isize(-9223372036854775807, 1) == 0 - 9223372036854775807 - 1;
+    then sub_isize(9223372036854775807, -1) == 9223372036854775807;
+    then sub_isize(9223372036854775806, -1) == 9223372036854775807;
+}
+
+spec mul_isize {
+    then mul_isize(9223372036854775807, 2) == 9223372036854775807;
+    then mul_isize(4611686018427387903, 2) == 9223372036854775806;
+    then mul_isize(0 - 9223372036854775807 - 1, 2) == 0 - 9223372036854775807 - 1;
+    then mul_isize(-4611686018427387904, 2) == 0 - 9223372036854775807 - 1;
+}
+
+spec add_u8 {
+    then add_u8(255, 1) == 255;
+    then add_u8(254, 1) == 255;
+}
+
+spec sub_u8 {
+    then sub_u8(0, 1) == 0;
+    then sub_u8(1, 1) == 0;
+    then sub_u8(255, 255) == 0;
+    then sub_u8(0, 0) == 0;
+}
+
+spec mul_u8 {
+    then mul_u8(255, 2) == 255;
+    then mul_u8(127, 2) == 254;
+}
+
+spec add_u16 {
+    then add_u16(65535, 1) == 65535;
+    then add_u16(65534, 1) == 65535;
+}
+
+spec sub_u16 {
+    then sub_u16(0, 1) == 0;
+    then sub_u16(1, 1) == 0;
+    then sub_u16(65535, 65535) == 0;
+    then sub_u16(0, 0) == 0;
+}
+
+spec mul_u16 {
+    then mul_u16(65535, 2) == 65535;
+    then mul_u16(32767, 2) == 65534;
+}
+
+spec add_u32 {
+    then add_u32(4294967295, 1) == 4294967295;
+    then add_u32(4294967294, 1) == 4294967295;
+}
+
+spec sub_u32 {
+    then sub_u32(0, 1) == 0;
+    then sub_u32(1, 1) == 0;
+    then sub_u32(4294967295, 4294967295) == 0;
+    then sub_u32(0, 0) == 0;
+}
+
+spec mul_u32 {
+    then mul_u32(4294967295, 2) == 4294967295;
+    then mul_u32(2147483647, 2) == 4294967294;
+}
+
+spec add_u64 {
+    then add_u64(18446744073709551615, 1) == 18446744073709551615;
+    then add_u64(18446744073709551614, 1) == 18446744073709551615;
+}
+
+spec sub_u64 {
+    then sub_u64(0, 1) == 0;
+    then sub_u64(1, 1) == 0;
+    then sub_u64(18446744073709551615, 18446744073709551615) == 0;
+    then sub_u64(0, 0) == 0;
+}
+
+spec mul_u64 {
+    then mul_u64(18446744073709551615, 2) == 18446744073709551615;
+    then mul_u64(9223372036854775807, 2) == 18446744073709551614;
+    then mul_u64(18446744073709551615, 18446744073709551615) == 18446744073709551615;
+}
+
+spec add_usize {
+    then add_usize(18446744073709551615, 1) == 18446744073709551615;
+    then add_usize(18446744073709551614, 1) == 18446744073709551615;
+}
+
+spec sub_usize {
+    then sub_usize(0, 1) == 0;
+    then sub_usize(1, 1) == 0;
+    then sub_usize(18446744073709551615, 18446744073709551615) == 0;
+    then sub_usize(0, 0) == 0;
+}
+
+spec mul_usize {
+    then mul_usize(18446744073709551615, 2) == 18446744073709551615;
+    then mul_usize(9223372036854775807, 2) == 18446744073709551614;
+}
+
+spec checksum {
+    then checksum() == -371011968090235459;
+}

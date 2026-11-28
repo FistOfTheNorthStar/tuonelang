@@ -167,8 +167,9 @@ fn remove_unreferenced_locals(function: &mut Function) -> bool {
 /// Whether an rvalue can trap or otherwise have an effect that must survive
 /// even when its result is unread. Only integer arithmetic that overflows,
 /// division/remainder, a shift by an out-of-range amount (ADR-0019), and
-/// `MIN` negation can trap; everything else — the `std::int` wrapping and
-/// rotating operations (ADR-0031) included — is a pure value computation.
+/// `MIN` negation can trap; everything else — the `std::int` wrapping,
+/// rotating and saturating operations (ADR-0031) included — is a pure value
+/// computation.
 fn rvalue_can_trap(rvalue: &Rvalue) -> bool {
     use crate::mir::{BinOp, UnOp};
     match rvalue {

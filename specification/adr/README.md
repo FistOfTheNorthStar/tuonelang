@@ -71,7 +71,7 @@ the replacement, preserving the decision history.
 | [ADR-0020](ADR-0020-constant-time-code.md) | Constant-time code — the branchless subset and what tuonelang can honestly promise | accepted |
 | [ADR-0021](ADR-0021-secret-taint-tracking.md) | Secret taint tracking — marking data, not just functions | proposed |
 | [ADR-0022](ADR-0022-constant-time-bignum.md) | A constant-time bignum — why `std::bignum` cannot simply adopt `std::ct` | accepted (X25519's field landed as `std::fe25519`; Ed25519 signing and Poly1305 moved onto fixed limbs) |
-| [ADR-0023](ADR-0023-map-value-widening.md) | Widening the map surface — values beyond `Int`, and what still needs traits | proposed (Stages A/B/C landed; B2 open) |
+| [ADR-0023](ADR-0023-map-value-widening.md) | Widening the map surface — values beyond `Int`, and what still needs traits | proposed (Stages A/B/C, B2.1 `Str`, and B2.2's owned `String` landed; struct/enum values open) |
 | [ADR-0024](ADR-0024-capturing-closures.md) | Capturing closures — the four decisions Tier 2 actually requires | proposed |
 | [ADR-0025](ADR-0025-no-exceptions.md) | No exceptions — `Result[T, E]` and the trap are the two failure modes | accepted |
 | [ADR-0026](ADR-0026-fixed-width-integers.md) | `Int` is `I64` and traps — fixed-width integers, and why `std::bignum` is not the same thing | accepted |
@@ -81,14 +81,15 @@ the replacement, preserving the decision history.
 | [ADR-0030](ADR-0030-scratch-buffers.md) | Scratch buffers — indexed assignment, and arrays made at their size | accepted |
 | [ADR-0031](ADR-0031-wrapping-arithmetic-and-rotation.md) | Wrapping arithmetic and rotation — named non-trapping integer operations (Q-0006) | accepted (all stages landed) |
 | [ADR-0032](ADR-0032-traits-and-method-dispatch.md) | Interfaces and method dispatch — bounds first, and no `x.f()` until it is measured | proposed (Stage A landed) |
-| [ADR-0033](ADR-0033-function-valued-array-elements.md) | Function-valued array elements — admitting `fn` values to the growable `Array` | proposed |
-| [ADR-0034](ADR-0034-shared-state-across-threads.md) | Shared state across threads — what may cross `par_map`, atomic `Shared`, and one atomic cell | proposed (worker stacks and `in` audit landed) |
+| [ADR-0033](ADR-0033-function-valued-array-elements.md) | Function-valued array elements — admitting `fn` values to the growable `Array` | proposed (Stage A landed) |
+| [ADR-0034](ADR-0034-shared-state-across-threads.md) | Shared state across threads — what may cross `par_map`, atomic `Shared`, and one atomic cell | proposed (worker stacks landed) |
 | [ADR-0035](ADR-0035-integer-index-operand.md) | The index operand — any integer type, bounds-checked, never cast | proposed (Stage A landed) |
 | [ADR-0036](ADR-0036-tls-in-tuonelang.md) | TLS in tuonelang — admitting ciphers, key exchange, and certificates into the standard library | accepted (retroactive; conformance gaps fixed) |
 | [ADR-0037](ADR-0037-reading-through-borrows.md) | Reading through borrows — lent pattern bindings, and a boxed pointee lent without a copy | accepted |
 | [ADR-0038](ADR-0038-the-standard-library-is-in-scope.md) | The standard library is in scope — a host loads the modules a program names | accepted |
 | [ADR-0039](ADR-0039-for-borrows-what-it-walks.md) | `for` borrows what it walks — reading an array without an index loop | accepted (Stage A landed) |
 | [ADR-0040](ADR-0040-growable-array-literals.md) | Array literals for growable arrays — a literal takes its array type from context | proposed |
+| [ADR-0042](ADR-0042-nested-owned-containers.md) | Nested owned containers — `Array` and `Map` inside each other, and `Box` as an element or value | proposed |
 
 (`ADR-parser-strategy.md` carries number 0001 without it in the filename;
 new ADRs should follow the `ADR-NNNN-…` naming above. ADR-0005 is intentionally
@@ -237,7 +238,14 @@ CPython dict-shape survey is unchanged at 4/58, because no `dict[str, bool]` or
 correctness, not coverage, and the coverage argument rests entirely on the still
 -open **Stage B2** (heap-owning values: `Str`, `String`, structs — where the
 original deep-copy/drop analysis does hold). User **key** types stay deferred to
-the trait system, unchanged.
+the trait system, unchanged. **Stage B2.1** (the borrowed `Str` value, ABI 13)
+and the first slice of **Stage B2.2** (the owned `String` value, ABI 16) have
+since landed: `get` deep-copies a `String`, `insert`'s previous value and
+`remove`'s value move out to the caller, and `tuo_rt_map_drop` runs the value's
+drop glue on every live entry through a `drop_value` callback, because a
+`remove` hole still holds stale bytes and only the shim knows which slots are
+live. Struct and enum values, `py2tuo`'s `dict[str, str]`, and the
+`Map[Str, String]` `map-lookup` variant remain open.
 
 **ADR-0024** (capturing closures) converts ADR-0008's single deferred Tier 2
 item into **four separately decidable questions** — syntax, capture ownership,
@@ -287,3 +295,13 @@ native path only (`tuo_mir::monomorphize`), fresh symbols per instance, a
 growing chain refused by name, and `T0023` retired because it had become
 false. Stage C still waits on Q6 (mode polymorphism), a language decision,
 and on admitting `Array[T]` in a generic body.
+
+**ADR-0042** (nested owned containers) probes `Array[Array[T]]`,
+`Array[Map[K, V]]`, `Map[K, Array[T]]`, `Map[K, Map[..]]`, `Array[Box[T]]`
+and `Map[K, Box[T]]` on all three engines. Each is `T0001` in both spellings.
+Behind a temporarily relaxed guard, `Array[Array[T]]` already ran three ways,
+and admitting `Box` naively overflowed the checker's stack on a recursive
+element. It stages the shapes one PR each, puts every map-valued shape after
+ADR-0023 Stage B2.2, and makes a lending `get` the condition of acceptance,
+because a nested `get` is a deep copy and turns a naive matrix multiply
+O(n⁴).

@@ -1,0 +1,125 @@
+module app;
+
+/// The edge indices `0..m` ordered by ascending weight, equal weights kept
+/// in input order: an insertion sort, so the lower index wins a tie.
+fn by_weight(in weights: Array[Int]) -> Array[Int] {
+    var order: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(weights) {
+        std::array::push(order, i);
+        var j = i;
+        while j > 0 && weights[order[j - 1]] > weights[i] {
+            order[j] = order[j - 1];
+            j = j - 1;
+        }
+        order[j] = i;
+        i = i + 1;
+    }
+    order
+}
+
+/// The representative of the set holding `v`, halving the path on the way
+/// so later lookups are shorter.
+fn find(mut parent: Array[Int], take v: Int) -> Int {
+    var x = v;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+/// Kruskal's algorithm: the total weight of a minimum spanning tree of the
+/// undirected graph on vertices `0..n` whose edge `i` joins `sources[i]` and
+/// `targets[i]` at cost `weights[i]`. Returns -1 when `n <= 0`, the arrays
+/// differ in length, an endpoint is outside `0..n`, or the graph is
+/// disconnected.
+///
+/// Running time: O(E^2) for the insertion sort, then O(E α(V)) for the
+/// union-find scan. Loop invariant: the accepted edges form a forest that is
+/// contained in some minimum spanning tree, and `parent` partitions the
+/// vertices into exactly that forest's trees.
+fn kruskal(take n: Int, in sources: Array[Int], in targets: Array[Int], in weights: Array[Int]) -> Int {
+    let m = std::array::len(weights);
+    if n <= 0 || std::array::len(sources) != m || std::array::len(targets) != m {
+        return -1;
+    }
+    var i = 0;
+    while i < m {
+        if sources[i] < 0 || sources[i] >= n || targets[i] < 0 || targets[i] >= n {
+            return -1;
+        }
+        i = i + 1;
+    }
+    var parent: Array[Int] = [];
+    var v = 0;
+    while v < n {
+        std::array::push(parent, v);
+        v = v + 1;
+    }
+    let order = by_weight(weights);
+    var total = 0;
+    var taken = 0;
+    var k = 0;
+    while k < m && taken < n - 1 {
+        let e = order[k];
+        let a = find(parent, sources[e]);
+        let b = find(parent, targets[e]);
+        if a != b {
+            parent[a] = b;
+            total = total + weights[e];
+            taken = taken + 1;
+        }
+        k = k + 1;
+    }
+    if taken == n - 1 {
+        total
+    } else {
+        -1
+    }
+}
+
+spec kruskal {
+    then kruskal(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]) == 37;
+    then kruskal(5, [0, 1, 1, 3], [1, 2, 3, 4], [3, 5, 2, 6]) == 16;
+    then kruskal(4, [0, 0, 0, 1, 1, 2], [1, 2, 3, 2, 3, 3], [5, 5, 5, 5, 5, 5]) == 15;
+    then kruskal(3, [0, 1, 0], [1, 2, 2], [1, 1, 5]) == 2;
+}
+
+spec "kruskal boundaries" {
+    then kruskal(1, [], [], []) == 0;
+    then kruskal(2, [0, 1], [0, 1], [3, 3]) == -1;
+    then kruskal(4, [0, 2], [1, 3], [1, 1]) == -1;
+    then kruskal(0, [], [], []) == -1;
+    then kruskal(2, [0], [1, 0], [7]) == -1;
+    then kruskal(2, [0], [2], [7]) == -1;
+    then kruskal(2, [0, 0], [1, 1], [9, 4]) == 4;
+}
+
+spec by_weight {
+    then by_weight([5, 1, 5, 0])[0] == 3;
+    then by_weight([5, 1, 5, 0])[1] == 1;
+    then by_weight([5, 1, 5, 0])[2] == 0;
+    then by_weight([5, 1, 5, 0])[3] == 2;
+    then std::array::len(by_weight([])) == 0;
+}
+
+spec find {
+    when var p: Array[Int] = [0, 0, 1, 2, 4];
+    then find(p, 3) == 0;
+    then find(p, 4) == 4;
+    then find(p, 0) == 0;
+}
+
+/// Runs Kruskal on the nine-vertex textbook graph; the exit status is its
+/// minimum spanning tree weight, 37.
+fn main() -> Int {
+    let sources: Array[Int] = [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7];
+    let targets: Array[Int] = [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8];
+    let weights: Array[Int] = [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7];
+    kruskal(9, sources, targets, weights)
+}
+
+spec main {
+    then main() == 37;
+}

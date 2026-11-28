@@ -240,6 +240,15 @@ fn checked_operations_agree_across_all_three_engines() {
     assert_three_way_agreement("int_checked.tuo");
 }
 
+/// ADR-0031 Stage E's `std::int::saturating_*`: the exact result clamped to
+/// the type's range, probed at `MIN` and `MAX` of all ten integer types in
+/// every clamping direction and next to each boundary, plus the 64-bit
+/// products beyond `i128` the interpreter must clamp rather than panic on.
+#[test]
+fn saturating_operations_agree_across_all_three_engines() {
+    assert_three_way_agreement("int_saturating.tuo");
+}
+
 /// ADR-0027 Stage B: generic functions reach the native backends as one
 /// monomorphized instance per type-argument list, while the interpreter runs
 /// the generic MIR itself. Instances at scalars, a struct, owned `String` and
@@ -404,6 +413,26 @@ fn integer_index_operands_agree_across_all_three_engines() {
     }
     assert_index_out_of_bounds_trap("arr_index_int_trap_negative.tuo");
     assert_index_out_of_bounds_trap("arr_get_trap_negative.tuo");
+}
+
+/// Issue #102: a run of integer or `Char` literal arms lowers to one multi-way
+/// `Switch`. Dense, sparse, negative and narrow-width scrutinees, `Char`,
+/// or-patterns, a repeated literal (first arm wins), a guarded arm inside a
+/// run, and runs ended by a binding or a wildcard agree on all three engines.
+#[test]
+fn integer_matches_agree_across_all_three_engines() {
+    for name in [
+        "match_int_dense.tuo",
+        "match_int_sparse.tuo",
+        "match_int_negative.tuo",
+        "match_char.tuo",
+        "match_int_or.tuo",
+        "match_int_repeated.tuo",
+        "match_int_guard.tuo",
+        "match_int_binding.tuo",
+    ] {
+        assert_three_way_agreement(name);
+    }
 }
 
 /// ADR-0028 Stage B: `Box[T]` values — `std::boxed::new`/`get`/`into` over
@@ -581,6 +610,12 @@ fn map_operations_agree_across_all_three_engines() {
         // dependent. Every stored string has a distinct length, so a wrong
         // stride or value offset changes the answer.
         "map_str_values.tuo", // Map[Int, Str] and Map[Str, Str]
+        // ADR-0023 Stage B2.2 admitted the owned `String`: `get` deep-copies,
+        // `insert`/`remove` move the value out, and the map's drop frees every
+        // live entry through the shim's callback. The fixture mutates a `get`
+        // copy and re-reads the key, and drops each map after a removal has
+        // left a hole, so an alias or a double free changes the exit.
+        "map_string_values.tuo", // Map[Int, String] and Map[Str, String]
     ] {
         assert_three_way_agreement(name);
     }
@@ -591,20 +626,45 @@ fn map_operations_agree_across_all_three_engines() {
 /// callee value's `Ty::Fn` (identical ABI to the direct path). All three engines
 /// must agree: the interpreter dispatches an indirect call exactly like a direct
 /// one, and both backends materialize the function's address and call through
-/// it. The five fixtures cover a function value passed and called (`apply`), a
+/// it. The fixtures cover a function value passed and called (`apply`), a
 /// hand fold applying it repeatedly (`fold3`), a value flowing through a local
 /// and a branch (`select`), an indirect call whose callee returns a struct (the
-/// sret path — `aggregate_ret`), and an indirect call to a `mut`-parameter
-/// function whose write-back is observed by the caller (the borrow path).
+/// sret path — `aggregate_ret`), an indirect call to a `mut`-parameter
+/// function whose write-back is observed by the caller (the borrow path), and
+/// a `const fn` forwarded into the callee operand. ADR-0033 Stage A adds the
+/// function value as data: a fixed `[fn; N]` table (literal, indexed read,
+/// `for`, repeat literal, indexed write), a struct field, an `Option` payload
+/// and an enum variant field, and a fixed `[Route; N]` whose element holds an
+/// owned `String` beside the `fn`.
 #[test]
 fn function_values_agree_across_all_three_engines() {
     for name in [
-        "fnval_apply.tuo",           // fn value passed as an arg + called indirectly
-        "fnval_fold.tuo",            // one indirect-call site over two code pointers
-        "fnval_select.tuo",          // fn value through a scalar local + a branch
-        "fnval_aggregate_ret.tuo",   // indirect call, struct return via sret
-        "fnval_borrow_arg.tuo",      // indirect call, `mut` borrow write-back
-        "fnval_const_forwarded.tuo", // opt forwards `const fn` into the callee
+        "fnval_apply.tuo",             // fn value passed as an arg + called indirectly
+        "fnval_fold.tuo",              // one indirect-call site over two code pointers
+        "fnval_select.tuo",            // fn value through a scalar local + a branch
+        "fnval_aggregate_ret.tuo",     // indirect call, struct return via sret
+        "fnval_borrow_arg.tuo",        // indirect call, `mut` borrow write-back
+        "fnval_const_forwarded.tuo",   // opt forwards `const fn` into the callee
+        "fnval_fixed_table.tuo",       // `[fn; N]` literal, index, `for`, `[f; N]`, `t[i] = g`
+        "fnval_struct_field.tuo",      // fn struct field read and called
+        "fnval_payload.tuo",           // fn in an `Option` payload and an enum variant field
+        "fnval_fixed_route_table.tuo", // `[Route; N]`, a `String` beside the fn
+    ] {
+        assert_three_way_agreement(name);
+    }
+}
+
+/// ADR-0032 Stage B: impl members lower as ordinary functions and a qualified
+/// call `I::m(x)` as a direct call to the member the type checker selected.
+/// One interface with impls on a struct, an enum and `Int` (so the selection
+/// by the first argument's type is observable), and the three receivers:
+/// `in self`, a `mut self` write the caller's `var` then shows, and a `take
+/// self` consuming an owned array. Every call feeds the exit code.
+#[test]
+fn interface_calls_agree_across_all_three_engines() {
+    for name in [
+        "iface_two_impls.tuo", // one interface, three impl targets, `in self`
+        "iface_receivers.tuo", // `mut self` write-back and `take self` consumption
     ] {
         assert_three_way_agreement(name);
     }

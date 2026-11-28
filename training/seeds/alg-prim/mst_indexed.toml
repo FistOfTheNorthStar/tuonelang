@@ -1,0 +1,25 @@
+task = """
+Prim's algorithm with an indexed priority queue, where each vertex is in \
+the heap at most once and a lighter edge lowers its key in place. Store the \
+graph as an arena of `struct Arc { to: Int, cost: Int, next: Int }` linked \
+from `struct ArcArena { head: Array[Int], arcs: Array[Arc] }`, built with \
+`arena_new(take n: Int) -> ArcArena` and \
+`add_edge(mut g: ArcArena, take u: Int, take v: Int, take cost: Int) -> ()`. \
+The queue is `struct IndexedHeap { slots: Array[Int], pos: Array[Int], key: Array[Int] }` \
+(`pos[v]` is -1 when `v` is absent) with \
+`heap_swap(mut h: IndexedHeap, take a: Int, take b: Int) -> ()`, \
+`sift_up(mut h: IndexedHeap, take start: Int) -> ()`, \
+`sift_down(mut h: IndexedHeap, take i: Int) -> ()`, \
+`decrease_key(mut h: IndexedHeap, take v: Int, take k: Int) -> ()` (which \
+inserts an absent vertex) and `extract_min(mut h: IndexedHeap) -> Int`. \
+`mst_indexed(in g: ArcArena, take root: Int) -> Int` returns the weight \
+of a minimum spanning tree of the component containing `root`, and -1 \
+when `root` is not a vertex, including in an empty graph."""
+notes = """
+A list per vertex would be an array of arrays, which tuonelang does not \
+have, so adjacency is an index arena: one growable `Array[Arc]` and a \
+`next` index per arc. The arena is only borrowed `in` by the algorithm \
+while the heap, a separate struct, is passed `mut` to every operation \
+that reorders it."""
+tier = "executable"
+difficulty = 4

@@ -191,9 +191,11 @@ fn a_marked_callee_is_accepted() {
     );
 }
 
-/// The five `std::int` operations are the builtins a marked function may
+/// The eight `std::int` operations are the builtins a marked function may
 /// call (ADR-0031): none of them traps, so none has a trap check to branch
-/// on. A rotation by a variable amount is how a marked function rotates.
+/// on. A rotation by a variable amount is how a marked function rotates. The
+/// saturating three (Stage E) select a bound on the overflow flag, which
+/// `tuo-cli/tests/constant_time.rs` proves is branch-free on both backends.
 #[test]
 fn the_non_trapping_integer_builtins_are_allowed() {
     for call in [
@@ -202,6 +204,9 @@ fn the_non_trapping_integer_builtins_are_allowed() {
         "std::int::wrapping_mul(a, b)",
         "std::int::rotate_left(a, b)",
         "std::int::rotate_right(a, b)",
+        "std::int::saturating_add(a, b)",
+        "std::int::saturating_sub(a, b)",
+        "std::int::saturating_mul(a, b)",
     ] {
         let source =
             format!("#[constant_time]\nfn f(take a: Int, take b: Int) -> Int {{ {call} }}\n");
@@ -210,7 +215,7 @@ fn the_non_trapping_integer_builtins_are_allowed() {
 }
 
 /// Every other builtin is refused like an unmarked function: the allowlist is
-/// exactly the five, not "any builtin". The `checked_*` three never trap
+/// exactly the eight, not "any builtin". The `checked_*` three never trap
 /// either, but their `Option` exists to be branched on, so they stay out.
 #[test]
 fn other_builtins_are_still_refused() {
@@ -308,4 +313,23 @@ fn all_violations_in_one_function_are_reported() {
             "expected {code} among {found:?}"
         );
     }
+}
+
+/// ADR-0032 Stage B: an impl member cannot carry `#[constant_time]` (the
+/// grammar admits no attribute inside an `impl`), so a marked function's
+/// qualified call to one reaches an unmarked function and is refused.
+#[test]
+fn a_marked_function_may_not_call_an_impl_member() {
+    assert_eq!(
+        codes(
+            "struct Key { k: Int }\n\
+             interface Mix { fn mix(in self, in x: Int) -> Int; }\n\
+             impl Mix for Key {\n\
+                 fn mix(in self, in x: Int) -> Int { self.k ^ x }\n\
+             }\n\
+             #[constant_time]\n\
+             fn f(in key: Key, take x: Int) -> Int { Mix::mix(key, x) }\n"
+        ),
+        vec!["T0020".to_owned()]
+    );
 }
