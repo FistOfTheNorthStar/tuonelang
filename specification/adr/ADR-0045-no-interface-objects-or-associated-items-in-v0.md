@@ -603,9 +603,10 @@ the language until it is amended.
 
 **Follow-ups on acceptance.**
 
-- **§19.** Constitution §19's Design bullet says dynamic dispatch "is
-  available through an explicit boxed interface object"; on acceptance it
-  says that dynamic dispatch is deferred from v0 (ADR-0045). Its Status line
+- **§19: "available" becomes "deferred".** Constitution §19's Design bullet
+  says dynamic dispatch "is available through an explicit boxed interface
+  object"; on acceptance it says that dynamic dispatch is deferred from v0
+  (ADR-0045). Its Status line
   marks the dynamic-dispatch spelling and associated types/constants as
   deferred rather than Experimental. The Experimental list's "dynamic-dispatch
   spelling & associated types (§19)" entry moves to the "Deferred entirely
