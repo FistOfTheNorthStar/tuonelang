@@ -32,9 +32,9 @@
       "label": "edit-function-body",
       "command": "tuo check <package> (re-run after edit)",
       "reexecuted": [
-        "fn_body(sym88)",
-        "fn_body(sym89)",
-        "fn_body(sym90)",
+        "fn_body(sym91)",
+        "fn_body(sym92)",
+        "fn_body(sym93)",
         "interface(file#0)",
         "parse(file#0)",
         "resolution()",
@@ -46,17 +46,17 @@
       "label": "edit-function-signature",
       "command": "tuo check <package> (re-run after edit)",
       "reexecuted": [
-        "fn_body(sym88)",
-        "fn_body(sym89)",
-        "fn_body(sym90)",
+        "fn_body(sym91)",
+        "fn_body(sym92)",
+        "fn_body(sym93)",
         "interface(file#0)",
-        "mir_of(sym88)",
+        "mir_of(sym91)",
         "parse(file#0)",
         "resolution()",
         "spec_graph()",
-        "type_of(sym88)",
-        "type_of(sym89)",
-        "type_of(sym90)"
+        "type_of(sym91)",
+        "type_of(sym92)",
+        "type_of(sym93)"
       ],
       "reexecuted_count": 11
     },
@@ -64,9 +64,9 @@
       "label": "edit-single-spec",
       "command": "tuo verify <package> (re-run after spec edit)",
       "reexecuted": [
-        "fn_body(sym88)",
-        "fn_body(sym89)",
-        "fn_body(sym90)",
+        "fn_body(sym91)",
+        "fn_body(sym92)",
+        "fn_body(sym93)",
         "interface(file#0)",
         "parse(file#0)",
         "resolution()",
@@ -78,7 +78,7 @@
       "label": "affected-spec-verify",
       "command": "tuo verify --affected-by <file> <package>",
       "reexecuted": [
-        "spec:91"
+        "spec:94"
       ],
       "reexecuted_count": 1
     }

@@ -1723,6 +1723,11 @@ impl<'a> Lowering<'a> {
                 };
                 Ok(self.arith_with_overflow(kind, l, r, arith).1)
             }
+            // ADR-0031 Stage E: the same flag again, selecting a bound in
+            // place of the wrapped result (see `saturating_arith`).
+            BinOp::SaturatingAdd => Ok(self.saturating_arith(kind, l, r, ArithOp::Add)),
+            BinOp::SaturatingSub => Ok(self.saturating_arith(kind, l, r, ArithOp::Sub)),
+            BinOp::SaturatingMul => Ok(self.saturating_arith(kind, l, r, ArithOp::Mul)),
             // Comparisons handled above; reaching here is impossible.
             BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => Err(
                 CodegenError::backend("comparison fell through arithmetic path"),
@@ -1772,7 +1777,10 @@ impl<'a> Lowering<'a> {
             | BinOp::RotateRight
             | BinOp::AddOverflows
             | BinOp::SubOverflows
-            | BinOp::MulOverflows => {
+            | BinOp::MulOverflows
+            | BinOp::SaturatingAdd
+            | BinOp::SaturatingSub
+            | BinOp::SaturatingMul => {
                 return Err(CodegenError::backend(
                     "integer-only operator reached the float path",
                 ));
@@ -1850,6 +1858,46 @@ impl<'a> Lowering<'a> {
             (ArithOp::Mul, true) => self.builder.ins().smul_overflow(l, r),
             (ArithOp::Mul, false) => self.builder.ins().umul_overflow(l, r),
         }
+    }
+
+    /// A saturating add/sub/mul (ADR-0031 Stage E), without a branch: the
+    /// operation's overflow flag `select`s between the wrapped result and the
+    /// bound it overflowed toward. Cranelift 0.124's `sadd_sat`/`uadd_sat`
+    /// accept SIMD vectors only, not scalars, so they cannot be used here.
+    ///
+    /// The unsigned bound is `MAX` for add and mul and `0` for sub. A signed
+    /// one is `MAX ^ s`, where `s` is the sign of `b` for add and of `a ^ b`
+    /// for mul smeared across the width (`MIN` when it is negative), and its
+    /// complement `MIN ^ s` for sub, which overflows away from `b`'s sign.
+    fn saturating_arith(
+        &mut self,
+        kind: IntKind,
+        l: ClifValue,
+        r: ClifValue,
+        op: ArithOp,
+    ) -> ClifValue {
+        let (result, overflow) = self.arith_with_overflow(kind, l, r, op);
+        let ty = int_type(kind);
+        let (_, max) = int_bounds(kind);
+        let bound = if is_signed(kind) {
+            let sign_source = match op {
+                ArithOp::Mul => self.builder.ins().bxor(l, r),
+                ArithOp::Add | ArithOp::Sub => r,
+            };
+            let shift = i64::from(int_width_bits(kind)) - 1;
+            let sign = self.builder.ins().sshr_imm(sign_source, shift);
+            let toward_sign = self.builder.ins().bxor_imm(sign, max);
+            match op {
+                ArithOp::Sub => self.builder.ins().bnot(toward_sign),
+                ArithOp::Add | ArithOp::Mul => toward_sign,
+            }
+        } else {
+            match op {
+                ArithOp::Sub => self.builder.ins().iconst(ty, 0),
+                ArithOp::Add | ArithOp::Mul => self.builder.ins().iconst(ty, max),
+            }
+        };
+        self.builder.ins().select(overflow, bound, result)
     }
 
     /// Lower a trapping div (`is_div`) or rem: trap on a zero divisor, and on
@@ -5087,7 +5135,10 @@ fn comparison_code(op: BinOp, signed: bool) -> Option<IntCC> {
         | BinOp::RotateRight
         | BinOp::AddOverflows
         | BinOp::SubOverflows
-        | BinOp::MulOverflows => return None,
+        | BinOp::MulOverflows
+        | BinOp::SaturatingAdd
+        | BinOp::SaturatingSub
+        | BinOp::SaturatingMul => return None,
     })
 }
 
@@ -5120,7 +5171,10 @@ fn float_comparison_code(op: BinOp) -> Option<FloatCC> {
         | BinOp::RotateRight
         | BinOp::AddOverflows
         | BinOp::SubOverflows
-        | BinOp::MulOverflows => return None,
+        | BinOp::MulOverflows
+        | BinOp::SaturatingAdd
+        | BinOp::SaturatingSub
+        | BinOp::SaturatingMul => return None,
     })
 }
 

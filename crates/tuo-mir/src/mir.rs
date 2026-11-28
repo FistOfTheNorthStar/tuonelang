@@ -1016,6 +1016,16 @@ pub enum BinOp {
     /// Whether `a * b` leaves the range; otherwise as
     /// [`BinOp::AddOverflows`].
     MulOverflows,
+    /// `a + b` on two integers of the same type, clamped to the type's
+    /// range (ADR-0031 Stage E, `std::int::saturating_add`). Never traps.
+    SaturatingAdd,
+    /// `a - b` clamped to the type's range, so an unsigned `a - b` with
+    /// `b > a` is `0` (ADR-0031 Stage E). Never traps.
+    SaturatingSub,
+    /// `a * b` clamped to the type's range: a signed overflow is `MIN` when
+    /// exactly one operand is negative and `MAX` otherwise (ADR-0031 Stage
+    /// E). Never traps.
+    SaturatingMul,
 }
 
 impl BinOp {
@@ -1049,6 +1059,9 @@ impl BinOp {
                 | Self::AddOverflows
                 | Self::SubOverflows
                 | Self::MulOverflows
+                | Self::SaturatingAdd
+                | Self::SaturatingSub
+                | Self::SaturatingMul
         )
     }
 
