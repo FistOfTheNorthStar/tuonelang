@@ -1,0 +1,237 @@
+module app;
+
+const NONE: Int = 0 - 1;
+
+/// A multigraph on `n` vertices: wire `e` joins `a[e]` and `b[e]` at
+/// weight `w[e]`.
+struct Wires {
+    n: Int,
+    a: Array[Int],
+    b: Array[Int],
+    w: Array[Int],
+}
+
+/// The lightest wire between `u` and `v`, or `NONE` when there is none.
+fn edge_weight(in g: Wires, take u: Int, take v: Int) -> Int {
+    var best = NONE;
+    var e = 0;
+    while e < std::array::len(g.w) {
+        let joins = g.a[e] == u && g.b[e] == v || g.a[e] == v && g.b[e] == u;
+        if joins && (best == NONE || g.w[e] < best) {
+            best = g.w[e];
+        }
+        e = e + 1;
+    }
+    best
+}
+
+/// The parent array of a minimum spanning tree of `g` rooted at vertex 0,
+/// by Prim's algorithm: the root and every unreachable vertex hold `NONE`,
+/// and a graph with no vertices gives an empty array. Each joining vertex
+/// scans every wire to improve `best`, so time is O(V * E + V^2). Loop
+/// invariant: the `joined` vertices and their parent links form a minimum
+/// spanning tree of themselves, and `best[v]` of every other vertex is the
+/// weight of its lightest wire into it, through `parent[v]`.
+fn prim_parent(in g: Wires) -> Array[Int] {
+    var parent = std::array::filled(g.n, NONE);
+    if g.n == 0 {
+        return parent;
+    }
+    var best = std::array::filled(g.n, NONE);
+    var joined = std::array::filled(g.n, false);
+    best[0] = 0;
+    loop {
+        var u = NONE;
+        var v = 0;
+        while v < g.n {
+            if !joined[v] && best[v] != NONE && (u == NONE || best[v] < best[u]) {
+                u = v;
+            }
+            v = v + 1;
+        }
+        if u == NONE {
+            break;
+        }
+        joined[u] = true;
+        var e = 0;
+        while e < std::array::len(g.w) {
+            let other = if g.a[e] == u {
+                g.b[e]
+            } else if g.b[e] == u {
+                g.a[e]
+            } else {
+                NONE
+            };
+            if other != NONE && (best[other] == NONE || g.w[e] < best[other]) {
+                best[other] = g.w[e];
+                parent[other] = u;
+            }
+            e = e + 1;
+        }
+    }
+    parent
+}
+
+/// How many vertices have a parent, which is the tree's edge count.
+fn count_edges(in parent: Array[Int]) -> Int {
+    var count = 0;
+    for p in parent {
+        if p != NONE {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+/// The number of parent links from `v` to vertex 0, or `NONE` when the
+/// chain leaves the vertex range, ends elsewhere, or runs in a cycle.
+fn depth_of(in parent: Array[Int], take v: Int) -> Int {
+    var at = v;
+    var steps = 0;
+    while at != 0 {
+        if at < 0 || at >= std::array::len(parent) || steps >= std::array::len(parent) {
+            return NONE;
+        }
+        at = parent[at];
+        steps = steps + 1;
+    }
+    steps
+}
+
+/// The heaviest tree edge on the path between `u` and `v` in the tree
+/// `parent`, whose every vertex has a depth: the deeper end climbs until
+/// the two meet.
+fn path_max(in g: Wires, in parent: Array[Int], take u: Int, take v: Int) -> Int {
+    var x = u;
+    var y = v;
+    var dx = depth_of(parent, x);
+    var dy = depth_of(parent, y);
+    var heaviest = 0;
+    while x != y {
+        if dx >= dy {
+            heaviest = std::core::max(heaviest, edge_weight(g, x, parent[x]));
+            x = parent[x];
+            dx = dx - 1;
+        } else {
+            heaviest = std::core::max(heaviest, edge_weight(g, y, parent[y]));
+            y = parent[y];
+            dy = dy - 1;
+        }
+    }
+    heaviest
+}
+
+/// Checks the claim that `parent` is a minimum spanning tree of `g` of
+/// weight `claimed`, without trusting how it was built. Returns 0 when it
+/// is; 1 when `parent` is not a tree rooted at 0 over all `n` vertices; 2
+/// when a parent link is not a wire; 3 when the weights do not sum to
+/// `claimed`; and 4 when some wire is lighter than the heaviest tree edge
+/// on the cycle it closes, so a lighter tree exists.
+fn audit(in g: Wires, in parent: Array[Int], take claimed: Int) -> Int {
+    if g.n == 0 || std::array::len(parent) != g.n || parent[0] != NONE {
+        return 1;
+    }
+    var v = 1;
+    while v < g.n {
+        if depth_of(parent, v) == NONE {
+            return 1;
+        }
+        v = v + 1;
+    }
+    var sum = 0;
+    v = 1;
+    while v < g.n {
+        let w = edge_weight(g, v, parent[v]);
+        if w == NONE {
+            return 2;
+        }
+        sum = sum + w;
+        v = v + 1;
+    }
+    if sum != claimed {
+        return 3;
+    }
+    var e = 0;
+    while e < std::array::len(g.w) {
+        if g.w[e] < path_max(g, parent, g.a[e], g.b[e]) {
+            return 4;
+        }
+        e = e + 1;
+    }
+    0
+}
+
+spec prim_parent {
+    when let clrs = Wires { n: 9, a: [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], b: [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], w: [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7] };
+    when let p = prim_parent(clrs);
+    then count_edges(p) == 8;
+    then p[0] == NONE;
+    then p[7] == 6;
+    then p[4] == 3;
+    then depth_of(p, 4) == 4;
+    then audit(clrs, p, 37) == 0;
+}
+
+spec "prim_parent on boundary graphs" {
+    when let one = Wires { n: 1, a: [], b: [], w: [] };
+    when let p1 = prim_parent(one);
+    then std::array::len(p1) == 1;
+    then count_edges(p1) == 0;
+    then audit(one, p1, 0) == 0;
+    when let two = Wires { n: 2, a: [0, 1], b: [1, 0], w: [6, 2] };
+    when let p2 = prim_parent(two);
+    then p2[1] == 0;
+    then audit(two, p2, 2) == 0;
+    when let split = Wires { n: 3, a: [0], b: [1], w: [5] };
+    when let p3 = prim_parent(split);
+    then p3[2] == NONE;
+    then audit(split, p3, 5) == 1;
+    then std::array::len(prim_parent(Wires { n: 0, a: [], b: [], w: [] })) == 0;
+}
+
+spec audit {
+    when let tri = Wires { n: 3, a: [0, 1, 0], b: [1, 2, 2], w: [1, 2, 5] };
+    then audit(tri, [NONE, 0, 1], 3) == 0;
+    then audit(tri, [NONE, 2, 1], 3) == 1;
+    then audit(tri, [NONE, 0], 1) == 1;
+    then audit(tri, [NONE, 0, 0], 6) == 4;
+    then audit(tri, [NONE, 0, 1], 4) == 3;
+    when let line = Wires { n: 3, a: [0], b: [1], w: [1] };
+    then audit(line, [NONE, 0, 0], 1) == 2;
+}
+
+spec edge_weight {
+    when let g = Wires { n: 3, a: [0, 1, 0], b: [1, 0, 2], w: [7, 3, 9] };
+    then edge_weight(g, 0, 1) == 3;
+    then edge_weight(g, 2, 0) == 9;
+    then edge_weight(g, 1, 2) == NONE;
+}
+
+spec count_edges {
+    then count_edges([NONE, 0, 0, 2]) == 3;
+    then count_edges([NONE]) == 0;
+}
+
+spec depth_of {
+    then depth_of([NONE, 0, 1, 2], 3) == 3;
+    then depth_of([NONE, 0, 1, 2], 0) == 0;
+    then depth_of([NONE, 2, 1], 1) == NONE;
+    then depth_of([NONE, NONE], 1) == NONE;
+}
+
+spec path_max {
+    when let g = Wires { n: 4, a: [0, 1, 0], b: [1, 2, 3], w: [4, 6, 2] };
+    then path_max(g, [NONE, 0, 1, 0], 2, 3) == 6;
+    then path_max(g, [NONE, 0, 1, 0], 3, 0) == 2;
+    then path_max(g, [NONE, 0, 1, 0], 1, 1) == 0;
+}
+
+/// Exits with 10 times the audit code of a deliberately worse tree plus
+/// the code of Prim's tree of the CLRS graph: 10 * 4 + 0 = 40.
+fn main() -> Int {
+    let clrs = Wires { n: 9, a: [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], b: [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], w: [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7] };
+    let good = prim_parent(clrs);
+    var bad = prim_parent(clrs);
+    bad[7] = 0;
+    10 * audit(clrs, bad, 44) + audit(clrs, good, 37)
+}

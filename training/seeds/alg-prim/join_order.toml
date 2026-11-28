@@ -1,0 +1,22 @@
+task = """
+Write a complete program that records the order in which Prim's algorithm \
+adds vertices to the minimum spanning tree. The graph is an edge list of \
+`struct Edge { a: Int, b: Int, w: Int }` on `n` vertices, and the heap is \
+an `Array[Entry]` of `struct Entry { key: Int, vertex: Int }`. Write \
+`before(in x: Entry, in y: Entry) -> Bool` (lighter key first, lower \
+vertex on ties), `push_entry(mut heap: Array[Entry], take entry: Entry) -> ()`, \
+`pop_entry(mut heap: Array[Entry]) -> Entry`, \
+`sift_down_entries(mut heap: Array[Entry], take i: Int) -> ()`, and \
+`join_order(in edges: Array[Edge], take n: Int, take root: Int) -> Array[Int]`, \
+which lists the vertices of `root`'s component as they join, `root` \
+first, and is empty when `root` is not below `n`. `main` runs it on the \
+CLRS 9-vertex graph from vertex 0 (order 0 1 2 8 5 6 7 3 4) and returns \
+the sum of `i * order[i]`, 174."""
+notes = """
+There are no tuples and no comparison traits, so a heap entry is a named \
+`Entry` record and every ordering decision goes through one `before` \
+function. Keeping the tie-break in that single place is what makes the \
+join order deterministic enough to pin in a spec."""
+run_exit = 174
+tier = "executable"
+difficulty = 4

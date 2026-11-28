@@ -1,0 +1,149 @@
+module app;
+
+/// The slot of the unordered pair `i`, `j` (`i != j`) in a packed lower
+/// triangle: row `r` holds the pairs (r, 0) .. (r, r - 1).
+fn tri_index(take i: Int, take j: Int) -> Int {
+    if i < j {
+        j * (j - 1) / 2 + i
+    } else {
+        i * (i - 1) / 2 + j
+    }
+}
+
+/// Stores weight `w` for the edge `i`-`j` of the packed triangle.
+fn set_edge(mut packed: Array[Int], take i: Int, take j: Int, take w: Int) -> () {
+    packed[tri_index(i, j)] = w;
+}
+
+/// The order of a minimum spanning tree: the smaller weight wins.
+fn lighter(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// The order of a maximum spanning tree: the larger weight wins.
+fn heavier(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// The weight of the spanning tree that Prim's algorithm grows from vertex
+/// 0 when `prefer(a, b)` says edge weight `a` beats `b`: `lighter` gives a
+/// minimum and `heavier` a maximum spanning tree. `packed` holds the
+/// `n * (n - 1) / 2` pair weights, 0 meaning no edge (real weights are
+/// positive). Returns -1 when `n` is below 1, `packed` has the wrong size,
+/// or the graph is disconnected. Time O(V^2). Loop invariant: the `taken`
+/// vertices form a best spanning tree of themselves of weight `total`, and
+/// `chosen[v]` of each other vertex is its best edge into it (0 if none).
+fn prim_by(in packed: Array[Int], take n: Int, take prefer: fn(take Int, take Int) -> Bool) -> Int {
+    if n < 1 || std::array::len(packed) != n * (n - 1) / 2 {
+        return 0 - 1;
+    }
+    var chosen = std::array::filled(n, 0);
+    var taken = std::array::filled(n, false);
+    taken[0] = true;
+    var v = 1;
+    while v < n {
+        chosen[v] = packed[tri_index(0, v)];
+        v = v + 1;
+    }
+    var total = 0;
+    var left = n - 1;
+    while left > 0 {
+        var pick = 0 - 1;
+        v = 0;
+        while v < n {
+            if !taken[v] && chosen[v] > 0 && (pick < 0 || prefer(chosen[v], chosen[pick])) {
+                pick = v;
+            }
+            v = v + 1;
+        }
+        if pick < 0 {
+            return 0 - 1;
+        }
+        taken[pick] = true;
+        total = total + chosen[pick];
+        left = left - 1;
+        v = 0;
+        while v < n {
+            if !taken[v] {
+                let w = packed[tri_index(pick, v)];
+                if w > 0 && (chosen[v] == 0 || prefer(chosen[v], w)) {
+                    chosen[v] = w;
+                }
+            }
+            v = v + 1;
+        }
+    }
+    total
+}
+
+spec prim_by {
+    when var clrs = std::array::filled(36, 0);
+    when set_edge(clrs, 0, 1, 4);
+    when set_edge(clrs, 0, 7, 8);
+    when set_edge(clrs, 1, 2, 8);
+    when set_edge(clrs, 1, 7, 11);
+    when set_edge(clrs, 2, 3, 7);
+    when set_edge(clrs, 2, 5, 4);
+    when set_edge(clrs, 2, 8, 2);
+    when set_edge(clrs, 3, 4, 9);
+    when set_edge(clrs, 3, 5, 14);
+    when set_edge(clrs, 4, 5, 10);
+    when set_edge(clrs, 5, 6, 2);
+    when set_edge(clrs, 6, 7, 1);
+    when set_edge(clrs, 6, 8, 6);
+    when set_edge(clrs, 7, 8, 7);
+    then prim_by(clrs, 9, lighter) == 37;
+    then prim_by(clrs, 9, heavier) == 71;
+    then prim_by([3, 1, 2], 3, lighter) == 3;
+    then prim_by([3, 1, 2], 3, heavier) == 5;
+}
+
+spec "prim_by on boundary graphs" {
+    then prim_by([], 1, lighter) == 0;
+    then prim_by([], 1, heavier) == 0;
+    then prim_by([6], 2, lighter) == 6;
+    then prim_by([6], 2, heavier) == 6;
+    then prim_by([0], 2, lighter) == 0 - 1;
+    then prim_by([5, 5], 3, lighter) == 0 - 1;
+    then prim_by([], 0, lighter) == 0 - 1;
+}
+
+spec tri_index {
+    then tri_index(0, 1) == 0;
+    then tri_index(1, 0) == 0;
+    then tri_index(2, 0) == 1;
+    then tri_index(1, 2) == 2;
+    then tri_index(8, 7) == 35;
+}
+
+spec set_edge {
+    when var packed = std::array::filled(3, 0);
+    when set_edge(packed, 2, 1, 9);
+    then packed[2] == 9;
+    then packed[0] == 0;
+}
+
+spec lighter {
+    then lighter(1, 2);
+    then lighter(2, 2) == false;
+}
+
+spec heavier {
+    then heavier(3, 2);
+    then heavier(2, 2) == false;
+}
+
+/// Exits with the CLRS graph's maximum minus minimum spanning tree
+/// weight, 71 - 37 = 34.
+fn main() -> Int {
+    let us: Array[Int] = [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7];
+    let vs: Array[Int] = [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8];
+    let ws: Array[Int] = [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7];
+    var clrs = std::array::filled(36, 0);
+    var e = 0;
+    while e < 14 {
+        set_edge(clrs, us[e], vs[e], ws[e]);
+        e = e + 1;
+    }
+    prim_by(clrs, 9, heavier) - prim_by(clrs, 9, lighter)
+}
