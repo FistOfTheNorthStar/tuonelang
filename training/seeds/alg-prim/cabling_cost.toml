@@ -1,0 +1,20 @@
+task = """
+A campus wants network cable between all of its buildings, laid only \
+along the candidate runs a survey found. Write a complete program that \
+finds the fewest metres needed, using Prim's algorithm, without naming the \
+algorithm in any function. A run is \
+`struct Run { a: Str, b: Str, metres: Int }`. Write \
+`building_ids(in runs: Array[Run]) -> Map[Str, Int]` (numbering buildings \
+from 0 by first mention), `id_of(in ids: Map[Str, Int], in name: Str) -> Int` \
+(-1 for an unknown name) and `cabling_cost(in runs: Array[Run]) -> Int`. \
+The cost is 0 when no building is named, and -1 when any run has a \
+negative length or some building cannot be wired. `main` wires the nine \
+buildings `a` to `i` joined like the CLRS example graph and exits with 37."""
+notes = """
+Vertices named by `Str` are turned into array indices once, through a \
+`Map[Str, Int]`, so the visited set can stay a plain `Array[Bool]`. \
+`std::map::get` returns an `Option` whose payload is the named field \
+`value`, matched out in exactly one helper."""
+run_exit = 37
+tier = "executable"
+difficulty = 3

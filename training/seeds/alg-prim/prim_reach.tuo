@@ -1,0 +1,156 @@
+/// A weight that may be missing: no edge in a matrix cell, or no known
+/// edge into the tree for a key.
+enum Reach {
+    Unreached,
+    Via { w: Int },
+}
+
+/// Records the undirected edge `u`-`v` of weight `w` in the `n` x `n`
+/// matrix `cells`.
+fn join(mut cells: Array[Reach], take n: Int, take u: Int, take v: Int, take w: Int) -> () {
+    std::array::set(cells, u * n + v, Reach::Via { w: w });
+    std::array::set(cells, v * n + u, Reach::Via { w: w });
+}
+
+/// Whether an edge of weight `w` improves on the key `current`; an
+/// `Unreached` key loses to any weight.
+fn improves(in current: Reach, take w: Int) -> Bool {
+    match current {
+        Reach::Via { w: known } => w < known,
+        Reach::Unreached => true,
+    }
+}
+
+/// The weight inside `r`, or `fallback` when it is `Unreached`.
+fn weight_or(in r: Reach, take fallback: Int) -> Int {
+    match r {
+        Reach::Via { w } => w,
+        Reach::Unreached => fallback,
+    }
+}
+
+/// The unfinished vertex with the smallest reached key, or -1 when no
+/// unfinished vertex has been reached.
+fn closest(in key: Array[Reach], in done: Array[Bool]) -> Int {
+    var pick = 0 - 1;
+    var best = 0;
+    var v = 0;
+    while v < std::array::len(key) {
+        if !done[v] {
+            match std::array::get(key, v) {
+                Reach::Via { w } => {
+                    if pick < 0 || w < best {
+                        pick = v;
+                        best = w;
+                    }
+                },
+                Reach::Unreached => {},
+            }
+        }
+        v = v + 1;
+    }
+    pick
+}
+
+/// The weight of a minimum spanning tree of the graph in the `n` x `n`
+/// matrix `cells`, grown from vertex 0 by Prim's algorithm with keys of
+/// the enum type `Reach`: `Unreached` stands for an infinite key, so no
+/// weight is reserved as a sentinel and any `Int` weight is allowed.
+/// Returns `None` when `n` is below 1, the matrix is not `n * n`, or the
+/// graph is disconnected. Time O(V^2). Loop invariant: the `done` vertices
+/// form a minimum spanning tree of weight `total`, and `key[v]` of every
+/// other vertex is `Via` its lightest edge into it, or `Unreached`.
+fn prim_reach(in cells: Array[Reach], take n: Int) -> Option[Int] {
+    if n < 1 || std::array::len(cells) != n * n {
+        return None;
+    }
+    var key: Array[Reach] = std::array::filled(n, Reach::Unreached);
+    var done = std::array::filled(n, false);
+    std::array::set(key, 0, Reach::Via { w: 0 });
+    var total = 0;
+    var count = 0;
+    while count < n {
+        let u = closest(key, done);
+        if u < 0 {
+            return None;
+        }
+        done[u] = true;
+        total = total + weight_or(std::array::get(key, u), 0);
+        count = count + 1;
+        var v = 0;
+        while v < n {
+            match std::array::get(cells, u * n + v) {
+                Reach::Via { w } => {
+                    if !done[v] && improves(std::array::get(key, v), w) {
+                        std::array::set(key, v, Reach::Via { w: w });
+                    }
+                },
+                Reach::Unreached => {},
+            }
+            v = v + 1;
+        }
+    }
+    Some { value: total }
+}
+
+spec prim_reach {
+    when var clrs: Array[Reach] = std::array::filled(81, Reach::Unreached);
+    when join(clrs, 9, 0, 1, 4);
+    when join(clrs, 9, 0, 7, 8);
+    when join(clrs, 9, 1, 2, 8);
+    when join(clrs, 9, 1, 7, 11);
+    when join(clrs, 9, 2, 3, 7);
+    when join(clrs, 9, 2, 5, 4);
+    when join(clrs, 9, 2, 8, 2);
+    when join(clrs, 9, 3, 4, 9);
+    when join(clrs, 9, 3, 5, 14);
+    when join(clrs, 9, 4, 5, 10);
+    when join(clrs, 9, 5, 6, 2);
+    when join(clrs, 9, 6, 7, 1);
+    when join(clrs, 9, 6, 8, 6);
+    when join(clrs, 9, 7, 8, 7);
+    then std::core::unwrap_or(prim_reach(clrs, 9), 999) == 37;
+    when var signed: Array[Reach] = std::array::filled(9, Reach::Unreached);
+    when join(signed, 3, 0, 1, 0 - 4);
+    when join(signed, 3, 1, 2, 0);
+    when join(signed, 3, 0, 2, 0 - 1);
+    then std::core::unwrap_or(prim_reach(signed, 3), 999) == 0 - 5;
+}
+
+spec "prim_reach on boundary graphs" {
+    when let one: Array[Reach] = [Reach::Unreached];
+    then std::core::unwrap_or(prim_reach(one, 1), 999) == 0;
+    when let two: Array[Reach] = [Reach::Unreached, Reach::Via { w: 3 }, Reach::Via { w: 3 }, Reach::Unreached];
+    then std::core::unwrap_or(prim_reach(two, 2), 999) == 3;
+    when let apart: Array[Reach] = [Reach::Unreached, Reach::Unreached, Reach::Unreached, Reach::Unreached];
+    then std::core::is_none(prim_reach(apart, 2));
+    then std::core::is_none(prim_reach(one, 2));
+    then std::core::is_none(prim_reach(one, 0));
+}
+
+spec join {
+    when var cells: Array[Reach] = std::array::filled(4, Reach::Unreached);
+    when join(cells, 2, 0, 1, 6);
+    then weight_or(std::array::get(cells, 1), 0 - 1) == 6;
+    then weight_or(std::array::get(cells, 2), 0 - 1) == 6;
+    then weight_or(std::array::get(cells, 0), 0 - 1) == 0 - 1;
+}
+
+spec improves {
+    then improves(Reach::Unreached, 100);
+    then improves(Reach::Via { w: 5 }, 4);
+    then improves(Reach::Via { w: 5 }, 5) == false;
+}
+
+spec weight_or {
+    then weight_or(Reach::Via { w: 0 - 7 }, 0) == 0 - 7;
+    then weight_or(Reach::Unreached, 42) == 42;
+}
+
+spec closest {
+    when let keys: Array[Reach] = [Reach::Via { w: 0 }, Reach::Via { w: 7 }, Reach::Via { w: 2 }];
+    then closest(keys, [true, false, false]) == 2;
+    when let sparse: Array[Reach] = [Reach::Unreached, Reach::Via { w: 7 }, Reach::Unreached];
+    then closest(sparse, [false, false, false]) == 1;
+    then closest(sparse, [false, true, false]) == 0 - 1;
+}

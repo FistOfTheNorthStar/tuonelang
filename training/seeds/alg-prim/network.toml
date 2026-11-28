@@ -1,0 +1,29 @@
+task = """
+Write a complete, self-checking program around Prim's algorithm: it \
+generates a network, builds a minimum spanning tree, proves the tree \
+minimal, and exits with its weight. Use \
+`struct Net { n: Int, a: Array[Int], b: Array[Int], w: Array[Int] }` and \
+`struct Incidence { first: Array[Int], ids: Array[Int] }`. Write \
+`lcg_next(take state: Int) -> Int` (`(state * 1103515245 + 12345) % 2147483648`), \
+`random_net(take n: Int, take seed: Int) -> Net` (a path plus random \
+extra edges, weights 1 to 20), `incidence(in g: Net) -> Incidence`, a \
+4-ary heap `quad_push(mut keys: Array[Int], mut items: Array[Int], take k: Int, take item: Int) -> ()` \
+and `quad_pop(mut keys: Array[Int], mut items: Array[Int]) -> Int`, \
+`prim_tree(in g: Net, in inc: Incidence) -> Array[Int]` (parents from \
+root 0, -1 for the root and unreachable vertices, empty when `n` is 0), \
+`lightest(in g: Net, take u: Int, take v: Int) -> Int`, \
+`tree_weight(in g: Net, in parent: Array[Int]) -> Int`, \
+`subtree_mask(in parent: Array[Int], take top: Int) -> Array[Bool]`, \
+`cut_ok(in g: Net, in parent: Array[Int], take child: Int) -> Bool` and \
+`verify(in g: Net, in parent: Array[Int], take claimed: Int) -> Bool`. \
+`main` runs on `random_net(14, 2026)` and exits with the tree weight, \
+44, or 255 if verification fails."""
+notes = """
+Without a shared library each concern is its own function over flat \
+arrays, so the generator, heap, algorithm and checker are specced one \
+at a time, and the checker uses the cut property rather than trusting \
+the algorithm it checks. `main` is the only place the parts meet, and \
+its exit status is the program's one observable result."""
+run_exit = 44
+tier = "executable"
+difficulty = 5

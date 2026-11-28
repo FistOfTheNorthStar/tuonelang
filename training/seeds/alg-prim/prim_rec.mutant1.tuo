@@ -1,0 +1,126 @@
+/// One edge `u`-`v` of weight `w` in a singly linked edge list.
+struct EdgeNode {
+    u: Int,
+    v: Int,
+    w: Int,
+    rest: Option[Box[EdgeNode]],
+}
+
+/// A graph on `n` vertices whose edges form a boxed linked list.
+struct Graph {
+    n: Int,
+    edges: Option[Box[EdgeNode]],
+}
+
+/// The best edge found so far: `vertex` joins at weight `w`, and a
+/// negative `vertex` means none was found.
+struct Pick {
+    w: Int,
+    vertex: Int,
+}
+
+/// Prepends the edge `u`-`v` of weight `w` to the list `rest`.
+fn cons(take u: Int, take v: Int, take w: Int, take rest: Option[Box[EdgeNode]]) -> Option[Box[EdgeNode]] {
+    Some { value: std::boxed::new(EdgeNode { u: u, v: v, w: w, rest: rest }) }
+}
+
+/// The lightest edge from `node` to the end of its list with exactly one
+/// end `inside`, found by recursing down the list first; the earliest
+/// such edge wins a tie.
+fn cheapest_from(in node: EdgeNode, in inside: Array[Bool]) -> Pick {
+    let later = match node.rest {
+        Some { value } => cheapest_from(std::boxed::get(value), inside),
+        None => Pick { w: 0, vertex: 0 - 1 },
+    };
+    if inside[node.u] && inside[node.v] {
+        return later;
+    }
+    let out = if inside[node.u] {
+        node.v
+    } else {
+        node.u
+    };
+    if later.vertex < 0 || node.w <= later.w {
+        Pick { w: node.w, vertex: out }
+    } else {
+        later
+    }
+}
+
+/// Adds `remaining` more vertices to the tree marked in `inside`, one per
+/// call, and returns the weight they add, or -1 when the tree cannot grow.
+fn grow(in g: Graph, mut inside: Array[Bool], take remaining: Int) -> Int {
+    if remaining == 0 {
+        return 0;
+    }
+    let pick = match g.edges {
+        Some { value } => cheapest_from(std::boxed::get(value), inside),
+        None => Pick { w: 0, vertex: 0 - 1 },
+    };
+    if pick.vertex < 0 {
+        return 0 - 1;
+    }
+    inside[pick.vertex] = true;
+    let rest = grow(g, inside, remaining - 1);
+    if rest < 0 {
+        return 0 - 1;
+    }
+    pick.w + rest
+}
+
+/// The weight of a minimum spanning tree of `g` by Prim's algorithm in
+/// recursive form: each level of `grow` takes the lightest edge leaving
+/// the tree. Returns -1 when `g` has no vertices or is disconnected. Time
+/// O(V * E) and recursion depth O(V + E). Invariant at every call of
+/// `grow`: the `inside` vertices form a minimum spanning tree of
+/// themselves, and `remaining` vertices are still outside.
+fn prim_rec(in g: Graph) -> Int {
+    if g.n <= 0 {
+        return 0 - 1;
+    }
+    var inside = std::array::filled(g.n, false);
+    inside[0] = true;
+    grow(g, inside, g.n - 1)
+}
+
+spec prim_rec {
+    when let clrs = Graph { n: 9, edges: cons(0, 1, 4, cons(0, 7, 8, cons(1, 2, 8, cons(1, 7, 11, cons(2, 3, 7, cons(2, 5, 4, cons(2, 8, 2, cons(3, 4, 9, cons(3, 5, 14, cons(4, 5, 10, cons(5, 6, 2, cons(6, 7, 1, cons(6, 8, 6, cons(7, 8, 7, None)))))))))))))) };
+    then prim_rec(clrs) == 37;
+    when let path = Graph { n: 4, edges: cons(2, 3, 1, cons(0, 1, 1, cons(1, 2, 1, cons(0, 3, 9, None)))) };
+    then prim_rec(path) == 3;
+}
+
+spec "prim_rec on boundary graphs" {
+    then prim_rec(Graph { n: 1, edges: None }) == 0;
+    then prim_rec(Graph { n: 2, edges: cons(1, 0, 5, None) }) == 5;
+    then prim_rec(Graph { n: 2, edges: cons(0, 1, 5, cons(0, 1, 2, None)) }) == 2;
+    then prim_rec(Graph { n: 2, edges: None }) == 0 - 1;
+    then prim_rec(Graph { n: 3, edges: cons(1, 2, 4, None) }) == 0 - 1;
+    then prim_rec(Graph { n: 0, edges: None }) == 0 - 1;
+}
+
+spec cons {
+    when let list = cons(1, 2, 3, None);
+    then match list {
+        Some { value } => std::boxed::get(value).w == 3,
+        None => false,
+    };
+}
+
+spec cheapest_from {
+    when let tail = EdgeNode { u: 0, v: 2, w: 3, rest: None };
+    when let head = EdgeNode { u: 0, v: 1, w: 5, rest: Some { value: std::boxed::new(tail) } };
+    when let picked = cheapest_from(head, [true, false, false]);
+    then picked.vertex == 2;
+    then picked.w == 3;
+    when let blocked = cheapest_from(EdgeNode { u: 1, v: 2, w: 1, rest: None }, [true, false, false]);
+    then blocked.vertex == 0 - 1;
+}
+
+spec grow {
+    when let g = Graph { n: 3, edges: cons(0, 1, 6, cons(1, 2, 2, None)) };
+    when var inside: Array[Bool] = [true, false, false];
+    when let added = grow(g, inside, 2);
+    then added == 8;
+    then inside[2];
+}

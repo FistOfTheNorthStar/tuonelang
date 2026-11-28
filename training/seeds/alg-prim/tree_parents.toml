@@ -1,0 +1,22 @@
+task = """
+Using Prim's algorithm, return the parent array of a minimum spanning \
+tree rather than its weight. The graph lives in a fixed 9 x 9 matrix \
+`[Int; 81]` (cell `u * 9 + v`, `NO_EDGE` = -1 when absent) of which only \
+the first `n` vertices are used. Write \
+`connect(mut cost: [Int; 81], take u: Int, take v: Int, take w: Int) -> ()` \
+and `tree_parents(in cost: [Int; 81], take n: Int, take root: Int) -> [Int; 9]`, \
+breaking ties toward the lower vertex index. The root, unused slots and \
+unreachable vertices hold `NO_EDGE`; for `n` outside 1..9 or `root` not \
+below `n`, every slot does. Add the checkers \
+`edge_count(in parent: [Int; 9], take n: Int) -> Int`, \
+`is_spanning(in parent: [Int; 9], take n: Int, take root: Int) -> Bool` \
+(only the root lacks a parent and every vertex reaches it) and \
+`parent_weight(in cost: [Int; 81], in parent: [Int; 9], take n: Int) -> Int` \
+(the tree's weight, or `NO_EDGE` when a parent edge is not in the graph)."""
+notes = """
+A fixed `[Int; 9]` is a value that a function can return, so the parent \
+array comes back whole and the specs index it. Its size is part of the \
+type, so a graph smaller than nine vertices is an `n` parameter over the \
+same matrix rather than a smaller array."""
+tier = "executable"
+difficulty = 3
