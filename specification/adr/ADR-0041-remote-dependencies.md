@@ -110,7 +110,21 @@ util = { git = "https://git.example.org/util.git", tag = "v0.2.0" }
 json = { git = "https://git.example.org/json.git", rev = "9c1e4a7b2d3f5e6a8b0c1d2e3f4a5b6c7d8e9f01" }
 ```
 
-- `git` is the clone URL. Its scheme must be `https://` or `file://` (see D11).
+- `git` is the clone URL. It is either an `https://` URL or a **relative local
+  repository** spelled `file:<relative path>`, for example
+  `git = "file:../mirrors/util.git"` (D11).
+  - The relative path is resolved against the directory of the manifest that
+    declares it, as a `path` dependency is.
+  - The lock records it relative to the root package, through the same
+    `relative_to` that path dependencies use (D4). An absolute local path never
+    reaches the lock.
+  - Absolute `file:///…` URLs are refused.
+  - `file:` is accepted only in manifests that are already on the user's disk:
+    the root package and its path dependencies. In a manifest fetched from a
+    git package it is refused, so a remote package cannot point the user's
+    `tuo` at a repository elsewhere on their machine.
+  - This is how a local mirror is used, and how the tests in D9 avoid the
+    network without any test-only switch.
 - `tag` names a tag. It is resolved to a commit once, when the dependency is
   added or updated, and the lock pins that commit (D4).
 - `rev` is a full commit id: exactly 40 lowercase hex digits (SHA-1 object
@@ -156,10 +170,20 @@ The graph keeps the rule it already has: **one package per name**. Two
 dependents may reach the same package name only through the *same source*:
 
 - the same path (today's rule in `walk`), or
-- the same `git` URL, compared byte for byte, resolving to the same commit.
+- the same git source, which means the same lock spelling (D4): the same URL
+  byte for byte, the same request (`tag` value or `rev` value), and the same
+  resolved commit.
 
-If two dependents name one package with different URLs, different commits, or
-a path on one side and git on the other, resolution fails with a new
+The comparison is on the lock spelling, not on the commit alone. So
+`tag = "v0.2.0"` in one manifest and `rev = "<the commit v0.2.0 points at>"`
+in another is a conflict, even though both name the same commit. The package
+has one lock entry, and that entry records one request. D5 compares every
+manifest entry that names the package against that one request, so two
+spellings could never both agree with the lock. The user picks one spelling.
+
+If two dependents name one package with different URLs, different requests,
+different commits, or a path on one side and git on the other, resolution
+fails with a new
 `ResolveError::SourceConflict` that names the package, both dependents and
 both sources:
 
@@ -199,13 +223,16 @@ Fetched sources live in one per-user cache, shared by every project:
 
   ```
   <cache>/git/db/<url-key>.git/              a bare repository per URL (fetch target)
-  <cache>/git/src/<name>-<commit>/           an extracted package, read-only after creation
-  <cache>/git/src/<name>-<commit>/tdg.toml
-  <cache>/git/src/<name>-<commit>/<module root>/**/*.tuo
-  <cache>/tmp/<random>/                       staging; renamed into src/ when complete
+  <cache>/git/src/<url-key>/<name>-<commit>/            an extracted package, read-only after creation
+  <cache>/git/src/<url-key>/<name>-<commit>/tdg.toml
+  <cache>/git/src/<url-key>/<name>-<commit>/<module root>/**/*.tuo
+  <cache>/tmp/<random>/                                   staging; renamed into src/ when complete
   ```
 
-  `<url-key>` is the first 32 hex digits of the SHA-256 of the URL bytes. No
+  `<url-key>` is the first 32 hex digits of the SHA-256 of the URL bytes (for
+  a `file:` source, of the absolute repository path it resolved to). Putting
+  it in the `src/` path means two URLs that serve the same commit id never
+  share an extraction. No
   part of the URL text becomes a path component. `<name>` is a validated
   `PackageName` and `<commit>` is validated hex, so every directory name in the
   cache is drawn from `[a-z0-9_-]`.
@@ -251,18 +278,25 @@ dependencies = []
 
 (The commit and checksum are illustrative.)
 
-- `<url>` is the manifest's `git` value exactly as written, which is already
-  committed and shared. It is not normalised, so the lock never depends on a
-  normalisation rule that could change.
+- For an `https://` source, `<url>` is the manifest's `git` value exactly as
+  written, which is already committed and shared. It is not normalised, so the
+  lock never depends on a normalisation rule that could change.
+- For a `file:` source, `<url>` is `file:` followed by the repository's path
+  relative to the root package, computed by `relative_to`, for example
+  `git+file:../mirrors/util.git#<commit>`. That is the same rule that keeps
+  `path+` sources portable.
 - `?tag=` records what the manifest asked for, so a build can tell that the
   manifest and the lock still agree (D5). `#<commit>` records what it
   resolved to.
-- `checksum` is computed exactly as today (D7).
+- `checksum` covers the module names and text, as today, plus the package's
+  `tdg.toml` (D7).
 - The parser splits on the last `#` and the first `?` after `git+`. D11
   refuses `?` and `#` in URLs, so the split is unambiguous.
 
 **Why it stays byte-identical across machines.** Every field comes from the
-committed manifest, the commit id or the content hash. No cache path appears,
+committed manifest, the commit id or the content hash. A `file:` source is
+spelled relative to the root package, so no absolute local path appears
+either. No cache path appears,
 because the cache location is a property of the machine, not the graph. No
 timestamp, fetch time or git version appears. Entries stay in name order
 through `Lockfile::new`, and `Lockfile::to_toml` is unchanged.
@@ -296,7 +330,7 @@ the lock entry, then look in the cache:
 
 | Situation | Network | Result |
 |---|---|---|
-| Lock agrees with the manifest and `<cache>/git/src/<name>-<commit>` exists | none | builds from the cache |
+| Lock agrees with the manifest and `<cache>/git/src/<url-key>/<name>-<commit>` exists | none | builds from the cache |
 | Lock agrees, the commit is in the bare repository but not extracted | none | extracts from `db/`, then builds |
 | Lock agrees, the commit is not in the cache | fetches that exact commit | builds, or the fetch error below |
 | The dependency has no lock entry (first resolution) | fetches, resolves the tag | writes the new entry |
@@ -364,10 +398,27 @@ tuo update <name>                               [--manifest <dir>]
 
 ### D7 — Refusing drifted bytes
 
-The checksum is taken over **the same module names and text as today**:
-`checksum_of` over the `ModuleSource` list that `load_modules` reads from the
-extracted directory. A git package and a path package with identical sources
-have identical checksums.
+For a git package, the checksum is taken over **the same module names and
+text as today, plus the package's manifest**. It is `checksum_of` over the
+`ModuleSource` list that `load_modules` reads from the extracted directory,
+with one extra leading entry: the name `<name>/tdg.toml` and the manifest's
+exact bytes, in the same NUL-separated framing.
+
+The manifest has to be covered because it carries the package's dependency
+edges. Without it, a cached `tdg.toml` edited to add a dependency would pass
+the drift check, and the new dependency would then be fetched and locked as a
+first resolution (D5) without anyone reviewing it. With it, any change to the
+manifest is drift, and the sentence in D11 holds: only bytes that hash to the
+locked checksum are compiled or followed.
+
+Path packages keep today's checksum, which covers modules only. Changing it
+would make every committed path-only lock fail as drift. A path package's
+`tdg.toml` is therefore not covered today, and this ADR does not change that.
+Path packages are the user's own files, so a manifest edit there is an edit
+the user made. Covering them too is Q8. As a result, a git package and a path
+package with identical sources have different checksums. That is harmless,
+because a checksum is only ever compared against the same package's lock
+entry.
 
 `verify_against_lock` changes in one way, and keeps one behaviour:
 
@@ -401,9 +452,12 @@ The root exemption is unchanged. A git package is never the root.
   collision-resistant identity for untrusted content. It also covers files the
   compiler never reads, so it says nothing more about what was compiled. The
   commit id names the bytes, and the SHA-256 checksum verifies them.
-- **Hashing the whole extracted tree.** It would add files the compiler never
-  reads, and make the git checksum differ from the path checksum for the same
-  sources.
+- **Hashing every file in the commit's tree.** It would add files the compiler
+  never reads, such as a README, so an unrelated edit upstream would show up
+  as drift. The extraction is exactly the manifest and the modules (D3), and
+  those are exactly what the checksum covers.
+- **Modules only, as for path packages.** It leaves the dependency edges
+  unverified, as described above.
 
 ### D8 — The fetching seam
 
@@ -418,12 +472,24 @@ The commands, each argument its own `Command::arg`:
 
 ```
 git init --quiet --bare <cache>/git/db/<url-key>.git
-git --git-dir=<db> fetch --quiet --no-tags -- <url> refs/tags/<tag>:refs/tags/<tag>   (tag)
+git --git-dir=<db> fetch --quiet --no-tags -- <url> +refs/tags/<tag>:refs/tags/<tag>  (tag)
 git --git-dir=<db> fetch --quiet --no-tags -- <url> <commit>                         (rev)
 git --git-dir=<db> rev-parse --verify --end-of-options <ref>^{commit}
 git --git-dir=<db> ls-tree -r -z --full-tree <commit>
 git --git-dir=<db> cat-file --batch                                               (blobs on stdin)
 ```
+
+`<url>` is the validated `https://` URL, or, for a `file:` source, the
+absolute repository path it resolved to. It is always a single argument after
+`--`. The tag refspec starts with `+`, so `tuo update` can follow a tag that
+moved upstream. The bare repository's copy of the tag is only a fetch target,
+and what a build compiles is still decided by the commit in the lock.
+
+Fetching a bare commit by `rev` needs the server to allow fetch-by-commit-id.
+Most hosts allow it over git's protocol v2, but not every self-hosted server
+does. When a server refuses, the fetch fails with the D5 error, and git's
+stderr says the server would not serve that object. There is no fallback to
+cloning everything, and the user can switch to a `tag`.
 
 `git` never writes a working tree. `fetch.rs` reads the `ls-tree` listing,
 keeps `tdg.toml` and the `.tuo` blobs under the manifest's module root,
@@ -433,8 +499,11 @@ process, and writes the files itself into the staging directory. That makes
 
 Every invocation clears the environment down to `PATH` and `HOME` and sets
 `GIT_TERMINAL_PROMPT=0`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`
-and `-c protocol.allow=never -c protocol.https.allow=always
--c protocol.file.allow=always`. User and system git configuration cannot then
+and `-c protocol.allow=never -c protocol.https.allow=always`. A `file:`
+source adds `-c protocol.file.allow=always` to that one invocation only. Each
+`fetch` runs under a wall-clock timeout (Q7), and when the timeout expires the
+process is killed and the fetch is the D5 error. User and system git
+configuration cannot then
 add helpers, hooks or transports. HTTPS credentials are therefore unavailable,
 so private repositories are an open question (Q3).
 
@@ -466,7 +535,9 @@ them across two crates is how a validation step gets skipped.
 - **Integration tests** build a **local git repository fixture**: `git init`
   in a fresh directory under the test's `TMPDIR`, commits made with fixed
   `GIT_AUTHOR_DATE`, `GIT_COMMITTER_DATE`, name and email so the commit ids are
-  the same on every run, and dependencies spelled with `file://` URLs.
+  the same on every run, and dependencies spelled as relative `file:`
+  sources (D1), so the fixture's locks are byte-identical wherever the test
+  runs.
   `TUO_CACHE_DIR` points at a per-test directory. They cover a cold fetch, a
   warm build that starts no `git` process, a tag moved upstream (the build
   keeps the locked commit and `tuo update` moves it), a tampered cache file
@@ -487,7 +558,7 @@ them across two crates is how a validation step gets skipped.
 - **Tests against a public host.** They are flaky and slow, and the gate has no
   network.
 - **A smart-HTTP git server in the test.** It needs `git http-backend` or a
-  reimplementation of the protocol, for no coverage the `file://` fixture lacks.
+  reimplementation of the protocol, for no coverage the `file:` fixture lacks.
 
 ### D10 — Benchmark and measurement plan
 
@@ -495,7 +566,7 @@ The harness is an ignored integration test, `crates/tuo-cli/tests/package_bench.
 run with `cargo test --release -p tuo-cli --test package_bench -- --ignored`.
 It cannot live in `tuo-bench`, because `tuo-bench` and `tuo-package` are both
 layer 110. It generates a graph of N packages (N = 1, 10, 50), each with 20
-modules of 200 lines, once as path dependencies and once as `file://` git
+modules of 200 lines, once as path dependencies and once as `file:` git
 dependencies with the same sources.
 
 | Scenario | Measures | Baseline |
@@ -521,15 +592,22 @@ stage that changes resolution re-runs the table.
 
 **What is trusted.**
 
-- The **lock's checksum** is the trust anchor. Once a dependency is locked,
-  only bytes that hash to the locked SHA-256 are compiled.
+- The **lock's checksum** is the trust anchor. Once a git dependency is
+  locked, only bytes that hash to the locked SHA-256 are compiled or followed.
+  The checksum covers the package's modules and its `tdg.toml` (D7), so
+  neither its code nor its dependency edges can change without a
+  `ChecksumMismatch`. Path packages are different: their checksum covers
+  modules only, as today, so a path package's own `tdg.toml` stays outside
+  the lock (Q8).
 - The **first fetch is trust on first use.** `tuo add`, `tuo update` and a
   first resolution with no lock entry (D5) accept whatever the URL serves and
   lock it. The user reviews that change like any
   other diff to `tdg.lock`. This ADR does not add signatures (Q5).
 - The **transport** is HTTPS through git, with the system's certificate store.
   It protects the first fetch from a network attacker. It is not relied on
-  after that.
+  after that. A `file:` source has no transport. It reads a repository on the
+  user's own disk, which is trusted exactly as much as a `path` dependency is,
+  and D1 accepts it only from manifests that are already on that disk.
 - The **host `git` binary** is trusted as much as `cc` is: it is the user's own
   tool. Its configuration is not trusted (D8).
 - **Fetched sources are not trusted.** They are compiled like any other
@@ -542,33 +620,48 @@ and `tuo add`, so the lock cannot carry a value the manifest would refuse.
 
 - **Package names.** `PackageName` (`[a-z][a-z0-9_]*`), unchanged. It is the
   only user text used in a cache path.
-- **URLs.** They must start with `https://` or `file://`. They are refused if
+- **URLs.** They must start with `https://` or `file:`. They are refused if
   they contain whitespace, control characters, `"`, `\`, `?`, `#` or `::`
   (git's `ext::` and `fd::` remote-helper syntax). A URL can never start with
   `-`, because the scheme check comes first, and it is also passed after `--`.
-  `http://`, `git://`, `ssh://`, scp-style `host:path` and every other scheme
-  are refused (Q3). The URL never becomes a path component (D3).
+  `http://`, `git://`, `ssh://`, scp-style `host:path`, absolute `file:///`
+  and every other scheme are refused (Q3). A `file:` source must be a
+  relative path, and it is refused in any manifest fetched from a git
+  package (D1). The URL never becomes a path component (D3).
 - **Tags.** `[A-Za-z0-9._/-]+`, not starting with `-`, `/` or `.`, with no
   `..`, no `//`, no `@{` and not ending in `/` or `.lock`. That is a subset of
   `git check-ref-format`, checked in Rust before `git` sees it.
 - **Revs.** 40 or 64 lowercase hex digits, nothing else.
 - **Tree entries.** From `ls-tree -z`, only mode `100644` and `100755` blobs
-  are extracted. Mode `120000` (symlink) and `160000` (submodule) entries
-  under the module root are an error, not skipped, so a package cannot depend
-  on a file that silently disappears. Each path is split on `/` and refused if
+  are extracted. The rules below apply to every entry that is extracted or
+  read, which means the top-level `tdg.toml` as well as everything under the
+  module root. A `tdg.toml` entry, or an entry under the module root, of mode
+  `120000` (symlink) or `160000` (submodule) is an error, not skipped, so a
+  package cannot depend on a file that silently disappears. Each path is split on `/` and refused if
   it is absolute, empty, has a `.` or `..` component, a component containing
   `\`, NUL or a control character, or a component starting with `-`. It is
   then joined onto the staging directory one validated component at a time,
   and the result must still start with the staging directory.
 - **Writes.** Files are created with `create_new`, so an existing file or a
-  symlink planted in the staging directory is an error. The staging directory
+  symlink planted in the staging directory is an error. On a case-insensitive
+  or normalising filesystem (macOS, Windows), two entries that differ only in
+  case or Unicode normalisation would land on one file. `fetch.rs` refuses
+  such a pair by name before writing, comparing the case-folded and
+  NFC-normalised spellings, so the error is deliberate rather than a side
+  effect of `create_new`. The staging directory
   is created fresh with a random name. Extracted files are made read-only.
 - **No shell.** Every process is `Command::new("git")` with separate
-  arguments. There is no `sh -c`, no string interpolation into a command line,
-  and no argument that comes from a dependency's own files.
+  arguments. There is no `sh -c` and no string interpolation into a command
+  line. The only argument that can come from a dependency's own files is the
+  URL of a transitive git dependency, read from a fetched `tdg.toml`. It goes
+  through the same URL validator, and it is passed as one argument after
+  `--`.
 - **Resource limits.** A blob larger than 16 MiB, or a package larger than
-  256 MiB in total, is refused, so a hostile repository cannot fill the disk
-  through the cache.
+  256 MiB in total, is refused when it is extracted. The `git fetch` into
+  `db/` comes before extraction, and git offers no size cap on a fetch. So it
+  is bounded only by the fetch timeout (D8), and a hostile repository can use
+  disk in `db/` until that timeout expires. This ADR accepts that and records
+  it in Q7.
 
 **What a checksum mismatch does.** It is a hard error (D7). There is no
 fallback to another commit or cache entry, no automatic lock update and no
@@ -639,7 +732,16 @@ These are the author's to decide before Stage A starts.
   right on macOS too, or should macOS use `~/Library/Caches/tuo`? Is an
   environment variable enough, or is a `--cache-dir` flag wanted too?
 - **Q7 — Limits.** Are 16 MiB per file and 256 MiB per package the right
-  limits?
+  limits? What should the fetch timeout be? 300 seconds is the proposed
+  default. Is a timeout enough to bound the bare repository, or is a size
+  check on `db/` after each fetch wanted too?
+- **Q8 — Path manifests in the checksum.** Should a later change also cover a
+  path package's `tdg.toml` in its checksum, accepting that every committed
+  lock then reports drift once and has to be regenerated?
+- **Q9 — Trust on first use in a plain build.** A build fetches and locks a
+  git dependency that has no lock entry (D5). Should `build`, `run` and `test`
+  refuse an unlocked git dependency instead, and leave the first fetch to
+  `tuo add` and `tuo update`?
 
 ## Consequences
 
