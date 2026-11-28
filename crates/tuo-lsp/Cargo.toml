@@ -18,5 +18,9 @@ tuo-db.workspace = true
 tuo-resolve.workspace = true
 tuo-types.workspace = true
 tuo-compiler.workspace = true
+# `Analysis` loads the standard-library modules an open document names
+# (`tuo_stdlib::referenced_by`, ADR-0038), as the agent session does. The
+# stdlib is a layer-90 catalog crate consumed as input, below this crate.
+tuo-stdlib.workspace = true
 serde.workspace = true
 serde_json.workspace = true

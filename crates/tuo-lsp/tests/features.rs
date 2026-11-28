@@ -131,7 +131,7 @@ fn rename_rewrites_declaration_and_uses() {
         .expect("rename produces an edit");
     let changes = &edit.document_changes;
     assert_eq!(changes.len(), 1, "one file changes");
-    assert_eq!(changes[0].uri, "lib.tuo");
+    assert_eq!(changes[0].text_document.uri, "lib.tuo");
     assert!(
         changes[0].edits.iter().all(|e| e.new_text == "plus"),
         "every edit inserts the new name"
@@ -271,4 +271,42 @@ fn navigate_from_spec_to_its_target_function() {
         .expect("the spec targets a function");
     // It lands on `add`'s declaration (line 0).
     assert_eq!(target.range.start.line, 0);
+}
+
+#[test]
+fn a_standard_library_call_needs_no_import() {
+    // `std::core::abs` is loaded from the catalog because the document names
+    // it (ADR-0038); no copy and no `import` are needed.
+    let mut analysis = Analysis::new();
+    analysis.set_document(
+        "abs.tuo",
+        "fn main() -> Int {\n    std::core::abs(0 - 3)\n}\n",
+    );
+    assert_eq!(
+        analysis.diagnostics("abs.tuo"),
+        Vec::new(),
+        "a call into the standard library resolves"
+    );
+}
+
+#[test]
+fn closing_a_document_drops_its_declarations() {
+    let mut analysis = Analysis::new();
+    analysis.set_document("helper.tuo", "fn helper() -> Int {\n    1\n}\n");
+    analysis.set_document("main.tuo", "fn main() -> Int {\n    helper()\n}\n");
+    assert!(
+        analysis.diagnostics("main.tuo").is_empty(),
+        "helper resolves while its document is open"
+    );
+    analysis.close_document("helper.tuo");
+    assert_eq!(
+        analysis.file_of("helper.tuo"),
+        None,
+        "the document is closed"
+    );
+    let diagnostics = analysis.diagnostics("main.tuo");
+    assert!(
+        diagnostics.iter().any(|d| d.code.starts_with('R')),
+        "the call to the closed document's function no longer resolves: {diagnostics:?}"
+    );
 }
