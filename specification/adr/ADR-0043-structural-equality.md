@@ -507,15 +507,15 @@ the `then` clause for a direct comparison and the function's span otherwise.
 `==` has no spec-specific rule today in either the checker or the
 interpreter.
 
-### Finding 5: the benchmark runs write it 24 times, and 4 of those first turns check
+### Finding 5: the benchmark runs write it 25 times, and 5 of those first turns check
 
 Method: for each of the seven runs in `benchmarks/llm/codegen/results/core/`,
 take the first turn's recorded `output` for each of its 55 task runs. Strip
 `//` comments, split the source into `then … ;` statements, and count a task
 run **once** if any of its `then` statements compares with `==`/`!=` to an
 array literal (`== [`, or a `then` that starts with `[`), and separately if
-any compares to an aggregate literal (`Some`, `None`, `Ok`, `Err`, or a
-capitalized `Name {` / `Type::Variant {`). Comparisons outside `then`
+any compares to an aggregate literal (`Some`, `None`, `Ok`, `Err`, a
+capitalized `Name {`, or a `Type::Variant` path with or without `{`). Comparisons outside `then`
 statements are counted with the same patterns. The script, run as `python3
 count.py benchmarks/llm/codegen/results/core` from the repository root:
 
@@ -525,7 +525,7 @@ import glob, json, os, re, sys
 
 THEN = re.compile(r'\bthen\b([^;]*);')
 ARRAY = re.compile(r'(==|!=)\s*\[|\bthen\s*\[')
-AGGREGATE = re.compile(r'(==|!=)\s*(Some\b|None\b|Ok\b|Err\b|[A-Z]\w*(::[A-Z]\w*)?\s*\{)')
+AGGREGATE = re.compile(r'(==|!=)\s*(Some\b|None\b|Ok\b|Err\b|[A-Z]\w*::[A-Z]\w*|[A-Z]\w*\s*\{)')
 
 def strip_comments(src):
     return '\n'.join(line.split('//')[0] for line in src.splitlines())
@@ -552,14 +552,14 @@ for path in sorted(glob.glob(os.path.join(sys.argv[1], '*.json'))):
 |---|---|---|---|---|
 | qwen3:4b before, primed | 2 (`evens-up-to`, `range-sum/while-index`) | 0 | 0 | 1 (`range-sum/while-index`) |
 | qwen3:4b after, primed | 1 (`grade-report`) | 2 (`first-even`, `parse-digit`) | 0 | 1 (`grade-report`) |
-| gemma4 before, primed | 7 (`digits-reversed`, `evens-up-to`, `grade-report`, `prefix-sums`, `range-sum` ×3) | 4 (`first-even`, `parse-digit`, `repair-option-payload`, `safe-div`) | 0 | 1 (`safe-div`) |
-| gemma4 after, primed | 4 (`digits-reversed`, `grade-report`, `prefix-sums`, `range-sum`) | 4 (same four) | 0 | 1 (`safe-div`) |
+| gemma4 before, primed | 7 (`digits-reversed`, `evens-up-to`, `grade-report`, `prefix-sums`, `range-sum` ×3) | 5 (`first-even`, `parse-digit`, `repair-option-payload`, `safe-div`, `traffic-light`) | 0 | 2 (`safe-div`, `traffic-light`) |
+| gemma4 after, primed | 4 (`digits-reversed`, `grade-report`, `prefix-sums`, `range-sum`) | 4 (the first four of gemma4 before) | 0 | 1 (`safe-div`) |
 | qwen3:4b before, unprimed | 0 | 0 | 0 | 0 |
 | gemma4 before, unprimed | 0 | 0 | 0 | 0 |
 | gemma4 after, unprimed | 0 | 0 | 0 | 0 |
 
-No task run hits both columns, so the per-run totals are 2, 3, 11, 8, 0, 0
-and 0: 24 first turns in all, every one of them primed. The array column
+No task run hits both columns, so the per-run totals are 2, 3, 12, 8, 0, 0
+and 0: 25 first turns in all, every one of them primed. The array column
 matches ADR-0040 Finding 2's last column ("Spec compares to an array
 literal": 2, 1, 7, 4, 0, 0, 0) run for run. The statement-level split matters
 for that match: gemma4's `grade-report` spreads its `then` over several lines
@@ -573,16 +573,39 @@ types. `parse-digit` is counted as an aggregate comparison although it writes
 separate mistake.
 
 The last column comes from running each counted first turn through `tuo check`
-and `tuo verify` at `4bd88ee`. Twenty of the 24 fail `check` for other reasons
+and `tuo verify` at `4bd88ee`. Twenty of the 25 fail `check` for other reasons
 first (`P0001`/`P0002` parse errors, `R0002`/`R0003`, `T0001`, `T0004`, the `T0024`
-method call). The four that check are exactly the ones that reach the gap in
+method call). The five that check are exactly the ones that reach the gap in
 Finding 3. Each fails its spec with `trap internal: the verifier should have
 rejected this MIR`: gemma4's `safe-div` (both runs, four traps each),
+gemma4 before's `traffic-light` (`then next(Light::Red) == Light::Green;`,
+three traps),
 qwen3:4b's `grade-report` (one trap; its `class_average` spec also fails on
 its own arithmetic, expecting 95 for an average of 75), and qwen3:4b's
-`range-sum/while-index` (two traps). So the direct comparison costs at most
-one first turn per primed run today. The other twenty would only reach it
+`range-sum/while-index` (two traps). So the direct comparison costs one or
+two first turns per primed run today. The other twenty would only reach it
 once their own errors were fixed.
+
+A compiler-backed pass over the same runs confirms these five and finds no
+others. It takes **turns 0 and 1** of every task run (the turns Repair@1
+reads), appends the task's own specs as `tuo bench report` does
+(`assemble` in `crates/tuo-codegen-bench/src/evaluate.rs`), runs `tuo check`,
+and on a pass runs `tuo verify` and looks for the internal trap. With the
+task's specs appended, the trap is the only failure in every flagged turn
+except qwen3:4b's `grade-report`. The flagged turns are:
+
+| Run | Turn 0 | Turn 1 |
+|---|---|---|
+| qwen3:4b before, primed | `range-sum/while-index` | `evens-up-to` |
+| qwen3:4b after, primed | `grade-report` (also fails `class_average`) | `first-even` |
+| gemma4 before, primed | `safe-div`, `traffic-light` | `safe-div`, `traffic-light` |
+| gemma4 after, primed | `safe-div` | `safe-div` |
+| the three unprimed runs | none | none |
+
+The task specs come from `tasks/core-tasks.json` (`tasks[].task.specs`).
+Reading the flagged turns' own aggregate specs by hand, each one states the
+values its function returns. So the trap is all that stands between each of
+them and a pass, which is what the Benchmark plan's predictions rely on.
 
 ### Finding 6: in the committed tree, only recorded training attempts reach the gap
 
@@ -593,7 +616,9 @@ the compiler instead. For every one of the 1,265 committed `.tuo` files
 below reads `tuo debug mir` and reports every `eq`/`ne` whose operands are
 not scalars. It types each operand from the function's parameter and `let`
 declarations, follows index projections to the element type, and treats a
-comparison with a constant as scalar. That covers every function a native
+comparison with a bare `const` operand as scalar. MIR always puts an
+aggregate literal (`Shape::Dot`, `Point { … }`, `[1, 2]`) in a typed
+temporary first, so those literals are still caught. That covers every function a native
 build compiles. Specs are not in that dump, so the script also runs `tuo
 verify` and reports the file if the output contains Finding 3's internal
 trap. Run from the repository root as `python3 tree_eq.py target/debug/tuo`.
@@ -809,10 +834,16 @@ scalar `==` is not.
   type `Map[I64, I64]`, which `==` does not compare`. No new code is
   proposed. `T0006` already means "operation not supported for a type", and a
   second code would split one condition in two.
-- **A type parameter.** `==` on a bare `T` is accepted today (Finding 1).
-  This ADR does not change that, and it adds nothing for `T: Eq` (D8).
-  Open question 3 recommends refusing it once Stage A makes the checker list
-  what it accepts.
+- **A bare type parameter** becomes refused. `==` on an unbounded `T` is
+  accepted today (Finding 1), but D1 cannot say whether `T` is comparable.
+  Its meaning would depend on the instantiation, and an instantiation at
+  `Map` or at a function type would get past the checker. Stage A refuses it
+  with **`T0006`**, reused, plus one new help line: `= help: comparing
+  generic values waits on ADR-0032's `T: Eq` bound`. Nothing is added for
+  `T: Eq` (D8). No committed stdlib or example generic function uses `==` on
+  its parameter (`crates/tuo-stdlib/src/std/*.tuo`, `examples/`), and
+  Finding 6 found no such comparison in any `.tuo` that checks, so nothing in
+  the tree breaks.
 
 ### D5: different types are a type error; different lengths are `false`
 
@@ -894,14 +925,6 @@ question 1 settles what happens then.
    ADR** (`T0006`, as in D4) and admit it in a later stage, once Stage B's
    glue exists and can be given the out-of-line form. `Shared`/`Weak` values
    are not lowered at all yet (ADR-0028 Stage C), so they stay refused.
-3. **`==` on a bare type parameter.** Today it checks, and it runs in the
-   interpreter at `Int` (Finding 1). Under D1 its meaning depends on the
-   instantiation, and an instantiation at `Map` would get past the checker.
-   The recommendation is to **refuse it with `T0006` in Stage A**, with a help
-   line saying that comparing generic values waits on ADR-0032's `T: Eq`. No
-   committed stdlib or example generic function uses `==` on its parameter
-   (`crates/tuo-stdlib/src/std/*.tuo`, `examples/`), so nothing in the tree
-   breaks.
 
 ## Staging
 
@@ -1004,34 +1027,44 @@ The predictions below are fixed before implementation.
 
    The outputs are
    fixed, so any delta comes from the rule alone. The baseline is the rescore
-   at `4bd88ee`, in first turns of 55:
+   at `4bd88ee`, as task runs out of 55:
 
-   | Run | Check@1 | SpecPass@1 | Predicted SpecPass@1 after Stage A |
-   |---|---|---|---|
-   | qwen3:4b before, primed | 28 (50.9%) | 27 (49.1%) | **28** (`range-sum/while-index`) |
-   | qwen3:4b after, primed | 39 (70.9%) | 38 (69.1%) | 38 (`grade-report` still fails `class_average`) |
-   | gemma4 before, primed | 24 (43.6%) | 20 (36.4%) | **21** (`safe-div`) |
-   | gemma4 after, primed | 24 (43.6%) | 22 (40.0%) | **23** (`safe-div`) |
-   | qwen3:4b before, unprimed | 7 (12.7%) | 7 (12.7%) | 7 |
-   | gemma4 before, unprimed | 5 (9.1%) | 5 (9.1%) | 5 |
-   | gemma4 after, unprimed | 5 (9.1%) | 5 (9.1%) | 5 |
+   | Run | Check@1 | SpecPass@1 | Repair@1 | Predicted SpecPass@1 | Predicted Repair@1 |
+   |---|---|---|---|---|---|
+   | qwen3:4b before, primed | 28 (50.9%) | 27 (49.1%) | 33 (60.0%) | **28** (`range-sum/while-index`) | **35** (`range-sum/while-index`, `evens-up-to`) |
+   | qwen3:4b after, primed | 39 (70.9%) | 38 (69.1%) | 43 (78.2%) | 38 (`grade-report` still fails `class_average`) | **44** (`first-even`) |
+   | gemma4 before, primed | 24 (43.6%) | 20 (36.4%) | 26 (47.3%) | **22** (`safe-div`, `traffic-light`) | **28** (`safe-div`, `traffic-light`) |
+   | gemma4 after, primed | 24 (43.6%) | 22 (40.0%) | 25 (45.5%) | **23** (`safe-div`) | **26** (`safe-div`) |
+   | qwen3:4b before, unprimed | 7 (12.7%) | 7 (12.7%) | 10 (18.2%) | 7 | 10 |
+   | gemma4 before, unprimed | 5 (9.1%) | 5 (9.1%) | 17 (30.9%) | 5 | 17 |
+   | gemma4 after, unprimed | 5 (9.1%) | 5 (9.1%) | 17 (30.9%) | 5 | 17 |
 
-   Predicted delta: **+1 SpecPass@1 in three primed runs and 0 elsewhere**,
-   which is the four first turns of Finding 5 that check today, minus the one
-   whose spec is wrong anyway. **Check@1 does not move** in any run: the 4
-   checking turns already check, and the other 20 fail for unrelated
-   reasons. Check@1 could fall only if a first turn that checks today
-   compares a function value, a box, a map-holding aggregate or a bare type
-   parameter, which Stage A newly refuses. Finding 5's search does not look
-   for those, so the rescore names any such turn, and each one counts against
-   the prediction. Stage B changes no rescore, because `bench report`
+   Predicted delta:
+   - **SpecPass@1: +1, +0, +2 and +1 in the four primed runs, and 0 in the
+     unprimed ones.** That is the five first turns of Finding 5 that check
+     today, minus `grade-report`, whose own `class_average` spec is wrong.
+   - **Repair@1: +2, +1, +2 and +1 in the primed runs, and 0 in the unprimed
+     ones.** These are the flagged turn-0 and turn-1 task runs of Finding 5's
+     compiler-backed pass, again without `grade-report`. Repair@1 is "fully
+     passed within one repair turn" (`passed_within_repairs(1)` in
+     `crates/tuo-codegen-bench/src/harness.rs`). None of these task runs
+     passes turn 0 or turn 1 today, so each one is a gain.
+   - **Check@1 does not move** in any run. The five checking first turns
+     already check, and the other 20 fail for unrelated reasons. Check@1
+     could fall only if a first turn that checks today compares a function
+     value, a box, a map-holding aggregate or a bare type parameter, which
+     Stage A newly refuses. Finding 5's search does not look for those, so
+     the rescore names any such turn, and each one counts against the
+     prediction.
+
+   Stage B changes no rescore, because `bench report`
    runs specs in the interpreter. Stage C's brief changes no recorded output.
    So the rescore after Stage C must equal the one after Stage A, and a
    difference means the brief or a later change moved something.
    Then take one fresh primed run of each model with the Stage C brief, and
    report how many `then` aggregate comparisons it writes and how many of them
    pass. That figure is reported as measured, with no target.
-2. **What counts as success.** The three predicted gains appear, and **no
+2. **What counts as success.** Every predicted gain in item 1 appears, and **no
    task gets worse**: no (task, variant) in any of the seven runs loses
    Parse@1, Check@1, SpecPass@1 or Repair@1 against the `4bd88ee` baseline,
    and the fresh primed runs lose no task their predecessors passed. A
@@ -1058,6 +1091,10 @@ The predictions below are fixed before implementation.
 - A program that compared function values now fails to check where Cranelift
   used to run it. That is a narrowing, and deliberate: the three engines
   never agreed on it.
+- `==` on a bare type parameter (`fn same[T](in a: T, in b: T) -> Bool { a
+  == b }`) is refused with `T0006` (D4), although it checks today and runs in
+  the interpreter at `Int`. This is a second deliberate narrowing. Generic
+  code compares concrete instantiations or waits for ADR-0032's `T: Eq`.
 - A third kind of compiler-emitted glue joins drop and deep copy. It is built
   from existing MIR only, so the runtime and ABI do not change and no ABI
   version bump is needed.
