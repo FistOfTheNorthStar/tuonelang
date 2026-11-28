@@ -34,7 +34,7 @@ remains in version control).
 
 ### Q-0001: Surface syntax for `spec` (`given`/`when`/`then`)
 
-- **Status:** open
+- **Status:** under discussion (→ [ADR-0044](adr/ADR-0044-spec-surface-syntax.md))
 - **Area:** lexical / tooling
 - **Constitution ref:** §27
 - **Question:** What is the exact concrete syntax of a `spec` block? The
