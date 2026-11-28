@@ -252,10 +252,14 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   `wrapping_add`/`wrapping_sub`/`wrapping_mul` and `rotate_left`/
   `rotate_right` (generic over the integer type, a rotation's amount its own
   integer type; each one instruction on both backends — MIR's
-  `BinOp::Wrapping*`/`Rotate*` — and the only builtins a `#[constant_time]`
-  function may call) and `checked_add`/`checked_sub`/`checked_mul` returning
-  `Option[T]` (an overflow predicate, `BinOp::*Overflows`, branched on in MIR,
-  computed from the same flag the trapping operator guards on);
+  `BinOp::Wrapping*`/`Rotate*`), `checked_add`/`checked_sub`/`checked_mul`
+  returning `Option[T]` (an overflow predicate, `BinOp::*Overflows`, branched
+  on in MIR, computed from the same flag the trapping operator guards on), and
+  `saturating_add`/`saturating_sub`/`saturating_mul` (MIR's
+  `BinOp::Saturating*`, the exact result clamped to the type's range, never
+  trapping, selected branchlessly on that same flag); the wrapping, rotating
+  and saturating eight are the only builtins a `#[constant_time]` function may
+  call, each disassembly-pinned branch-free on both backends;
   `std::sha512`, `std::bits`, and `std::str::parse_int` are built on them and
   the lab's `wrapping-add64` workload runs at C's speed;
   and — since ADR-0028 Stage B — **`Box[T]` values**: `std::boxed::new`/`get`

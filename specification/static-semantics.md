@@ -480,7 +480,7 @@ call is `mut` or a non-`Copy` `take`).
 **Integer builtins (`std::int`, ADR-0031)** — generic over an integer type
 `T` witnessed by the arguments (both operands share it); a rotation's amount
 `N` is any integer type of its own, as a shift's is. A non-integer argument is
-`T0006`. None of the eight traps; they are the named exceptions to trapping
+`T0006`. None of the eleven traps; they are the named exceptions to trapping
 overflow that Constitution §24 promises:
 
 | Signature | Meaning |
@@ -493,10 +493,13 @@ overflow that Constitution §24 promises:
 | `fn checked_add(take a: T, take b: T) -> Option[T]` | `Some(a + b)` when it fits `T`; `None` exactly where `+` would trap. |
 | `fn checked_sub(take a: T, take b: T) -> Option[T]` | As `checked_add`, for `-`. |
 | `fn checked_mul(take a: T, take b: T) -> Option[T]` | As `checked_add`, for `*`. |
+| `fn saturating_add(take a: T, take b: T) -> T` | `a + b` clamped to `[T::MIN, T::MAX]` (Stage E). |
+| `fn saturating_sub(take a: T, take b: T) -> T` | As `saturating_add`, for `-`; an unsigned `a - b` with `b > a` is `0`. |
+| `fn saturating_mul(take a: T, take b: T) -> T` | As `saturating_add`, for `*`; a signed overflow is `MIN` when exactly one operand is negative, `MAX` otherwise. |
 
-The five wrapping and rotating operations are the builtins a
-`#[constant_time]` function may call (§3.10); the `checked_*` three are not,
-since their `Option` exists to be branched on.
+The five wrapping and rotating operations and the three saturating ones are
+the builtins a `#[constant_time]` function may call (§3.10); the `checked_*`
+three are not, since their `Option` exists to be branched on.
 
 **The recursion boundary (`T0016`, ADR-0016).** A struct or enum that reaches
 itself through its own fields or variant payloads — by value, or through any
@@ -666,13 +669,15 @@ Inside a marked function the checker rejects:
 | `xs[i]` | `T0018` | the bounds check is a branch on the index |
 | `+`, `-`, `*`, `/`, `%` (binary or unary) | `T0019` | the overflow check is a branch on the operands |
 | `<<`/`>>` by an amount that is not an integer literal | `T0019` | the amount's range check is a branch on the amount |
-| a call to an unmarked function, or to a builtin other than the five below | `T0020` | the callee could contain any of the above |
+| a call to an unmarked function, or to a builtin other than the eight below | `T0020` | the callee could contain any of the above |
 
 What remains is the branchless subset: shifts by a literal amount, the bitwise
 operators (§3.9), comparisons used as values, `let` bindings, literals, calls
 to other marked functions, and calls to `std::int`'s `wrapping_add`,
-`wrapping_sub`, `wrapping_mul`, `rotate_left`, and `rotate_right` (ADR-0031),
-which never trap and so have no check to branch on. A rotation by a variable
+`wrapping_sub`, `wrapping_mul`, `rotate_left`, `rotate_right`,
+`saturating_add`, `saturating_sub`, and `saturating_mul` (ADR-0031), which
+never trap and so have no check to branch on (the saturating three select
+their bound on the overflow flag rather than branch on it). A rotation by a variable
 amount is how a marked function rotates. `std::ct` is written in exactly this
 subset.
 

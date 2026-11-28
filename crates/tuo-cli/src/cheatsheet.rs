@@ -303,8 +303,10 @@ any integer type (`U32` for a 32-bit hash, `U64` or `Int` for 64-bit), and
 mod the width; unlike a shift, never a trap). When overflow is an input
 error rather than intended, `std::int::checked_add(a, b)` (and
 `checked_sub`, `checked_mul`) returns `None` exactly where `+` would trap.
-None of these ever traps. They are free functions: `a.wrapping_add(b)` is
-method syntax and is refused.
+To clamp instead, `std::int::saturating_add(a, b)` (and `saturating_sub`,
+`saturating_mul`) returns the result clamped to the type's range, so a `U8`
+`saturating_sub(3, 5)` is 0. None of these ever traps. They are free
+functions: `a.wrapping_add(b)` is method syntax and is refused.
 
 "#;
 
