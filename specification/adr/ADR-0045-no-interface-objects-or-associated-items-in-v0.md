@@ -53,14 +53,17 @@ do not yet run.
 Two facts from the grammar matter for the spelling. `interface_member` in
 `specification/grammar.ebnf` is a function signature or a function item only,
 with no `type` or `const` member. And neither `dyn` nor `type` is a keyword:
-§4's set is "fixed, closed, fully-reserved", contextual keywords are rejected
-("like Rust's `union`/`dyn` history"), and the set "may grow in a future
-edition (§30)". `const` and `Box` are keywords.
+§4's keyword set is "fixed and closed" and "fully-reserved", contextual
+keywords are rejected ("like Rust's `union`/`dyn` history"), and the set "may
+grow in a future edition (§30)". `const` and `Box` are keywords.
 
 ### Probe findings
 
 Every probe below was run on 2026-11-28 against the debug `tuo` built from
-this worktree at commit `4bd88ee` (`tuo --version` prints `tuo 0.1.0`). Each
+this worktree at `git rev-parse --short HEAD` `30c8305` (`tuo --version`
+prints `tuo 0.1.0`). This branch changes only documentation:
+`git diff --stat 4bd88ee HEAD -- crates` is empty, so the binary tested is the
+one the base commit `4bd88ee` builds. Each
 program was saved to a scratch directory outside the repository under the
 file name shown and run as `tuo <command> <file>`. Exit statuses are shown as
 `# exit N`. Spec timings in `µs` vary from run to run.
@@ -188,9 +191,9 @@ error[P0002]: malformed item: skipped 10 token(s) starting with `fn`
 ```
 
 Refused, correctly. But the first error spans `interface Container { type Item;`
-and points at `interface`, not at `type`. The parser then resumes at the `fn`
-keyword *outside* the interface, so a correct member signature gets a second
-error of its own (its 10 skipped tokens include the interface's closing `}`).
+and points at `interface`, not at `type`. Judging by the spans, the parser
+then appears to resume at the `fn` keyword *outside* the interface, so a
+correct member signature gets a second error of its own (its 10 skipped tokens include the interface's closing `}`).
 Neither message says that interfaces have no associated types.
 
 **P-c: an associated constant cascades into three errors.**
@@ -231,9 +234,9 @@ error[P0002]: malformed item: skipped 10 token(s) starting with `fn`
 # exit 1
 ```
 
-Refused, correctly. `const` is a keyword, so the parser resynchronizes at it
-and treats `const N: Int;` as a top-level `const_item` that lacks its required
-`= expression`. The user gets three errors where one is meant, and none names
+Refused, correctly. `const` is a keyword, and the spans suggest the parser
+resynchronizes at it and reads `const N: Int;` as a top-level `const_item`
+that lacks its required `= expression`. The user gets three errors where one is meant, and none names
 the actual cause (an associated constant inside an interface).
 
 **P-d: a closed set dispatched through an enum and an exhaustive `match`
@@ -367,6 +370,10 @@ fn measure(in s: Box[Shape]) -> Int {
     0
 }
 
+spec measure {
+    then measure(std::boxed::new(3)) == 0;
+}
+
 fn main() -> Int {
     measure(std::boxed::new(3))
 }
@@ -383,8 +390,9 @@ warning[T0026]: an `interface` declaration type-checks but lowers to nothing
   = help: interfaces and impls are inert until ADR-0032 Stage B; write free functions, which every engine runs
 # exit 0
 $ tuo spec iface_as_type.tuo
+skip measure — body contains type errors or unresolved types (iface_as_type.tuo:9:1)
 
-0 passed, 0 failed of 0 specs in 0µs
+0 passed, 0 failed of 0 specs in 0µs; 1 skipped
 # exit 0
 $ tuo run iface_as_type.tuo
 error: lowering: `main` was not lowered: body contains type errors or unresolved types
@@ -394,16 +402,19 @@ error: lowering: `main` was not lowered: body contains type errors or unresolved
 This one is silently accepted. The resolver lets an interface name stand in
 type position, and the type checker accepts a `Box[Int]` where a `Box[Shape]`
 is expected, with no diagnostic beyond the `T0026` warning on the declaration.
-The program then fails at MIR lowering with a spanless message that blames
-"type errors or unresolved types" that `check` never reported. It checks but
-runs on no engine: the native path refuses it as shown, and the interpreter
-executes only lowered MIR.
+On both engines the program then stops at the same point, with a message that
+blames "type errors or unresolved types" that `check` never reported. `tuo run`
+fails at MIR lowering with a spanless error and exits 1. `tuo spec` does not run
+the spec on the interpreter: it reports it as skipped for that reason, and the
+run still exits 0 with "0 failed". So the program checks but runs on no
+engine, and a spec meant to pin it passes the spec run by being skipped.
 
 **Summary of the probes.** The spellings Q-0002 names (P-a to P-c) are all
 refused at parse time, but each refusal is a generic `P0002` recovery error
 that points at the wrong token, names no cause, and in P-b and P-c cascades
 onto correct code. The bare interface name as a type (P-g) is silently
-accepted by `check` and fails only when lowered. Both substitutes ADR-0032 D6
+accepted by `check`, fails when lowered, and its spec is skipped with a
+passing exit status. Both substitutes ADR-0032 D6
 names (P-d, P-e) check, pass their specs and run natively.
 
 ## Options
@@ -626,7 +637,7 @@ the language until it is amended.
   interfaces have no associated types in v0, with the interface's other
   members still parsed.
 - **FU-3 (P-c).** `const N: Int;` inside an interface produces three `P0002`
-  errors, one of them describing the line as a malformed top-level `const`.
+  errors, and the `const` line itself is reported as a malformed item.
   It should be one error at `const`, saying interfaces have no associated
   constants in v0.
 - **FU-4 (P-g).** An interface name used as a type (`Box[Shape]`) passes
@@ -635,3 +646,7 @@ the language until it is amended.
   `check` never reported. It should be a `check`-time error at the type,
   saying an interface is not a type and interface objects are not in v0. This
   is the same class of hole ADR-0032 Stage A closed for method calls.
+- **FU-5 (P-g).** A spec whose function body cannot lower is reported as
+  `skip`, and `tuo spec` still exits 0 with "0 failed". A spec that cannot run
+  should fail the run, or its cause should be reported at `check` time, so
+  that a passing spec run means the specs ran.
