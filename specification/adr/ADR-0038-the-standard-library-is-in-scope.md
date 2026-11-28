@@ -136,12 +136,8 @@ build, while the interpreter — which executes only what is called — ran it.
 
 ### Not yet covered
 
-These hosts still compile only what they are given, and are follow-ups:
+This host still compiles only what it is given, and is a follow-up:
 
-- `tuo corpus validate` — its format stage and feature extraction run over
-  every source, so the library would need to be excluded from both before it
-  can be included in the program.
-- `tuo debug ast|hir|mir` — developer dumps with unstable output.
 - `tuo-lsp` — it has no transport yet; when it gets one it should load the
   library as the agent session does.
 
@@ -162,3 +158,19 @@ Landed with this ADR:
 - `tuo cheatsheet`'s builtin block, pinned by
   `every_builtin_is_callable_as_listed` (confirmed by sabotage to fail on a
   wrong return type) and `a_program_calls_the_library_without_copying_it`.
+
+Landed after it (issue #98):
+
+- `tuo corpus validate`: `tuo_corpus::admit` compiles each candidate, and its
+  `fixed` program, as the user's files followed by the modules they name, so
+  every caller of `admit` (the CLI, `shipped_corpus.rs`, `training_seeds.rs`)
+  sees the same program. The library joins resolution, checking, MIR
+  verification and native execution; the format stage, the recorded facts
+  (features, `multi_module` included, and complexity), token counts and the
+  specs run (`tuo_spec::run_scoped`) cover the user's files only
+  (`tuo_corpus::validate_scoped`).
+- `tuo debug hir|mir [--opt]` load the modules too. `hir` resolves and lowers
+  the whole program but renders only the user's items; `mir` keeps what
+  `main` and the user's functions reach (`retain_reachable`, as the native
+  path does) before `--opt` and the function filter. `tuo debug ast` and
+  `syntax` resolve nothing, so they have nothing to load.

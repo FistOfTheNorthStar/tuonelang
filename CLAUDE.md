@@ -1147,8 +1147,10 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   function, so a user's own unsupported code is still refused), since
   `std::collections::pair` — never called, generic, outside the native subset —
   had refused every build of a program using the module. `tuo corpus
-  validate`, the `debug` dumps, and `tuo-lsp` do not load it yet (ADR-0038
-  lists them). `tuo_stdlib::exports()` is a lexical index of every catalog
+  validate` (its format, facts and spec runs scoped to the user's files) and
+  the `debug hir|mir` dumps load it too.
+  The hosts that do not load it yet: `tuo-lsp` alone (ADR-0038 lists it).
+  `tuo_stdlib::exports()` is a lexical index of every catalog
   `pub fn` declaration, which the agent's `imports_for_symbol` searches so the
   answer does not depend on the program already naming the module. Every public API carries an exact signature, a doc
   comment, a worked example, machine-queryable symbol information (the same
