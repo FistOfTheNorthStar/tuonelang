@@ -506,8 +506,14 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   allocator core landed — **allocation**, a bounded allocate/grow/free loop over
   a growable `Array[Int]` and an owned `String` with its `malloc`/`realloc`/`free`
   C peer, same doubling growth, — since ADR-0008 Tier 1's function values
-  landed — **indirect-calls**, a hot loop calling through a `fn` value with a C
-  peer calling through a function pointer, same iteration count and exit, —
+  landed — **indirect-calls**, 2,000,000 calls through a fixed
+  `[fn(take Int) -> Int; 8]` table of dissimilar handlers, the element chosen
+  each iteration by an LCG, with C and Go peers calling through a
+  function-pointer / func array, same handlers, iteration count and exit (since
+  issue #103; the first form passed one known `add`, which the C peer at `-O2`
+  and `tuo build --release` both folded to a constant, so it compared an
+  unoptimized indirect-call loop against a constant — the lab still measures
+  the tuonelang side through unoptimized Cranelift, `tuo run`), —
   since ADR-0011's hash map landed — **map-lookup**, an insert-1000/lookup-1000/
   remove-500 churn over `Map[Int, Int]` with open-addressing C and built-in-map
   Go peers, — since ADR-0013's OS boundary landed — **file-io**, per round
@@ -768,7 +774,9 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   workload; `Box`/`Shared`/`Weak` **values** and non-`Int` `Array[T]` stay
   deferred), `ADR-0008` (first-class functions — **Tier 1 accepted and landed**:
   non-capturing function values and the generic higher-order stdlib combinators,
-  having added its named `indirect-calls` workload; **Tier 2 capturing closures
+  having added its named `indirect-calls` workload — since issue #103 a
+  data-selected `[fn; 8]` table dispatch, its single-`add` first form having
+  been devirtualized to a constant by optimizing compilers; **Tier 2 capturing closures
   deferred** to a future ADR), and `ADR-0007` (the concurrency model — since
   **accepted and landed**: the deferred model resolved to structured fork-join
   over the one primitive `std::rt::par_map` (a typed effect; non-capturing

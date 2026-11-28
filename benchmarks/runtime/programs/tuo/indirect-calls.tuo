@@ -1,30 +1,66 @@
-// indirect-calls — a hot loop calling through a first-class function VALUE
-// (ADR-0008 Tier 1), the indirect-call sibling of the `function-calls`
-// workload (which measures only direct calls). `step` is a
-// `fn(take Int, take Int) -> Int` value: `main` passes the top-level `add` by
-// name (the only way to obtain a function value in Tier 1), and `fold` invokes
-// it through the indirect-call path once per iteration. The equivalent C peer
-// (`benchmarks/runtime/programs/c/indirect-calls.c`) runs the identical loop
-// calling through a function pointer, so the comparison isolates the indirect
-// dispatch itself: same arithmetic, same iteration count, same exit.
-fn add(take a: Int, take b: Int) -> Int {
-    a + b
+// indirect-calls — a hot loop calling through first-class function VALUES
+// (ADR-0008 Tier 1) held in a fixed `[fn(take Int) -> Int; 8]` table (the
+// shape ADR-0033 Stage A pins), the indirect-call sibling of the
+// `function-calls` workload (which measures only direct calls). Each of
+// 2,000,000 iterations steps a linear congruential generator and calls the
+// table element its state selects, so the target is data-dependent: no
+// optimizer can know it at compile time, devirtualize the call or fold the
+// loop. (The earlier workload passed one known `add`, and both the C peer at
+// `-O2` and `tuo build --release` folded `main` to `return 2000000`; issue
+// #103.) The eight handlers differ in operation, not only in a constant. The C
+// peer (`benchmarks/runtime/programs/c/indirect-calls.c`) and the Go peer run
+// the same handlers in the same order with the same seed, LCG and iteration
+// count, in 64-bit integers.
+//
+// No value nears the `I64` bound: `state` stays below 2^31 and `acc` below
+// 1000003 (< 2^20), so the largest product is `state * 1103515245` < 2^62.
+//
+// Checked by disassembly (`tuo build --release`, LLVM 21.1.8, x86-64,
+// `objdump -d`): `dispatch` is inlined into `main`, and the call through the
+// table is `call *(%rsp,%rcx,1)` inside its loop.
+fn add_prime(take x: Int) -> Int {
+    (x + 7919) % 1000003
+}
+fn times31(take x: Int) -> Int {
+    (x * 31) % 1000003
+}
+fn xor_mask(take x: Int) -> Int {
+    (x ^ 370085) % 1000003
+}
+fn square(take x: Int) -> Int {
+    (x * x) % 1000003
+}
+fn shift_left(take x: Int) -> Int {
+    (x << 3) % 1000003
+}
+fn shift_right(take x: Int) -> Int {
+    (x >> 2) + 12345
+}
+fn mirror(take x: Int) -> Int {
+    1000002 - x
+}
+fn digits(take x: Int) -> Int {
+    ((x % 1000) * 997 + x / 1000) % 1000003
 }
 
-// Fold `step` over `reps` iterations, adding 1 each time. Every `step(acc, 1)`
-// is an indirect call through the function value — the operation being measured.
-fn fold(take reps: Int, take step: fn(take Int, take Int) -> Int) -> Int {
+// Run `reps` dispatches. Every `handler(...)` is an indirect call through a
+// table element chosen by the generator: the operation being measured.
+fn dispatch(take reps: Int) -> Int {
+    let table: [fn(take Int) -> Int; 8] = [add_prime, times31, xor_mask, square, shift_left, shift_right, mirror, digits];
+    var state = 42;
     var acc = 0;
     var i = 0;
     while i < reps {
-        acc = step(acc, 1);
+        state = (state * 1103515245 + 12345) % 2147483648;
+        let handler = table[((state / 65536) % 8) as Usize];
+        acc = handler((acc + state) % 1000003);
         i = i + 1;
     }
     acc
 }
 
 fn main() -> Int {
-    // 2_000_000 indirect calls through `add`, each contributing 1, so
-    // acc = 2_000_000. Observable exit byte = 2_000_000 & 0xff = 128.
-    fold(2000000, add)
+    // acc stays in 0..1000003 and ends at 701354; the exit byte is
+    // 701354 % 256 = 170.
+    dispatch(2000000) % 256
 }
