@@ -1,0 +1,28 @@
+task = """
+Instrument Kruskal's minimum spanning tree algorithm and check its \
+operation counts against the textbook bounds. Write `kruskal_tally(take \
+n: Int, in sources: Array[Int], in targets: Array[Int], in weights: \
+Array[Int]) -> Tally` for the undirected graph on `0..n` with edge `i` = \
+(`sources[i]`, `targets[i]`, `weights[i]`), returning `struct Tally { \
+comparisons: Int, examined: Int, unions: Int, hops: Int }`: the weight \
+comparisons of the sort, the edges the scan examines before it stops at \
+`n - 1` unions, the unions, and the parent links followed by every lookup. \
+Helpers: `log2_floor(take n: Int) -> Int`, `counted_sort(mut order: \
+Array[Int], in weights: Array[Int]) -> Int` (stable insertion sort that \
+returns its comparison count), `depth(in parent: Array[Int], take v: Int) \
+-> Int`, `base(in parent: Array[Int], take v: Int) -> Int` (the root), \
+and `within_bounds(in t: Tally, take n: Int, take m: Int) -> Bool`, true \
+when comparisons <= m(m - 1)/2, examined <= m, unions <= n - 1 and hops <= \
+2 * log2_floor(n) * examined. Use union by size without path compression. \
+Invalid input (`n <= 0`, different lengths, a vertex outside `0..n`) \
+returns every count as -1. `main` exits with the CLRS example's examined \
+count, or 0 if a bound fails."""
+notes = """
+The counters live in plain `var`s and come back together in one record, \
+so the algorithm stays a pure function a spec can measure; nothing global \
+is needed. Stopping at `n - 1` unions is observable here: on the CLRS \
+graph the scan examines 11 of the 14 edges, and a loop that runs on \
+examines all 14 while building the same tree."""
+run_exit = 11
+tier = "executable"
+difficulty = 4

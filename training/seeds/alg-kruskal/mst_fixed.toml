@@ -1,0 +1,22 @@
+task = """
+Implement Kruskal's algorithm over fixed-size arrays only, with no \
+growable storage: `mst_fixed(take n: Int, take m: Int, in edges: [Int; \
+48]) -> Int` reads the first `m` triples (source, target, weight) of \
+`edges` as undirected edges on the vertices `0..n` and returns the weight \
+of a minimum spanning tree. At most 16 vertices and 16 edges fit. Sort with \
+`bubble_order(take m: Int, in edges: [Int; 48]) -> [Int; 16]`, a stable \
+bubble sort of the edge numbers by weight, and find roots in a `[Int; 16]` \
+parent table with `top(in parent: [Int; 16], take v: Int) -> Int`. Also \
+write `clrs_triples`, `tree_triples` and `equal_triples`, each `() -> \
+[Int; 48]`, holding the CLRS nine-vertex example, a five-vertex tree, and \
+the four-vertex complete graph with every weight 5. Return -1 for `n` \
+outside `1..=16`, `m` outside `0..=16`, a vertex outside `0..n`, or a \
+disconnected graph."""
+notes = """
+A `[T; N]` length is a literal, so the capacity is fixed at 16 and every \
+caller pads its triples with zeros. Fixed arrays are values: \
+`bubble_order` builds its own `[0; 16]` and returns it whole, and \
+`edges[3 * e + 2]` indexes a triple with an `Int` expression, which traps \
+if it runs past 48, so `m` is bounded before any lookup."""
+tier = "executable"
+difficulty = 3

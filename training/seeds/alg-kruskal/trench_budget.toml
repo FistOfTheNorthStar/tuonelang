@@ -1,0 +1,25 @@
+task = """
+A university is laying fibre between its buildings and wants to dig as \
+little trench as possible while still connecting every building to every \
+other, directly or through others. The surveyors list candidate trenches: \
+trench `i` runs between buildings `from[i]` and `to[i]` and is \
+`metres[i]` long (0 to 1000). Solve it with Kruskal's algorithm, but name \
+the functions for the campus: `trench_budget(take buildings: Int, in \
+from: Array[Int], in to: Array[Int], in metres: Array[Int]) -> Int` \
+returns the minimum total metres, `cheapest_first(in metres: Array[Int]) \
+-> Array[Int]` orders the trenches shortest first with a stable counting \
+sort, and `campus_of(mut network: Array[Int], take building: Int) -> Int` \
+names the building that represents a connected group. Buildings are \
+numbered `0..buildings`. Return -1 if there are no buildings, the lists \
+have different lengths, a building number or a length is out of range, or \
+some building cannot be connected. `main` exits with the budget for a \
+campus laid out like the CLRS nine-vertex example."""
+notes = """
+The union must link the two representatives, `network[a] = b`, never the \
+building at the trench's end: re-pointing a non-root building cuts it \
+away from its own group, and later loops go unnoticed. The bounded length \
+range is what makes the counting sort possible, and checking it first \
+keeps `starts[length + 1]` from indexing past the table and trapping."""
+run_exit = 37
+tier = "executable"
+difficulty = 3

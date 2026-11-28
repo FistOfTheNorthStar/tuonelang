@@ -1,0 +1,161 @@
+module app;
+
+/// One undirected edge of the graph, sorted on its `weight` key.
+struct Edge {
+    u: Int,
+    v: Int,
+    weight: Int,
+}
+
+/// One vertex's entry in the union-find arena: the index of its parent
+/// entry and an upper bound on its subtree's height.
+struct Slot {
+    parent: Int,
+    rank: Int,
+}
+
+/// A copy of `edges` sorted by the `weight` field with an insertion sort;
+/// whole records move, and equal weights keep their order.
+fn sorted_by_weight(in edges: Array[Edge]) -> Array[Edge] {
+    var out: Array[Edge] = [];
+    var i = 0;
+    while i < std::array::len(edges) {
+        let next = std::array::get(edges, i);
+        let key = next.u;
+        std::array::push(out, next);
+        var j = i;
+        while j > 0 && std::array::get(out, j - 1).u > key {
+            std::array::set(out, j, std::array::get(out, j - 1));
+            j = j - 1;
+        }
+        std::array::set(out, j, std::array::get(edges, i));
+        i = i + 1;
+    }
+    out
+}
+
+/// The arena index of the root entry above vertex `v`.
+fn slot_root(in arena: Array[Slot], take v: Int) -> Int {
+    var x = v;
+    while std::array::get(arena, x).parent != x {
+        x = std::array::get(arena, x).parent;
+    }
+    x
+}
+
+/// Joins the trees rooted at `a` and `b` by rank: the shallower root goes
+/// under the deeper one, and a tie raises the survivor's rank. Returns the
+/// new root.
+fn unite(mut arena: Array[Slot], take a: Int, take b: Int) -> Int {
+    let ra = std::array::get(arena, a).rank;
+    let rb = std::array::get(arena, b).rank;
+    if ra < rb {
+        std::array::set(arena, a, Slot { parent: b, rank: ra });
+        return b;
+    }
+    std::array::set(arena, b, Slot { parent: a, rank: rb });
+    if ra == rb {
+        std::array::set(arena, a, Slot { parent: a, rank: ra + 1 });
+    }
+    a
+}
+
+/// Kruskal's algorithm on edge records: the minimum spanning tree weight of
+/// the undirected graph on `0..n` given as `Edge { u, v, weight }` values.
+/// The disjoint sets live in an index arena, an `Array[Slot]` whose entries
+/// name their parents by index. Returns -1 when `n <= 0`, an endpoint is
+/// outside `0..n`, or the graph is disconnected.
+///
+/// Running time: O(E^2) for the insertion sort, then O(E log V) for the
+/// scan, since union by rank bounds every tree's height by log V. Loop
+/// invariant: `joined` accepted edges form a forest inside some minimum
+/// spanning tree, and each arena root's rank bounds its tree's height.
+fn mst_of_records(take n: Int, in edges: Array[Edge]) -> Int {
+    if n <= 0 {
+        return -1;
+    }
+    for e in edges {
+        if e.u < 0 || e.u >= n || e.v < 0 || e.v >= n {
+            return -1;
+        }
+    }
+    var arena: Array[Slot] = [];
+    while std::array::len(arena) < n {
+        std::array::push(arena, Slot { parent: std::array::len(arena), rank: 0 });
+    }
+    var total = 0;
+    var joined = 0;
+    for e in sorted_by_weight(edges) {
+        if joined == n - 1 {
+            break;
+        }
+        let a = slot_root(arena, e.u);
+        let b = slot_root(arena, e.v);
+        if a != b {
+            unite(arena, a, b);
+            total = total + e.weight;
+            joined = joined + 1;
+        }
+    }
+    if joined == n - 1 {
+        total
+    } else {
+        -1
+    }
+}
+
+/// The CLRS nine-vertex example as edge records, in the textbook order.
+fn clrs_edges() -> Array[Edge] {
+    [Edge { u: 0, v: 1, weight: 4 }, Edge { u: 0, v: 7, weight: 8 }, Edge { u: 1, v: 2, weight: 8 }, Edge { u: 1, v: 7, weight: 11 }, Edge { u: 2, v: 3, weight: 7 }, Edge { u: 2, v: 5, weight: 4 }, Edge { u: 2, v: 8, weight: 2 }, Edge { u: 3, v: 4, weight: 9 }, Edge { u: 3, v: 5, weight: 14 }, Edge { u: 4, v: 5, weight: 10 }, Edge { u: 5, v: 6, weight: 2 }, Edge { u: 6, v: 7, weight: 1 }, Edge { u: 6, v: 8, weight: 6 }, Edge { u: 7, v: 8, weight: 7 }]
+}
+
+spec mst_of_records {
+    then mst_of_records(9, clrs_edges()) == 37;
+    then mst_of_records(5, [Edge { u: 0, v: 1, weight: 3 }, Edge { u: 1, v: 2, weight: 5 }, Edge { u: 1, v: 3, weight: 2 }, Edge { u: 3, v: 4, weight: 6 }]) == 16;
+    then mst_of_records(4, [Edge { u: 0, v: 1, weight: 5 }, Edge { u: 0, v: 2, weight: 5 }, Edge { u: 0, v: 3, weight: 5 }, Edge { u: 1, v: 2, weight: 5 }, Edge { u: 1, v: 3, weight: 5 }, Edge { u: 2, v: 3, weight: 5 }]) == 15;
+    then mst_of_records(3, [Edge { u: 2, v: 0, weight: 1 }, Edge { u: 1, v: 0, weight: 9 }, Edge { u: 2, v: 1, weight: 3 }]) == 4;
+}
+
+spec "mst_of_records boundaries" {
+    then mst_of_records(1, []) == 0;
+    then mst_of_records(0, []) == -1;
+    then mst_of_records(3, [Edge { u: 0, v: 1, weight: 1 }]) == -1;
+    then mst_of_records(2, [Edge { u: 0, v: 2, weight: 1 }]) == -1;
+    then mst_of_records(2, [Edge { u: -1, v: 1, weight: 1 }]) == -1;
+}
+
+spec sorted_by_weight {
+    when let sorted = sorted_by_weight(clrs_edges());
+    then std::array::get(sorted, 0).weight == 1;
+    then std::array::get(sorted, 1).u == 2;
+    then std::array::get(sorted, 2).u == 5;
+    then std::array::get(sorted, 13).weight == 14;
+}
+
+spec slot_root {
+    then slot_root([Slot { parent: 0, rank: 1 }, Slot { parent: 0, rank: 0 }, Slot { parent: 1, rank: 0 }], 2) == 0;
+}
+
+spec unite {
+    when var arena: Array[Slot] = [Slot { parent: 0, rank: 0 }, Slot { parent: 1, rank: 0 }, Slot { parent: 2, rank: 0 }];
+    when let first = unite(arena, 0, 1);
+    when let second = unite(arena, 2, 0);
+    then first == 0;
+    then second == 0;
+    then std::array::get(arena, 0).rank == 1;
+    then std::array::get(arena, 2).parent == 0;
+}
+
+spec clrs_edges {
+    then std::array::len(clrs_edges()) == 14;
+    then std::array::get(clrs_edges(), 11).weight == 1;
+}
+
+/// The CLRS example's minimum spanning tree weight, 37, as the exit status.
+fn main() -> Int {
+    mst_of_records(9, clrs_edges())
+}
+
+spec main {
+    then main() == 37;
+}

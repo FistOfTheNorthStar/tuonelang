@@ -1,0 +1,26 @@
+task = """
+Express Kruskal's minimum spanning tree algorithm with recursion instead \
+of loops wherever it is natural. `mst_recursive(take n: Int, in sources: \
+Array[Int], in targets: Array[Int], in weights: Array[Int]) -> Int` \
+returns the minimum spanning tree weight of the undirected graph on \
+`0..n` whose edge `i` joins `sources[i]` and `targets[i]` at weight \
+`weights[i]`. Sort the indices in place with a recursive quicksort, \
+`quicksort(mut order: Array[Int], in weights: Array[Int], take lo: Int, \
+take hi: Int) -> Int` (returns the range's size), over a Lomuto \
+`partition` with the same parameters returning the pivot slot and \
+`ahead(in weights: Array[Int], take a: Int, take b: Int) -> Bool` \
+(weight, then index). Find roots with a recursive, path-compressing \
+`root_of(mut parent: Array[Int], take v: Int) -> Int`, and scan the edges \
+with `grow(take n: Int, in sources: Array[Int], in targets: Array[Int], \
+in weights: Array[Int], in order: Array[Int], mut parent: Array[Int], take \
+k: Int, take joined: Int) -> Int`, the weight still to add from position \
+`k` on, or -1 if the edges run out. Return -1 for `n <= 0`, mismatched \
+lengths, a vertex outside `0..n`, or a disconnected graph."""
+notes = """
+A `mut` parameter can be lent on to a recursive call, so one parent array \
+threads through every level of `grow` and `root_of` without being copied \
+or returned. `root_of` must recurse to the real root before it rewrites \
+`parent[v]`: stopping at the grandparent leaves two vertices of one tree \
+with different answers, and Kruskal then accepts a cycle edge."""
+tier = "executable"
+difficulty = 4

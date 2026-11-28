@@ -1,0 +1,134 @@
+module app;
+
+/// The longest trench the planners accept, in metres.
+const LONGEST: Int = 1000;
+
+/// The candidate trenches from shortest to longest by counting sort over
+/// the lengths `0..=LONGEST`; trenches of equal length keep their order.
+fn cheapest_first(in metres: Array[Int]) -> Array[Int] {
+    var starts = std::array::filled(LONGEST + 2, 0);
+    for length in metres {
+        starts[length + 1] = starts[length + 1] + 1;
+    }
+    var d = 1;
+    while d <= LONGEST + 1 {
+        starts[d] = starts[d] + starts[d - 1];
+        d = d + 1;
+    }
+    var plan = std::array::filled(std::array::len(metres), 0);
+    var t = 0;
+    while t < std::array::len(metres) {
+        let slot = starts[metres[t]];
+        plan[slot] = t;
+        starts[metres[t]] = slot + 1;
+        t = t + 1;
+    }
+    plan
+}
+
+/// The building that stands for `building`'s cable network, shortening
+/// the chain of links behind it.
+fn campus_of(mut network: Array[Int], take building: Int) -> Int {
+    var b = building;
+    while network[b] != b {
+        network[b] = network[network[b]];
+        b = network[b];
+    }
+    b
+}
+
+/// The fewest metres of trench that link every building on campus to every
+/// other, by Kruskal's algorithm: dig the shortest candidate trenches
+/// first and skip any that would join two buildings already networked.
+/// Trench `i` runs between buildings `from[i]` and `to[i]` and is
+/// `metres[i]` long. Returns -1 when there are no buildings, the arrays
+/// differ in length, a building number is outside `0..buildings`, a
+/// length is outside `0..=LONGEST`, or some building cannot be reached.
+///
+/// Running time: O(E + L) for the counting sort, L = LONGEST, then
+/// O(E α(V)) for the scan. Loop invariant: the trenches dug so far contain
+/// no loop and belong to some cheapest full network.
+fn trench_budget(take buildings: Int, in from: Array[Int], in to: Array[Int], in metres: Array[Int]) -> Int {
+    let count = std::array::len(metres);
+    if buildings <= 0 || std::array::len(from) != count || std::array::len(to) != count {
+        return -1;
+    }
+    var i = 0;
+    while i < count {
+        if metres[i] < 0 || metres[i] > LONGEST {
+            return -1;
+        }
+        if from[i] < 0 || from[i] >= buildings || to[i] < 0 || to[i] >= buildings {
+            return -1;
+        }
+        i = i + 1;
+    }
+    var network: Array[Int] = [];
+    while std::array::len(network) < buildings {
+        std::array::push(network, std::array::len(network));
+    }
+    var dug = 0;
+    var spent = 0;
+    for t in cheapest_first(metres) {
+        if dug == buildings - 1 {
+            break;
+        }
+        let a = campus_of(network, from[t]);
+        let b = campus_of(network, to[t]);
+        if a != b {
+            network[a] = b;
+            spent = spent + metres[t];
+            dug = dug + 1;
+        }
+    }
+    if dug == buildings - 1 {
+        spent
+    } else {
+        -1
+    }
+}
+
+spec trench_budget {
+    then trench_budget(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]) == 37;
+    then trench_budget(5, [0, 1, 1, 3], [1, 2, 3, 4], [3, 5, 2, 6]) == 16;
+    then trench_budget(4, [0, 0, 0, 1, 1, 2], [1, 2, 3, 2, 3, 3], [5, 5, 5, 5, 5, 5]) == 15;
+    then trench_budget(3, [0, 1, 2], [1, 2, 0], [1000, 0, 999]) == 999;
+}
+
+spec "trench_budget boundaries" {
+    then trench_budget(1, [], [], []) == 0;
+    then trench_budget(0, [], [], []) == -1;
+    then trench_budget(3, [0], [1], [5]) == -1;
+    then trench_budget(2, [0], [1], [1001]) == -1;
+    then trench_budget(2, [0], [1], [-1]) == -1;
+    then trench_budget(2, [0], [1, 1], [5]) == -1;
+    then trench_budget(2, [0], [2], [5]) == -1;
+}
+
+spec cheapest_first {
+    when let plan = cheapest_first([30, 10, 30, 0]);
+    then plan[0] == 3;
+    then plan[1] == 1;
+    then plan[2] == 0;
+    then plan[3] == 2;
+    then std::array::len(cheapest_first([])) == 0;
+}
+
+spec campus_of {
+    when var network: Array[Int] = [0, 0, 1, 2];
+    then campus_of(network, 3) == 0;
+    then campus_of(network, 0) == 0;
+}
+
+/// The trench budget for the nine-building campus laid out like the CLRS
+/// example, 37 metres, as the exit status.
+fn main() -> Int {
+    let from: Array[Int] = [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7];
+    let to: Array[Int] = [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8];
+    let metres: Array[Int] = [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7];
+    trench_budget(9, from, to, metres)
+}
+
+spec main {
+    then main() == 37;
+}

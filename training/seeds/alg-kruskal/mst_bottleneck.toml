@@ -1,0 +1,24 @@
+task = """
+Using Kruskal's algorithm, compute the bottleneck of a minimum spanning \
+tree, the weight of its heaviest edge. Write `mst_bottleneck(take n: Int, \
+in sources: Array[Int], in targets: Array[Int], in weights: Array[Int]) -> \
+Int` for an undirected graph on `0..n` whose edge `i` connects \
+`sources[i]` and `targets[i]` with a weight in `0..=1000000`. Order the \
+edges with `packed_order(in weights: Array[Int]) -> Array[Int]`, which \
+packs each edge as `weight * m + index` and sorts the keys with \
+`std::collections::sorted_ascending`, and merge components with \
+`join(mut parent: Array[Int], take a: Int, take b: Int) -> Bool` (true when \
+the two were in different sets). A one-vertex graph has bottleneck 0. \
+Return -1 when `n <= 0`, the lengths differ, a vertex is out of range, a \
+weight is outside `0..=1000000`, or the graph is disconnected. `main` exits \
+with the CLRS graph's bottleneck."""
+notes = """
+The library sorts plain `Int`s, not indices, so the index rides along in \
+the low part of a packed key and comes back with `%`. Integer overflow \
+traps, which is why the weight range is checked before any key is built. \
+The scan must stop as soon as the tree is complete: the bottleneck is read \
+off the edge that completed it."""
+run_exit = 9
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["collections"]
