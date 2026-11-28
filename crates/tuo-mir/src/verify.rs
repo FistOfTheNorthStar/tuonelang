@@ -1837,6 +1837,9 @@ fn bin_name(op: BinOp) -> &'static str {
         BinOp::AddOverflows => "add_overflows",
         BinOp::SubOverflows => "sub_overflows",
         BinOp::MulOverflows => "mul_overflows",
+        BinOp::SaturatingAdd => "saturating_add",
+        BinOp::SaturatingSub => "saturating_sub",
+        BinOp::SaturatingMul => "saturating_mul",
     }
 }
 

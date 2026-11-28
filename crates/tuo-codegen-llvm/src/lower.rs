@@ -1729,6 +1729,11 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
                     .build_int_z_extend(overflow, self.ctx.i8_type(), "overflows")
                     .map_err(builder_err("widening an overflow flag"))?
             }
+            // ADR-0031 Stage E. Add and sub are LLVM's own saturating
+            // intrinsics; mul has none, so it selects on the overflow flag.
+            BinOp::SaturatingAdd => self.saturating_intrinsic(kind, l, r, ArithOp::Add)?,
+            BinOp::SaturatingSub => self.saturating_intrinsic(kind, l, r, ArithOp::Sub)?,
+            BinOp::SaturatingMul => self.saturating_mul(kind, l, r)?,
             // Comparisons handled above; reaching here is impossible.
             BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
                 return Err(CodegenError::backend(
@@ -1803,7 +1808,10 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
             | BinOp::RotateRight
             | BinOp::AddOverflows
             | BinOp::SubOverflows
-            | BinOp::MulOverflows => {
+            | BinOp::MulOverflows
+            | BinOp::SaturatingAdd
+            | BinOp::SaturatingSub
+            | BinOp::SaturatingMul => {
                 return Err(CodegenError::backend(
                     "integer-only operator reached the float path",
                 ));
@@ -1849,6 +1857,80 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
             inkwell::values::ValueKind::Basic(rotated) => Ok(rotated.into_int_value()),
             _ => Err(CodegenError::backend(format!("{name} returned no value"))),
         }
+    }
+
+    /// A saturating add or sub (ADR-0031 Stage E) through LLVM's
+    /// `llvm.{s,u}{add,sub}.sat` intrinsic for the kind's signedness, which
+    /// clamps to the type's range exactly as the interpreter does.
+    fn saturating_intrinsic(
+        &mut self,
+        kind: IntKind,
+        l: IntValue<'ctx>,
+        r: IntValue<'ctx>,
+        op: ArithOp,
+    ) -> Result<IntValue<'ctx>, CodegenError> {
+        let name = match (op, is_signed(kind)) {
+            (ArithOp::Add, true) => "llvm.sadd.sat",
+            (ArithOp::Add, false) => "llvm.uadd.sat",
+            (ArithOp::Sub, true) => "llvm.ssub.sat",
+            (ArithOp::Sub, false) => "llvm.usub.sat",
+            (ArithOp::Mul, _) => {
+                return Err(CodegenError::backend(
+                    "LLVM has no saturating mul intrinsic",
+                ));
+            }
+        };
+        let ty = int_type(self.ctx, kind);
+        let intrinsic = Intrinsic::find(name)
+            .ok_or_else(|| CodegenError::backend(format!("missing LLVM intrinsic {name}")))?;
+        let decl = intrinsic
+            .get_declaration(self.module, &[ty.into()])
+            .ok_or_else(|| CodegenError::backend(format!("declaring LLVM intrinsic {name}")))?;
+        let call = self
+            .builder
+            .build_call(decl, &[l.into(), r.into()], "saturating")
+            .map_err(builder_err("emitting a saturating add or sub"))?;
+        match call.try_as_basic_value() {
+            inkwell::values::ValueKind::Basic(value) => Ok(value.into_int_value()),
+            _ => Err(CodegenError::backend(format!("{name} returned no value"))),
+        }
+    }
+
+    /// A saturating mul (ADR-0031 Stage E): `*.mul.with.overflow`, then a
+    /// `select` of the bound in place of the wrapped product when the flag is
+    /// set — the same bounds as the Cranelift backend's `saturating_arith`:
+    /// `MAX` unsigned, and signed `MAX ^ s` for `s` the sign of `a ^ b`
+    /// smeared across the width (`MIN` when exactly one operand is negative).
+    fn saturating_mul(
+        &mut self,
+        kind: IntKind,
+        l: IntValue<'ctx>,
+        r: IntValue<'ctx>,
+    ) -> Result<IntValue<'ctx>, CodegenError> {
+        let (result, overflow) = self.arith_with_overflow(kind, l, r, ArithOp::Mul)?;
+        let ty = int_type(self.ctx, kind);
+        let bound = if is_signed(kind) {
+            let width = u64::from(int_width_bits(kind));
+            let max = ty.const_int((1u64 << (width - 1)) - 1, false);
+            let signs = self
+                .builder
+                .build_xor(l, r, "product_sign")
+                .map_err(builder_err("combining the operands' signs"))?;
+            let sign = self
+                .builder
+                .build_right_shift(signs, ty.const_int(width - 1, false), true, "sign_mask")
+                .map_err(builder_err("smearing the product's sign"))?;
+            self.builder
+                .build_xor(sign, max, "saturation_bound")
+                .map_err(builder_err("choosing the saturation bound"))?
+        } else {
+            ty.const_all_ones()
+        };
+        Ok(self
+            .builder
+            .build_select(overflow, bound, result, "saturating_mul")
+            .map_err(builder_err("selecting the saturated product"))?
+            .into_int_value())
     }
 
     /// Lower a trapping add/sub/mul: use LLVM's overflow-checking intrinsic,
@@ -5788,7 +5870,10 @@ fn comparison_pred(op: BinOp, signed: bool) -> Option<IntPredicate> {
         | BinOp::RotateRight
         | BinOp::AddOverflows
         | BinOp::SubOverflows
-        | BinOp::MulOverflows => return None,
+        | BinOp::MulOverflows
+        | BinOp::SaturatingAdd
+        | BinOp::SaturatingSub
+        | BinOp::SaturatingMul => return None,
     })
 }
 
@@ -5823,7 +5908,10 @@ fn float_comparison_pred(op: BinOp) -> Option<FloatPredicate> {
         | BinOp::RotateRight
         | BinOp::AddOverflows
         | BinOp::SubOverflows
-        | BinOp::MulOverflows => return None,
+        | BinOp::MulOverflows
+        | BinOp::SaturatingAdd
+        | BinOp::SaturatingSub
+        | BinOp::SaturatingMul => return None,
     })
 }
 

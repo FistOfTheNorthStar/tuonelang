@@ -216,6 +216,9 @@ fn render_rvalue(rvalue: &Rvalue, resolution: &Resolution) -> String {
                 crate::mir::BinOp::AddOverflows => "add_overflows",
                 crate::mir::BinOp::SubOverflows => "sub_overflows",
                 crate::mir::BinOp::MulOverflows => "mul_overflows",
+                crate::mir::BinOp::SaturatingAdd => "saturating_add",
+                crate::mir::BinOp::SaturatingSub => "saturating_sub",
+                crate::mir::BinOp::SaturatingMul => "saturating_mul",
             };
             format!("{name}({}, {})", render_operand(lhs), render_operand(rhs))
         }

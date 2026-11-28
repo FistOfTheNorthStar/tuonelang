@@ -2041,11 +2041,17 @@ impl FnLower<'_> {
             | Builtin::IntWrappingSub
             | Builtin::IntWrappingMul
             | Builtin::IntRotateLeft
-            | Builtin::IntRotateRight => {
+            | Builtin::IntRotateRight
+            | Builtin::IntSaturatingAdd
+            | Builtin::IntSaturatingSub
+            | Builtin::IntSaturatingMul => {
                 let op = match builtin {
                     Builtin::IntWrappingAdd => BinOp::WrappingAdd,
                     Builtin::IntWrappingSub => BinOp::WrappingSub,
                     Builtin::IntWrappingMul => BinOp::WrappingMul,
+                    Builtin::IntSaturatingAdd => BinOp::SaturatingAdd,
+                    Builtin::IntSaturatingSub => BinOp::SaturatingSub,
+                    Builtin::IntSaturatingMul => BinOp::SaturatingMul,
                     Builtin::IntRotateLeft => BinOp::RotateLeft,
                     _ => BinOp::RotateRight,
                 };

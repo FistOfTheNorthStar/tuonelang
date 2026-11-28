@@ -744,6 +744,32 @@ fn bitwise_not_and_logical_not_have_distinct_operand_types() {
     assert_eq!(codes(&bad), ["T0006"]);
 }
 
+/// `std::int::saturating_*` (ADR-0031 Stage E) is typed as `wrapping_*` is:
+/// `(T, T) -> T` for any integer `T`, a float argument is `T0006`, and mixed
+/// integer types are refused with exactly the codes `wrapping_add` draws.
+#[test]
+fn saturating_builtins_are_typed_like_the_wrapping_ones() {
+    for op in ["saturating_add", "saturating_sub", "saturating_mul"] {
+        let (_, ok) = check_one(&format!(
+            "fn f(take a: U8, take b: U8) -> U8 {{ std::int::{op}(a, b) }}\n"
+        ));
+        assert_eq!(codes(&ok), Vec::<String>::new(), "{op} on U8");
+
+        let (_, floats) = check_one(&format!("fn f() -> Int {{ std::int::{op}(1.0, 2.0) }}\n"));
+        assert_eq!(codes(&floats), ["T0006"], "{op} on floats");
+
+        let mixed = |builtin: &str| {
+            let (_, result) = check_one(&format!(
+                "fn f(take a: U8, take b: I32) -> U8 {{ std::int::{builtin}(a, b) }}\n"
+            ));
+            codes(&result)
+        };
+        let saturating = mixed(op);
+        assert!(!saturating.is_empty(), "{op} on mixed types is refused");
+        assert_eq!(saturating, mixed("wrapping_add"), "{op} on mixed types");
+    }
+}
+
 #[test]
 fn non_exhaustive_matches_name_the_missing_variants() {
     let (_, result) = check_one(

@@ -432,10 +432,11 @@ fn builtin_first_param_accepts(candidate: Builtin, actual: &Ty) -> bool {
 }
 
 /// The builtins a `#[constant_time]` function may call (`T0020`'s allowlist):
-/// exactly the five `std::int` operations (ADR-0031), which never trap, so
-/// they have no trap check to branch on. Every other builtin is refused, as
-/// an unmarked function is: `std::float::sqrt` included, and the
-/// `checked_*` three, whose `Option` must be branched on.
+/// exactly the eight `std::int` operations of ADR-0031 that never trap and
+/// compile without a branch on both backends — the wrapping, rotating and
+/// (Stage E) saturating ones. Every other builtin is refused, as an unmarked
+/// function is: `std::float::sqrt` included, and the `checked_*` three, whose
+/// `Option` must be branched on.
 fn constant_time_builtin(builtin: Builtin) -> bool {
     matches!(
         builtin,
@@ -444,6 +445,9 @@ fn constant_time_builtin(builtin: Builtin) -> bool {
             | Builtin::IntWrappingMul
             | Builtin::IntRotateLeft
             | Builtin::IntRotateRight
+            | Builtin::IntSaturatingAdd
+            | Builtin::IntSaturatingSub
+            | Builtin::IntSaturatingMul
     )
 }
 
@@ -554,7 +558,10 @@ fn builtin_signature(builtin: Builtin) -> (Vec<Ty>, Ty) {
         | Builtin::IntWrappingSub
         | Builtin::IntWrappingMul
         | Builtin::IntRotateLeft
-        | Builtin::IntRotateRight => (vec![Ty::int(), Ty::int()], Ty::int()),
+        | Builtin::IntRotateRight
+        | Builtin::IntSaturatingAdd
+        | Builtin::IntSaturatingSub
+        | Builtin::IntSaturatingMul => (vec![Ty::int(), Ty::int()], Ty::int()),
         Builtin::IntCheckedAdd | Builtin::IntCheckedSub | Builtin::IntCheckedMul => {
             (vec![Ty::int(), Ty::int()], Ty::Option(Box::new(Ty::int())))
         }
@@ -3408,9 +3415,12 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<Ty> {
         let (rotation, checked) = match builtin {
-            Builtin::IntWrappingAdd | Builtin::IntWrappingSub | Builtin::IntWrappingMul => {
-                (false, false)
-            }
+            Builtin::IntWrappingAdd
+            | Builtin::IntWrappingSub
+            | Builtin::IntWrappingMul
+            | Builtin::IntSaturatingAdd
+            | Builtin::IntSaturatingSub
+            | Builtin::IntSaturatingMul => (false, false),
             Builtin::IntRotateLeft | Builtin::IntRotateRight => (true, false),
             Builtin::IntCheckedAdd | Builtin::IntCheckedSub | Builtin::IntCheckedMul => {
                 (false, true)

@@ -430,6 +430,9 @@ arithmetic is IEEE 754 (round to nearest even) and **never traps**.
 | `AddOverflows` (ADR-0031) | a `Bool`: whether `Add` on the same operands would trap; never traps | *(rejected by the front end)* |
 | `SubOverflows` (ADR-0031) | as `AddOverflows`, for `Sub` | *(rejected by the front end)* |
 | `MulOverflows` (ADR-0031) | as `AddOverflows`, for `Mul` | *(rejected by the front end)* |
+| `SaturatingAdd` (ADR-0031) | `a + b` clamped to the type's range; never traps | *(rejected by the front end)* |
+| `SaturatingSub` (ADR-0031) | `a - b` clamped to the type's range (an unsigned `a - b` with `b > a` is `0`); never traps | *(rejected by the front end)* |
+| `SaturatingMul` (ADR-0031) | `a * b` clamped to the type's range: a signed overflow is `MIN` when exactly one operand is negative, `MAX` otherwise; never traps | *(rejected by the front end)* |
 
 The bitwise operators and ADR-0031's operators are integers-only: the type
 checker rejects them on floats, so a backend reaching its float path with one has
@@ -439,6 +442,16 @@ overflow predicate, a `Branch` on it, and on each edge an `Option` aggregate —
 `None`, or `Some` of the wrapping result (exact on that edge). Each backend
 computes the predicate from the same overflow flag its trapping `Add`/`Sub`/`Mul`
 guards on, so the two cannot disagree about what overflows. The
+`saturating_add`/`saturating_sub`/`saturating_mul` builtins lower directly to
+`SaturatingAdd`/`SaturatingSub`/`SaturatingMul`, one `Rvalue::Binary` each with
+no control flow, and the backends compute them from that same flag without a
+branch. Cranelift `select`s between the wrapped result of the `*_overflow`
+instruction and the bound it overflowed toward (`MAX`, or `0` for an unsigned
+sub; for a signed type, derived from the sign of `b`, or of `a ^ b` for mul).
+LLVM uses `llvm.{s,u}{add,sub}.sat` for add and sub, and for mul the
+`*.mul.with.overflow` flag with a `select` against the same bound. The
+interpreter clamps the exact `i128` result; a 64-bit product beyond `i128`
+clamps by the operands' signs. The
 shift bound is checked rather than masked, so the result never depends on a
 target's shift-masking behavior (x86 masks to 6 bits; the trap makes every engine
 agree).

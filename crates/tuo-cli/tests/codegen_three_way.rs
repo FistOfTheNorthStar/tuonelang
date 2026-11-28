@@ -240,6 +240,15 @@ fn checked_operations_agree_across_all_three_engines() {
     assert_three_way_agreement("int_checked.tuo");
 }
 
+/// ADR-0031 Stage E's `std::int::saturating_*`: the exact result clamped to
+/// the type's range, probed at `MIN` and `MAX` of all ten integer types in
+/// every clamping direction and next to each boundary, plus the 64-bit
+/// products beyond `i128` the interpreter must clamp rather than panic on.
+#[test]
+fn saturating_operations_agree_across_all_three_engines() {
+    assert_three_way_agreement("int_saturating.tuo");
+}
+
 /// ADR-0027 Stage B: generic functions reach the native backends as one
 /// monomorphized instance per type-argument list, while the interpreter runs
 /// the generic MIR itself. Instances at scalars, a struct, owned `String` and

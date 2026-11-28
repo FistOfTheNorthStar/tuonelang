@@ -1075,6 +1075,12 @@ impl Machine<'_, '_> {
                 a.checked_mul(b)
                     .is_none_or(|product| !(min..=max).contains(&product)),
             )),
+            // ADR-0031 Stage E: the exact result clamped to the kind's
+            // range. `i128` holds any 64-bit sum or difference exactly; a
+            // product that leaves `i128` is handled by `saturating_mul_int`.
+            BinOp::SaturatingAdd => Ok(Value::Int((a + b).clamp(min, max), kind)),
+            BinOp::SaturatingSub => Ok(Value::Int((a - b).clamp(min, max), kind)),
+            BinOp::SaturatingMul => Ok(Value::Int(saturating_mul_int(a, b, min, max), kind)),
         }
     }
 
@@ -1115,7 +1121,10 @@ impl Machine<'_, '_> {
             | BinOp::RotateRight
             | BinOp::AddOverflows
             | BinOp::SubOverflows
-            | BinOp::MulOverflows => {
+            | BinOp::MulOverflows
+            | BinOp::SaturatingAdd
+            | BinOp::SaturatingSub
+            | BinOp::SaturatingMul => {
                 return Err(self.type_bug(
                     function,
                     "integer-only operator on a Float",
@@ -1931,6 +1940,18 @@ fn width_mask(kind: IntKind) -> u128 {
     (1u128 << int_width_bits(kind)) - 1
 }
 
+/// `a * b` clamped to `[min, max]` (ADR-0031 Stage E). `i128::checked_mul`
+/// overflows only for 64-bit operands; such a product clamps by the operands'
+/// signs — `min` when exactly one is negative, `max` otherwise — and never
+/// panics.
+fn saturating_mul_int(a: i128, b: i128, min: i128, max: i128) -> i128 {
+    match a.checked_mul(b) {
+        Some(product) => product.clamp(min, max),
+        None if (a < 0) != (b < 0) => min,
+        None => max,
+    }
+}
+
 /// Rotate `value`'s `w`-bit pattern by `amount` reduced Euclidean mod `w`
 /// (ADR-0031): `n + w` is the same rotation as `n`, and a negative amount
 /// rotates the other way.
@@ -2075,7 +2096,9 @@ fn render_statement(statement: &Statement) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Value, int_bounds, saturating_float_to_int, value_cost, wrap_int};
+    use super::{
+        Value, int_bounds, saturating_float_to_int, saturating_mul_int, value_cost, wrap_int,
+    };
     use tuo_types::IntKind;
 
     #[test]
@@ -2181,6 +2204,27 @@ mod tests {
         assert_eq!(wrap_int(256, IntKind::U8), 0);
         // An in-range value is unchanged.
         assert_eq!(wrap_int(42, IntKind::I32), 42);
+    }
+
+    #[test]
+    fn saturating_mul_clamps_by_the_operands_signs() {
+        let mul = |a, b, kind| {
+            let (min, max) = int_bounds(kind);
+            saturating_mul_int(a, b, min, max)
+        };
+        let (i64_min, i64_max) = int_bounds(IntKind::I64);
+        let u64_max = int_bounds(IntKind::U64).1;
+        // Products beyond `i128`: never a host panic.
+        assert_eq!(mul(u64_max, u64_max, IntKind::U64), u64_max);
+        assert_eq!(mul(i64_min, i64_min, IntKind::I64), i64_max);
+        // In `i128` but out of range.
+        assert_eq!(mul(i64_min, -1, IntKind::I64), i64_max);
+        assert_eq!(mul(i64_max, -2, IntKind::I64), i64_min);
+        assert_eq!(mul(-128, -1, IntKind::I8), 127);
+        assert_eq!(mul(-64, 2, IntKind::I8), -128);
+        // In range: the exact product.
+        assert_eq!(mul(-64, -1, IntKind::I8), 64);
+        assert_eq!(mul(i64_min, 0, IntKind::I64), 0);
     }
 
     #[test]
