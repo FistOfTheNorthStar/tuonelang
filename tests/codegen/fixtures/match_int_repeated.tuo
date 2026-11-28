@@ -1,0 +1,19 @@
+// A literal repeated in a later arm of the same run (issue #102): the first
+// arm wins, as `match` always picks the first matching arm, and the shared
+// `switch` lists the value once.
+fn pick(take n: Int) -> Int {
+    match n {
+        1 => 3,
+        2 | 1 => 5,
+        3 => 7,
+        3 | 2 => 11,
+        4 | 4 => 13,
+        _ => 17,
+    }
+}
+
+fn main() -> Int {
+    // 1, 2, 3, 4, 5 -> 3, 5, 7, 13, 17, weighted 1..5: 3 + 10 + 21 + 52 + 85
+    // = 171.
+    pick(1) + 2 * pick(2) + 3 * pick(3) + 4 * pick(4) + 5 * pick(5)
+}
