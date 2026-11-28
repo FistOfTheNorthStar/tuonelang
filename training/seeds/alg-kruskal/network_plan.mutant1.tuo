@@ -1,0 +1,281 @@
+module app;
+
+/// An undirected weighted graph on `0..n`: edge `i` joins `sources[i]` and
+/// `targets[i]` at weight `weights[i]`.
+struct Graph {
+    n: Int,
+    sources: Array[Int],
+    targets: Array[Int],
+    weights: Array[Int],
+}
+
+/// The CLRS figure 23.1 graph, vertices a..i numbered 0..8.
+fn clrs_graph() -> Graph {
+    Graph { n: 9, sources: [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], targets: [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], weights: [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7] }
+}
+
+/// Whether `g` is well formed: at least one vertex, three arrays of one
+/// length, endpoints in `0..n`, and no negative weight.
+fn well_formed(in g: Graph) -> Bool {
+    let m = std::array::len(g.weights);
+    if g.n <= 0 || std::array::len(g.sources) != m || std::array::len(g.targets) != m {
+        return false;
+    }
+    var i = 0;
+    while i < m {
+        if g.weights[i] < 0 || g.sources[i] < 0 || g.sources[i] >= g.n || g.targets[i] < 0 || g.targets[i] >= g.n {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The edge indices sorted by weight with an LSD radix sort, four bits per
+/// pass; every pass is a stable bucket distribution, so ties keep index
+/// order. Weights must be non-negative.
+fn radix_order(in weights: Array[Int]) -> Array[Int] {
+    var order: Array[Int] = [];
+    var largest = 0;
+    var i = 0;
+    while i < std::array::len(weights) {
+        std::array::push(order, i);
+        largest = std::core::max(largest, weights[i]);
+        i = i + 1;
+    }
+    var shift = 0;
+    while (largest >> shift) > 0 {
+        var next: Array[Int] = [];
+        var digit = 0;
+        while digit < 16 {
+            for e in order {
+                if ((weights[e] >> shift) & 15) == digit {
+                    std::array::push(next, e);
+                }
+            }
+            digit = digit + 1;
+        }
+        order = next;
+        shift = shift + 4;
+    }
+    order
+}
+
+/// The root of `v`'s set, halving the path as it goes.
+fn owner(mut parent: Array[Int], take v: Int) -> Int {
+    var x = v;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+/// Kruskal's algorithm on a well-formed `g`: the indices of the edges of a
+/// minimum spanning forest, in the order they are accepted.
+///
+/// Running time: O(E log W) for the radix sort, W the largest weight, then
+/// O(E α(V)) for the scan with union by rank. Loop invariant: `plan` is
+/// acyclic, lies inside some minimum spanning forest, and each root's rank
+/// bounds its tree's height.
+fn kruskal_plan(in g: Graph) -> Array[Int] {
+    var plan: Array[Int] = [];
+    var parent: Array[Int] = [];
+    while std::array::len(parent) < g.n {
+        std::array::push(parent, std::array::len(parent));
+    }
+    var rank = std::array::filled(g.n, 0);
+    for e in radix_order(g.weights) {
+        if std::array::len(plan) == g.n - 1 {
+            break;
+        }
+        let a = owner(parent, g.sources[e]);
+        let b = owner(parent, g.targets[e]);
+        if a != b {
+            if rank[a] < rank[b] {
+                parent[a] = b;
+            } else {
+                parent[b] = a;
+                if rank[a] == rank[b] {
+                    rank[a] = rank[a] + 1;
+                }
+            }
+            std::array::push(plan, e);
+        }
+    }
+    plan
+}
+
+/// The total weight of the edges in `plan`.
+fn plan_weight(in g: Graph, in plan: Array[Int]) -> Int {
+    var total = 0;
+    for e in plan {
+        total = total + g.weights[e];
+    }
+    total
+}
+
+/// The vertices reachable from `start` along the edges of `plan`, other
+/// than edge `banned` (-1 bans none), as a `Bool` per vertex.
+fn reachable(in g: Graph, in plan: Array[Int], take start: Int, take banned: Int) -> Array[Bool] {
+    var seen = std::array::filled(g.n, false);
+    var queue: Array[Int] = [start];
+    seen[start] = true;
+    var head = 0;
+    while head < std::array::len(queue) {
+        let v = queue[head];
+        head = head + 1;
+        for e in plan {
+            if e != banned {
+                var w = -1;
+                if g.sources[e] == v {
+                    w = g.targets[e];
+                } else if g.targets[e] == v {
+                    w = g.sources[e];
+                }
+                if w >= 0 && !seen[w] {
+                    seen[w] = true;
+                    std::array::push(queue, w);
+                }
+            }
+        }
+    }
+    seen
+}
+
+/// Whether `plan` is a spanning tree: `n - 1` edges that reach every
+/// vertex from vertex 0.
+fn spans(in g: Graph, in plan: Array[Int]) -> Bool {
+    if std::array::len(plan) != g.n - 1 {
+        return false;
+    }
+    let seen = reachable(g, plan, 0, -1);
+    for s in seen {
+        if !s {
+            return false;
+        }
+    }
+    true
+}
+
+/// The cut property, checked edge by edge: removing a tree edge splits the
+/// tree in two, and no graph edge across that cut may be lighter than it.
+fn respects_cut(in g: Graph, in plan: Array[Int]) -> Bool {
+    for e in plan {
+        let side = reachable(g, plan, g.sources[e], e);
+        var f = 0;
+        while f < std::array::len(g.weights) {
+            if side[g.sources[f]] != side[g.targets[f]] && g.weights[f] <= g.weights[e] {
+                return false;
+            }
+            f = f + 1;
+        }
+    }
+    true
+}
+
+/// Builds the plan for `g` and verifies it: its weight when it is a
+/// spanning tree that respects every cut, otherwise -1 for a malformed
+/// graph, -2 when the plan does not span (a disconnected graph), or -3
+/// when a cut is violated.
+fn verdict(in g: Graph) -> Int {
+    if !well_formed(g) {
+        return -1;
+    }
+    let plan = kruskal_plan(g);
+    if !spans(g, plan) {
+        return -2;
+    }
+    if !respects_cut(g, plan) {
+        return -3;
+    }
+    plan_weight(g, plan)
+}
+
+spec verdict {
+    then verdict(clrs_graph()) == 37;
+    then verdict(Graph { n: 5, sources: [0, 1, 1, 3], targets: [1, 2, 3, 4], weights: [3, 5, 2, 6] }) == 16;
+    then verdict(Graph { n: 4, sources: [0, 0, 0, 1, 1, 2], targets: [1, 2, 3, 2, 3, 3], weights: [5, 5, 5, 5, 5, 5] }) == 15;
+    then verdict(Graph { n: 3, sources: [0, 1, 0], targets: [1, 2, 2], weights: [300, 17, 290] }) == 307;
+}
+
+spec "verdict boundaries" {
+    then verdict(Graph { n: 1, sources: [], targets: [], weights: [] }) == 0;
+    then verdict(Graph { n: 0, sources: [], targets: [], weights: [] }) == -1;
+    then verdict(Graph { n: 2, sources: [0], targets: [1], weights: [-3] }) == -1;
+    then verdict(Graph { n: 2, sources: [0], targets: [2], weights: [3] }) == -1;
+    then verdict(Graph { n: 2, sources: [0], targets: [1], weights: [3, 4] }) == -1;
+    then verdict(Graph { n: 4, sources: [0, 2], targets: [1, 3], weights: [1, 1] }) == -2;
+}
+
+spec kruskal_plan {
+    when let plan = kruskal_plan(clrs_graph());
+    when let flat = kruskal_plan(Graph { n: 4, sources: [0, 0, 0, 1, 1, 2], targets: [1, 2, 3, 2, 3, 3], weights: [5, 5, 5, 5, 5, 5] });
+    then std::array::len(plan) == 8;
+    then plan[0] == 11;
+    then plan[6] == 1;
+    then plan[7] == 7;
+    then std::array::len(flat) == 3;
+    then flat[2] == 2;
+}
+
+spec clrs_graph {
+    then clrs_graph().n == 9;
+    then std::array::len(clrs_graph().weights) == 14;
+}
+
+spec well_formed {
+    then well_formed(clrs_graph());
+    then !well_formed(Graph { n: 2, sources: [0], targets: [1], weights: [-1] });
+}
+
+spec radix_order {
+    when let order = radix_order([300, 17, 290, 17, 0]);
+    then order[0] == 4;
+    then order[1] == 1;
+    then order[2] == 3;
+    then order[3] == 2;
+    then order[4] == 0;
+}
+
+spec owner {
+    when var parent: Array[Int] = [0, 0, 1];
+    then owner(parent, 2) == 0;
+}
+
+spec plan_weight {
+    then plan_weight(clrs_graph(), [11, 6, 10, 0, 5, 4, 1, 7]) == 37;
+    then plan_weight(clrs_graph(), []) == 0;
+}
+
+spec reachable {
+    then reachable(clrs_graph(), [0, 1], 0, -1)[7];
+    then !reachable(clrs_graph(), [0, 1], 0, 1)[7];
+}
+
+spec spans {
+    then spans(clrs_graph(), [11, 6, 10, 0, 5, 4, 2, 7]);
+    then !spans(clrs_graph(), [11, 6, 10, 0, 5, 4, 1]);
+    then !spans(clrs_graph(), [11, 6, 10, 0, 5, 4, 1, 12]);
+}
+
+spec respects_cut {
+    then respects_cut(clrs_graph(), [11, 6, 10, 0, 5, 4, 2, 7]);
+    then !respects_cut(clrs_graph(), [11, 6, 10, 0, 5, 4, 1, 9]);
+}
+
+/// Plans and verifies the CLRS network. The exit status is the verified
+/// tree weight, 37, or 200 plus the failure code: 201 malformed, 202 not
+/// spanning, 203 a cut violated.
+fn main() -> Int {
+    let v = verdict(clrs_graph());
+    if v >= 0 {
+        v
+    } else {
+        200 - v
+    }
+}
+
+spec main {
+    then main() == 37;
+}
