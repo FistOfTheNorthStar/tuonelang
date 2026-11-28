@@ -1075,7 +1075,7 @@ impl<'a> Checker<'a> {
         let mut specs: Vec<(Span, SymbolId)> = self.resolution.spec_symbols().collect();
         specs.sort_by_key(|(span, _)| (span.source(), span.range().start()));
         for (block_span, spec) in specs {
-            let Some(reached) = self.first_effectful_reached(spec, effectful) else {
+            let Some(reached) = self.first_effectful_reached(spec, block_span, effectful) else {
                 continue;
             };
             let spec_name = self.resolution.symbol(spec).name.clone();
@@ -1112,12 +1112,28 @@ impl<'a> Checker<'a> {
     /// Breadth-first search from `spec`'s resolved dependencies through the
     /// call graph for the first effectful function, in deterministic
     /// (first-use, then symbol-order) order.
+    ///
+    /// An impl member a qualified call in the spec block selects (ADR-0032
+    /// Stage B) is a dependency too, after the resolved ones and in source
+    /// order: resolution sees only the interface's name, and a spec body has
+    /// no enclosing function to record a call edge from.
     fn first_effectful_reached(
         &self,
         spec: SymbolId,
+        block: Span,
         effectful: &BTreeSet<SymbolId>,
     ) -> Option<SymbolId> {
         let mut queue: Vec<SymbolId> = self.resolution.dependencies_of(spec).to_vec();
+        let mut selected: Vec<(Span, SymbolId)> = self
+            .impl_calls
+            .iter()
+            .filter(|(span, _)| {
+                span.source() == block.source() && block.range().contains_range(span.range())
+            })
+            .map(|(&span, &member)| (span, member))
+            .collect();
+        selected.sort_by_key(|(span, _)| span.range().start());
+        queue.extend(selected.into_iter().map(|(_, member)| member));
         let mut seen: BTreeSet<SymbolId> = queue.iter().copied().collect();
         let mut cursor = 0;
         while let Some(&symbol) = queue.get(cursor) {

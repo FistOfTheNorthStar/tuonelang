@@ -374,6 +374,8 @@ impl Checker<'_> {
         interface_name: &str,
         target_text: &str,
     ) {
+        // Every checked file belongs to a module the resolver created (the
+        // root module when it declares none), so this never skips a check.
         let Some(module) = draft.module else {
             return;
         };

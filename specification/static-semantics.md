@@ -319,6 +319,9 @@ just a rendered string), so tools can consume them precisely.
   checker and MIR lowering read it there: the ownership checker checks the call as
   a call to that member with its modes (`take self` moves the argument, `mut self`
   needs a mutable place, `in self` reads it), and lowering emits a direct call.
+  The spec-purity gate (`R0007`, §3.6) counts the member a spec's qualified call
+  selects as part of that spec's closure, so a spec cannot reach an effect
+  through an impl member.
   Each impl member lowers as an ordinary MIR function named
   `Interface::member[Target]`.
 
