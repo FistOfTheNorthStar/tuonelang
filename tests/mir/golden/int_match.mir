@@ -1,0 +1,94 @@
+fn classify(_0: in I64) -> I64 {
+    let _1: I64;
+bb0:
+    switch copy _0 { 0 => bb2, 1 => bb3, 2 => bb3, 7 => bb4, 100 => bb6, otherwise => bb1 }
+bb1:
+    goto bb9
+bb2:
+    _1 = const 10_i64
+    goto bb7
+bb3:
+    _1 = const 20_i64
+    goto bb7
+bb4:
+    _1 = const 30_i64
+    goto bb7
+bb5:
+    _1 = const 40_i64
+    goto bb7
+bb6:
+    _1 = const 50_i64
+    goto bb7
+bb7:
+    return copy _1
+bb8:
+    trap [unreachable]
+bb9:
+    _1 = const 60_i64
+    goto bb7
+}
+
+fn vowel(_0: in Char) -> I64 {
+    let _1: I64;
+bb0:
+    switch copy _0 { 97 => bb2, 101 => bb3, 105 => bb3, 111 => bb4, 117 => bb5, otherwise => bb1 }
+bb1:
+    goto bb8
+bb2:
+    _1 = const 1_i64
+    goto bb6
+bb3:
+    _1 = const 2_i64
+    goto bb6
+bb4:
+    _1 = const 3_i64
+    goto bb6
+bb5:
+    _1 = const 4_i64
+    goto bb6
+bb6:
+    return copy _1
+bb7:
+    trap [unreachable]
+bb8:
+    _1 = const 0_i64
+    goto bb6
+}
+
+fn guarded(_0: in I64, _1: in Bool) -> I64 {
+    let _2: I64;
+bb0:
+    switch copy _0 { 1 => bb2, 2 => bb3, otherwise => bb1 }
+bb1:
+    switch copy _0 { 3 => bb6, otherwise => bb5 }
+bb2:
+    _2 = const 10_i64
+    goto bb4
+bb3:
+    _2 = const 20_i64
+    goto bb4
+bb4:
+    return copy _2
+bb5:
+    switch copy _0 { 3 => bb10, 4 => bb11, otherwise => bb9 }
+bb6:
+    branch copy _1 ? bb7 : bb8
+bb7:
+    _2 = const 30_i64
+    goto bb4
+bb8:
+    goto bb5
+bb9:
+    goto bb13
+bb10:
+    _2 = const 31_i64
+    goto bb4
+bb11:
+    _2 = const 40_i64
+    goto bb4
+bb12:
+    trap [unreachable]
+bb13:
+    _2 = const 0_i64
+    goto bb4
+}

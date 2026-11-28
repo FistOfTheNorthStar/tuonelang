@@ -1,0 +1,35 @@
+// Integer and `Char` literal `match` arms: a run of unguarded literal arms
+// (or-patterns included) lowers to one multi-way `switch`; a guarded arm
+// splits the run around itself.
+
+fn classify(in n: Int) -> Int {
+    match n {
+        0 => 10,
+        1 | 2 => 20,
+        7 => 30,
+        2 => 40,
+        100 => 50,
+        _ => 60,
+    }
+}
+
+fn vowel(in c: Char) -> Int {
+    match c {
+        'a' => 1,
+        'e' | 'i' => 2,
+        'o' => 3,
+        'u' => 4,
+        _ => 0,
+    }
+}
+
+fn guarded(in n: Int, in flag: Bool) -> Int {
+    match n {
+        1 => 10,
+        2 => 20,
+        3 if flag => 30,
+        3 => 31,
+        4 => 40,
+        _ => 0,
+    }
+}
