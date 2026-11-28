@@ -270,6 +270,10 @@ committed comparison sets an unoptimized indirect-call loop against a C
 constant. This ADR records that and does not change the workload. Changing a
 committed workload is a decision of its own.
 
+*Since then (issue #103):* `indirect-calls` has been redesigned to data-selected
+table dispatch: a fixed `[fn(take Int) -> Int; 8]` of dissimilar handlers
+chosen by an LCG, with a C function-pointer array and a Go func array as peers.
+
 The plan, fixed before implementation:
 
 1. **New lab workload `dispatch-table`**: the program above, with its table as
