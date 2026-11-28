@@ -29,6 +29,7 @@ mod codegen;
 mod corpus;
 mod debug;
 mod fmt;
+mod lsp;
 mod output;
 mod package;
 mod protocol;
