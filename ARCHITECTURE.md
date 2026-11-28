@@ -83,9 +83,10 @@ Consequences enforced by the crate graph:
 The compiler's semantic engine is shared, not reimplemented per tool. The
 query-based compiler database (`tuo-db`) plus the compiler facade
 (`tuo-compiler`) form that shared engine. The CLI (`tuo-cli`), the language
-server (`tuo-lsp`), and the agent protocol (`tuo-agent`) are thin surfaces over
-it. This is what makes machine-readable diagnostics and agentic workflows
-first-class rather than bolted on.
+server (`tuo-lsp`, served over stdio by `tuo lsp --stdio`), and the agent
+protocol (`tuo-agent`) are thin surfaces over it. This is what makes
+machine-readable diagnostics and agentic workflows first-class rather than
+bolted on.
 
 ## Crate organization
 
@@ -118,7 +119,7 @@ checkable.
 | `tuo-fmt` | Deterministic source formatter. |
 | `tuo-package` | Package/manifest model and build orchestration. |
 | `tuo-compiler` | Facade coordinating the pipeline (see below). |
-| `tuo-lsp` | Language server (reuses the shared engine). |
+| `tuo-lsp` | Language server (reuses the shared engine); its JSON-RPC 2.0 stdio server backs `tuo lsp --stdio`. |
 | `tuo-agent` | Agent protocol surface (reuses the shared engine). |
 | `tuo-bench` | Benchmark harness support. |
 | `tuo-cli` | The `tuo` binary. |

@@ -142,8 +142,9 @@ These hosts still compile only what they are given, and are follow-ups:
   every source, so the library would need to be excluded from both before it
   can be included in the program.
 - `tuo debug ast|hir|mir` — developer dumps with unstable output.
-- `tuo-lsp` — it has no transport yet; when it gets one it should load the
-  library as the agent session does.
+- `tuo-lsp` — done: since it gained its JSON-RPC/stdio transport (`tuo lsp
+  --stdio`), `Analysis::set_document` loads the library as the agent session
+  does.
 
 ## Resolution
 
