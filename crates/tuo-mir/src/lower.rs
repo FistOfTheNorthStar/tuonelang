@@ -3160,11 +3160,43 @@ impl FnLower<'_> {
         let base_state = self.snapshot();
         let mut join = None;
         let mut states = Vec::new();
-        for arm in arms {
+        // The body blocks of the literal run being lowered, all entered from
+        // one shared `Switch` whose `otherwise` is `run_fail`.
+        let mut run_bodies = Vec::new().into_iter();
+        let mut run_fail = None;
+        for (position, arm) in arms.iter().enumerate() {
             self.restore(&base_state);
-            let fail = self.new_block();
-            let body_block = self.new_block();
-            self.pat_test(&subject, &scrut_ty, &arm.pat, body_block, fail)?;
+            if run_bodies.len() == 0
+                && let Some(run) = literal_run(&arms[position..], &scrut_ty)
+            {
+                let otherwise = self.new_block();
+                let bodies: Vec<BlockId> = run.iter().map(|_| self.new_block()).collect();
+                // First match wins: a value seen in an earlier arm of the
+                // run keeps that arm as its target.
+                let mut switch_arms: Vec<(i128, BlockId)> = Vec::new();
+                for (values, body) in run.iter().zip(&bodies) {
+                    for value in values {
+                        if !switch_arms.iter().any(|(seen, _)| seen == value) {
+                            switch_arms.push((*value, *body));
+                        }
+                    }
+                }
+                self.terminate(Terminator::Switch {
+                    discr: Operand::Copy(subject.clone()),
+                    arms: switch_arms,
+                    otherwise,
+                });
+                run_bodies = bodies.into_iter();
+                run_fail = Some(otherwise);
+            }
+            let (fail, body_block) = if let Some(body_block) = run_bodies.next() {
+                (run_fail.expect("a run has its otherwise block"), body_block)
+            } else {
+                let fail = self.new_block();
+                let body_block = self.new_block();
+                self.pat_test(&subject, &scrut_ty, &arm.pat, body_block, fail)?;
+                (fail, body_block)
+            };
             self.switch_to(body_block);
             self.push_scope();
             let arm_depth = self.scopes.len() - 1;
@@ -3934,6 +3966,42 @@ fn lit_const(lit: &Lit, ty: &Ty, negated: bool) -> Result<Const, Skip> {
         (Lit::Char(text), _) => Ok(Const::Char(decode_char(text)?)),
         (Lit::Str(text), _) => Ok(Const::Str(decode_str(text)?)),
         _ => Err("literal does not match its type".to_owned()),
+    }
+}
+
+/// The literal run that starts `arms`: the switch values of each arm in the
+/// maximal prefix of unguarded integer or `Char` literal arms, when it has at
+/// least two arms. A shorter run is lowered arm by arm by `pat_test`.
+fn literal_run(arms: &[Arm], ty: &Ty) -> Option<Vec<Vec<i128>>> {
+    let run: Vec<Vec<i128>> = arms
+        .iter()
+        .map_while(|arm| {
+            if arm.guard.is_some() {
+                return None;
+            }
+            literal_values(&arm.pat, ty)
+        })
+        .collect();
+    (run.len() >= 2).then_some(run)
+}
+
+/// The switch values `pat` matches, when it is an integer or `Char` literal or
+/// an or-pattern made only of such literals.
+fn literal_values(pat: &Pat, ty: &Ty) -> Option<Vec<i128>> {
+    match &pat.kind {
+        PatKind::Lit(lit) => match lit_const(lit, ty, false).ok()? {
+            Const::Int(value, _) => Some(vec![value]),
+            Const::Char(value) => Some(vec![i128::from(u32::from(value))]),
+            _ => None,
+        },
+        PatKind::Or(alternatives) => {
+            let mut values = Vec::new();
+            for alternative in alternatives {
+                values.extend(literal_values(alternative, ty)?);
+            }
+            Some(values)
+        }
+        _ => None,
     }
 }
 

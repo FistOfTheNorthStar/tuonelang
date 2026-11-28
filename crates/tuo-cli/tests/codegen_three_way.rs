@@ -406,6 +406,26 @@ fn integer_index_operands_agree_across_all_three_engines() {
     assert_index_out_of_bounds_trap("arr_get_trap_negative.tuo");
 }
 
+/// Issue #102: a run of integer or `Char` literal arms lowers to one multi-way
+/// `Switch`. Dense, sparse, negative and narrow-width scrutinees, `Char`,
+/// or-patterns, a repeated literal (first arm wins), a guarded arm inside a
+/// run, and runs ended by a binding or a wildcard agree on all three engines.
+#[test]
+fn integer_matches_agree_across_all_three_engines() {
+    for name in [
+        "match_int_dense.tuo",
+        "match_int_sparse.tuo",
+        "match_int_negative.tuo",
+        "match_char.tuo",
+        "match_int_or.tuo",
+        "match_int_repeated.tuo",
+        "match_int_guard.tuo",
+        "match_int_binding.tuo",
+    ] {
+        assert_three_way_agreement(name);
+    }
+}
+
 /// ADR-0028 Stage B: `Box[T]` values — `std::boxed::new`/`get`/`into` over
 /// scalar, owned, struct, and nested pointees, boxes in fields and `Option`
 /// payloads, and recursive types whose out-of-line drop and deep-copy glue

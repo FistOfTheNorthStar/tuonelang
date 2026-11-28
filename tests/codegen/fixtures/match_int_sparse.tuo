@@ -1,0 +1,18 @@
+// Integer `match` with widely spaced arm values (issue #102), so a backend
+// cannot lower the `switch` as a dense table. Values next to each arm fall
+// through to the wildcard, so an off-by-one dispatch changes the exit code.
+fn pick(take n: Int) -> Int {
+    match n {
+        3 => 1,
+        100 => 2,
+        4096 => 4,
+        1000000 => 8,
+        _ => 16,
+    }
+}
+
+fn main() -> Int {
+    // 1 + 2*2 + 3*4 + 4*8 = 49 from the arms; 2, 101, 4095 and 1000001 hit
+    // the wildcard, weighted 5..8: 16 * 26 = 416. 49 + 416 = 465, exit 209.
+    pick(3) + 2 * pick(100) + 3 * pick(4096) + 4 * pick(1000000) + 5 * pick(2) + 6 * pick(101) + 7 * pick(4095) + 8 * pick(1000001)
+}
