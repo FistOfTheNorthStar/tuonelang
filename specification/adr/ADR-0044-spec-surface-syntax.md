@@ -401,8 +401,11 @@ an error in the model's own code, 146 an error in the appended spec, and 99 an
 error in a spec the model wrote. Only 14 fail in a model-written spec and
 nowhere else. In 22 more turns the program checks but the model's own spec
 is false, which is a wrong expected value. 268 turns contain a spec the model
-wrote. Every one of them is in a primed run. The four unprimed runs contain no
-`spec` item at all.
+wrote. Every one of them is in a primed run. The five unprimed runs
+(`qwen3-4b-plain-feedback-v1.json`, `qwen3-4b-plain.json`,
+`core/gemma4-before-plain.json`, `core/gemma4-after-plain.json` and
+`core/qwen3-4b-before-plain.json`, with 12, 12, 145, 145 and 148 turns) contain
+no `spec` item at all.
 
 **Statements in model-written specs:** `then` 1,502, `given` 18, `when` 17,
 `assert` **0**. **Invented test forms:** zero turns contain `#[test]`, a
@@ -918,22 +921,34 @@ The predictions are fixed before implementation.
 2. **Fresh runs.** Use `tasks/core-tasks.json` (53 tasks, 55 runs), primed,
    with the settings in `results/README.md`: temperature 0, seed 7, up to two
    repair turns, gemma4 with `--reasoning-effort none` and qwen3:4b with
-   `--max-tokens 8192`. There are two variants. **A** is the current compiler
-   and brief: the committed `gemma4-after-primed.json` and
-   `qwen3-4b-after-primed.json` serve as A. **B** is the changed compiler with
-   the regenerated brief. Give extra attention to the tasks whose prompt
+   `--max-tokens 8192`. There are two variants, both run fresh. **A** is the
+   compiler and brief at the commit the change branches from. **B** is that
+   commit plus the change, with the regenerated brief. A and B therefore differ
+   only by this ADR. The committed `gemma4-after-primed.json` and
+   `qwen3-4b-after-primed.json` are not used as A: they were recorded on the
+   earlier ADR-0038 compiler and brief, so a comparison with them would mix in
+   every change made since. Give extra attention to the tasks whose prompt
    carries a spec (`spec-first-clamp`, `spec-first-gcd`, `repair-off-by-one`)
    and to the five tasks above where a model used `given`/`when`.
 3. **Metrics.** Parse@1, Check@1, SpecPass@1 and Repair@1 from
    `tuo bench report`, plus the E2 classifier's counts for each run: turns
    with an error in a model-written spec, and the statement-shape rows.
-4. **What changes the answer.** B is accepted if, on both models,
-   SpecPass@1 and Check@1 are no more than **1 run of 55 (1.8 points)** below
-   A, the noise floor `results/README.md` states. B is rejected if either
-   model loses 2 or more runs on SpecPass@1 and the E2 classifier attributes
-   the lost runs to spec statements: a parse error at a dropped keyword, or a
-   new statement shape. The fallback is then the narrower freeze: drop
-   `assert` only, and keep `given x: T = v` (with a value required) and `when`.
+4. **What changes the answer.** The rule is decided on each model's
+   SpecPass@1 and Check@1, and it covers every result:
+   - **Accept B** if, on both models, both metrics are no more than **1 run
+     of 55 (1.8 points)** below A. That is the noise floor
+     `results/README.md` states.
+   - **Reject B** if either model loses 2 or more runs on either metric,
+     whatever the E2 classifier says the cause is. If the classifier
+     attributes the lost runs to spec statements (a parse error at a dropped
+     keyword, or a new statement shape), the cause is the change itself. If
+     it does not, the loss is still outside the noise floor, so B is not
+     accepted on this evidence.
+
+   On rejection the answer becomes the fallback, the narrower freeze: drop
+   `assert` only, and keep `given x: T = v` (with a value required) and
+   `when`. The fallback changes accepted syntax only for `assert`, which no
+   model wrote (E2).
 
 ## Follow-up on approval
 
