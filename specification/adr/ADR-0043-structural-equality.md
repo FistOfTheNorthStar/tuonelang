@@ -114,7 +114,13 @@ ok same_str (scalars.tuo:47:1, 7µs)
 
 `tuo run scalars.tuo` and `tuo run --release scalars.tuo` both exit 0, so all
 three engines agree that `NaN == NaN` is false. Scalar `Float` equality is
-already IEEE 754: `NaN` is unequal to itself and `-0.0 == 0.0`.
+already IEEE 754: `NaN` is unequal to itself and `-0.0 == 0.0`. `Char` and
+`F32` behave the same way. `char_f32.tuo` is the same shape: `same_char(take
+a: Char, take b: Char)` and `same_f32(take a: F32, take b: F32)`, each `a ==
+b`, with specs `then same_char('a', 'a'); then 'a' != 'b';` and `then
+same_f32(1.5 as F32, 1.5 as F32);`, and a `main` that calls both. It checks,
+`tuo verify` passes `2 passed, 0 failed of 2 specs`, and `tuo run` and `tuo
+run --release` both exit 0.
 
 `String` is the first exception. `string.tuo`:
 
@@ -578,6 +584,134 @@ its own arithmetic, expecting 95 for an average of 75), and qwen3:4b's
 one first turn per primed run today. The other twenty would only reach it
 once their own errors were fixed.
 
+### Finding 6: in the committed tree, only recorded training attempts reach the gap
+
+A text search is the wrong tool here. It counts files that do not check,
+and it misses comparisons whose operand is not a literal. So this search uses
+the compiler instead. For every one of the 1,265 committed `.tuo` files
+(`git ls-files '*.tuo'`) that `tuo check` accepts (621 of them), the script
+below reads `tuo debug mir` and reports every `eq`/`ne` whose operands are
+not scalars. It types each operand from the function's parameter and `let`
+declarations, follows index projections to the element type, and treats a
+comparison with a constant as scalar. That covers every function a native
+build compiles. Specs are not in that dump, so the script also runs `tuo
+verify` and reports the file if the output contains Finding 3's internal
+trap. Run from the repository root as `python3 tree_eq.py target/debug/tuo`.
+Given file arguments after the binary, it checks only those. On
+`aggregates.tuo` it reports all six functions and the trap.
+
+```python
+# For every committed .tuo that `tuo check` accepts, find MIR `eq`/`ne` whose operands are not scalars.
+import re, subprocess, sys
+
+tuo = sys.argv[1]
+files = sys.argv[2:] or subprocess.run(['git', 'ls-files', '*.tuo'], capture_output=True, text=True).stdout.split()
+SCALAR = re.compile(r'^(I8|I16|I32|I64|I128|U8|U16|U32|U64|U128|Usize|Isize|F32|F64|Bool|Char|Str)$')
+FN = re.compile(r'^fn (\S+)\((.*)\) -> ')
+LOCAL = re.compile(r'^\s*let (_\d+): (.+?);(\s*//.*)?$')
+OP = re.compile(r'\b(eq|ne)\((.*)\)\s*$')
+def place_ty(text, types):
+    m = re.match(r'(?:copy|move) (_\d+)(.*)$', text.strip())
+    if not m:
+        return None  # a constant: always a scalar here
+    ty, rest = types.get(m.group(1), '?'), m.group(2)
+    while rest:
+        idx = re.match(r'\[[^\]]*\]', rest)
+        if idx and (am := re.match(r'^(?:Array\[(.*)\]|\[(.*); \d+\])$', ty)):
+            ty, rest = am.group(1) or am.group(2), rest[idx.end():]
+        else:
+            return '? (' + text.strip() + ')'
+    return ty
+
+def operand_ty(args, types):
+    # split "a, b" at the top-level comma
+    depth = 0
+    for i, c in enumerate(args):
+        depth += c in '[(' ; depth -= c in '])'
+        if c == ',' and depth == 0:
+            a, b = args[:i], args[i + 1:]
+            break
+    else:
+        return '? (' + args + ')'
+    ta, tb = place_ty(a, types), place_ty(b, types)
+    if ta is None or tb is None:
+        return None  # compared with a constant, which is always a scalar
+    for t in (ta, tb):
+        if t is not None and not t.startswith('?'):
+            return t
+    return ta if ta is not None else tb
+
+checked = 0
+for path in files:
+    if subprocess.run([tuo, 'check', path], capture_output=True).returncode != 0:
+        continue
+    checked += 1
+    mir = subprocess.run([tuo, 'debug', 'mir', path], capture_output=True, text=True).stdout
+    types, fn, hits = {}, None, []
+    for line in mir.splitlines():
+        m = FN.match(line)
+        if m:
+            fn, types = m.group(1), {}
+            for p in re.finditer(r'(_\d+): (?:in |mut |take )?(.+?)(?=, _\d+:|$)', m.group(2)):
+                types[p.group(1)] = p.group(2)
+            continue
+        m = LOCAL.match(line)
+        if m:
+            types[m.group(1)] = m.group(2)
+            continue
+        op = OP.search(line)
+        if op:
+            ty = operand_ty(op.group(2), types)
+            if ty is not None and not SCALAR.match(ty):
+                hits.append(f'{fn}: {op.group(1)} on {ty}')
+    run = subprocess.run([tuo, 'verify', path], capture_output=True, text=True)
+    trapped = run.stdout + run.stderr
+    if 'the verifier should have rejected this MIR' in trapped:
+        hits.append('verify: trap internal: the verifier should have rejected this MIR')
+    if hits:
+        print(path)
+        for h in sorted(set(hits)):
+            print('   ', h)
+print(f'{checked} of {len(files)} files pass tuo check', file=sys.stderr)
+```
+
+The result:
+
+- **No function body anywhere in the tree** compares a non-scalar. That
+  covers the stdlib, examples, benchmark programs and references, `tests/`,
+  `corpus/`, `training/seeds/` and `training/live/`. The search found no
+  function-value, `String`, `Map`, `Box` or type-parameter comparison either,
+  so nothing native in the tree depends on today's behaviour.
+- **Eleven files trap in their specs, all of them recorded model attempts
+  under `training/live/`:**
+  - eight from `gemma4-latest-primed`: `array-set/prefix_sums`,
+    `durations/backoff_total`, `generics/swap_pair`, `int-builtins/buffer_size`,
+    `option-result/checked_sub`, `option-result/first_even`,
+    `option-result/safe_div`, `structs/area`;
+  - three from `qwen3-coder-30b-primed`: `durations/backoff_total`,
+    `option-result/checked_sub`, `option-result/parse_flag`.
+
+  They compare `Array[Int]`, `Option`/`Result` values, a `Duration` struct, a
+  generic `Pair[A, B]` struct and a `Rect` struct. In every one of them,
+  each failing `then` is the internal trap. None has a `then failed` or any
+  other trap.
+- For comparison, the text search `git grep -lE
+  '(==|!=)\s*(\[|(Some|None|Ok|Err)\b)' -- '*.tuo'` lists 35 files. One is a
+  doc comment in `crates/tuo-stdlib/src/std/collections.tuo` and the other 34
+  are under `training/live/`. Only 7 of those 34 check, and all 7 are among
+  the eleven above. The remaining 27 fail `tuo check` for other reasons. The
+  text search misses the other four of the eleven, because they compare a
+  struct literal (`Pair {`, `Rect {`) or a call (`std::time::from_millis(…)`).
+  That miss is why this finding uses the compiler rather than the text.
+
+Those eleven attempts matter beyond the count. `live_attempts.py` keeps an
+attempt because the compiler has feedback on it, and `generate.py` turns it
+into a repair transcript quoting that feedback. For these eleven, the
+feedback is "trap internal: the verifier should have rejected this MIR",
+which is a compiler bug presented as a diagnostic.
+`training/dataset/stats.json` records `"live_attempts": 324` and
+`"live_attempts_stale": 0`.
+
 ## Options
 
 - **(a) Status quo, made honest.** Keep specs comparing element by element,
@@ -796,9 +930,31 @@ touches literal typing.
   value refusal. Interpreter conformance tests cover each shape, `NaN`,
   `-0.0`, and both operands still usable afterwards (D6).
 
-Gate: every committed `.tuo` keeps its verdict and exit byte, except programs
-that relied on Finding 3's gap. The stage lists those, and the probe above
-found none in the tree. `aggregates.tuo` passes `tuo verify`.
+Gate: re-run Finding 6's script with the Stage A compiler, and re-run
+`tuo check`/`tuo verify` over every committed `.tuo`.
+
+- **Compiler-owned sources keep their `check` and `verify` verdicts and
+  their exit bytes.** That covers `crates/`, `examples/`, `benchmarks/`,
+  `tests/`, `corpus/` and `training/seeds/`. Finding 6 found no comparison in
+  them that Stage A newly refuses (function value, `Map`-holding aggregate,
+  `Box`, bare type parameter) or newly admits, so any change here is a
+  defect.
+- **The eleven `training/live/` attempts of Finding 6** must no longer report
+  the internal trap. Each one either passes its own specs, so `generate.py`
+  drops it and counts it in `live_attempts_stale`, or fails them with an
+  ordinary `then failed`, so its repair transcript quotes a real spec
+  failure. The stage lists which, file by file. Regenerating
+  `training/dataset/` with the new counts is part of the stage. That makes it
+  a change to training material, which `PROJECT.md` reserves for a human, and
+  the stage's PR says so.
+- **The other 313 `training/live/` attempts** keep their verdicts. Of the
+  1,265 committed `.tuo` files, 644 fail `tuo check` today. None of them may
+  start checking, and none may change its first diagnostic, unless that
+  diagnostic was on an aggregate `==` that Stage A newly refuses. Finding 6
+  found no such comparison in a checking file, but it did not inspect the
+  failing ones. The stage reports every first diagnostic that changes, by
+  file.
+- `aggregates.tuo` passes `tuo verify`.
 
 **Stage B: native lowering as compiler-emitted comparison glue**
 (`tuo-mir`, `tuo-codegen-cranelift`, `tuo-codegen-llvm`).
@@ -905,6 +1061,10 @@ The predictions below are fixed before implementation.
 - A third kind of compiler-emitted glue joins drop and deep copy. It is built
   from existing MIR only, so the runtime and ABI do not change and no ABI
   version bump is needed.
+- Eleven recorded training attempts (Finding 6) stop teaching a compiler
+  bug as a diagnostic. Each one either leaves the dataset as stale or gets a
+  real spec failure as its feedback, so Stage A regenerates
+  `training/dataset/`, which needs a human's review.
 - Equality on `Float` data is not reflexive at any depth. That is IEEE, and
   the same as the scalar rule, but a spec over float arrays can fail on `NaN`
   where a reader expects it to pass.
