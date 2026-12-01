@@ -1,6 +1,7 @@
 # ADR-0034: Shared state across threads — what may cross `par_map`, atomic `Shared`, and one atomic cell
 
-- **Status:** proposed (Stage A items 1–2 **landed** 2026-10-16; the rest open)
+- **Status:** proposed (Stage A items 1–2 **landed** 2026-10-16; D1 **accepted**
+  and Stage A item 3 **landed** 2026-12-01; D2, D3 and D4 proposed)
 - **Date:** 2026-10-14
 
 ## Context
@@ -116,7 +117,7 @@ atomic". Q-0005 is the gap between those two documents.
 
 ## Decision
 
-### D1 — `Shared` is always atomically counted (resolves Q-0005)
+### D1 — `Shared` is always atomically counted (resolves Q-0005) — accepted 2026-12-01
 
 There will be one `Shared[T]`, its counts will be atomic, and there will be no
 non-atomic sibling. The reasoning comes from the section above. If the count
@@ -149,6 +150,111 @@ This changes `abi.md`'s `Shared` section. `ABI_VERSION` bumps when ADR-0028
 Stage C first lowers a `Shared`, which is also the first moment the layout can
 be observed. No program can construct a `Shared` today
 (`std::shared::new` → `R0002`), so nothing that exists is affected.
+
+#### Evidence: the cost of an atomic count (Q-0005)
+
+These are **peer figures, not tuonelang figures**. No tuonelang program can
+construct a `Shared` yet (`std::shared::new` → `R0002`, above), so the
+measurement is of four peer programs that run the same single-threaded
+clone/drop loop:
+
+- [`c/shared-refcount-plain.c`](../../benchmarks/runtime/programs/c/shared-refcount-plain.c),
+  with ordinary `size_t` counts;
+- [`c/shared-refcount-atomic.c`](../../benchmarks/runtime/programs/c/shared-refcount-atomic.c),
+  with `_Atomic size_t` counts and D1's protocol (`atomic_fetch_add_explicit`
+  with `memory_order_relaxed` to clone, `atomic_fetch_sub_explicit` with
+  `memory_order_acq_rel` to drop, freed at zero);
+- [`rust/shared-refcount-rc.rs`](../../benchmarks/runtime/programs/rust/shared-refcount-rc.rs),
+  with `std::rc::Rc`;
+- [`rust/shared-refcount-arc.rs`](../../benchmarks/runtime/programs/rust/shared-refcount-arc.rs),
+  with `std::sync::Arc`.
+
+The two C files differ only in the count type and the count operations, and
+the two Rust files differ only in `Rc` versus `Arc`. Each program shares one
+block (`{ strong, weak, payload }`, as `abi.md` §Shared lays it out) between a
+root handle and a ring of 8 slots. Iteration i of **N = 100,000,000** visits
+slot i % 8 and either drops the handle there or clones the root into it, so
+the strong count climbs from 1 to 9 and falls back every 16 iterations. Every
+iteration folds the current strong count and the payload into a checksum, and
+all four programs exit 49, its top byte. The slot walk is deliberately
+predictable. A first version chose the slot from a random generator, and
+mispredicted branches then cost more than the count did: all four binaries ran
+in about 350 ms and the ratios were about 1.0.
+
+**Machine.** Apple M4, 10 cores (4 performance, 6 efficiency), 32 GB, macOS
+27.0.1 (build 26A434). Other jobs were running at the same time, with a load
+average of about 8 over the five rounds below.
+
+**Toolchains.**
+
+```
+$ cc --version
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin27.0.0
+$ rustc --version
+rustc 1.97.0 (2d8144b78 2026-07-07)
+```
+
+**Commands.** These are the lab's flags (`C_FLAGS` and
+`RustcComparisonRunner::FLAGS` in `crates/tuo-cli/tests/lab_command.rs`):
+
+```
+cc -O2 -ffp-contract=off benchmarks/runtime/programs/c/shared-refcount-plain.c -o plain -lm
+cc -O2 -ffp-contract=off benchmarks/runtime/programs/c/shared-refcount-atomic.c -o atomic -lm
+rustc -O --edition 2021 benchmarks/runtime/programs/rust/shared-refcount-rc.rs -o rc
+rustc -O --edition 2021 benchmarks/runtime/programs/rust/shared-refcount-arc.rs -o arc
+```
+
+Each binary was timed the way the lab's `best_of` times one: one warm-up run,
+then the fastest wall-clock time of five runs, each run required to exit 49.
+That was repeated in five rounds.
+
+**Times** (milliseconds, the fastest of five; per iteration, divide by 10^8):
+
+| Round | C plain | C atomic | atomic / plain | Rust `Rc` | Rust `Arc` | `Arc` / `Rc` |
+|------:|--------:|---------:|---------------:|----------:|-----------:|-------------:|
+| 1 | 119.5 | 184.8 | 1.55 | 104.4 | 189.3 | 1.81 |
+| 2 | 139.7 | 185.7 | 1.33 | 86.3 | 240.7 | 2.79 |
+| 3 | 140.1 | 188.6 | 1.35 | 132.6 | 187.6 | 1.41 |
+| 4 | 152.3 | 183.8 | 1.21 | 129.3 | 187.0 | 1.45 |
+| 5 | 159.5 | 189.5 | 1.19 | 93.6 | 190.7 | 2.04 |
+
+Over all 25 timed runs, the fastest times give an atomic-to-plain ratio of
+**1.54** for C (119.5 ms against 183.8 ms) and an `Arc`-to-`Rc` ratio of
+**2.17** for Rust (86.3 ms against 187.0 ms). The atomic binaries were steady
+from round to round, their fastest times between 184 and 190 ms apart from one
+disturbed round of `Arc`. The plain binaries were not: single runs of the same
+binary ranged from about 85 to 220 ms. So the ratio is a range, about 1.2 to 2.8 here, and not one
+number.
+
+**How the loop's survival was checked.** An empty `asm` statement with a
+`"memory"` clobber in C, and `std::hint::black_box` on the handles in Rust,
+make the block's memory observable after every iteration. The assembly
+(`cc -O2 -ffp-contract=off -S`, `rustc -O --edition 2021 --emit asm`) shows
+the count updated once per iteration inside the loop body:
+
+- C atomic: `ldadd` (the relaxed increment) and `ldaddal` (the acquire-release
+  decrement) on aarch64 LSE.
+- Rust `Arc`: `ldadd` to clone, and `ldaddl` (release) followed by
+  `dmb ishld` only on the path that reaches zero to drop. This is Rust's
+  release-then-acquire-fence form, not D1's single acquire-release
+  `fetch_sub`.
+- C plain and Rust `Rc`: an `ldr`/`add`/`str` or `ldr`/`subs`/`str` on the
+  count word. `Rc` adds an overflow check on the increment.
+
+None of the four loops was folded to a constant or hoisted out.
+
+**What it says.** On this machine the gap is material: in a loop that does
+nothing but clone and drop, an atomic count costs about 1.2 to 2.8 times a
+plain one, or roughly 0.3 to 1.5 ns more per update. So D1 does not rest on
+the atomic count being free. As this ADR already commits to, its case rests on
+simplicity alone: one `Shared` type, no `Sync` analogue, and no second
+ownership dimension to keep a non-atomic sibling out of `par_map`. Clones in
+tuonelang are explicit (ruling 7), so the cost lands only at the `clone` and
+drop sites a reader can see. The `shared-refcount` lab workload in the
+Benchmark plan still stands for Stage D, when a tuonelang program can
+construct a `Shared` and be measured against these same peers. The figures
+above are a record of one machine on one day, not a promise.
 
 ### D2 — `par_map` takes `in` elements and an `in` context
 
@@ -298,8 +404,9 @@ every worker as it starts, so the Finding 3 program returns on a worker and an
 unbounded recursion there traps rather than SIGBUS — pinned by
 `a_worker_has_the_main_threads_stack` and
 `unbounded_recursion_on_a_par_map_worker_traps` in
-`crates/tuo-cli/tests/stack_overflow.rs`. Item 3 waits on this ADR's
-acceptance.
+`crates/tuo-cli/tests/stack_overflow.rs`. Item 3 landed 2026-12-01 with D1's
+acceptance: Q-0005 is recorded as resolved, `abi.md` §Shared specifies atomic
+counts, and the peer measurement is under D1.
 
 ### Stage B — `in` elements and context (D2)
 
@@ -359,7 +466,9 @@ compiler, and none is promised here.
   counters, and Rust `Rc` versus `Arc` through `PeerLanguage::Rust`. That last
   pair is the closest public measurement of what Q-0005's other answer would
   have saved. If the gap is material, this ADR's case for D1 rests on
-  simplicity alone, and the report says so.
+  simplicity alone, and the report says so. The C and Rust peers are
+  committed, and their first figures are under D1 ("Evidence: the cost of an
+  atomic count").
 - **`lab::parallel`** (Stage B) gains a second reduction. It reads a shared
   lookup table through `par_map_with`, against C pthreads sharing a `const`
   table at the same thread count. It is measured beside the existing
