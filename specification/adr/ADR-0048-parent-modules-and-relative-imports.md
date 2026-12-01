@@ -108,7 +108,7 @@ pub fn diameter(take r: Int) -> Int {
 
 No probe crashed or hung, and no two engines disagreed. Wherever `check`
 accepted a program, `tuo run` and `tuo run --release` exited with the same
-status and the spec engine passed its spec.
+status, and the spec engine passed every spec the program had.
 
 #### (i) A subdirectory under the module root
 
@@ -448,9 +448,9 @@ Because no task needed a second module, these runs carry **no evidence either
 way** about what models write for parent modules or relative imports. The
 zero counts mean the question was never posed. They don't show that models
 would not write `super::`. Two things can be measured: primed models copy
-the brief's module and import lines verbatim, and most primed outputs start
-with a `module` declaration (82 to 128 per primed core run, against 17 to 20
-per plain run).
+the brief's module and import lines verbatim, and most primed outputs
+contain a `module` declaration (82 to 128 per primed core run, against 17 to
+20 per plain run).
 
 ## Options for the parent module
 
@@ -482,8 +482,8 @@ declaration has three possible roles:
 - **Generators:** the location is predictable ("`foo::bar` is in
   `foo/bar.tuo` or `foo/bar/mod.tuo`"). But a repository full of `mod.tuo`
   files makes file names useless in diagnostics, editor tabs and a model's
-  context: `p/shapes/mod.tuo:3:8` says less than `p/shapes.tuo:3:8`. Rust
-  moved away from it for that reason.
+  context: `p/shapes/mod.tuo:3:8` says less than `p/shapes.tuo:3:8`. That is
+  one reason Rust 2018 added the `foo.rs` form beside `foo/`.
 - **Reading a path from a location:** two places to look per path.
 - **The `module` declaration:** D2 or D3. With D1, P1 means nothing, because
   the name `mod.tuo` would carry no information.
@@ -573,9 +573,8 @@ one module or a flat set of sibling modules.
 - **Lexer and grammar:** `super` is lexed as an ordinary identifier today,
   so a package may name a module or item `super`. Making it a keyword is a
   breaking change; no `.tuo` file in the repo uses the word. Treating it as
-  contextual (a keyword only as the first path segment) avoids the break,
-  but adds the only contextual keyword in the grammar, against the
-  one-token-of-lookahead design of `grammar.ebnf`.
+  contextual (a keyword only as the first segment of a path) avoids the
+  break, at the cost of a word that is reserved in one position only.
 - **Resolver:** as R2, plus walking up. Under D1, `super` is the parent of
   the *declared* path, which may have nothing to do with the directory
   above. A file at `src/a/b.tuo` declaring `module p::x::y;` has `super` =
@@ -602,26 +601,26 @@ Make what the compiler already does the rule:
 
 Q-0008's first question then has the answer "none".
 
-Three further decisions keep the rule honest. Each is listed separately for
-approval:
+Three further decisions, (A) to (C), keep the rule honest. Each is listed
+separately for approval:
 
-1. **One file per declared path, in package mode.** A second file declaring
+- **(A) One file per declared path, in package mode.** A second file declaring
    a path already declared becomes an error, where today the two files merge
    (probe 4b). This is what keeps §6's Frozen "file = module" true under D1.
    No package in the repo has two files declaring one path, so it costs no
    migration.
-2. **A file in a package must declare its module.** Today an undeclared file
+- **(B) A file in a package must declare its module.** Today an undeclared file
    joins the unnamed root module, not the package's module (probe 3a). That
    is a quiet trap, and it contradicts §29. Every package file in the repo
    already declares one. File mode, single files and snippets keep today's
    behaviour, so the plain benchmark outputs (most of which have no `module`
    line) are unaffected.
-3. **A package's declared paths start with the package's name** (§29), as a
+- **(C) A package's declared paths start with the package's name** (§29), as a
    warning first. Eleven example files declare outside their package root.
    Ten of those are vendored `std::` copies, which ADR-0038 appears to have
    made unnecessary (`cli-stats` checks and runs without its copy; the others
-   were not probed). Whether to delete
-   them, exempt `std::`, or keep the warning permanently is the owner's call.
+   were not probed). Whether to delete them, exempt `std::`, or keep the
+   warning permanently is the owner's call.
 
 Reasons:
 
@@ -650,7 +649,7 @@ Costs:
   one module), and the Experimental `mod.tuo` sentence goes.
 - `grammar.ebnf`'s comment that the declaration is "only … for
   documentation/tooling" becomes false, and must say the opposite.
-- Decision 2 makes a currently accepted package program an error. No program
+- (B) makes a currently accepted package program an error. No program
   in the repo is affected.
 
 ### Relative paths: R1 — none
@@ -702,7 +701,7 @@ accepted, except Stage 0.
     file per module; directories are organisation; remove the `mod.tuo`
     sentence. §7: unchanged in substance; record that the absolute-only
     status was reviewed by this ADR. §29: state what the default root module
-    is once decision 2 lands.
+    is once (B) lands.
   - `grammar.ebnf`: the `module_decl` comment says the declaration names the
     module (and, after Stage 2, that it is required in a package). The
     `path` comment stays. No `GRAMMAR-VERSION` bump, since no production
@@ -717,17 +716,17 @@ accepted, except Stage 0.
     and replace the sample `import util::helpers;`, which primed models copy
     into programs with no `util` package, with a `std` import. Regenerate the
     committed copy (the `cheatsheet_command.rs` byte pin).
-- **Stage 2 — the loader and resolver (decisions 1 to 3).**
-  - `tuo-package`: nothing for decisions 1 and 2. The loader already reads
+- **Stage 2 — the loader and resolver ((A) to (C)).**
+  - `tuo-package`: nothing for (A) and (B). The loader already reads
     every file, and the rule belongs in the resolver, so the loader stays
     filesystem-only.
   - `tuo-resolve` (`collect_file`, `ensure_one`): an error for a second file
-    declaring an already-declared path (decision 1). The error needs a code:
+    declaring an already-declared path (A). The error needs a code:
     either a new appended `R00xx`, or `R0001` with a second label. An error
-    for a package file with no declaration (decision 2). This needs to know
+    for a package file with no declaration (B). This needs to know
     it is in package mode, which the CLI's package commands already know
     when they call `check_sources`. A warning for a declared path outside the
-    package's name (decision 3).
+    package's name (C).
   - Diagnostics: each new code is registered in the resolver's code list
     and `REFERENCE.md`'s diagnostic table, with a fix-it where one is
     computable (insert `module p::<path>;` from the file's location; rename
@@ -735,7 +734,7 @@ accepted, except Stage 0.
   - Tests: `crates/tuo-cli/tests/module_layout.rs` changes deliberately. The
     4b `R0001` becomes the new one-file-per-path error, and a new test pins
     the 3a layout's missing-declaration error.
-  - Examples: if decision 3 is an error, remove or exempt the vendored
+  - Examples: if (C) becomes an error, remove or exempt the vendored
     `std_*.tuo` copies and move `cross_check.tuo` under `gguf_reader::`.
 - **Stage 3 — diagnostics for relative prefixes (R1).** The `super` `R0003`
   help line with the computed package-qualified path. `#445`'s fix covers
