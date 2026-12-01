@@ -145,9 +145,20 @@ remains in version control).
 - **Why it matters:** Defines the audited safety boundary and the FFI surface.
 - **Blocks:** stdlib low-level layer; FFI design.
 
-### Q-0010: Deferred type-system features (range/`ref` patterns, tuple structs, const generics, HKT)
+### Q-0010: Deferred type-system features (range/`ref` patterns, tuple structs, const generics, HKT, user generic types)
 
-- **Status:** open (deferred from v0)
+- **Status:** under discussion ([ADR-0050](adr/ADR-0050-deferred-type-system-features.md), proposed)
+- **Proposed answer:**
+  - tuple structs: not planned;
+  - range patterns: reopen when a byte can be written as its character, or
+    ADR-0050's counting script finds at least 5 distinct chains;
+  - `ref` patterns: not planned, since ADR-0037's lent bindings cover reading
+    through a borrow;
+  - const generics: reopen when shipped code has two functions that differ
+    only in a fixed-array length;
+  - higher-kinded types: not planned;
+  - remaining user generic types: their own ADR, starting with native generic
+    structs and enums.
 - **Area:** types
 - **Constitution ref:** §12, §17, §18
 - **Question:** Whether and when to admit tuple/positional structs, range and
@@ -155,13 +166,15 @@ remains in version control).
 - **Why it matters:** These are intentionally excluded from v0 to keep it small;
   each is a candidate for a later edition if experience justifies it.
 - **Blocks:** nothing in v0 — tracked so the exclusions are not forgotten.
-- **Note:** **user-written generics** (`fn f[T](…)`, generic structs/impls,
-  monomorphization or dictionary-passing, bounds/traits) belong here too and stay
-  deferred. ADR-0012 deliberately does **not** add them — it widens the
-  *language-provided* `Array` builtin surface to more element types (receiver-
-  witnessed, no user type parameters), which is enough to unblock
-  `std::str::split`/`join` and `Array[String]`/`Array[struct]`. User generics
-  remain a separate future ADR under this question.
+- **Note:** **user-written generic functions** (`fn f[T](…)`) have landed:
+  they are monomorphized natively since ADR-0027 Stage B and run on all three
+  engines. Interfaces, impls and bounds proceed under ADR-0032: Stages A and B
+  landed, and its open Stage C enforces bounds and allows interface calls in
+  generic bodies. What ADR-0050's probes show is still open, and
+  parked here until it is accepted: generic structs and enums check and run on
+  the interpreter, but neither backend lowers them; generic impls are refused
+  (`T0035`); bounds are not enforced. ADR-0012 widened only the
+  *language-provided* `Array` builtin surface, with no user type parameters.
 
 ### Q-0011: User-written destructors
 
