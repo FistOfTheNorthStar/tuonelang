@@ -501,8 +501,8 @@ Experimental. The authoritative surface grammar is tracked in `grammar.ebnf`.
 - **Design.** A function that can fail returns `Result[T, E]` (§15). Propagation
   uses the postfix **`?`** operator: `let x = may_fail()?;` returns early with
   the `Err` if the callee failed, otherwise binds the `Ok` value. `?` is
-  permitted only in functions whose return type is a `Result` with the same
-  error type (or `Option`, for `None`-propagation). There are **no exceptions**, no `throw`, no
+  permitted only in functions returning a `Result` with the same error type
+  (or `Option`, for `None`-propagation). There are **no exceptions**, no `throw`, no
   stack unwinding for ordinary errors. A genuinely unrecoverable condition uses
   an explicit `panic`-style abort (see §24) which is **not** catchable as an
   ordinary error and terminates deterministically.
