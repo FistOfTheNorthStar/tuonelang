@@ -3033,7 +3033,11 @@ impl<'a> Checker<'a> {
             }
             Ty::Result(ok, err) => {
                 match self.icx.apply(&self.ret.clone()) {
-                    Ty::Result(_, ret_err) => self.expect_ty(&ret_err, &err, span),
+                    Ty::Result(_, ret_err) => {
+                        if self.icx.unify(&ret_err, &err).is_err() {
+                            self.try_error_mismatch(&ret_err, &err, span);
+                        }
+                    }
                     _ => {
                         let ret_rendered = self.render(&self.ret.clone());
                         self.push(
@@ -3065,6 +3069,32 @@ impl<'a> Checker<'a> {
                 Ty::Error
             }
         }
+    }
+
+    /// ADR-0046: `?` passes the `Err` on unchanged, so its error type must be
+    /// the function's. The mismatch is still a `T0001`, but it names both
+    /// whole error types and shows the hand-written conversion.
+    fn try_error_mismatch(&mut self, expected: &Ty, actual: &Ty, span: Span) {
+        let expected_text = self.render(expected);
+        let actual_text = self.render(actual);
+        self.push(
+            Diagnostic::error(
+                code(1),
+                "`?` requires the same error type as the function returns",
+                span,
+            )
+            .with_primary_label(format!(
+                "expected error type `{expected_text}`, found `{actual_text}`"
+            ))
+            .with_help(format!(
+                "`?` passes the error on unchanged; convert it by hand: `let v = match call() {{ \
+                 Ok {{ value }} => value, Err {{ error }} => return Err {{ error: \
+                 convert(error) }} }};` where `convert` is a function you write from \
+                 `{actual_text}` to `{expected_text}`"
+            ))
+            .with_expected(StructuredValue::Type(expected_text))
+            .with_actual(StructuredValue::Type(actual_text)),
+        );
     }
 
     fn element_ty(&mut self, iterable: &Ty, span: Span) -> Ty {
