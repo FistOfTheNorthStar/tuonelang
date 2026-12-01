@@ -153,8 +153,8 @@ matches nothing, beside `src/main.tuo` = MAIN. It behaves exactly like 1a and
 same `module p::shapes;` file sits at `shapes/mod.tuo`, `shapes/area.tuo`,
 `shapes.tuo` and `elsewhere/mod.tuo`, with identical results.
 `resolve.rs`'s `module_layout_mod_tuo_is_loaded_like_any_other_file` shows
-that the loader treats `mod.tuo` and `area.tuo` the same way. Nothing
-anywhere treats `mod.tuo` specially.
+that the loader treats `mod.tuo` and `area.tuo` the same way. No source file
+under `crates/*/src` mentions `mod.tuo`.
 
 #### (iii) A subdirectory file with no `module` declaration
 
