@@ -895,8 +895,9 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   not — no program could *construct* a wrapper value, and a struct holding one
   could be declared and borrowed but not held by value — and whose **Stages A
   and B have landed** (`Box[T]` values natively, `binary-trees` measured,
-  `T0016`'s advice now true); Stage C (`Shared`/`Weak`) waits on Q-0005, which
-  `ADR-0034` proposes to settle. ADRs 0031–0036 record the next round of
+  `T0016`'s advice now true); Stage C (`Shared`/`Weak`) is open but unblocked,
+  since `ADR-0034` D1 resolved Q-0005 as atomic-only. ADRs 0031–0036 record
+  the next round of
   decisions: wrapping arithmetic and rotation (0031), interfaces as bounds
   without method syntax (0032), function-valued array elements (0033), what
   may cross threads (0034), the integer index operand (0035), — after the
