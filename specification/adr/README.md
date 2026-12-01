@@ -91,6 +91,7 @@ the replacement, preserving the decision history.
 | [ADR-0040](ADR-0040-growable-array-literals.md) | Array literals for growable arrays — a literal takes its array type from context | proposed |
 | [ADR-0042](ADR-0042-nested-owned-containers.md) | Nested owned containers — `Array` and `Map` inside each other, and `Box` as an element or value | proposed |
 | [ADR-0047](ADR-0047-reproducible-builds.md) | Reproducible builds — what already reproduces, how MIR is content-addressed, and which configuration counts | proposed |
+| [ADR-0048](ADR-0048-parent-modules-and-relative-imports.md) | Parent modules and relative imports — the `module` declaration names the module, and paths stay absolute | proposed |
 
 (`ADR-parser-strategy.md` carries number 0001 without it in the filename;
 new ADRs should follow the `ADR-NNNN-…` naming above. ADR-0005 is intentionally
@@ -319,3 +320,17 @@ unoptimized MIR per function in a dedicated canonical encoding with SHA-256,
 deriving spec identities from those hashes, and a declared build
 configuration. The choice of hash is gated on a `lab::compiler` measurement
 of what hashing costs. Cross-machine reproducibility is not probed.
+
+**ADR-0048** (parent modules and relative imports, Q-0008) probes nested
+package layouts and finds that the compiler never reads a file's name or
+directory: a module's path is its `module` declaration, `mod.tuo` is an
+ordinary file, and an undeclared file joins the unnamed root module rather
+than the package's. That contradicts §6's "named by the file stem" and §29's
+default root module. Every multi-file package in the repo relies on the
+declaration, and the committed benchmark runs hold no multi-file program and
+no `super::`, `self::` or `crate::` at all. It proposes making the declaration
+the rule, with no parent file, one file per declared path, and a required
+declaration in a package. It keeps paths absolute (§7) and improves the
+`super` and `self` diagnostics, filing the `self::` one as a defect (#445).
+Relative paths are reopened only if a multi-file benchmark, which the harness
+cannot yet run, shows that models need them.
