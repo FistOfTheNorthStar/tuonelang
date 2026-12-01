@@ -501,8 +501,8 @@ Experimental. The authoritative surface grammar is tracked in `grammar.ebnf`.
 - **Design.** A function that can fail returns `Result[T, E]` (§15). Propagation
   uses the postfix **`?`** operator: `let x = may_fail()?;` returns early with
   the `Err` if the callee failed, otherwise binds the `Ok` value. `?` is
-  permitted only in functions whose return type is a compatible `Result` (or
-  `Option`, for `None`-propagation). There are **no exceptions**, no `throw`, no
+  permitted only in functions whose return type is a `Result` with the same
+  error type (or `Option`, for `None`-propagation). There are **no exceptions**, no `throw`, no
   stack unwinding for ordinary errors. A genuinely unrecoverable condition uses
   an explicit `panic`-style abort (see §24) which is **not** catchable as an
   ordinary error and terminates deterministically.
@@ -515,9 +515,10 @@ Experimental. The authoritative surface grammar is tracked in `grammar.ebnf`.
 - **Rejected.** *Exceptions / `try`-`catch`*: invisible non-local control flow.
   *Checked exceptions* (Java): the ergonomic problems without the value-level
   clarity. *Implicit error propagation*: hides the failure path.
-- **Status.** **Frozen** (Result + `?`, no exceptions). The exact `?`
-  error-conversion rule (how `E` widens across `?`): **Experimental** (an
-  interface-based conversion is intended).
+- **Status.** **Frozen** (Result + `?`, no exceptions). The `?` error rule is
+  exact match: `?` passes the error on unchanged, so its error type must be the
+  function's, and a conversion is written by hand with a `match`
+  ([ADR-0046](adr/ADR-0046-question-mark-error-types.md)).
 
 ## 21. Ownership terminology
 
@@ -842,7 +843,7 @@ package naming (§29); edition mechanism (§30).
 
 **Experimental (open within v0):** tab prohibition (§1); directory/`mod.tuo`
 convention & relative paths (§6, §7); dynamic-dispatch spelling & associated
-types (§19); `?` error-conversion rule (§20); named
+types (§19); named
 overflow-op spellings (§24); `Shared` atomicity (§25); intrinsic set (§26);
 `given/when/then` surface syntax (§27); reproducibility mechanisms (§28);
 registry details (§29). Deferred entirely from v0: tuple structs (§12), range /

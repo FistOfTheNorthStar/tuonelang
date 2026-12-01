@@ -260,6 +260,9 @@ dogfooding program neither an enum nor a function-value table can express.
 this ADR recommends resolving Q-0003 as **explicit conversion only** — the
 behaviour that ships.
 
+*Resolved by [ADR-0046](ADR-0046-question-mark-error-types.md) (2026-12-01):
+exact match only, conversion written by hand with a `match`.*
+
 ## Staging
 
 **Stage A — honesty, independently landable.** No new feature. (1) D2: method
@@ -406,7 +409,7 @@ change as purely additive.
 available"; it would say deferred. §8's description of methods stays true.
 ADR-0027's "impl is a `P0002` refusal" and ADR-0025's "tuonelang has no `?`
 operator" are both stale and get corrected. Q-0002 stays open; Q-0003
-resolves as above.
+resolves as above ([ADR-0046](ADR-0046-question-mark-error-types.md)).
 
 ## What this ADR does not propose
 
