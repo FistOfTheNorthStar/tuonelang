@@ -90,6 +90,7 @@ the replacement, preserving the decision history.
 | [ADR-0039](ADR-0039-for-borrows-what-it-walks.md) | `for` borrows what it walks — reading an array without an index loop | accepted (Stage A landed) |
 | [ADR-0040](ADR-0040-growable-array-literals.md) | Array literals for growable arrays — a literal takes its array type from context | proposed |
 | [ADR-0042](ADR-0042-nested-owned-containers.md) | Nested owned containers — `Array` and `Map` inside each other, and `Box` as an element or value | proposed |
+| [ADR-0047](ADR-0047-reproducible-builds.md) | Reproducible builds — what already reproduces, how MIR is content-addressed, and which configuration counts | proposed |
 
 (`ADR-parser-strategy.md` carries number 0001 without it in the filename;
 new ADRs should follow the `ADR-NNNN-…` naming above. ADR-0005 is intentionally
@@ -305,3 +306,16 @@ element. It stages the shapes one PR each, puts every map-valued shape after
 ADR-0023 Stage B2.2, and makes a lending `get` the condition of acceptance,
 because a nested `get` is a deep copy and turns a naive matrix multiply
 O(n⁴).
+
+**ADR-0047** (reproducible builds, Q-0007) builds five programs twice each and
+compares the results byte for byte. It covers the MIR text, the object and the
+executable, on Cranelift and LLVM, with the source in one directory and in two
+different ones. All 60 comparisons are identical on one macOS arm64 machine,
+and `tuo-cli/tests/reproducible_build.rs` now asserts every one. No path,
+timestamp or hash-map order reaches an artifact. Two inputs outside the
+sources do: `MACOSX_DEPLOYMENT_TARGET` and, for LLVM, the host CPU. On macOS
+the executable's file name reaches it too. It proposes hashing the verified,
+unoptimized MIR per function in a dedicated canonical encoding with SHA-256,
+deriving spec identities from those hashes, and a declared build
+configuration. The choice of hash is gated on a `lab::compiler` measurement
+of what hashing costs. Cross-machine reproducibility is not probed.

@@ -98,7 +98,10 @@ remains in version control).
 
 ### Q-0007: Reproducible-build mechanisms
 
-- **Status:** open
+- **Status:** under discussion ([ADR-0047](adr/ADR-0047-reproducible-builds.md), proposed)
+- **Proposed answer:** per-function SHA-256 hashes of the verified, unoptimized
+  MIR in a dedicated canonical encoding (no spans, paths or symbol numbers),
+  and a declared build configuration naming every input that reaches an artifact.
 - **Area:** MIR / tooling
 - **Constitution ref:** §28
 - **Question:** The concrete content-addressing/hashing scheme for MIR and the
