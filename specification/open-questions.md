@@ -123,7 +123,10 @@ remains in version control).
 
 ### Q-0009: Intrinsic set behind `unsafe`
 
-- **Status:** open
+- **Status:** under discussion (→ proposed [ADR-0049](adr/ADR-0049-the-unsafe-boundary-and-ffi.md))
+- **Proposed answer:** in v0 `unsafe` unlocks nothing and every effect stays a
+  compiler-known `std::rt` builtin over a C shim; stdlib-only memory
+  intrinsics are the one admissible next step, and FFI is deferred.
 - **Area:** runtime / stdlib
 - **Constitution ref:** §26
 - **Question:** Which exact operations/intrinsics `unsafe` unlocks (raw pointer
