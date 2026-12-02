@@ -48,7 +48,10 @@ remains in version control).
 
 ### Q-0002: Spelling of dynamic dispatch and associated items
 
-- **Status:** open
+- **Status:** resolved (→ [ADR-0045](adr/ADR-0045-no-interface-objects-or-associated-items-in-v0.md):
+  neither interface objects nor associated types/constants are in v0; closed
+  sets dispatch through an enum and `match`, open sets through a function-value
+  table, and each half reopens on a named trigger)
 - **Area:** types
 - **Constitution ref:** §19
 - **Question:** How is a dynamically-dispatched interface object spelled
