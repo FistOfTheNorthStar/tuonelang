@@ -182,7 +182,10 @@ remains in version control).
 
 ### Q-0011: User-written destructors
 
-- **Status:** open (deferred from v0 by ADR-0003)
+- **Status:** under discussion ([ADR-0051](adr/ADR-0051-user-written-destructors.md), proposed)
+- **Proposed answer:** a compiler-known `Drop` interface with a `take self`
+  receiver, run before the fields' glue; a type with one is never `Copy` and
+  cannot be partially moved, and an effectful destructor is an effect for `R0007`.
 - **Area:** ownership / stdlib
 - **Constitution ref:** §21, §26
 - **Question:** How user types hook resource cleanup — a compiler-known `Drop`

@@ -99,6 +99,7 @@ the replacement, preserving the decision history.
 | [ADR-0048](ADR-0048-parent-modules-and-relative-imports.md) | Parent modules and relative imports — the `module` declaration names the module, and paths stay absolute | proposed |
 | [ADR-0049](ADR-0049-the-unsafe-boundary-and-ffi.md) | The `unsafe` boundary — what it unlocks, and the FFI surface | proposed |
 | [ADR-0050](ADR-0050-deferred-type-system-features.md) | Deferred type-system features — tuple structs, range and `ref` patterns, const generics, higher-kinded types, and the rest of user generics (Q-0010) | proposed |
+| [ADR-0051](ADR-0051-user-written-destructors.md) | User-written destructors — what dropping does today, and a compiler-known `Drop` | proposed |
 
 (`ADR-parser-strategy.md` carries number 0001 without it in the filename;
 new ADRs should follow the `ADR-NNNN-…` naming above. ADR-0005 is intentionally
@@ -359,3 +360,19 @@ planned, that range patterns and const generics reopen on stated conditions,
 and that the remaining user generic types get their own ADR, with native
 generic aggregates first. The benchmark plan for that ADR compares speed on
 Cranelift and LLVM and code size against hand-monomorphic twins.
+
+**ADR-0051** (user-written destructors, Q-0011) probes what dropping does on
+every engine. A struct holding a file descriptor, a socket, a channel and a
+mutex releases none of them when it is dropped: every handle is a plain `Copy`
+`Int`, and a struct that only wraps one is `Copy` too, so it can be closed
+twice. A user can already declare `interface Drop` and `impl Drop for T` in
+any receiver mode; `tuo check` accepts it and no engine ever calls it. Partial
+moves drop their residue, locals drop in reverse order, a trap runs no drop,
+and `Box` pointee glue is out of line, as specified, but temporaries drop at
+the end of their scope rather than their statement. No probe found a bug, and
+`tuo-cli/tests/drop_glue_probe.rs` pins every case. It proposes a
+compiler-known `Drop` with a `take self` receiver that runs before the fields'
+glue, makes its type non-`Copy` and forbids partial moves of it, counts an
+effectful destructor as an effect for `R0007`, and keeps values with
+destructors from crossing `par_map`, staged behind a fix to temporaries' drop
+point.
