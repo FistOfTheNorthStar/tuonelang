@@ -1,0 +1,120 @@
+module app;
+
+/// A cable run that could be laid between buildings `a` and `b`.
+struct Run {
+    a: Str,
+    b: Str,
+    metres: Int,
+}
+
+/// Numbers every building named in `runs` from 0 in order of first
+/// mention, so the first building of the first run is 0.
+fn building_ids(in runs: Array[Run]) -> Map[Str, Int] {
+    var ids: Map[Str, Int] = std::map::empty();
+    for r in runs {
+        if !std::map::contains_key(ids, r.a) {
+            std::map::insert(ids, r.a, std::map::len(ids));
+        }
+        if !std::map::contains_key(ids, r.b) {
+            std::map::insert(ids, r.b, std::map::len(ids));
+        }
+    }
+    ids
+}
+
+/// The number of building `name`, or -1 when it was never mentioned.
+fn id_of(in ids: Map[Str, Int], in name: Str) -> Int {
+    match std::map::get(ids, name) {
+        Some { value } => value,
+        None => 0 - 1,
+    }
+}
+
+/// The fewest metres of cable that connect every building named in
+/// `runs`, by Prim's algorithm: starting from building 0, repeatedly lay
+/// the shortest run with exactly one end already wired. Returns 0 when no
+/// building is named, and -1 when a run has negative length or some
+/// building cannot be reached. Time O(V * E) map lookups. Loop invariant:
+/// `count` buildings are `wired`, by runs of total length `total` that
+/// are the shortest way to wire those buildings together.
+fn cabling_cost(in runs: Array[Run]) -> Int {
+    for r in runs {
+        if r.metres < 0 {
+            return 0 - 1;
+        }
+    }
+    let ids = building_ids(runs);
+    let n = std::map::len(ids);
+    if n == 0 {
+        return 0;
+    }
+    var wired = std::array::filled(n, false);
+    wired[0] = true;
+    var total = 0;
+    var count = 1;
+    while count < n {
+        var fresh = 0 - 1;
+        var shortest = 0;
+        for r in runs {
+            let x = id_of(ids, r.a);
+            let y = id_of(ids, r.b);
+            if wired[x] != wired[y] && (fresh == 0 - 1 || r.metres < shortest) {
+                shortest = r.metres;
+                fresh = if wired[x] {
+                    y
+                } else {
+                    x
+                };
+            }
+        }
+        if fresh == 0 - 1 {
+            return 0 - 1;
+        }
+        wired[fresh] = true;
+        total = total + shortest;
+        count = count + 1;
+    }
+    total
+}
+
+spec cabling_cost {
+    when let campus: Array[Run] = [Run { a: "a", b: "b", metres: 4 }, Run { a: "a", b: "h", metres: 8 }, Run { a: "b", b: "c", metres: 8 }, Run { a: "b", b: "h", metres: 11 }, Run { a: "c", b: "d", metres: 7 }, Run { a: "c", b: "f", metres: 4 }, Run { a: "c", b: "i", metres: 2 }, Run { a: "d", b: "e", metres: 9 }, Run { a: "d", b: "f", metres: 14 }, Run { a: "e", b: "f", metres: 10 }, Run { a: "f", b: "g", metres: 2 }, Run { a: "g", b: "h", metres: 1 }, Run { a: "g", b: "i", metres: 6 }, Run { a: "h", b: "i", metres: 7 }];
+    then cabling_cost(campus) == 37;
+    when let yard: Array[Run] = [Run { a: "gym", b: "lab", metres: 30 }, Run { a: "lab", b: "library", metres: 12 }, Run { a: "gym", b: "library", metres: 15 }, Run { a: "library", b: "office", metres: 40 }];
+    then cabling_cost(yard) == 67;
+}
+
+spec "cabling_cost on boundary sites" {
+    when let lone: Array[Run] = [Run { a: "hall", b: "hall", metres: 5 }];
+    then cabling_cost(lone) == 0;
+    when let twin: Array[Run] = [Run { a: "north", b: "south", metres: 9 }, Run { a: "south", b: "north", metres: 6 }];
+    then cabling_cost(twin) == 6;
+    when let none: Array[Run] = [];
+    then cabling_cost(none) == 0;
+    when let islands: Array[Run] = [Run { a: "x", b: "y", metres: 1 }, Run { a: "p", b: "q", metres: 1 }];
+    then cabling_cost(islands) == 0 - 1;
+    when let bad: Array[Run] = [Run { a: "x", b: "y", metres: 0 - 3 }];
+    then cabling_cost(bad) == 0 - 1;
+}
+
+spec building_ids {
+    when let runs: Array[Run] = [Run { a: "mill", b: "barn", metres: 3 }, Run { a: "barn", b: "shed", metres: 4 }];
+    when let ids = building_ids(runs);
+    then std::map::len(ids) == 3;
+    then id_of(ids, "mill") == 0;
+    then id_of(ids, "shed") == 2;
+}
+
+spec id_of {
+    when var ids: Map[Str, Int] = std::map::empty();
+    when std::map::insert(ids, "depot", 4);
+    then id_of(ids, "depot") == 4;
+    then id_of(ids, "dock") == 0 - 1;
+}
+
+/// Exits with the cable needed for nine buildings joined like the CLRS
+/// example graph, 37 metres.
+fn main() -> Int {
+    let campus: Array[Run] = [Run { a: "a", b: "b", metres: 4 }, Run { a: "a", b: "h", metres: 8 }, Run { a: "b", b: "c", metres: 8 }, Run { a: "b", b: "h", metres: 11 }, Run { a: "c", b: "d", metres: 7 }, Run { a: "c", b: "f", metres: 4 }, Run { a: "c", b: "i", metres: 2 }, Run { a: "d", b: "e", metres: 9 }, Run { a: "d", b: "f", metres: 14 }, Run { a: "e", b: "f", metres: 10 }, Run { a: "f", b: "g", metres: 2 }, Run { a: "g", b: "h", metres: 1 }, Run { a: "g", b: "i", metres: 6 }, Run { a: "h", b: "i", metres: 7 }];
+    cabling_cost(campus)
+}

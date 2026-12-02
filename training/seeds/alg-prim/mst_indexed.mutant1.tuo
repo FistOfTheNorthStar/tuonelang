@@ -1,0 +1,232 @@
+/// One directed half of an undirected edge, linked to the next arc out of
+/// the same vertex by its arena index (-1 ends the list).
+struct Arc {
+    to: Int,
+    cost: Int,
+    next: Int,
+}
+
+/// A graph as an index arena: `head[v]` is the first arc leaving `v`, or -1.
+struct ArcArena {
+    head: Array[Int],
+    arcs: Array[Arc],
+}
+
+/// A binary min-heap of vertices ordered by `key[v]`, with `pos[v]` the
+/// heap slot of `v`, or -1 while `v` is not in the heap.
+struct IndexedHeap {
+    slots: Array[Int],
+    pos: Array[Int],
+    key: Array[Int],
+}
+
+/// An arena graph on `n` vertices with no edges.
+fn arena_new(take n: Int) -> ArcArena {
+    ArcArena { head: std::array::filled(n, 0 - 1), arcs: [] }
+}
+
+/// Adds the undirected edge `u`-`v` of weight `cost` as two arcs, each
+/// pushed onto the front of its tail's list.
+fn add_edge(mut g: ArcArena, take u: Int, take v: Int, take cost: Int) -> () {
+    std::array::push(g.arcs, Arc { to: v, cost: cost, next: g.head[u] });
+    g.head[u] = std::array::len(g.arcs) - 1;
+    std::array::push(g.arcs, Arc { to: u, cost: cost, next: g.head[v] });
+    g.head[v] = std::array::len(g.arcs) - 1;
+}
+
+/// Exchanges heap slots `a` and `b` and keeps `pos` pointing at them.
+fn heap_swap(mut h: IndexedHeap, take a: Int, take b: Int) -> () {
+    let va = h.slots[a];
+    let vb = h.slots[b];
+    h.slots[a] = vb;
+    h.slots[b] = va;
+    h.pos[vb] = a;
+    h.pos[va] = b;
+}
+
+/// Moves the vertex in slot `start` up while its parent has a larger key.
+fn sift_up(mut h: IndexedHeap, take start: Int) -> () {
+    var i = start;
+    while i > 0 && h.key[h.slots[(i - 1) / 2]] > h.key[h.slots[i]] {
+        heap_swap(h, i, (i - 1) / 2);
+        i = (i - 1) / 2;
+    }
+}
+
+/// Moves the vertex in slot `i` down, recursively, below any smaller child.
+fn sift_down(mut h: IndexedHeap, take i: Int) -> () {
+    let size = std::array::len(h.slots);
+    var smallest = i;
+    let left = 2 * i + 1;
+    if left < size && h.key[h.slots[left]] < h.key[h.slots[smallest]] {
+        smallest = left;
+    }
+    if left + 1 < size && h.key[h.slots[left + 1]] < h.key[h.slots[smallest]] {
+        smallest = left + 1;
+    }
+    if smallest != i {
+        heap_swap(h, i, smallest);
+        sift_down(h, smallest);
+    }
+}
+
+/// Lowers the key of `v` to `k`, inserting `v` first when it is not in the
+/// heap, and restores heap order from its slot upward.
+fn decrease_key(mut h: IndexedHeap, take v: Int, take k: Int) -> () {
+    if h.pos[v] == 0 - 1 {
+        std::array::push(h.slots, v);
+        h.pos[v] = std::array::len(h.slots) - 1;
+    }
+    h.key[v] = k;
+}
+
+/// Removes and returns the vertex with the smallest key from a non-empty
+/// heap, leaving its key in place for the caller to read.
+fn extract_min(mut h: IndexedHeap) -> Int {
+    let top = h.slots[0];
+    heap_swap(h, 0, std::array::len(h.slots) - 1);
+    let removed = std::array::pop(h.slots);
+    h.pos[top] = 0 - 1;
+    sift_down(h, 0);
+    top
+}
+
+/// The weight of a minimum spanning tree of the component of `g` holding
+/// `root`, by Prim's algorithm on an indexed heap: a vertex is in the heap
+/// at most once and an improving edge lowers its key in place. Returns -1
+/// when `root` is not a vertex. Time O(E log V). Loop invariant: the
+/// `done` vertices form a minimum spanning tree of weight `total`, and each
+/// vertex in the heap is keyed by its lightest edge into that tree.
+fn mst_indexed(in g: ArcArena, take root: Int) -> Int {
+    let n = std::array::len(g.head);
+    if root < 0 || root >= n {
+        return 0 - 1;
+    }
+    var h = IndexedHeap { slots: [], pos: std::array::filled(n, 0 - 1), key: std::array::filled(n, 0) };
+    var done = std::array::filled(n, false);
+    decrease_key(h, root, 0);
+    var total = 0;
+    while std::array::len(h.slots) > 0 {
+        let u = extract_min(h);
+        done[u] = true;
+        total = total + h.key[u];
+        var a = g.head[u];
+        while a != 0 - 1 {
+            let arc = std::array::get(g.arcs, a);
+            if !done[arc.to] && (h.pos[arc.to] == 0 - 1 || arc.cost < h.key[arc.to]) {
+                decrease_key(h, arc.to, arc.cost);
+            }
+            a = arc.next;
+        }
+    }
+    total
+}
+
+spec mst_indexed {
+    when var clrs = arena_new(9);
+    when add_edge(clrs, 0, 1, 4);
+    when add_edge(clrs, 0, 7, 8);
+    when add_edge(clrs, 1, 2, 8);
+    when add_edge(clrs, 1, 7, 11);
+    when add_edge(clrs, 2, 3, 7);
+    when add_edge(clrs, 2, 5, 4);
+    when add_edge(clrs, 2, 8, 2);
+    when add_edge(clrs, 3, 4, 9);
+    when add_edge(clrs, 3, 5, 14);
+    when add_edge(clrs, 4, 5, 10);
+    when add_edge(clrs, 5, 6, 2);
+    when add_edge(clrs, 6, 7, 1);
+    when add_edge(clrs, 6, 8, 6);
+    when add_edge(clrs, 7, 8, 7);
+    then mst_indexed(clrs, 0) == 37;
+    then mst_indexed(clrs, 6) == 37;
+    when var star = arena_new(5);
+    when add_edge(star, 0, 1, 10);
+    when add_edge(star, 0, 2, 10);
+    when add_edge(star, 0, 3, 10);
+    when add_edge(star, 0, 4, 10);
+    when add_edge(star, 1, 2, 1);
+    when add_edge(star, 2, 3, 1);
+    when add_edge(star, 3, 4, 1);
+    then mst_indexed(star, 0) == 13;
+}
+
+spec "mst_indexed on boundary graphs" {
+    when let single = arena_new(1);
+    then mst_indexed(single, 0) == 0;
+    when var pair = arena_new(2);
+    when add_edge(pair, 1, 0, 6);
+    then mst_indexed(pair, 0) == 6;
+    when var split = arena_new(4);
+    when add_edge(split, 0, 1, 2);
+    when add_edge(split, 2, 3, 5);
+    then mst_indexed(split, 0) == 2;
+    then mst_indexed(split, 3) == 5;
+    then mst_indexed(single, 1) == 0 - 1;
+    then mst_indexed(arena_new(0), 0) == 0 - 1;
+}
+
+spec arena_new {
+    when let g = arena_new(3);
+    then std::array::len(g.head) == 3;
+    then g.head[2] == 0 - 1;
+    then std::array::len(g.arcs) == 0;
+}
+
+spec add_edge {
+    when var g = arena_new(3);
+    when add_edge(g, 0, 1, 5);
+    when add_edge(g, 0, 2, 6);
+    then std::array::len(g.arcs) == 4;
+    then g.head[0] == 2;
+    then std::array::get(g.arcs, 2).to == 2;
+    then std::array::get(g.arcs, 2).next == 0;
+    then g.head[1] == 1;
+}
+
+spec heap_swap {
+    when var h = IndexedHeap { slots: [2, 0], pos: [1, 0 - 1, 0], key: [5, 0, 3] };
+    when heap_swap(h, 0, 1);
+    then h.slots[0] == 0;
+    then h.pos[0] == 0;
+    then h.pos[2] == 1;
+}
+
+spec sift_up {
+    when var h = IndexedHeap { slots: [0, 1, 2], pos: [0, 1, 2], key: [5, 6, 1] };
+    when sift_up(h, 2);
+    then h.slots[0] == 2;
+    then h.pos[0] == 2;
+}
+
+spec sift_down {
+    when var h = IndexedHeap { slots: [0, 1, 2], pos: [0, 1, 2], key: [9, 4, 2] };
+    when sift_down(h, 0);
+    then h.slots[0] == 2;
+    then h.slots[2] == 0;
+    then h.pos[0] == 2;
+}
+
+spec decrease_key {
+    when var h = IndexedHeap { slots: [], pos: [0 - 1, 0 - 1, 0 - 1], key: [0, 0, 0] };
+    when decrease_key(h, 1, 8);
+    when decrease_key(h, 2, 6);
+    then h.slots[0] == 2;
+    when decrease_key(h, 1, 3);
+    then h.slots[0] == 1;
+    then std::array::len(h.slots) == 2;
+}
+
+spec extract_min {
+    when var h = IndexedHeap { slots: [], pos: [0 - 1, 0 - 1, 0 - 1], key: [0, 0, 0] };
+    when decrease_key(h, 0, 7);
+    when decrease_key(h, 1, 2);
+    when decrease_key(h, 2, 5);
+    when let first = extract_min(h);
+    when let second = extract_min(h);
+    then first == 1;
+    then second == 2;
+    then h.pos[1] == 0 - 1;
+    then h.pos[0] == 0;
+    then std::array::len(h.slots) == 1;
+}

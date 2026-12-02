@@ -1,0 +1,19 @@
+task = """
+Write a complete program for the minimum cost to connect points on a \
+grid, where linking two points costs their Manhattan distance. Treat the \
+points as an implicit complete graph and run Prim's algorithm without \
+materialising any edges. Write \
+`manhattan(take ax: Int, take ay: Int, take bx: Int, take by: Int) -> Int` \
+and `connect_points(in xs: Array[Int], in ys: Array[Int]) -> Int`, where \
+point `i` is (`xs[i]`, `ys[i]`). No points cost 0; coordinate arrays of \
+different lengths return -1. `main` connects (0,0), (2,2), (3,10), (5,2) \
+and (7,0) and exits with the cost, 20."""
+notes = """
+A complete graph on n points has n(n-1)/2 edges, so the dense form of \
+Prim keeps only one `Array[Int]` of distances to the tree and folds the \
+joined flag into it as the `JOINED` sentinel. The distance is a free \
+function over four `take` scalars, not a method on a point, so the hot \
+loop passes plain `Int` copies and borrows nothing."""
+run_exit = 20
+tier = "executable"
+difficulty = 3

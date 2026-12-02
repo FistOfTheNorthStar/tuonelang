@@ -1,0 +1,24 @@
+// Literal runs ended by a binding arm and by a wildcard arm (issue #102). The
+// trailing binding uses the bound value; the wildcard is the last arm.
+fn bound(take n: Int) -> Int {
+    match n {
+        0 => 1,
+        1 => 2,
+        other => other * 3,
+    }
+}
+
+fn wild(take n: Int) -> Int {
+    match n {
+        5 => 7,
+        6 => 8,
+        _ => 9,
+    }
+}
+
+fn main() -> Int {
+    // bound: 0, 1, 4 -> 1, 2, 12, weighted 1..3: 41.
+    // wild: 5, 6, 7 -> 7, 8, 9, weighted 4..6: 28 + 40 + 54 = 122.
+    // 41 + 122 = 163.
+    bound(0) + 2 * bound(1) + 3 * bound(4) + 4 * wild(5) + 5 * wild(6) + 6 * wild(7)
+}

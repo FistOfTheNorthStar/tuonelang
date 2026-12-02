@@ -1,0 +1,24 @@
+// Integer `match` with or-patterns (issue #102): every alternative of an arm
+// becomes a value of the one `switch`, all jumping to that arm.
+fn group(take n: Int) -> Int {
+    match n {
+        1 | 3 | 5 => 10,
+        2 | 4 => 20,
+        6 => 30,
+        7 | 100 | 9 => 40,
+        _ => 50,
+    }
+}
+
+fn main() -> Int {
+    // Weighted sum over 0..=10 of (n + 1) * group(n):
+    // 50 + 20 + 60 + 40 + 100 + 60 + 210 + 320 + 450 + 400 + 550 = 2260,
+    // exit byte 212.
+    var acc = 0;
+    var n = 0;
+    while n < 11 {
+        acc = acc + (n + 1) * group(n);
+        n = n + 1;
+    }
+    acc % 256
+}

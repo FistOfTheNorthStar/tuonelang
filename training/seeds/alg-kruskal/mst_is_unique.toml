@@ -1,0 +1,23 @@
+task = """
+Decide with Kruskal's algorithm whether a weighted undirected graph has a \
+unique minimum spanning tree. Write `mst_is_unique(take n: Int, in \
+sources: Array[Int], in targets: Array[Int], in weights: Array[Int]) -> \
+Bool`, where the vertices are `0..n` and edge `i` links `sources[i]` and \
+`targets[i]` at weight `weights[i]`. Process the edges one weight class at \
+a time: count the class's edges that still join two different components, \
+then merge the class; the tree is unique exactly when every class merges \
+as many edges as it had candidates. Sort with `shell_order(in weights: \
+Array[Int]) -> Array[Int]` (Shell sort, halving gaps) and find components \
+with `lowest(in parent: Array[Int], take v: Int) -> Int`, where a union \
+always hangs the larger root under the smaller. A disconnected graph has \
+no spanning tree, so return false, and return false for invalid input as \
+well: `n <= 0`, unequal array lengths, or an endpoint outside `0..n`."""
+notes = """
+The candidates must be counted against the components as they were before \
+the class, so the count and the merge are two separate loops over the \
+same range; folding them into one loop makes every class look unique. \
+`std::core::min` and `max` pick the surviving root in one expression, and \
+the index into `parent` is just another `Int` expression."""
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core"]

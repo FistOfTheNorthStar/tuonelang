@@ -85,8 +85,8 @@ remains in version control).
 
 - **Status:** resolved (→ [ADR-0031](adr/ADR-0031-wrapping-arithmetic-and-rotation.md):
   free functions in a builtin `std::int` module — `wrapping_add`/`_sub`/`_mul`,
-  `rotate_left`/`_right`, and `checked_add`/`_sub`/`_mul` returning `Option`;
-  `saturating_*` is reserved by the naming rule but not landed)
+  `rotate_left`/`_right`, `checked_add`/`_sub`/`_mul` returning `Option`, and
+  `saturating_add`/`_sub`/`_mul` clamping to the type's range, all landed)
 - **Area:** types / stdlib
 - **Constitution ref:** §24
 - **Question:** The exact names/forms of opt-in wrapping/saturating/checked
@@ -98,7 +98,10 @@ remains in version control).
 
 ### Q-0007: Reproducible-build mechanisms
 
-- **Status:** open
+- **Status:** under discussion ([ADR-0047](adr/ADR-0047-reproducible-builds.md), proposed)
+- **Proposed answer:** per-function SHA-256 hashes of the verified, unoptimized
+  MIR in a dedicated canonical encoding (no spans, paths or symbol numbers),
+  and a declared build configuration naming every input that reaches an artifact.
 - **Area:** MIR / tooling
 - **Constitution ref:** §28
 - **Question:** The concrete content-addressing/hashing scheme for MIR and the
@@ -109,13 +112,21 @@ remains in version control).
 
 ### Q-0008: Directory/parent-module convention and relative paths
 
-- **Status:** open
+- **Status:** under discussion (→ [ADR-0048](adr/ADR-0048-parent-modules-and-relative-imports.md), proposed)
+- **Proposed answer:** no parent file: a module is named by its `module`
+  declaration, never by its file name or directory, one file per declared
+  path; and paths stay absolute, with no `super`/`self` prefixes.
 - **Area:** lexical / resolution
 - **Constitution ref:** §6, §7
 - **Question:** The exact parent-module filename (`mod.tuo` vs. alternatives) and
   whether relative import prefixes (`super`, `self`) are added.
 - **Why it matters:** Affects how large packages are laid out and how portable a
   code snippet is between locations.
+- **Options considered:** for the parent module, `mod.tuo` inside the
+  directory, `foo.tuo` beside `foo/`, a directory with no parent file, or one
+  flat module per package for now, each with the `module` declaration
+  deciding, checked against the location, or removed. For relative paths,
+  none (absolute only), `self::` only, or `super::` and `self::`.
 - **Blocks:** finalizing the module/resolution design in `tuo-resolve`.
 
 ### Q-0009: Intrinsic set behind `unsafe`

@@ -1,0 +1,23 @@
+task = """
+Make Prim's algorithm generic over its edge preference by passing the \
+comparison as a function value. The graph's weights are a packed lower \
+triangle `Array[Int]` of `n * (n - 1) / 2` slots, 0 meaning no edge. \
+Write `tri_index(take i: Int, take j: Int) -> Int`, \
+`set_edge(mut packed: Array[Int], take i: Int, take j: Int, take w: Int) -> ()`, \
+`lighter(take a: Int, take b: Int) -> Bool`, \
+`heavier(take a: Int, take b: Int) -> Bool`, and \
+`prim_by(in packed: Array[Int], take n: Int, take prefer: fn(take Int, take Int) -> Bool) -> Int`, \
+which grows a tree from vertex 0 and gives the minimum spanning tree \
+weight with `lighter` and the maximum with `heavier`. It returns -1 when \
+`n` is below 1, the triangle has the wrong length, or the graph is \
+disconnected. The program's `main` exits with the CLRS graph's maximum \
+minus minimum spanning tree weight, 71 - 37 = 34."""
+notes = """
+A bare top-level function name is a value of type \
+`fn(take Int, take Int) -> Bool`, so `lighter` and `heavier` are passed \
+like any argument; they capture nothing, which is the only kind of \
+function value tuonelang has. The parameter type names the mode of each \
+argument, just as a declaration does."""
+run_exit = 34
+tier = "executable"
+difficulty = 3

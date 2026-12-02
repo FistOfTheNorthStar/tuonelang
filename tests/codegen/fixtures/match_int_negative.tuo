@@ -1,0 +1,46 @@
+// Integer `match` over negative and positive scrutinees and narrow
+// fixed-width ones (issue #102). Patterns are non-negative literals, so a
+// negative value must reach the wildcard; an `I8` near its sign bit and a
+// `U8` near its top must dispatch by value, not by a sign-extended or
+// truncated one.
+fn wide(take n: Int) -> Int {
+    match n {
+        0 => 1,
+        1 => 2,
+        127 => 3,
+        255 => 4,
+        _ => 5,
+    }
+}
+
+fn narrow(take n: I8) -> Int {
+    match n {
+        0 => 1,
+        1 => 2,
+        127 => 3,
+        _ => 4,
+    }
+}
+
+fn byte(take n: U8) -> Int {
+    match n {
+        0 => 1,
+        127 => 2,
+        128 => 3,
+        255 => 4,
+        _ => 5,
+    }
+}
+
+fn main() -> Int {
+    // wide: 0-1, 0-255, 1, 127, 255 -> 5, 5, 2, 3, 4, weighted 1..5: 53.
+    let a = wide(0 - 1) + 2 * wide(0 - 255) + 3 * wide(1) + 4 * wide(127) + 5 * wide(255);
+    // narrow: -1, -128, 127, 1 -> 4, 4, 3, 2, weighted 1..4: 29.
+    let m: I8 = 0 - 1;
+    let low: I8 = 0 - 127 - 1;
+    let b = narrow(m) + 2 * narrow(low) + 3 * narrow(127) + 4 * narrow(1);
+    // byte: 255, 128, 127, 0, 200 -> 4, 3, 2, 1, 5, weighted 1..5: 45.
+    let c = byte(255) + 2 * byte(128) + 3 * byte(127) + 4 * byte(0) + 5 * byte(200);
+    // 53 + 2 * 29 + 3 * 45 = 246
+    a + 2 * b + 3 * c
+}

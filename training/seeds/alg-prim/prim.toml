@@ -1,0 +1,24 @@
+task = """
+Write a complete program that computes the weight of a minimum spanning \
+tree with Prim's algorithm and a lazy-deletion binary heap. Declare \
+`struct WeightedGraph { offsets: Array[Int], targets: Array[Int], weights: Array[Int] }` \
+in compressed sparse row form, built by \
+`from_edges(take n: Int, in us: Array[Int], in vs: Array[Int], in ws: Array[Int]) -> WeightedGraph` \
+from undirected edges. Keep the heap as \
+`struct MinHeap { keys: Array[Int], verts: Array[Int] }` with \
+`swap_entries(mut h: MinHeap, take i: Int, take j: Int) -> ()`, \
+`heap_push(mut h: MinHeap, take key: Int, take vertex: Int) -> ()` and \
+`heap_remove_top(mut h: MinHeap) -> ()`. \
+`prim(in g: WeightedGraph, take root: Int) -> Int` returns the total \
+weight, skipping heap entries whose vertex already joined, and returns -1 \
+for a graph with no vertices, a root that is not a vertex, or a graph that \
+is not connected. `main` returns the tree weight of the 9-vertex CLRS \
+example graph, 37."""
+notes = """
+There are no tuples, so a heap of (key, vertex) pairs is two parallel \
+`Array[Int]` fields of one struct, swapped together, and the heap is passed \
+`mut` to every operation. `std::array::pop` returns an `Option`, which is \
+bound and ignored because the slot was already swapped to the end."""
+run_exit = 37
+tier = "executable"
+difficulty = 4

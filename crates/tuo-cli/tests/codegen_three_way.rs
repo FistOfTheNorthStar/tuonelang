@@ -240,6 +240,15 @@ fn checked_operations_agree_across_all_three_engines() {
     assert_three_way_agreement("int_checked.tuo");
 }
 
+/// ADR-0031 Stage E's `std::int::saturating_*`: the exact result clamped to
+/// the type's range, probed at `MIN` and `MAX` of all ten integer types in
+/// every clamping direction and next to each boundary, plus the 64-bit
+/// products beyond `i128` the interpreter must clamp rather than panic on.
+#[test]
+fn saturating_operations_agree_across_all_three_engines() {
+    assert_three_way_agreement("int_saturating.tuo");
+}
+
 /// ADR-0027 Stage B: generic functions reach the native backends as one
 /// monomorphized instance per type-argument list, while the interpreter runs
 /// the generic MIR itself. Instances at scalars, a struct, owned `String` and
@@ -404,6 +413,26 @@ fn integer_index_operands_agree_across_all_three_engines() {
     }
     assert_index_out_of_bounds_trap("arr_index_int_trap_negative.tuo");
     assert_index_out_of_bounds_trap("arr_get_trap_negative.tuo");
+}
+
+/// Issue #102: a run of integer or `Char` literal arms lowers to one multi-way
+/// `Switch`. Dense, sparse, negative and narrow-width scrutinees, `Char`,
+/// or-patterns, a repeated literal (first arm wins), a guarded arm inside a
+/// run, and runs ended by a binding or a wildcard agree on all three engines.
+#[test]
+fn integer_matches_agree_across_all_three_engines() {
+    for name in [
+        "match_int_dense.tuo",
+        "match_int_sparse.tuo",
+        "match_int_negative.tuo",
+        "match_char.tuo",
+        "match_int_or.tuo",
+        "match_int_repeated.tuo",
+        "match_int_guard.tuo",
+        "match_int_binding.tuo",
+    ] {
+        assert_three_way_agreement(name);
+    }
 }
 
 /// ADR-0028 Stage B: `Box[T]` values — `std::boxed::new`/`get`/`into` over
@@ -620,6 +649,22 @@ fn function_values_agree_across_all_three_engines() {
         "fnval_struct_field.tuo",      // fn struct field read and called
         "fnval_payload.tuo",           // fn in an `Option` payload and an enum variant field
         "fnval_fixed_route_table.tuo", // `[Route; N]`, a `String` beside the fn
+    ] {
+        assert_three_way_agreement(name);
+    }
+}
+
+/// ADR-0032 Stage B: impl members lower as ordinary functions and a qualified
+/// call `I::m(x)` as a direct call to the member the type checker selected.
+/// One interface with impls on a struct, an enum and `Int` (so the selection
+/// by the first argument's type is observable), and the three receivers:
+/// `in self`, a `mut self` write the caller's `var` then shows, and a `take
+/// self` consuming an owned array. Every call feeds the exit code.
+#[test]
+fn interface_calls_agree_across_all_three_engines() {
+    for name in [
+        "iface_two_impls.tuo", // one interface, three impl targets, `in self`
+        "iface_receivers.tuo", // `mut self` write-back and `take self` consumption
     ] {
         assert_three_way_agreement(name);
     }

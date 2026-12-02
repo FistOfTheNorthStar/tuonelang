@@ -1,0 +1,23 @@
+task = """
+Implement the heapless O(V^2) form of Prim's algorithm for dense graphs. \
+The graph is a flat row-major adjacency matrix: cell `u * n + v` of an \
+`Array[Int]` holds the weight of edge `u`-`v`, or `ABSENT` (a constant \
+-1) when there is none. Provide \
+`link(mut adj: Array[Int], take n: Int, take u: Int, take v: Int, take w: Int) -> ()` \
+to set both symmetric cells, \
+`nearest_outside(in key: Array[Int], in done: Array[Bool]) -> Int` to pick \
+the unfinished vertex with the smallest key (lowest index on ties, \
+`ABSENT` if none is reached), and \
+`prim_dense(in adj: Array[Int], take n: Int) -> Int`, which grows the tree \
+from vertex 0 and returns its weight. It returns `ABSENT` when `n` is not \
+positive, the matrix is not `n * n` cells, or the graph is disconnected. \
+`main` fills the matrix of the 9-vertex CLRS example and exits with 37."""
+notes = """
+Arrays do not nest, so a matrix is one `Array[Int]` indexed `u * n + v`; \
+`std::array::filled(n * n, ABSENT)` allocates it once and `link` writes \
+both cells through a `mut` borrow. A `const` can be an operator \
+expression, so the sentinel is spelled `0 - 1` there and named everywhere \
+else."""
+run_exit = 37
+tier = "executable"
+difficulty = 3

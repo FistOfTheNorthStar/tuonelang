@@ -1,0 +1,170 @@
+module app;
+
+/// The edge indices sorted by ascending weight with a bottom-up merge sort;
+/// a tie keeps the lower index first because the merge prefers the left run.
+fn sort_edges(in weights: Array[Int]) -> Array[Int] {
+    let m = std::array::len(weights);
+    var src: Array[Int] = [];
+    var i = 0;
+    while i < m {
+        std::array::push(src, i);
+        i = i + 1;
+    }
+    var width = 1;
+    while width < m {
+        var dst: Array[Int] = [];
+        var lo = 0;
+        while lo < m {
+            let mid = std::core::min(lo + width, m);
+            let hi = std::core::min(lo + 2 * width, m);
+            var a = lo;
+            var b = mid;
+            while a < mid || b < hi {
+                if b == hi || (a < mid && weights[src[a]] < weights[src[b]]) {
+                    std::array::push(dst, src[a]);
+                    a = a + 1;
+                } else {
+                    std::array::push(dst, src[b]);
+                    b = b + 1;
+                }
+            }
+            lo = hi;
+        }
+        src = dst;
+        width = width * 2;
+    }
+    src
+}
+
+/// The root of `v`'s set; a second pass points every vertex on the path
+/// straight at that root (full path compression).
+fn find_root(mut parent: Array[Int], take v: Int) -> Int {
+    var root = v;
+    while parent[root] != root {
+        root = parent[root];
+    }
+    var x = v;
+    while parent[x] != root {
+        let next = parent[x];
+        parent[x] = root;
+        x = next;
+    }
+    root
+}
+
+/// Kruskal's algorithm, reporting which edges it keeps: the indices of the
+/// minimum spanning tree's edges in the order they are accepted. A
+/// disconnected graph yields its minimum spanning forest (fewer than n - 1
+/// indices); invalid input (`n <= 0`, unequal lengths, an endpoint outside
+/// `0..n`) yields an empty array.
+///
+/// Running time: O(E log E) for the merge sort plus O(E α(V)) for the scan.
+/// Loop invariant: `chosen` is acyclic, lies inside some minimum spanning
+/// forest, and `size[r]` is the vertex count of the tree rooted at `r`.
+fn mst_edges(take n: Int, in sources: Array[Int], in targets: Array[Int], in weights: Array[Int]) -> Array[Int] {
+    var chosen: Array[Int] = [];
+    let m = std::array::len(weights);
+    if n <= 0 || std::array::len(sources) != m || std::array::len(targets) != m {
+        return chosen;
+    }
+    for s in sources {
+        if s < 0 || s >= n {
+            return chosen;
+        }
+    }
+    for t in targets {
+        if t < 0 || t >= n {
+            return chosen;
+        }
+    }
+    var parent: Array[Int] = [];
+    var size = std::array::filled(n, 1);
+    var v = 0;
+    while v < n {
+        std::array::push(parent, v);
+        v = v + 1;
+    }
+    let order = sort_edges(weights);
+    var k = 0;
+    while k < m && std::array::len(chosen) < n - 1 {
+        let e = order[k];
+        let a = find_root(parent, sources[e]);
+        let b = find_root(parent, targets[e]);
+        if a != b {
+            if size[a] < size[b] {
+                parent[a] = b;
+                size[b] = size[b] + size[a];
+            } else {
+                parent[b] = a;
+                size[a] = size[a] + size[b];
+            }
+            std::array::push(chosen, e);
+        }
+        k = k + 1;
+    }
+    chosen
+}
+
+spec mst_edges {
+    when let picked = mst_edges(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]);
+    then std::array::len(picked) == 8;
+    then picked[0] == 11;
+    then picked[1] == 6;
+    then picked[2] == 10;
+    then picked[3] == 0;
+    then picked[4] == 5;
+    then picked[5] == 4;
+    then picked[6] == 1;
+    then picked[7] == 7;
+}
+
+spec "mst_edges keeps a tree and a tie-broken equal graph" {
+    when let tree = mst_edges(5, [0, 1, 1, 3], [1, 2, 3, 4], [3, 5, 2, 6]);
+    when let flat = mst_edges(4, [0, 0, 0, 1, 1, 2], [1, 2, 3, 2, 3, 3], [5, 5, 5, 5, 5, 5]);
+    then std::array::len(tree) == 4;
+    then tree[0] == 2;
+    then tree[1] == 0;
+    then tree[2] == 1;
+    then tree[3] == 3;
+    then std::array::len(flat) == 3;
+    then flat[0] == 0;
+    then flat[1] == 1;
+    then flat[2] == 2;
+}
+
+spec "mst_edges boundaries" {
+    then std::array::len(mst_edges(1, [], [], [])) == 0;
+    then std::array::len(mst_edges(0, [], [], [])) == 0;
+    then std::array::len(mst_edges(3, [0, 1], [1], [1, 1])) == 0;
+    then std::array::len(mst_edges(3, [0, 1], [1, 3], [1, 1])) == 0;
+    then std::array::len(mst_edges(4, [0, 2], [1, 3], [6, 2])) == 2;
+    then mst_edges(4, [0, 2], [1, 3], [6, 2])[0] == 1;
+}
+
+spec sort_edges {
+    when let order = sort_edges([7, 3, 7, 1, 3]);
+    then order[0] == 3;
+    then order[1] == 1;
+    then order[2] == 4;
+    then order[3] == 0;
+    then order[4] == 2;
+    then std::array::len(sort_edges([])) == 0;
+}
+
+spec find_root {
+    when var parent: Array[Int] = [1, 2, 2, 3];
+    then find_root(parent, 0) == 2;
+    then find_root(parent, 2) == 2;
+    then find_root(parent, 3) == 3;
+}
+
+/// Runs the edge-listing Kruskal on the CLRS example; the exit status is
+/// ten times the first chosen index plus the last one, 11 * 10 + 7 = 117.
+fn main() -> Int {
+    let picked = mst_edges(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]);
+    picked[0] * 10 + picked[std::array::len(picked) - 1]
+}
+
+spec main {
+    then main() == 117;
+}

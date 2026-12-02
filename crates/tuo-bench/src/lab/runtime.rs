@@ -5,7 +5,10 @@
 //! The prompt lists eight base runtime workloads: startup, integer computation,
 //! allocation, collections, string processing, function calls, recursion, and
 //! networking; ADR-0008 Tier 1 adds a ninth, **indirect-calls**, the
-//! function-value sibling of function-calls. tuonelang v0 compiles and runs the
+//! function-value sibling of function-calls, which dispatches through a fixed
+//! table of function values selected by data (since issue #103; its first
+//! single-target form was folded to a constant by optimizing compilers).
+//! tuonelang v0 compiles and runs the
 //! **scalar, control-flow core** — `Int` arithmetic, comparison, `if`/`else`,
 //! function calls, and recursion — plus, since ADR-0004 Stage 2, the
 //! **fixed-capacity array** `[T; N]` (inline, stack-allocated), which made the
@@ -154,7 +157,8 @@ pub const BENCHMARKS_GAME: &[&str] = &[
 /// borrowed `Str` core, and the allocation entry when ADR-0009 landed the
 /// allocator core (owned `String` + growable `Array[Int]`); the indirect-calls
 /// entry was *added* supported when ADR-0008 Tier 1 landed first-class function
-/// values.
+/// values, and since issue #103 dispatches through a data-selected
+/// `[fn(take Int) -> Int; 8]` table rather than one compile-time-known target.
 #[must_use]
 pub fn workloads() -> Vec<RuntimeWorkload> {
     vec![
@@ -185,13 +189,16 @@ pub fn workloads() -> Vec<RuntimeWorkload> {
         ),
         RuntimeWorkload::supported(
             "indirect-calls",
-            "a hot loop calling through a first-class function value (ADR-0008 \
-             Tier 1) — the indirect-call sibling of function-calls, measured \
-             against a C peer calling through a function pointer",
+            "a hot loop dispatching through a fixed table of eight dissimilar \
+             function values (ADR-0008 Tier 1, ADR-0033 Stage A), the element \
+             chosen each iteration by an LCG so the target is data-dependent — \
+             the indirect-call sibling of function-calls, measured against C \
+             and Go peers calling through a function-pointer / func array",
             include_str!("../../../../benchmarks/runtime/programs/tuo/indirect-calls.tuo"),
-            // 2_000_000 indirect calls, each adding 1: acc = 2_000_000; observable
-            // exit byte = 2_000_000 & 0xff = 128.
-            128,
+            // 2_000_000 LCG-selected indirect calls, each handler's result the
+            // next accumulator (kept below 1000003): acc = 701354; observable
+            // exit byte = 701354 % 256 = 170.
+            170,
         ),
         RuntimeWorkload::supported(
             "recursion",
@@ -559,6 +566,24 @@ mod tests {
         ] {
             assert!(labels.contains(&required), "missing workload `{required}`");
         }
+    }
+
+    #[test]
+    fn indirect_calls_dispatches_through_a_function_table() {
+        // A single compile-time-known target is devirtualized and the loop
+        // folded to a constant (issue #103), so the workload must keep its
+        // table of function values.
+        let workload = workloads()
+            .into_iter()
+            .find(|w| w.label == "indirect-calls")
+            .expect("indirect-calls is in the catalog");
+        let Support::Supported { source, .. } = &workload.support else {
+            panic!("indirect-calls must be supported");
+        };
+        assert!(
+            source.contains("[fn(take Int) -> Int; "),
+            "indirect-calls must call through a `[fn(...) -> Int; N]` table"
+        );
     }
 
     #[test]

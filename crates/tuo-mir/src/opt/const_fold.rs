@@ -242,6 +242,22 @@ fn fold_int_binary(op: BinOp, a: i128, b: i128, kind: IntKind) -> Option<Const> 
         BinOp::MulOverflows => Some(Const::Bool(
             a.checked_mul(b).is_none_or(|product| !in_range(product)),
         )),
+        // ADR-0031 Stage E: the exact result clamped to the range. Never
+        // traps, so always folds; mirrors the interpreter's arithmetic.
+        BinOp::SaturatingAdd => Some(Const::Int((a + b).clamp(min, max), kind)),
+        BinOp::SaturatingSub => Some(Const::Int((a - b).clamp(min, max), kind)),
+        BinOp::SaturatingMul => Some(Const::Int(saturating_mul_int(a, b, min, max), kind)),
+    }
+}
+
+/// `a * b` clamped to `[min, max]` (ADR-0031 Stage E), mirroring the
+/// interpreter. A product beyond `i128` (only 64-bit operands reach one)
+/// clamps by the operands' signs: `min` when exactly one is negative.
+fn saturating_mul_int(a: i128, b: i128, min: i128, max: i128) -> i128 {
+    match a.checked_mul(b) {
+        Some(product) => product.clamp(min, max),
+        None if (a < 0) != (b < 0) => min,
+        None => max,
     }
 }
 
@@ -313,7 +329,10 @@ fn fold_float_binary(op: BinOp, a: f64, b: f64, kind: FloatKind) -> Option<Const
         | BinOp::RotateRight
         | BinOp::AddOverflows
         | BinOp::SubOverflows
-        | BinOp::MulOverflows => {
+        | BinOp::MulOverflows
+        | BinOp::SaturatingAdd
+        | BinOp::SaturatingSub
+        | BinOp::SaturatingMul => {
             return None;
         }
     })
@@ -558,6 +577,49 @@ mod tests {
         assert_eq!(saturating_float_to_int(3.9, IntKind::I32), 3);
         assert_eq!(saturating_float_to_int(1e30, IntKind::I8), 127);
         assert_eq!(saturating_float_to_int(f64::NAN, IntKind::I32), 0);
+    }
+
+    #[test]
+    fn folds_the_saturating_operations_to_the_bounds() {
+        use BinOp::{SaturatingAdd as Add, SaturatingMul as Mul, SaturatingSub as Sub};
+        use IntKind::{I8, I64, U8, U64};
+        let (i64_min, i64_max) = (i128::from(i64::MIN), i128::from(i64::MAX));
+        let u64_max = i128::from(u64::MAX);
+        let cases = [
+            // Add: clamps both ways when signed, upward when unsigned.
+            (Add, 200, 100, U8, 255),
+            (Add, 200, 55, U8, 255),
+            (Add, 100, 27, I8, 127),
+            (Add, -100, -29, I8, -128),
+            (Add, -100, -28, I8, -128),
+            (Add, i64_max, 1, I64, i64_max),
+            (Add, u64_max, u64_max, U64, u64_max),
+            // Sub: unsigned clamps to 0.
+            (Sub, 3, 5, U8, 0),
+            (Sub, 5, 5, U8, 0),
+            (Sub, 0, u64_max, U64, 0),
+            (Sub, i64_min, 1, I64, i64_min),
+            (Sub, i64_max, -1, I64, i64_max),
+            (Sub, -128, 1, I8, -128),
+            // Mul, including the 64-bit products beyond `i128`.
+            (Mul, 16, 16, U8, 255),
+            (Mul, 15, 17, U8, 255),
+            (Mul, -128, -1, I8, 127),
+            (Mul, -64, 2, I8, -128),
+            (Mul, u64_max, u64_max, U64, u64_max),
+            (Mul, i64_min, -1, I64, i64_max),
+            (Mul, i64_min, i64_min, I64, i64_max),
+            (Mul, i64_max, -2, I64, i64_min),
+            (Mul, i64_min, i64_max, I64, i64_min),
+            (Mul, i64_min, 0, I64, 0),
+        ];
+        for (op, a, b, kind, expected) in cases {
+            let folded = fold_binary(op, &int(a, kind), &int(b, kind));
+            assert!(
+                matches!(folded, Some(Const::Int(value, k)) if value == expected && k == kind),
+                "{op:?}({a}, {b}) on {kind:?} folded to {folded:?}, expected {expected}"
+            );
+        }
     }
 
     #[test]

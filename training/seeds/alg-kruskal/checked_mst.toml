@@ -1,0 +1,25 @@
+task = """
+Make Kruskal's minimum spanning tree algorithm total: it must never trap, \
+whatever it is given. `checked_mst(take n: Int, in sources: Array[Int], in \
+targets: Array[Int], in weights: Array[Int]) -> Result[Int, Str]` returns \
+`Ok` with the minimum spanning tree weight of the undirected graph on \
+`0..n` whose edge `i` joins `sources[i]` and `targets[i]` at weight \
+`weights[i]`, or `Err` with exactly one of these messages, checked in this \
+order: \"no vertices\" when `n <= 0`, \"length mismatch\" when the arrays \
+differ in length, \"vertex out of range\" for an endpoint outside `0..n`, \
+\"disconnected\" when no spanning tree exists, and \"overflow\" when the \
+total weight does not fit in an `Int`. Helpers: `extraction_order(in \
+weights: Array[Int]) -> Array[Int]` (repeatedly take the lightest \
+untaken edge, lowest index first), `halving_root(mut parent: Array[Int], \
+take v: Int) -> Int`, and `reason(in r: Result[Int, Str]) -> Str`, the \
+error message or \"\" for `Ok`."""
+notes = """
+`+` traps on overflow, so the running total goes through \
+`std::int::checked_add`, whose `None` becomes the \"overflow\" error. A \
+graph with fewer than `n - 1` edges is refused before the parent array is \
+allocated, so a huge `n` cannot exhaust memory. The `Err` payload is the \
+named field `error`, and the spec reads it back through `reason` because a \
+spec compares scalars, not `Result`s."""
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core"]

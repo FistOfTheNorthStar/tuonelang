@@ -288,3 +288,76 @@ fn the_lockfile_is_byte_identical_wherever_the_workspace_lives() {
         .to_lockfile();
     assert_eq!(a.to_toml(), b.to_toml());
 }
+
+/// Write `text` to `rel` under the package at `dir`, creating its directory.
+fn write_module(dir: &Path, rel: &str, text: &str) {
+    let path = dir.join(rel);
+    fs::create_dir_all(path.parent().expect("a module file has a parent")).expect("module dir");
+    fs::write(path, text).expect("write module");
+}
+
+/// The loaded module names and texts of the root package at `dir`.
+fn loaded_modules(dir: &Path) -> Vec<(String, String)> {
+    resolve(dir)
+        .expect("resolves")
+        .all_modules()
+        .into_iter()
+        .map(|m| (m.name.clone(), m.text.clone()))
+        .collect()
+}
+
+#[test]
+fn module_layout_a_nested_module_root_is_loaded_whole_in_path_order() {
+    // `shapes/` has a `mod.tuo`; `geo/` has none and a `geo.tuo` beside it.
+    let dir = scratch("module_layout_nested");
+    write_package(&dir, "p", "", "module p;\n");
+    write_module(&dir, "src/shapes/mod.tuo", "module p::shapes;\n");
+    write_module(&dir, "src/shapes/circle.tuo", "module p::shapes::circle;\n");
+    write_module(&dir, "src/geo.tuo", "module p::geo;\n");
+    write_module(&dir, "src/geo/line.tuo", "module p::geo::line;\n");
+    write_module(&dir, "src/notes.txt", "not a module\n");
+
+    let names: Vec<String> = loaded_modules(&dir).into_iter().map(|(n, _)| n).collect();
+    // Every `.tuo` file at any depth, named `<package>/<path under the module
+    // root>`. Paths compare component by component, so `geo/` sorts before
+    // the `geo.tuo` beside it.
+    assert_eq!(
+        names,
+        vec![
+            "p/geo/line.tuo",
+            "p/geo.tuo",
+            "p/lib.tuo",
+            "p/shapes/circle.tuo",
+            "p/shapes/mod.tuo",
+        ]
+    );
+}
+
+#[test]
+fn module_layout_mod_tuo_is_loaded_like_any_other_file() {
+    let text =
+        "module p::shapes;\n\npub fn area(take w: Int, take h: Int) -> Int {\n    w * h\n}\n";
+    let with_mod = scratch("module_layout_mod_tuo");
+    write_package(&with_mod, "p", "", "module p;\n");
+    write_module(&with_mod, "src/shapes/mod.tuo", text);
+    let renamed = scratch("module_layout_renamed");
+    write_package(&renamed, "p", "", "module p;\n");
+    write_module(&renamed, "src/shapes/area.tuo", text);
+
+    // The same text under the same name scheme: nothing about `mod.tuo`
+    // changes what is loaded, only the file name in the module's name.
+    assert_eq!(
+        loaded_modules(&with_mod),
+        vec![
+            ("p/lib.tuo".to_owned(), "module p;\n".to_owned()),
+            ("p/shapes/mod.tuo".to_owned(), text.to_owned()),
+        ]
+    );
+    assert_eq!(
+        loaded_modules(&renamed),
+        vec![
+            ("p/lib.tuo".to_owned(), "module p;\n".to_owned()),
+            ("p/shapes/area.tuo".to_owned(), text.to_owned()),
+        ]
+    );
+}

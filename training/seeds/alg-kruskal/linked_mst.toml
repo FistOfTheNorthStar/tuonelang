@@ -1,0 +1,27 @@
+task = """
+Implement Kruskal's minimum spanning tree algorithm with the edge queue \
+held in a singly linked list of boxed cells, `struct EdgeNode { edge: \
+Int, weight: Int, next: Option[Box[EdgeNode]] }`, kept sorted by weight. \
+`linked_mst(take n: Int, in sources: Array[Int], in targets: Array[Int], \
+in weights: Array[Int]) -> Int` returns the minimum spanning tree weight \
+of the undirected graph on `0..n` with edge `i` from `sources[i]` to \
+`targets[i]` weighing `weights[i]`. Build the list with \
+`insert_sorted(take list: Option[Box[EdgeNode]], take edge: Int, take \
+weight: Int) -> Option[Box[EdgeNode]]` (an equal weight goes after the \
+cells already there), read it back with `collect(in list: \
+Option[Box[EdgeNode]], mut out: Array[Int]) -> Int` and `collect_node(in \
+node: EdgeNode, mut out: Array[Int]) -> Int` (each returns the count \
+appended), and find components with `rep(in parent: Array[Int], take v: \
+Int) -> Int`. Return -1 if `n <= 0`, the arrays differ in length, an \
+endpoint is outside `0..n`, or the graph is disconnected; `main` exits \
+with the CLRS example's weight."""
+notes = """
+Insertion takes the list by `take`, unboxes the head with \
+`std::boxed::into`, and moves all three fields out before the `if`, so \
+both branches rebuild a cell from the same values; moving `node` on one \
+branch only is O0008. Reading the list back borrows it: `collect` lends \
+each cell with `std::boxed::get` and pushes into the caller's array \
+through `mut`."""
+run_exit = 37
+tier = "executable"
+difficulty = 4

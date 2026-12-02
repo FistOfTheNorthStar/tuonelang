@@ -226,6 +226,16 @@ iteration count and same exit byte. It is `Support::Supported`, measured live on
 both host seams — this is the committed measurement the "Benchmark
 consideration" requires before acceptance.
 
+*Note (2026-11-28, issue #103):* that first form passed one compile-time-known
+target, `add`, and was devirtualized: with the lab's C flags the C peer's
+`main` folded to `return 2000000`, and `tuo build --release` folded the same
+way (ADR-0033, "Benchmark plan"). The workload was redesigned so the target is
+data-dependent: each of 2,000,000 iterations calls one of eight dissimilar
+`fn(take Int) -> Int` handlers held in a fixed `[fn(take Int) -> Int; 8]`
+table, the element chosen by an LCG, against C and Go peers calling through a
+function-pointer / func array in 64-bit integers (expected exit 170). The lab
+still measures the tuonelang side through unoptimized Cranelift (`tuo run`).
+
 ## Resolution (2026-08-18 — Tier 1 accepted; Tier 2 deferred)
 
 All three Tier 1 stages landed and every acceptance condition — including the
@@ -271,16 +281,23 @@ benchmark condition — is met by a committed, test-pinned artifact:
   indirect call).
 - *Benchmark condition (met):* the performance lab's **`indirect-calls`**
   workload is `Support::Supported` with the committed
-  `benchmarks/runtime/programs/tuo/indirect-calls.tuo` (a 2,000,000-iteration
-  loop calling through a `fn` value, expected exit 128) and its
-  equivalent-semantics C peer `benchmarks/runtime/programs/c/indirect-calls.c`
-  (the same loop through a function pointer, same exit), measured live on both
-  host seams by `crates/tuo-bench/tests/lab.rs` and
+  `benchmarks/runtime/programs/tuo/indirect-calls.tuo` and its
+  equivalent-semantics C peer `benchmarks/runtime/programs/c/indirect-calls.c`,
+  measured live on both host seams by `crates/tuo-bench/tests/lab.rs` and
   `crates/tuo-cli/tests/lab_command.rs`. The supported count is now **eight of
   nine**; only **`networking`** stays unsupported (no socket-open effect —
   ADR-0007 or a successor), publishing a reason, never a number. The overhead of
   the indirect dispatch is a *recorded measurement*, not a claim — no superlative
-  appears anywhere in the report (a test forbids it).
+  appears anywhere in the report (a test forbids it). *Corrected 2026-11-28
+  (issue #103):* the workload as first committed, 2,000,000 iterations calling
+  one known `add` through a `fn` value with expected exit 128, was
+  devirtualized into a constant by the C compiler at the lab's flags and by
+  `tuo build --release`, so its comparison set an unoptimized indirect-call loop
+  against a C constant. It has been redesigned to 2,000,000 calls through a
+  fixed `[fn(take Int) -> Int; 8]` table of dissimilar handlers selected by an
+  LCG, against a C function-pointer array and a Go func array, all 64-bit,
+  expected exit 170. The lab still measures the tuonelang side through
+  unoptimized Cranelift (`tuo run`).
 - *Deliberately deferred to a future ADR (Tier 2), each a whole increment, never
   a silent half-feature* — taken up by
   [ADR-0024](ADR-0024-capturing-closures.md), which decomposes Tier 2 into four

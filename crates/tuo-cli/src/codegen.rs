@@ -54,7 +54,7 @@ include!(concat!(env!("OUT_DIR"), "/runtime_objects.rs"));
 use crate::protocol::{self, Emitter, Event, ProtocolCommand, Status};
 
 /// The entry function a built program starts at.
-const ENTRY: &str = "main";
+pub(crate) const ENTRY: &str = "main";
 
 /// `tuo build [-o out] [--release] <files>`: compile to a native executable.
 pub(crate) fn build(

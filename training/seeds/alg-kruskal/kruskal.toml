@@ -1,0 +1,23 @@
+task = """
+Implement Kruskal's minimum spanning tree algorithm as \
+`kruskal(take n: Int, in sources: Array[Int], in targets: Array[Int], \
+in weights: Array[Int]) -> Int`. The graph is undirected on the vertices \
+`0..n`, and edge `i` joins `sources[i]` and `targets[i]` with cost \
+`weights[i]`. Return the total weight of a minimum spanning tree. Sort the \
+edge indices by weight yourself (`by_weight(in weights: Array[Int]) -> \
+Array[Int]`, a stable sort, so a tie goes to the lower index) and keep a \
+disjoint-set forest in a flat `Array[Int]` of parents, with \
+`find(mut parent: Array[Int], take v: Int) -> Int` returning a vertex's \
+root. Return -1 if `n <= 0`, the three arrays have different lengths, an \
+endpoint lies outside `0..n`, or the graph is not connected. A single \
+vertex with no edges has a tree of weight 0. `main` runs it on the CLRS \
+nine-vertex example and returns 37."""
+notes = """
+`find` takes the parent array as `mut` because path halving rewrites it \
+while it searches, so `kruskal` owns the array as a `var` and lends it to \
+each lookup. Every endpoint is range-checked before the scan starts: an \
+out-of-range index into `parent` traps rather than returning a value, so \
+the -1 must come before any lookup."""
+run_exit = 37
+tier = "executable"
+difficulty = 3

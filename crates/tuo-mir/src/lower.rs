@@ -132,6 +132,21 @@ impl<'a> Cx<'a> {
         cx
     }
 
+    /// A function's MIR name: its own name, or for an impl member the
+    /// instance-style `Interface::member[Target]` (ADR-0032 Stage B), since
+    /// two impls commonly share a member name and a free function may too.
+    fn function_name(&self, symbol: SymbolId) -> String {
+        let name = &self.resolution.symbol(symbol).name;
+        match self.types.impl_member(symbol) {
+            Some(member) => format!(
+                "{}::{name}[{}]",
+                self.resolution.symbol(member.interface).name,
+                member.target.render(self.resolution)
+            ),
+            None => name.clone(),
+        }
+    }
+
     fn collect_fn(&mut self, function: &HirFunction) {
         let Res::Symbol(symbol) = function.symbol else {
             return;
@@ -212,18 +227,17 @@ impl<'a> Cx<'a> {
             return;
         }
         let Res::Symbol(symbol) = function.symbol else {
-            // Impl functions have no resolved symbol until the trait
-            // system lands; never drop a body silently.
+            // Only a rejected program has a function whose name did not
+            // resolve; never drop a body silently.
             program.skipped.push(Skipped {
-                name: "{impl}".to_owned(),
+                name: "{unresolved}".to_owned(),
                 symbol: None,
-                reason: "impl functions are not lowered in v0 (pending the trait system)"
-                    .to_owned(),
+                reason: "the function's name did not resolve".to_owned(),
                 span: function.span,
             });
             return;
         };
-        let name = self.resolution.symbol(symbol).name.clone();
+        let name = self.function_name(symbol);
         match FnLower::new(self, symbol, function).run(function) {
             Ok(lowered) => program.functions.push(lowered),
             Err(reason) => program.skipped.push(Skipped {
@@ -573,7 +587,7 @@ impl<'a> FnLower<'a> {
         let name = self
             .spec_name
             .clone()
-            .unwrap_or_else(|| self.cx.resolution.symbol(self.symbol).name.clone());
+            .unwrap_or_else(|| self.cx.function_name(self.symbol));
         let blocks = self
             .blocks
             .into_iter()
@@ -1747,6 +1761,20 @@ impl FnLower<'_> {
     }
 
     fn call(&mut self, expr: &Expr, callee: &Expr, args: &[Expr]) -> Lowered {
+        // A qualified interface call (`Area::area(p)`) is a direct call to
+        // the impl member the type checker selected (ADR-0032 Stage B).
+        if let Some(member) = self.cx.types.impl_call(expr.span) {
+            let modes = self
+                .cx
+                .modes
+                .get(&member)
+                .cloned()
+                .ok_or_else(|| "callee has no lowered signature".to_owned())?;
+            let Some(lowered_args) = self.lower_call_args(args, &modes)? else {
+                return Ok(None);
+            };
+            return self.emit_call(expr, Callee::Direct(member), lowered_args);
+        }
         // A direct call: the callee is a bare path resolving to a user
         // function symbol. Anything else is an indirect call through a
         // function value (ADR-0008 Tier 1).
@@ -2013,11 +2041,17 @@ impl FnLower<'_> {
             | Builtin::IntWrappingSub
             | Builtin::IntWrappingMul
             | Builtin::IntRotateLeft
-            | Builtin::IntRotateRight => {
+            | Builtin::IntRotateRight
+            | Builtin::IntSaturatingAdd
+            | Builtin::IntSaturatingSub
+            | Builtin::IntSaturatingMul => {
                 let op = match builtin {
                     Builtin::IntWrappingAdd => BinOp::WrappingAdd,
                     Builtin::IntWrappingSub => BinOp::WrappingSub,
                     Builtin::IntWrappingMul => BinOp::WrappingMul,
+                    Builtin::IntSaturatingAdd => BinOp::SaturatingAdd,
+                    Builtin::IntSaturatingSub => BinOp::SaturatingSub,
+                    Builtin::IntSaturatingMul => BinOp::SaturatingMul,
                     Builtin::IntRotateLeft => BinOp::RotateLeft,
                     _ => BinOp::RotateRight,
                 };
@@ -3132,11 +3166,43 @@ impl FnLower<'_> {
         let base_state = self.snapshot();
         let mut join = None;
         let mut states = Vec::new();
-        for arm in arms {
+        // The body blocks of the literal run being lowered, all entered from
+        // one shared `Switch` whose `otherwise` is `run_fail`.
+        let mut run_bodies = Vec::new().into_iter();
+        let mut run_fail = None;
+        for (position, arm) in arms.iter().enumerate() {
             self.restore(&base_state);
-            let fail = self.new_block();
-            let body_block = self.new_block();
-            self.pat_test(&subject, &scrut_ty, &arm.pat, body_block, fail)?;
+            if run_bodies.len() == 0
+                && let Some(run) = literal_run(&arms[position..], &scrut_ty)
+            {
+                let otherwise = self.new_block();
+                let bodies: Vec<BlockId> = run.iter().map(|_| self.new_block()).collect();
+                // First match wins: a value seen in an earlier arm of the
+                // run keeps that arm as its target.
+                let mut switch_arms: Vec<(i128, BlockId)> = Vec::new();
+                for (values, body) in run.iter().zip(&bodies) {
+                    for value in values {
+                        if !switch_arms.iter().any(|(seen, _)| seen == value) {
+                            switch_arms.push((*value, *body));
+                        }
+                    }
+                }
+                self.terminate(Terminator::Switch {
+                    discr: Operand::Copy(subject.clone()),
+                    arms: switch_arms,
+                    otherwise,
+                });
+                run_bodies = bodies.into_iter();
+                run_fail = Some(otherwise);
+            }
+            let (fail, body_block) = if let Some(body_block) = run_bodies.next() {
+                (run_fail.expect("a run has its otherwise block"), body_block)
+            } else {
+                let fail = self.new_block();
+                let body_block = self.new_block();
+                self.pat_test(&subject, &scrut_ty, &arm.pat, body_block, fail)?;
+                (fail, body_block)
+            };
             self.switch_to(body_block);
             self.push_scope();
             let arm_depth = self.scopes.len() - 1;
@@ -3906,6 +3972,42 @@ fn lit_const(lit: &Lit, ty: &Ty, negated: bool) -> Result<Const, Skip> {
         (Lit::Char(text), _) => Ok(Const::Char(decode_char(text)?)),
         (Lit::Str(text), _) => Ok(Const::Str(decode_str(text)?)),
         _ => Err("literal does not match its type".to_owned()),
+    }
+}
+
+/// The literal run that starts `arms`: the switch values of each arm in the
+/// maximal prefix of unguarded integer or `Char` literal arms, when it has at
+/// least two arms. A shorter run is lowered arm by arm by `pat_test`.
+fn literal_run(arms: &[Arm], ty: &Ty) -> Option<Vec<Vec<i128>>> {
+    let run: Vec<Vec<i128>> = arms
+        .iter()
+        .map_while(|arm| {
+            if arm.guard.is_some() {
+                return None;
+            }
+            literal_values(&arm.pat, ty)
+        })
+        .collect();
+    (run.len() >= 2).then_some(run)
+}
+
+/// The switch values `pat` matches, when it is an integer or `Char` literal or
+/// an or-pattern made only of such literals.
+fn literal_values(pat: &Pat, ty: &Ty) -> Option<Vec<i128>> {
+    match &pat.kind {
+        PatKind::Lit(lit) => match lit_const(lit, ty, false).ok()? {
+            Const::Int(value, _) => Some(vec![value]),
+            Const::Char(value) => Some(vec![i128::from(u32::from(value))]),
+            _ => None,
+        },
+        PatKind::Or(alternatives) => {
+            let mut values = Vec::new();
+            for alternative in alternatives {
+                values.extend(literal_values(alternative, ty)?);
+            }
+            Some(values)
+        }
+        _ => None,
     }
 }
 

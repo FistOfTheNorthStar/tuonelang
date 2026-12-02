@@ -833,3 +833,88 @@ fn arena_vs_box_timing() {
     println!("  box / arena = {:.2}x", times[1] / times[0]);
     println!("(best of {RUNS} runs after a warm-up, both built with tuo build --release)");
 }
+
+/// Issue #102's `match-dispatch` probe (ADR-0033's benchmark plan): eight
+/// dissimilar handlers chosen by an LCG and reached through an integer `match`
+/// of direct calls.
+const MATCH_DISPATCH: &str =
+    include_str!("../../../benchmarks/runtime/programs/tuo/match-dispatch.tuo");
+
+/// The C peer of [`MATCH_DISPATCH`]: the same LCG, handlers and fold through a
+/// C `switch`.
+const MATCH_DISPATCH_C: &str =
+    include_str!("../../../benchmarks/runtime/programs/c/match-dispatch.c");
+
+/// The exit byte both `match-dispatch` programs reach.
+const MATCH_DISPATCH_EXIT: i32 = 169;
+
+/// The `match-dispatch` probe runs to its pinned byte on both backends, and its
+/// C peer reaches the same byte when `cc` is available, so the timing below
+/// compares programs that compute the same answer.
+#[test]
+fn match_dispatch_programs_compute_the_same_fold() {
+    let path = scratch("match-dispatch-check", "tuo");
+    std::fs::write(&path, MATCH_DISPATCH).expect("scratch source is writable");
+    for release in [false, true] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_tuo"));
+        command.arg("run");
+        if release {
+            command.arg("--release");
+        }
+        let output = command.arg(&path).output().expect("the tuo binary runs");
+        assert_eq!(
+            output.status.code(),
+            Some(MATCH_DISPATCH_EXIT),
+            "match-dispatch (release: {release}) runs to its exit byte; stderr:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let _ = std::fs::remove_file(&path);
+    // No C toolchain: the peer half is skipped, never faked.
+    if Command::new("cc").arg("--version").output().is_err() {
+        return;
+    }
+    let exe = build_for_speed(
+        Some(PeerLanguage::C),
+        MATCH_DISPATCH_C,
+        "match-dispatch-check-c",
+    )
+    .unwrap_or_else(|e| panic!("the match-dispatch C peer must build: {e}"));
+    let status = Command::new(&exe).status().expect("the C peer runs");
+    let _ = std::fs::remove_file(&exe);
+    assert_eq!(
+        status.code(),
+        Some(MATCH_DISPATCH_EXIT),
+        "the C peer agrees"
+    );
+}
+
+/// Issue #102's measurement: the `match-dispatch` probe built with
+/// `tuo build --release` against its C peer built with [`C_FLAGS`], each timed
+/// as the speed table times its workloads (best of five runs after a warm-up).
+/// It prints both times and their ratio and asserts only the exit bytes, never
+/// a ratio.
+#[test]
+#[ignore = "a timing table; run with --ignored --nocapture"]
+#[expect(
+    clippy::print_stdout,
+    reason = "the timing table is this test's output"
+)]
+fn match_dispatch_timing() {
+    const RUNS: usize = 5;
+    let tuo_exe = build_for_speed(None, MATCH_DISPATCH, "match-dispatch")
+        .unwrap_or_else(|e| panic!("match-dispatch must build: {e}"));
+    let tuo_ms = best_of(&tuo_exe, RUNS, MATCH_DISPATCH_EXIT)
+        .unwrap_or_else(|e| panic!("match-dispatch (tuonelang): {e}"));
+    let _ = std::fs::remove_file(&tuo_exe);
+    let c_exe = build_for_speed(Some(PeerLanguage::C), MATCH_DISPATCH_C, "match-dispatch-c")
+        .unwrap_or_else(|e| panic!("match-dispatch (C) must build: {e}"));
+    let c_ms = best_of(&c_exe, RUNS, MATCH_DISPATCH_EXIT)
+        .unwrap_or_else(|e| panic!("match-dispatch (C): {e}"));
+    let _ = std::fs::remove_file(&c_exe);
+    println!("match-dispatch (20,000,000 dispatches to eight handlers)");
+    println!("  tuo --release {tuo_ms:>9.1}ms");
+    println!("  c -O2         {c_ms:>9.1}ms");
+    println!("  tuo / c = {:.2}x", tuo_ms / c_ms);
+    println!("(best of {RUNS} runs after a warm-up)");
+}
