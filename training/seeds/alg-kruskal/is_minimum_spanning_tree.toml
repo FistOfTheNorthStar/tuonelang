@@ -1,0 +1,27 @@
+task = """
+Write a standalone checker for the result of Kruskal's algorithm, one \
+that verifies a claimed minimum spanning tree without computing one. \
+`is_minimum_spanning_tree(take n: Int, in sources: Array[Int], in \
+targets: Array[Int], in weights: Array[Int], in chosen: Array[Int]) -> \
+Bool` decides whether the edge indices `chosen` are a minimum spanning \
+tree of the undirected graph on `0..n` with edge `i` = (`sources[i]`, \
+`targets[i]`, `weights[i]`). Check that they form a spanning tree with \
+`forms_spanning_tree(take n: Int, in sources: Array[Int], in targets: \
+Array[Int], in chosen: Array[Int]) -> Bool` (n - 1 distinct valid \
+indices, no cycle), then apply the cycle property: every edge not in \
+`chosen` must weigh at least the heaviest edge on the tree path between \
+its endpoints, from `path_max(take n: Int, in sources: Array[Int], in \
+targets: Array[Int], in weights: Array[Int], in chosen: Array[Int], take \
+from: Int, take to: Int) -> Int` (-1 when unreachable). Any of the \
+several minimum spanning trees of a graph with ties must be accepted. \
+Return false for invalid input: `n <= 0`, unequal lengths, or an endpoint \
+outside `0..n`."""
+notes = """
+A left-out edge disproves the tree only when it is strictly lighter than \
+the path's maximum; one exactly as heavy is an equally good swap, so \
+rejecting on `<=` would refuse a valid tree whenever weights tie. The search's `stack` is an `Array[Int]` \
+popped through `Option`, and its loop reads `chosen` with `for` while \
+writing only to other arrays, which the borrow rules allow."""
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core", "collections"]

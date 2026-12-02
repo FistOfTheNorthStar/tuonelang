@@ -297,10 +297,16 @@ fixed arrays, `string-processing` when ADR-0006 landed the borrowed `Str` core,
 `Array[Int]`, measured against a `malloc`/`realloc`/`free` C peer with the same
 doubling growth), and — last — `networking` when ADR-0014 landed the socket
 effects, exactly as the entry's recorded reason promised. ADR-0008 Tier 1 then
-*added* a workload of its own, `indirect-calls` — a hot loop through a
-first-class function value, measured against a C peer calling through a
+*added* a workload of its own, `indirect-calls` — a hot loop through
+first-class function values, measured against a C peer calling through a
 function pointer — so the indirect-call overhead is a recorded number, not a
-guess, and the later ADRs kept the pattern: `map-lookup` (ADR-0011), `file-io`
+guess. Its first form called one known `add` 2,000,000 times (exit 128), and
+the C compiler at the lab's flags and `tuo build --release` both devirtualized
+it into a constant; since issue #103 it calls through a fixed
+`[fn(take Int) -> Int; 8]` table of dissimilar handlers selected by an LCG,
+against a C function-pointer array and a Go func array (exit 170). The lab
+still measures the tuonelang side through unoptimized Cranelift (`tuo run`).
+The later ADRs kept the pattern: `map-lookup` (ADR-0011), `file-io`
 (ADR-0013), `channels` (ADR-0015, whose Go peer is Go's native buffered
 `chan`), and `json-parse` (ADR-0016, whose Go peer is `encoding/json`), then
 `udp-echo` and `connect-timeout` (ADR-0017), then `sha256-hash` and

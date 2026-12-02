@@ -1,0 +1,26 @@
+task = """
+Write Kruskal's algorithm generic over the edge order by taking the \
+comparison as a function value. `spanning_by(take n: Int, in sources: \
+Array[Int], in targets: Array[Int], in weights: Array[Int], take before: \
+fn(take Int, take Int) -> Bool) -> Int` considers the undirected edges \
+(`sources[i]`, `targets[i]`, `weights[i]`) on `0..n` in the order where \
+`before(x, y)` means weight `x` goes first, and returns the weight of the \
+spanning tree it builds. Provide `lighter` and `heavier`, both \
+`(take a: Int, take b: Int) -> Bool`, so that `lighter` yields a minimum \
+and `heavier` a maximum spanning tree. Sort with `order_by(in weights: \
+Array[Int], take before: fn(take Int, take Int) -> Bool) -> Array[Int]` \
+(stable insertion sort) and keep components as a quick-find label array \
+merged by `relabel(mut label: Array[Int], take from: Int, take to: Int) -> \
+Int`, which returns how many vertices moved. Return -1 if `n <= 0`, the \
+lengths disagree, a vertex is not in `0..n`, or no spanning tree exists. \
+`main` exits with the CLRS example's maximum minus minimum tree weight."""
+notes = """
+A top-level `fn` name is a value of type `fn(take Int, take Int) -> Bool`, \
+so the same Kruskal body serves both orders without a flag; the call \
+`before(weights[i], weights[order[j - 1]])` must pass the moving edge \
+first, or the sort runs backwards. Function values capture nothing, which \
+is why the comparator receives weights, not indices into an array it \
+cannot see."""
+run_exit = 34
+tier = "executable"
+difficulty = 4

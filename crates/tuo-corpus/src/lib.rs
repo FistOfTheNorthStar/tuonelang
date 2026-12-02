@@ -21,6 +21,12 @@
 //! this crate stays free of any backend while still recording whether a program
 //! runs.
 //!
+//! [`admit`] compiles a candidate as its own files followed by the
+//! standard-library modules they name (`tuo_stdlib::referenced_by`, ADR-0038),
+//! as `tuo check` does. The library is resolved, checked, verified and run
+//! natively with the program, but formatting, the recorded facts and the specs
+//! run cover the candidate's files only ([`validate_scoped`]).
+//!
 //! # The six corpora
 //!
 //! Candidates come from four [`Origin`]s — humans, generators, LLMs, and
@@ -71,5 +77,7 @@ pub use metadata::{
     Complexity, EntryMetadata, Feature, FeatureSet, LanguageVersion, Origin, StageStatus,
     TokenCount, ValidationResults,
 };
-pub use pipeline::{Config, ENTRY, NativeExecutor, NativeRun, ValidationReport, validate};
+pub use pipeline::{
+    Config, ENTRY, NativeExecutor, NativeRun, ValidationReport, validate, validate_scoped,
+};
 pub use tokens::{count, count_builtin};

@@ -1,0 +1,68 @@
+// match-dispatch — the `match` half of ADR-0033's dispatch probe (its
+// "Benchmark plan"), committed for issue #102: 20,000,000 dispatches to eight
+// dissimilar handlers, each chosen by a linear congruential generator and
+// reached through an integer `match` of direct calls. The handlers differ in
+// operation, not only by a constant, so a C optimizer cannot fold the peer's
+// `switch` into arithmetic. The equivalent C peer
+// (`benchmarks/runtime/programs/c/match-dispatch.c`) runs the same LCG,
+// handlers and fold through a C `switch`; both exit with the low byte of the
+// fold, 169. ADR-0033's original probe source was never committed, so this is
+// a reconstruction from its description and its exit byte differs from the
+// ADR's 225.
+fn h0(take x: Int) -> Int {
+    x + 7
+}
+
+fn h1(take x: Int) -> Int {
+    x * 3
+}
+
+fn h2(take x: Int) -> Int {
+    x / 5
+}
+
+fn h3(take x: Int) -> Int {
+    x ^ 21845
+}
+
+fn h4(take x: Int) -> Int {
+    x * x % 1000003
+}
+
+fn h5(take x: Int) -> Int {
+    x % 97 + 11
+}
+
+fn h6(take x: Int) -> Int {
+    (x >> 3) + 1
+}
+
+fn h7(take x: Int) -> Int {
+    2147483647 - x
+}
+
+fn dispatch(take k: Int, take x: Int) -> Int {
+    match k {
+        0 => h0(x),
+        1 => h1(x),
+        2 => h2(x),
+        3 => h3(x),
+        4 => h4(x),
+        5 => h5(x),
+        6 => h6(x),
+        7 => h7(x),
+        _ => 0,
+    }
+}
+
+fn main() -> Int {
+    var x = 1;
+    var acc = 0;
+    var i = 0;
+    while i < 20000000 {
+        x = (x * 1103515245 + 12345) % 2147483648;
+        acc = (acc + dispatch((x >> 16) % 8, x)) % 1000000007;
+        i = i + 1;
+    }
+    acc % 256
+}

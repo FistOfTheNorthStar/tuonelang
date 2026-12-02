@@ -39,11 +39,11 @@ pub struct Program {
 /// A function body the v0 lowering declined, and why.
 #[derive(Clone, Debug)]
 pub struct Skipped {
-    /// The function's name (`{impl}` for impl functions, which have no
-    /// resolved symbol until the trait system lands).
+    /// The function's name (`{unresolved}` for a function whose name did
+    /// not resolve).
     pub name: String,
     /// The function's symbol, so a call to it can say why it is absent
-    /// (`None` for impl functions).
+    /// (`None` for a function whose name did not resolve).
     pub symbol: Option<SymbolId>,
     /// The reason lowering declined (one of the documented v0 limits).
     pub reason: String,
@@ -1016,6 +1016,16 @@ pub enum BinOp {
     /// Whether `a * b` leaves the range; otherwise as
     /// [`BinOp::AddOverflows`].
     MulOverflows,
+    /// `a + b` on two integers of the same type, clamped to the type's
+    /// range (ADR-0031 Stage E, `std::int::saturating_add`). Never traps.
+    SaturatingAdd,
+    /// `a - b` clamped to the type's range, so an unsigned `a - b` with
+    /// `b > a` is `0` (ADR-0031 Stage E). Never traps.
+    SaturatingSub,
+    /// `a * b` clamped to the type's range: a signed overflow is `MIN` when
+    /// exactly one operand is negative and `MAX` otherwise (ADR-0031 Stage
+    /// E). Never traps.
+    SaturatingMul,
 }
 
 impl BinOp {
@@ -1049,6 +1059,9 @@ impl BinOp {
                 | Self::AddOverflows
                 | Self::SubOverflows
                 | Self::MulOverflows
+                | Self::SaturatingAdd
+                | Self::SaturatingSub
+                | Self::SaturatingMul
         )
     }
 

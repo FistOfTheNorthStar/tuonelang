@@ -59,7 +59,10 @@ impl ProgramFacts {
 }
 
 /// Extract the facts of the program formed by `sources` (drawn from `map`),
-/// using its `resolution` for exact declaration information.
+/// using its `resolution` for exact declaration information. Only symbols
+/// declared in `sources` count, so a `resolution` over a larger program (the
+/// user's files plus loaded standard-library modules) yields the facts of
+/// `sources` alone.
 #[must_use]
 pub fn extract_facts(
     map: &SourceMap,
@@ -77,8 +80,13 @@ pub fn extract_facts(
         // canonical `Option`/`Result` enums and their variants) and implicit
         // prefix modules carry no declaration span, so they are present in
         // every program and would falsely report features the source never
-        // wrote. Skipping them keeps feature detection honest.
-        if symbol.declaration.is_none() {
+        // wrote. Skipping them keeps feature detection honest. A declaration
+        // outside `sources` (a loaded library module) is not the program's
+        // either.
+        let Some(declaration) = symbol.declaration else {
+            continue;
+        };
+        if !sources.contains(&declaration.source()) {
             continue;
         }
         match symbol.kind {

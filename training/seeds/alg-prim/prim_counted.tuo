@@ -1,0 +1,230 @@
+const SHIFT: Int = 1024;
+
+/// Interleaved adjacency: `cells[start[v]]` is the degree of `v`, followed
+/// by one (neighbour, weight) pair per incident edge.
+struct Adj {
+    start: Array[Int],
+    cells: Array[Int],
+}
+
+/// What one run did: the tree weight (-1 on failure) and how many heap
+/// pushes, heap pops and arc scans it took.
+struct Tally {
+    weight: Int,
+    pushes: Int,
+    pops: Int,
+    scans: Int,
+}
+
+/// Builds the interleaved adjacency of `n` vertices from the undirected
+/// edges `us[e]`-`vs[e]` of weight `ws[e]`.
+fn interleave(take n: Int, in us: Array[Int], in vs: Array[Int], in ws: Array[Int]) -> Adj {
+    var degree = std::array::filled(n, 0);
+    for u in us {
+        degree[u] = degree[u] + 1;
+    }
+    for v in vs {
+        degree[v] = degree[v] + 1;
+    }
+    var start = std::array::filled(n, 0);
+    var fill = std::array::filled(n, 0);
+    var size = 0;
+    var v = 0;
+    while v < n {
+        start[v] = size;
+        fill[v] = size + 1;
+        size = size + 1 + 2 * degree[v];
+        v = v + 1;
+    }
+    var cells = std::array::filled(size, 0);
+    v = 0;
+    while v < n {
+        cells[start[v]] = degree[v];
+        v = v + 1;
+    }
+    var e = 0;
+    while e < std::array::len(ws) {
+        cells[fill[us[e]]] = vs[e];
+        cells[fill[us[e]] + 1] = ws[e];
+        fill[us[e]] = fill[us[e]] + 2;
+        cells[fill[vs[e]]] = us[e];
+        cells[fill[vs[e]] + 1] = ws[e];
+        fill[vs[e]] = fill[vs[e]] + 2;
+        e = e + 1;
+    }
+    Adj { start: start, cells: cells }
+}
+
+/// One heap word for the pair (`key`, `vertex`): ordering the words orders
+/// by key first, then by vertex, as long as `vertex` is below `SHIFT`.
+fn pack(take key: Int, take vertex: Int) -> Int {
+    key * SHIFT + vertex
+}
+
+/// Inserts word `x` into the min-heap `h`.
+fn heap_add(mut h: Array[Int], take x: Int) -> () {
+    std::array::push(h, x);
+    var i = std::array::len(h) - 1;
+    while i > 0 && h[(i - 1) / 2] > x {
+        h[i] = h[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    h[i] = x;
+}
+
+/// Removes and returns the smallest word of the non-empty min-heap `h`.
+fn heap_min_out(mut h: Array[Int]) -> Int {
+    let least = h[0];
+    let last = match std::array::pop(h) {
+        Some { value } => value,
+        None => least,
+    };
+    let size = std::array::len(h);
+    if size == 0 {
+        return least;
+    }
+    var i = 0;
+    loop {
+        var c = 2 * i + 1;
+        if c >= size {
+            break;
+        }
+        if c + 1 < size && h[c + 1] < h[c] {
+            c = c + 1;
+        }
+        if h[c] >= last {
+            break;
+        }
+        h[i] = h[c];
+        i = c;
+    }
+    h[i] = last;
+    least
+}
+
+/// Prim's algorithm with lazy deletion on packed heap words, counting its
+/// work. On a connected graph each edge is pushed exactly once, from the
+/// end that joins first, so `pushes` and `pops` are E + 1 and `scans` is
+/// 2E. `weight` is -1 when `root` is not a vertex, there are `SHIFT` or
+/// more vertices, or the graph is disconnected. Time O(E log E). Loop
+/// invariant: the `seen` vertices form a minimum spanning tree of weight
+/// `t.weight`, and the heap holds a word for every edge from them to an
+/// outside vertex.
+fn prim_counted(in g: Adj, take root: Int) -> Tally {
+    let n = std::array::len(g.start);
+    var t = Tally { weight: 0 - 1, pushes: 0, pops: 0, scans: 0 };
+    if root < 0 || root >= n || n >= SHIFT {
+        return t;
+    }
+    t.weight = 0;
+    var seen = std::array::filled(n, false);
+    var heap: Array[Int] = [];
+    heap_add(heap, pack(0, root));
+    t.pushes = 1;
+    var joined = 0;
+    while std::array::len(heap) > 0 {
+        let word = heap_min_out(heap);
+        t.pops = t.pops + 1;
+        let u = word % SHIFT;
+        if !seen[u] {
+            seen[u] = true;
+            joined = joined + 1;
+            t.weight = t.weight + word / SHIFT;
+            let at = g.start[u];
+            var k = 0;
+            while k < g.cells[at] {
+                let v = g.cells[at + 1 + 2 * k];
+                t.scans = t.scans + 1;
+                if !seen[v] {
+                    heap_add(heap, pack(g.cells[at + 2 + 2 * k], v));
+                    t.pushes = t.pushes + 1;
+                }
+                k = k + 1;
+            }
+        }
+    }
+    if joined < n {
+        t.weight = 0 - 1;
+    }
+    t
+}
+
+/// Whether a run on a graph of `edges` edges stayed within the bounds the
+/// algorithm promises: at most E + 1 pushes, one pop per push, and at most
+/// 2E arc scans.
+fn within_bound(in t: Tally, take edges: Int) -> Bool {
+    t.pushes <= edges + 1 && t.pops == t.pushes && t.scans <= 2 * edges
+}
+
+spec prim_counted {
+    when let clrs = interleave(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]);
+    when let t = prim_counted(clrs, 0);
+    then t.weight == 37;
+    then t.pushes == 15;
+    then t.pops == 15;
+    then t.scans == 28;
+    then within_bound(t, 14);
+    when let k4 = interleave(4, [0, 0, 0, 1, 1, 2], [1, 2, 3, 2, 3, 3], [1, 5, 4, 2, 6, 3]);
+    when let r = prim_counted(k4, 3);
+    then r.weight == 6;
+    then r.pushes == 7;
+    then within_bound(r, 6);
+}
+
+spec "prim_counted on boundary graphs" {
+    when let one = prim_counted(interleave(1, [], [], []), 0);
+    then one.weight == 0;
+    then one.pushes == 1;
+    then one.scans == 0;
+    when let two = prim_counted(interleave(2, [0], [1], [7]), 1);
+    then two.weight == 7;
+    then two.pushes == 2;
+    then two.scans == 2;
+    then within_bound(two, 1);
+    then prim_counted(interleave(3, [0], [1], [7]), 0).weight == 0 - 1;
+    then prim_counted(interleave(2, [0], [1], [7]), 2).weight == 0 - 1;
+    then prim_counted(interleave(0, [], [], []), 0).weight == 0 - 1;
+}
+
+spec interleave {
+    when let g = interleave(3, [0, 0], [1, 2], [5, 6]);
+    then g.start[1] == 5;
+    then g.cells[0] == 2;
+    then g.cells[3] == 2;
+    then g.cells[4] == 6;
+    then g.cells[6] == 0;
+    then std::array::len(g.cells) == 11;
+}
+
+spec pack {
+    then pack(3, 7) == 3079;
+    then pack(2, 1000) < pack(3, 0);
+    then pack(0, 5) % SHIFT == 5;
+}
+
+spec heap_add {
+    when var h: Array[Int] = [];
+    when heap_add(h, 30);
+    when heap_add(h, 10);
+    when heap_add(h, 20);
+    then h[0] == 10;
+    then std::array::len(h) == 3;
+}
+
+spec heap_min_out {
+    when var h: Array[Int] = [];
+    when heap_add(h, 30);
+    when heap_add(h, 10);
+    when heap_add(h, 20);
+    when let a = heap_min_out(h);
+    when let b = heap_min_out(h);
+    then a == 10;
+    then b == 20;
+    then h[0] == 30;
+}
+
+spec within_bound {
+    then within_bound(Tally { weight: 1, pushes: 3, pops: 3, scans: 4 }, 2);
+    then within_bound(Tally { weight: 1, pushes: 4, pops: 4, scans: 4 }, 2) == false;
+    then within_bound(Tally { weight: 1, pushes: 3, pops: 2, scans: 4 }, 2) == false;
+}

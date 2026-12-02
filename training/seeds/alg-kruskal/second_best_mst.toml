@@ -1,0 +1,24 @@
+task = """
+Find the weight of the second-best minimum spanning tree with the help of \
+Kruskal's algorithm. Following CLRS problem 23-1, the second-best tree is \
+the lightest spanning tree different from the minimum spanning tree \
+Kruskal builds, so its weight can equal the minimum when that tree is not \
+unique. Write `second_best_mst(take n: Int, in sources: Array[Int], in \
+targets: Array[Int], in weights: Array[Int]) -> Int` for the undirected \
+graph on `0..n` with edge `i` = (`sources[i]`, `targets[i]`, \
+`weights[i]`). Helpers: `gnome_order(in weights: Array[Int]) -> \
+Array[Int]` (stable gnome sort of the indices), `set_of(in parent: \
+Array[Int], take v: Int) -> Int`, `kruskal_skipping(take n: Int, in \
+sources: Array[Int], in targets: Array[Int], in order: Array[Int], take \
+skip: Int) -> Array[Int]` (the accepted edges when edge `skip` is banned, \
+-1 banning none) and `weight_of(in weights: Array[Int], in picked: \
+Array[Int]) -> Int`. Return -1 if the graph is a tree and so has no \
+second spanning tree, if it is disconnected, or if the input is invalid: \
+`n <= 0`, unequal lengths, or a vertex outside `0..n`."""
+notes = """
+Sorting once and passing `order` in by `in` lets each rerun reuse it \
+without a copy. The banned-edge pass returns the edge list rather than a \
+weight, so the caller can tell a spanning tree (exactly `n - 1` edges) \
+from a forest before it trusts the weight."""
+tier = "executable"
+difficulty = 4

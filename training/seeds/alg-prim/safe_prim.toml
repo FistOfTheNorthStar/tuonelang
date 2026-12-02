@@ -1,0 +1,24 @@
+task = """
+Write a complete program with a hardened Prim's algorithm that reports \
+every bad input as a `Result` error instead of trapping. Edges arrive as \
+a flat `Array[Int]` of (u, v, w) triples. Write \
+`error_of(in r: Result[Int, Str]) -> Str` (empty for `Ok`), \
+`validate(in triples: Array[Int], take n: Int) -> Result[Int, Str]` (`Ok` \
+with the edge count), `densify(in triples: Array[Int], take n: Int) -> Array[Int]` \
+(an `n * n` matrix of the lightest parallel edge, -1 when absent) and \
+`safe_prim(in triples: Array[Int], take n: Int, take root: Int) -> Result[Int, Str]`. \
+The errors, in the order they are checked, are exactly \"no vertices\", \
+\"ragged edge list\", \"endpoint out of range\", \"negative weight\", \
+\"root out of range\", \"disconnected\" and \"weight overflow\" (summed \
+with `std::int::checked_add`). `main` first feeds an edge list with an \
+endpoint 9 on nine vertices, and only if that is refused exits with the \
+CLRS tree weight, 37."""
+notes = """
+`Result` payloads are named fields, `Ok { value }` and \
+`Err { error }`, and a spec compares scalars, so the specs read the \
+outcome through `std::core::ok_or` and a small `error_of` that turns it \
+into a `Str`. Overflow traps on `+`, so the running total goes through \
+`std::int::checked_add`, the one call that reports it as `None`."""
+run_exit = 37
+tier = "executable"
+difficulty = 4

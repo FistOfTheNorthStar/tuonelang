@@ -327,11 +327,13 @@ fn ct_primitives_have_no_data_dependent_branch_under_cranelift() {
     assert_branch_free(false, false);
 }
 
-/// ADR-0031's five `std::int` operations — the builtins a `#[constant_time]`
+/// ADR-0031's eight `std::int` operations — the builtins a `#[constant_time]`
 /// function may call — compile to no conditional branch and no trap edge, on
 /// **both** backends, strictly: unlike `+`, none of them has a trap check for
 /// even an unoptimizing backend to keep. Each sits alone in a marked function
 /// over parameters, so no operand is a constant either engine could fold.
+/// This is Stage E's proof that the saturating three, which `select` a bound
+/// on the overflow flag rather than branch on it, belong on the allowlist.
 #[expect(
     clippy::print_stderr,
     reason = "records a skip when the host has no disassembler; a silent pass would \
@@ -339,12 +341,15 @@ claim a property that was never checked"
 )]
 #[test]
 fn the_integer_builtins_compile_without_branches_on_both_backends() {
-    const OPS: [(&str, &str); 5] = [
+    const OPS: [(&str, &str); 8] = [
         ("wrapping_add", "U64"),
         ("wrapping_sub", "U64"),
         ("wrapping_mul", "U64"),
         ("rotate_left", "Int"),
         ("rotate_right", "Int"),
+        ("saturating_add", "U64"),
+        ("saturating_sub", "U64"),
+        ("saturating_mul", "U64"),
     ];
     for release in [true, false] {
         let label = if release { "release" } else { "debug" };
@@ -367,13 +372,13 @@ fn the_integer_builtins_compile_without_branches_on_both_backends() {
             eprintln!("SKIPPED ({label}): no objdump on this host; the property is untested.");
             return;
         };
-        // Symbols follow declaration order, so the five marked functions are
-        // the first five generated ones (`main`, declared last, may be
+        // Symbols follow declaration order, so the eight marked functions are
+        // the first eight generated ones (`main`, declared last, may be
         // inlined into the entry shim).
         let functions = tuonelang_functions(&disassembly);
         assert!(
             functions.len() >= OPS.len(),
-            "{label}: expected the five probes, found {} functions",
+            "{label}: expected the eight probes, found {} functions",
             functions.len()
         );
         for ((symbol, body), (op, _)) in functions.iter().zip(OPS) {

@@ -1,0 +1,87 @@
+module app;
+
+const JOINED: Int = 0 - 1;
+
+/// The Manhattan distance between points (`ax`, `ay`) and (`bx`, `by`).
+fn manhattan(take ax: Int, take ay: Int, take bx: Int, take by: Int) -> Int {
+    std::core::abs(ax - bx) + std::core::abs(ay - by)
+}
+
+/// The least total Manhattan length of links joining every point
+/// (`xs[i]`, `ys[i]`), by Prim's algorithm on the implicit complete graph:
+/// no edge list is built, each distance is computed when needed. Returns 0
+/// for no points and -1 when the coordinate arrays differ in length.
+/// Time O(n^2) with O(n) memory. Loop invariant: `added` points are
+/// joined at cost `total`, a minimum spanning tree of them, and `link[j]`
+/// of each other point is its distance to the nearest joined point.
+fn connect_points(in xs: Array[Int], in ys: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n != std::array::len(ys) {
+        return 0 - 1;
+    }
+    if n == 0 {
+        return 0;
+    }
+    var link = std::array::filled(n, JOINED);
+    var j = 1;
+    while j < n {
+        link[j] = manhattan(xs[0], ys[0], xs[j], ys[j]);
+        j = j + 1;
+    }
+    var total = 0;
+    var added = 1;
+    while added < n {
+        var pick = JOINED;
+        j = 0;
+        while j < n {
+            if link[j] != JOINED && (pick == JOINED || link[j] < link[pick]) {
+                pick = j;
+            }
+            j = j + 1;
+        }
+        let reach = link[pick];
+        total = total + reach;
+        link[pick] = JOINED;
+        added = added + 1;
+        j = 0;
+        while j < n {
+            if link[j] != JOINED {
+                let d = manhattan(xs[pick], ys[pick], xs[j], ys[j]);
+                if d < link[j] {
+                    link[j] = d;
+                }
+            }
+            j = j + 1;
+        }
+    }
+    total
+}
+
+spec connect_points {
+    then connect_points([0, 2, 3, 5, 7], [0, 2, 10, 2, 0]) == 20;
+    then connect_points([3, 0 - 2, 0 - 4], [12, 5, 1]) == 18;
+    then connect_points([0, 1, 1, 0], [0, 0, 1, 1]) == 3;
+    then connect_points([0, 10, 1], [0, 0, 0]) == 10;
+}
+
+spec "connect_points on boundary inputs" {
+    then connect_points([4], [7]) == 0;
+    then connect_points([1, 4], [1, 5]) == 7;
+    then connect_points([2, 2], [3, 3]) == 0;
+    then connect_points([], []) == 0;
+    then connect_points([1, 2], [1]) == 0 - 1;
+}
+
+spec manhattan {
+    then manhattan(0, 0, 3, 4) == 7;
+    then manhattan(3, 4, 0, 0) == 7;
+    then manhattan(0 - 2, 5, 1, 0 - 1) == 9;
+    then manhattan(6, 6, 6, 6) == 0;
+}
+
+/// Exits with the cost of connecting five sample points, 20.
+fn main() -> Int {
+    let xs: Array[Int] = [0, 2, 3, 5, 7];
+    let ys: Array[Int] = [0, 2, 10, 2, 0];
+    connect_points(xs, ys)
+}

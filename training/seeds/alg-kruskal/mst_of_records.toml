@@ -1,0 +1,24 @@
+task = """
+Run Kruskal's algorithm over a list of edge records. With `struct Edge { \
+u: Int, v: Int, weight: Int }` describing an undirected edge on the \
+vertices `0..n`, write `mst_of_records(take n: Int, in edges: \
+Array[Edge]) -> Int` returning the weight of a minimum spanning tree. \
+Sort the records themselves on their `weight` field with \
+`sorted_by_weight(in edges: Array[Edge]) -> Array[Edge]` (a stable \
+insertion sort), and keep the disjoint sets in an index arena of `struct \
+Slot { parent: Int, rank: Int }` entries, with `slot_root(in arena: \
+Array[Slot], take v: Int) -> Int` and union by rank in `unite(mut arena: \
+Array[Slot], take a: Int, take b: Int) -> Int` (returns the surviving \
+root). `clrs_edges() -> Array[Edge]` builds the CLRS nine-vertex example. \
+Return -1 if `n <= 0`, an endpoint is outside `0..n`, or the graph is \
+disconnected; `main` exits with the example's weight."""
+notes = """
+A field of an array element is not an assignable place \
+(`arena[a].parent = b` is O0004), so a union writes a whole new `Slot` \
+with `std::array::set` and reads a field through \
+`std::array::get(arena, x).parent`. Sorting on the record's key field \
+keeps each edge's endpoints and weight together, so no parallel index \
+array can fall out of step."""
+run_exit = 37
+tier = "executable"
+difficulty = 4

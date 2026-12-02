@@ -253,10 +253,14 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   `wrapping_add`/`wrapping_sub`/`wrapping_mul` and `rotate_left`/
   `rotate_right` (generic over the integer type, a rotation's amount its own
   integer type; each one instruction on both backends — MIR's
-  `BinOp::Wrapping*`/`Rotate*` — and the only builtins a `#[constant_time]`
-  function may call) and `checked_add`/`checked_sub`/`checked_mul` returning
-  `Option[T]` (an overflow predicate, `BinOp::*Overflows`, branched on in MIR,
-  computed from the same flag the trapping operator guards on);
+  `BinOp::Wrapping*`/`Rotate*`), `checked_add`/`checked_sub`/`checked_mul`
+  returning `Option[T]` (an overflow predicate, `BinOp::*Overflows`, branched
+  on in MIR, computed from the same flag the trapping operator guards on), and
+  `saturating_add`/`saturating_sub`/`saturating_mul` (MIR's
+  `BinOp::Saturating*`, the exact result clamped to the type's range, never
+  trapping, selected branchlessly on that same flag); the wrapping, rotating
+  and saturating eight are the only builtins a `#[constant_time]` function may
+  call, each disassembly-pinned branch-free on both backends;
   `std::sha512`, `std::bits`, and `std::str::parse_int` are built on them and
   the lab's `wrapping-add64` workload runs at C's speed;
   and — since ADR-0028 Stage B — **`Box[T]` values**: `std::boxed::new`/`get`
@@ -505,8 +509,14 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   allocator core landed — **allocation**, a bounded allocate/grow/free loop over
   a growable `Array[Int]` and an owned `String` with its `malloc`/`realloc`/`free`
   C peer, same doubling growth, — since ADR-0008 Tier 1's function values
-  landed — **indirect-calls**, a hot loop calling through a `fn` value with a C
-  peer calling through a function pointer, same iteration count and exit, —
+  landed — **indirect-calls**, 2,000,000 calls through a fixed
+  `[fn(take Int) -> Int; 8]` table of dissimilar handlers, the element chosen
+  each iteration by an LCG, with C and Go peers calling through a
+  function-pointer / func array, same handlers, iteration count and exit (since
+  issue #103; the first form passed one known `add`, which the C peer at `-O2`
+  and `tuo build --release` both folded to a constant, so it compared an
+  unoptimized indirect-call loop against a constant — the lab still measures
+  the tuonelang side through unoptimized Cranelift, `tuo run`), —
   since ADR-0011's hash map landed — **map-lookup**, an insert-1000/lookup-1000/
   remove-500 churn over `Map[Int, Int]` with open-addressing C and built-in-map
   Go peers, — since ADR-0013's OS boundary landed — **file-io**, per round
@@ -767,7 +777,9 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   workload; `Box`/`Shared`/`Weak` **values** and non-`Int` `Array[T]` stay
   deferred), `ADR-0008` (first-class functions — **Tier 1 accepted and landed**:
   non-capturing function values and the generic higher-order stdlib combinators,
-  having added its named `indirect-calls` workload; **Tier 2 capturing closures
+  having added its named `indirect-calls` workload — since issue #103 a
+  data-selected `[fn; 8]` table dispatch, its single-`add` first form having
+  been devirtualized to a constant by optimizing compilers; **Tier 2 capturing closures
   deferred** to a future ADR), and `ADR-0007` (the concurrency model — since
   **accepted and landed**: the deferred model resolved to structured fork-join
   over the one primitive `std::rt::par_map` (a typed effect; non-capturing
@@ -896,15 +908,29 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   ADR-0031 Stage A (a `#[constant_time]` shift by a non-literal amount is
   `T0019`, since the amount's range check is a branch), ADR-0032 Stage A (a
   method call is the error `T0024`, with a machine-applicable rewrite to the
-  free function when exactly one fits; a qualified interface-member call is
-  `T0025`; an `interface`/`impl` declaration draws the `T0026` warning because
-  it lowers to nothing), ADR-0034's worker-stack items, and ADR-0035 Stage A
+  free function when exactly one fits), ADR-0034's worker-stack items, and ADR-0035 Stage A
   (an index operand of any integer type — checked to be an integer like the
   ADR-0019 shift amount, defaulting to `I64`, a non-integer `T0001` expecting
   "an integer type" — lowered as `cast int_to_int` into the `Usize` index temp
   in front of the unchanged bounds check, so a negative index traps
   `IndexOutOfBounds`; pinned three-way, trap kind included, by
-  `integer_index_operands_agree_across_all_three_engines`).
+  `integer_index_operands_agree_across_all_three_engines`). ADR-0032 **Stage B
+  has landed** too: interfaces and impls are checked — every member takes its
+  receiver first (`T0029`; no default bodies, `T0030`; no generic interfaces or
+  members, `T0031`), an impl supplies exactly its interface's members with
+  `Self` substituted, modes included (`T0032`–`T0034`), targets a non-generic
+  struct/enum or builtin scalar (`T0035`/`T0036`), lives with its interface or
+  its type (`T0037`), and is the only impl of its pair (`T0038`) — and a
+  non-generic `Area::area(p)` selects the impl by its first argument's type at
+  check time (`T0039`/`T0040` otherwise), published in
+  `TypeckResult::impl_call` for the ownership checker and MIR lowering, which
+  lowers each impl member as an ordinary function (`Area::area[Point]`) and
+  the call as a direct call, pinned three-way by
+  `interface_calls_agree_across_all_three_engines`. Impl members are not
+  module-level names (a bare `area(p)` is `R0002`), the `T0026` warning is
+  retired, and `T0025` now refuses only a qualified call on a value of generic
+  type: bounds stay unenforced and generic bodies cannot call members until
+  Stage C.
 - **The 0.1 release gate is a checklist backed by artifacts, and the report is
   generated, never asserted.** `specification/RELEASE-0.1-GATE.md` fixes the sixteen
   criteria that must be `MET` (or explicitly `RELEASE-BLOCKING`) before tuonelang 0.1
@@ -1169,7 +1195,10 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   function, so a user's own unsupported code is still refused), since
   `std::collections::pair` — never called, generic, outside the native subset —
   had refused every build of a program using the module. `tuo corpus
-  validate` and the `debug` dumps do not load it yet (ADR-0038 lists them). `tuo_stdlib::exports()` is a lexical index of every catalog
+  validate` (its format, facts and spec runs scoped to the user's files),
+  the `debug hir|mir` dumps, and — since its JSON-RPC/stdio transport —
+  `tuo-lsp` (`Analysis::set_document`) load it too.
+  `tuo_stdlib::exports()` is a lexical index of every catalog
   `pub fn` declaration, which the agent's `imports_for_symbol` searches so the
   answer does not depend on the program already naming the module. Every public API carries an exact signature, a doc
   comment, a worked example, machine-queryable symbol information (the same
@@ -1195,8 +1224,9 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   have globally unique names and only 61 collide (28 shared names, most of
   them field-arithmetic vocabulary such as `add`/`mul`/`zero` inside the
   crypto stack), so the twenty-four-module split is not what makes a name
-  hard to place. Because **methods are not lowered** (`impl`
-  method calls are v0 no-ops pending the trait system), the library is *free
+  hard to place. Because **there is no method syntax** (`x.f()` is
+  `T0024`; interface members are called by path since ADR-0032 Stage B, and
+  generic code cannot call them until Stage C), the library is *free
   functions only*, and each module separates an **executable tier** (pure
   computation — ordering, `Option`/`Result` combinators, `Duration` arithmetic,
   error classification, the pure state models of a latch/lock — which runs and

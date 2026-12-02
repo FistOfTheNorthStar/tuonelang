@@ -204,3 +204,47 @@ fn main_may_be_effectful_without_any_diagnostic() {
          bounded-wait, two IPv6, and five UDP primitives, plus ADR-0019 Stage B's entropy primitive) plus `main`"
     );
 }
+
+/// ADR-0032 Stage B: a spec that calls an impl member by its interface path
+/// reaches that member, so an effectful member is `R0007` whether the spec
+/// calls it in an assertion or in a `given` initializer — and a pure member is
+/// not. Resolution sees only the interface's name here, so the gate must read
+/// the type checker's selection.
+#[test]
+fn a_spec_calling_an_effectful_impl_member_is_refused() {
+    let program = |member_body: &str, spec_body: &str| {
+        format!(
+            "struct Point {{ x: Int, y: Int }}\n\
+             interface Area {{ fn area(in self) -> Int; }}\n\
+             impl Area for Point {{\n\
+                 fn area(in self) -> Int {{ {member_body} }}\n\
+             }}\n\
+             spec \"s\" {{ {spec_body} }}\n"
+        )
+    };
+    let effect = "let r = std::rt::write(1, \"hi\"); self.x * self.y + r - r";
+    let pure = "self.x * self.y";
+    let in_then = "given p: Point = Point { x: 2, y: 5 }; then Area::area(p) == 10;";
+    let in_given = "given a: Int = Area::area(Point { x: 2, y: 5 }); then a == 10;";
+    for (member, spec, expected) in [
+        (effect, in_then, vec!["R0007"]),
+        (effect, in_given, vec!["R0007"]),
+        (pure, in_then, vec![]),
+        (pure, in_given, vec![]),
+    ] {
+        let (_, types) = check(&program(member, spec));
+        let codes: Vec<String> = types
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.code.to_string())
+            .collect();
+        assert_eq!(codes, expected, "member `{member}`, spec `{spec}`");
+        if let Some(diagnostic) = types.diagnostics().first() {
+            assert!(
+                diagnostic.message.contains("effectful function `area`"),
+                "the diagnostic names the impl member: {}",
+                diagnostic.message
+            );
+        }
+    }
+}

@@ -1,0 +1,158 @@
+module app;
+
+/// One cell of a singly linked list of edges kept in ascending weight
+/// order.
+struct EdgeNode {
+    edge: Int,
+    weight: Int,
+    next: Option[Box[EdgeNode]],
+}
+
+/// The list with edge `edge` of weight `weight` inserted after every cell
+/// that weighs no more, so equal weights stay in insertion order.
+fn insert_sorted(take list: Option[Box[EdgeNode]], take edge: Int, take weight: Int) -> Option[Box[EdgeNode]] {
+    match list {
+        None => Some { value: std::boxed::new(EdgeNode { edge, weight, next: None }) },
+        Some { value } => {
+            let node = std::boxed::into(value);
+            let here = node.edge;
+            let cost = node.weight;
+            let next = node.next;
+            if edge < here {
+                let rest = Some { value: std::boxed::new(EdgeNode { edge: here, weight: cost, next }) };
+                Some { value: std::boxed::new(EdgeNode { edge, weight, next: rest }) }
+            } else {
+                let tail = insert_sorted(next, edge, weight);
+                Some { value: std::boxed::new(EdgeNode { edge: here, weight: cost, next: tail }) }
+            }
+        },
+    }
+}
+
+/// Appends the edge numbers of `node` and every cell after it to `out`;
+/// returns how many were appended.
+fn collect_node(in node: EdgeNode, mut out: Array[Int]) -> Int {
+    std::array::push(out, node.edge);
+    1 + collect(node.next, out)
+}
+
+/// Appends the edge numbers of `list`, front to back, to `out`; returns how
+/// many were appended.
+fn collect(in list: Option[Box[EdgeNode]], mut out: Array[Int]) -> Int {
+    match list {
+        Some { value } => collect_node(std::boxed::get(value), out),
+        None => 0,
+    }
+}
+
+/// The representative of `v`'s component.
+fn rep(in parent: Array[Int], take v: Int) -> Int {
+    var x = v;
+    while parent[x] != x {
+        x = parent[x];
+    }
+    x
+}
+
+/// Kruskal's algorithm with the edges held in a sorted linked list of
+/// boxed cells: the minimum spanning tree weight of the undirected graph on
+/// `0..n` whose edge `i` joins `sources[i]` and `targets[i]` at weight
+/// `weights[i]`. Returns -1 for `n <= 0`, unequal lengths, an endpoint
+/// outside `0..n`, or a disconnected graph.
+///
+/// Running time: O(E^2) to build the list by sorted insertion, then
+/// O(E V) for the scan. Loop invariant: the list stays sorted after every
+/// insertion, and the accepted edges form a forest inside some minimum
+/// spanning tree.
+fn linked_mst(take n: Int, in sources: Array[Int], in targets: Array[Int], in weights: Array[Int]) -> Int {
+    let m = std::array::len(weights);
+    if n <= 0 || std::array::len(sources) != m || std::array::len(targets) != m {
+        return -1;
+    }
+    var list = None;
+    var i = 0;
+    while i < m {
+        if sources[i] < 0 || sources[i] >= n || targets[i] < 0 || targets[i] >= n {
+            return -1;
+        }
+        list = insert_sorted(list, i, weights[i]);
+        i = i + 1;
+    }
+    var order: Array[Int] = [];
+    collect(list, order);
+    var parent: Array[Int] = [];
+    while std::array::len(parent) < n {
+        std::array::push(parent, std::array::len(parent));
+    }
+    var total = 0;
+    var linked = 0;
+    for e in order {
+        if linked == n - 1 {
+            break;
+        }
+        let a = rep(parent, sources[e]);
+        let b = rep(parent, targets[e]);
+        if a != b {
+            parent[a] = b;
+            total = total + weights[e];
+            linked = linked + 1;
+        }
+    }
+    if linked < n - 1 {
+        -1
+    } else {
+        total
+    }
+}
+
+spec linked_mst {
+    then linked_mst(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]) == 37;
+    then linked_mst(5, [0, 1, 1, 3], [1, 2, 3, 4], [3, 5, 2, 6]) == 16;
+    then linked_mst(4, [0, 0, 0, 1, 1, 2], [1, 2, 3, 2, 3, 3], [5, 5, 5, 5, 5, 5]) == 15;
+}
+
+spec "linked_mst boundaries" {
+    then linked_mst(1, [], [], []) == 0;
+    then linked_mst(0, [], [], []) == -1;
+    then linked_mst(3, [0], [1], [3]) == -1;
+    then linked_mst(2, [0], [1], []) == -1;
+    then linked_mst(2, [0], [-1], [3]) == -1;
+    then linked_mst(2, [0, 1, 0], [1, 0, 1], [9, 4, 6]) == 4;
+}
+
+spec insert_sorted {
+    when var out: Array[Int] = [];
+    when let count = collect(insert_sorted(insert_sorted(insert_sorted(None, 0, 5), 1, 2), 2, 5), out);
+    then count == 3;
+    then out[0] == 1;
+    then out[1] == 0;
+    then out[2] == 2;
+}
+
+spec collect {
+    when var out: Array[Int] = [];
+    when let count = collect(None, out);
+    then count == 0;
+    then std::array::len(out) == 0;
+}
+
+spec collect_node {
+    when var out: Array[Int] = [];
+    when let count = collect_node(EdgeNode { edge: 4, weight: 1, next: None }, out);
+    then count == 1;
+    then out[0] == 4;
+}
+
+spec rep {
+    then rep([1, 1, 0], 2) == 1;
+    then rep([1, 1, 0], 1) == 1;
+}
+
+/// The CLRS example's minimum spanning tree weight, 37, as the exit status.
+fn main() -> Int {
+    linked_mst(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7])
+}
+
+spec main {
+    then main() == 37;
+}
