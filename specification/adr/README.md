@@ -92,6 +92,7 @@ the replacement, preserving the decision history.
 | [ADR-0041](ADR-0041-remote-dependencies.md) | Remote dependencies — git sources for `tdg.toml`, pinned by commit and checksum | proposed |
 | [ADR-0042](ADR-0042-nested-owned-containers.md) | Nested owned containers — `Array` and `Map` inside each other, and `Box` as an element or value | proposed |
 | [ADR-0043](ADR-0043-structural-equality.md) | Structural `==` for arrays and aggregates — compared part by part, read in place | proposed |
+| [ADR-0044](ADR-0044-spec-surface-syntax.md) | The surface syntax of `spec` — `then` conditions over ordinary statements | proposed |
 | [ADR-0045](ADR-0045-no-interface-objects-or-associated-items-in-v0.md) | No interface objects or associated items in v0 — resolving Q-0002 | proposed |
 | [ADR-0046](ADR-0046-question-mark-error-types.md) | Q-0003 — `?` keeps exact-match error types | accepted |
 | [ADR-0047](ADR-0047-reproducible-builds.md) | Reproducible builds — what already reproduces, how MIR is content-addressed, and which configuration counts | proposed |
