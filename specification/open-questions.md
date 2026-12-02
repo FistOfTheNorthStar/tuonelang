@@ -72,7 +72,10 @@ remains in version control).
 
 ### Q-0005: `Shared` atomicity (atomic-only vs. atomic + non-atomic sibling)
 
-- **Status:** open
+- **Status:** resolved (→ [ADR-0034](adr/ADR-0034-shared-state-across-threads.md):
+  `Shared[T]` is always atomically counted and there is no non-atomic sibling
+  (D1); the peer measurement of an atomic versus a plain count is recorded
+  under D1)
 - **Area:** ownership / runtime
 - **Constitution ref:** §25
 - **Question:** Is `Shared[T]` always atomically reference-counted, or is there a
