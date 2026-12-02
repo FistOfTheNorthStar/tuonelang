@@ -23,6 +23,10 @@ if/else chains) scored up to 0.76; and no two task texts scored above 0.22.
 The eval threshold is the strictest because an eval task is the most
 expensive thing to contaminate.
 
+The pairs are found through ``similarity.CandidateIndex``, an exact inverted
+index with a size-ratio prefilter, so only the pairs that could reach a
+threshold are scored; the result equals comparing every pair.
+
 Run it directly to check the public material (CI does), or to review the most
 similar pairs before adding seeds::
 
@@ -36,6 +40,8 @@ that output anywhere public: it names eval tasks.
 from __future__ import annotations
 
 import argparse
+import heapq
+import itertools
 import json
 import re
 import sys
@@ -46,7 +52,14 @@ REPO = HERE.parent
 sys.path.insert(0, str(HERE))
 from harvest import Harvested, harvest_all  # noqa: E402
 from seeds import EVAL_SEEDS, SEEDS, Seed  # noqa: E402
-from similarity import Item, Match, jaccard, near_duplicates, program_similarity  # noqa: E402
+from similarity import (  # noqa: E402
+    CandidateIndex,
+    Item,
+    Match,
+    jaccard,
+    near_duplicates,
+    program_similarity,
+)
 
 EVAL_PROGRAM = 0.7
 """An eval solution this similar to any other material is refused."""
@@ -144,32 +157,63 @@ def seed_duplicates(train: list[Seed]) -> list[Match]:
 def harvest_duplicates(train: list[Seed], harvested: list[Harvested]) -> list[int]:
     """The indices into ``harvested`` of each example whose program copies a
     seed or an earlier harvested example."""
-    kept = [seed_item(s, "seed") for s in train]
+    kept = CandidateIndex((seed_item(s, "seed") for s in train), TRAIN_PROGRAM)
     dropped = []
     for i, h in enumerate(harvested):
         item = harvest_item(h)
-        if any(program_similarity(item, k) >= TRAIN_PROGRAM for k in kept):
+        if any(program_similarity(item, kept.items[j]) >= TRAIN_PROGRAM for j in kept.candidates(item)):
             dropped.append(i)
         else:
-            kept.append(item)
+            kept.add(item)
     return dropped
 
 
 def closest(items: list[Item], others: list[Item] | None, n: int) -> list[str]:
-    """The ``n`` most similar pairs, by program or by task, for review."""
-    pairs = (
-        ((a, b) for a in items for b in others)
-        if others is not None
-        else ((a, b) for i, a in enumerate(items) for b in items[i + 1 :])
-    )
-    scored = sorted(
-        (
-            (max(program_similarity(a, b), jaccard(a.task_fp, b.task_fp)), a.label, b.label)
-            for a, b in pairs
-        ),
-        reverse=True,
-    )
+    """The ``n`` most similar pairs, by program or by task, for review.
+
+    A ``CandidateIndex`` proposes the pairs that may reach a threshold,
+    which falls until ``n`` of them do: every pair it leaves out scores
+    below those ``n``. At 0.0 it proposes every pair that scores above
+    0.0, and when there are fewer than ``n`` of those the list goes on with
+    pairs that share nothing, at 0.00, in the order a sort of every pair
+    puts them."""
+    if n < 0:  # as when slicing every pair, leave out the last -n
+        n = max(0, n + (len(items) * len(others) if others is not None else len(items) * (len(items) - 1) // 2))
+    for threshold in (0.8, 0.6, 0.4, 0.2, 0.0):  # how many pairs are scored, not which are listed
+        index = CandidateIndex(others if others is not None else items, threshold, threshold)
+        overlapping = set()
+        for i, a in enumerate(items):
+            overlapping.update((i, j) for j in index.candidates(a) if others is not None or j > i)
+        scored = sorted(
+            (
+                (max(program_similarity(a, b), jaccard(a.task_fp, b.task_fp)), a.label, b.label)
+                for a, b in ((items[i], index.items[j]) for i, j in overlapping)
+            ),
+            reverse=True,
+        )
+        if n == 0 or (len(scored) >= n and scored[n - 1][0] >= threshold):
+            break
+    if threshold == 0.0:
+        disjoint = itertools.islice(_disjoint_pairs(items, others, overlapping), max(0, n - len(scored)))
+        scored += ((0.0, a, b) for a, b in disjoint)
     return [f"{score:.2f}  {a} ~ {b}" for score, a, b in scored[:n]]
+
+
+def _disjoint_pairs(items: list[Item], others: list[Item] | None, overlapping: set[tuple[int, int]]):
+    """The labels of each pair of ``items`` and ``others`` (or of ``items``
+    and a later item) that is not in ``overlapping``, largest first, made
+    only as far as they are read."""
+    partners = others if others is not None else items
+    by_label = sorted(range(len(partners)), key=lambda j: partners[j].label, reverse=True)
+
+    def pairs_of(i: int):
+        for j in by_label:
+            if (others is not None or j > i) and (i, j) not in overlapping:
+                yield items[i].label, partners[j].label
+
+    firsts = sorted(range(len(items)), key=lambda i: items[i].label, reverse=True)
+    for _, same in itertools.groupby(firsts, key=lambda i: items[i].label):
+        yield from heapq.merge(*(pairs_of(i) for i in same), reverse=True)
 
 
 def main() -> int:

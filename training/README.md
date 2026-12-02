@@ -36,6 +36,8 @@ training/
   overlap.py       The overlap rules generate.py and CI enforce; run it to
                    review the closest pairs before adding seeds.
   test_overlap.py  Their tests (python3 -m unittest discover -s training).
+  test_overlap_scale.py  The indexed comparison against the all-pairs one,
+                   on a synthetic corpus of 2,043 items.
   live_attempts.py Asks a model for every training task and records the attempts
                    the compiler has feedback on, under live/ (below).
   live/            Those attempts, one directory per model run (committed).
@@ -218,6 +220,40 @@ such as two loops over an array, score up to about 0.76. CI runs
 `python3 training/overlap.py` on the public material. Run it with `--top 10`
 to see the closest pairs before adding seeds, and with `TUO_EVAL_DIR` set to
 check the eval seeds (keep that output private).
+
+Pairs are not compared all against all. `CandidateIndex` in `similarity.py`
+is an exact inverted index. It files each program under its shape, which
+finds renamed short programs. It also files each program under its rarest
+shingles and each task under its rarest trigrams, taking as many as any
+partner at the threshold must share at least one of. A size-ratio prefilter
+then drops each pair whose fingerprint sizes alone keep its Jaccard index
+below the threshold. Only the pairs it proposes are scored, by the unchanged
+functions, so the result is what comparing every pair gives.
+`test_overlap_scale.py` checks that against the old quadratic code on a
+synthetic corpus of 2,043 items, with pairs planted just below, exactly on
+and just above every threshold.
+
+Measured on 2026-12-01 on an Apple M4 MacBook Pro (10 cores, 32 GB,
+macOS 27.0.1) with Python 3.15.0, while other jobs were using the machine.
+"Before" is `main` at `07c4fb5`, which compared every pair:
+
+| What | Before | After |
+|------|-------:|------:|
+| `python3 training/overlap.py` (175 seeds, 417 harvested examples, 55 benchmark tasks) | 0.46 s | 0.29 s |
+| `python3 training/overlap.py --top 10`, the same material | 0.74 s | 0.62 s |
+| `near_duplicates`, the 2,043 synthetic items against each other, at 0.7 / task 0.5 | 5.16 s | 0.105 s |
+| the same at 0.8 / task 0.5 | 5.16 s | 0.079 s |
+| the same at 0.9, programs only | 3.45 s | 0.049 s |
+| `near_duplicates`, 200 of them against the other 1,843, at 0.7 / task 0.5 | 0.91 s | 0.044 s |
+| `harvest_duplicates`, 200 of them as seeds and 1,843 harvested | 2.26 s | 0.047 s |
+| `closest`, the 2,043 items against each other, top 10 | 5.92 s | 0.077 s |
+
+The `overlap.py` figures are the median of 11 runs of the whole command, run
+from a Python script with `time.perf_counter` around `subprocess.run`, with
+the two versions taking turns. They include interpreter start-up and loading
+the material. The synthetic figures are the median of 3 calls of each
+function in one process, with every fingerprint computed beforehand and the
+corpus built by `test_overlap_scale.py`.
 
 Skip the harvest with `--no-harvest` to regenerate from seeds alone.
 
