@@ -1,0 +1,23 @@
+task = """
+Adapt Kruskal's algorithm to find a maximum spanning tree: the spanning \
+tree whose total weight is as large as possible. Write \
+`max_spanning_tree(take n: Int, in sources: Array[Int], in targets: \
+Array[Int], in weights: Array[Int]) -> Int` for the undirected graph on \
+the vertices `0..n` with edge `i` from `sources[i]` to `targets[i]` \
+weighing `weights[i]`, returning the maximum total. Order the edges \
+heaviest first with a rank sort, `heaviest_first(in weights: Array[Int]) \
+-> Array[Int]` (ties: lower index first), and use `root(in parent: \
+Array[Int], take v: Int) -> Int` on a parent array. Return -1 for \
+`n <= 0`, mismatched array lengths, an endpoint outside `0..n`, or a \
+graph with no spanning tree. `main` exits with the CLRS example's \
+maximum, 71."""
+notes = """
+Only the sort direction changes: the greedy choice and the cycle test are \
+Kruskal's. `std::array::filled(m, 0)` allocates the output once, so the \
+rank sort writes each index into its slot with `order[slot] = i` instead \
+of pushing in an order it does not know yet. `root` only reads the \
+parents, so it takes them `in`."""
+run_exit = 71
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

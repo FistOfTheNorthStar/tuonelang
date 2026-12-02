@@ -1,0 +1,20 @@
+// A guarded arm in the middle of a literal run (issue #102): the run splits
+// around it, and when the guard fails matching continues with the arms after
+// it, so a later arm for the same value is taken.
+fn pick(take n: Int, take flag: Bool) -> Int {
+    match n {
+        1 => 2,
+        2 => 3,
+        3 if flag => 5,
+        3 => 7,
+        4 => 11,
+        _ => 13,
+    }
+}
+
+fn main() -> Int {
+    // flag true: 1, 2, 3, 4, 5 -> 2, 3, 5, 11, 13, weighted 1..5: 132.
+    // flag false: 3, 4 -> 7, 11, weighted 6..7: 42 + 77 = 119.
+    // 132 + 119 = 251.
+    pick(1, true) + 2 * pick(2, true) + 3 * pick(3, true) + 4 * pick(4, true) + 5 * pick(5, true) + 6 * pick(3, false) + 7 * pick(4, false)
+}

@@ -25,7 +25,7 @@ use tuo_diagnostics::Namespace;
 use tuo_source::{SourceId, SourceMap};
 
 use crate::metadata::{EntryMetadata, LanguageVersion, Origin, StageStatus};
-use crate::pipeline::{Config, NativeExecutor, ValidationReport, validate};
+use crate::pipeline::{Config, NativeExecutor, ValidationReport, validate_scoped};
 use crate::tokens;
 
 /// Which corpus a program belongs to.
@@ -188,13 +188,18 @@ pub struct AdmittedEntry {
 
 /// Admit `candidate` to its corpus, or explain why it cannot be.
 ///
-/// Runs the full validation pipeline over the candidate's files and checks the
-/// outcome against the category's contract:
+/// Runs the full validation pipeline over the candidate's files, followed by
+/// the standard-library modules they name (ADR-0038), and checks the outcome
+/// against the category's contract:
 ///
 /// - [`Category::Correct`] and [`Category::RepositoryChange`] must be **clean**
 ///   (every stage that ran passed).
 /// - each repair category must **fail at exactly its named stage** (and not
 ///   earlier). If a `fixed` program is present, it must validate clean.
+///
+/// The library joins resolution, checking, MIR verification and native
+/// execution only; formatting, the recorded facts and the specs run cover the
+/// candidate's own files (see [`crate::validate_scoped`]).
 ///
 /// `native` is the host's native-execution seam; pass `None` to skip native
 /// execution (it is then recorded as [`StageStatus::Skipped`], never assumed).
@@ -207,8 +212,8 @@ pub fn admit(
         return Err(Rejection::Empty);
     }
 
-    let (map, sources) = load(&candidate.files);
-    let report = validate(&map, &sources, config, native);
+    let (map, sources, program) = load(&candidate.files);
+    let report = validate_scoped(&map, &program, &sources, config, native);
 
     match candidate.category {
         Category::Correct | Category::RepositoryChange => {
@@ -219,8 +224,9 @@ pub fn admit(
         repair => {
             check_repair_contract(repair, &report)?;
             if let Some(fixed) = &candidate.fixed {
-                let (fix_map, fix_sources) = load(fixed);
-                let fix_report = validate(&fix_map, &fix_sources, config, native);
+                let (fix_map, fix_sources, fix_program) = load(fixed);
+                let fix_report =
+                    validate_scoped(&fix_map, &fix_program, &fix_sources, config, native);
                 if let Some(stage) = first_failed_stage(&fix_report) {
                     return Err(Rejection::FixNotClean { stage });
                 }
@@ -344,9 +350,13 @@ fn canonical_files(candidate: &Candidate, report: &ValidationReport) -> Vec<Sour
     candidate.files.clone()
 }
 
-/// Load a set of source files into a fresh [`SourceMap`], returning the map and
-/// the source ids in file order.
-fn load(files: &[SourceFile]) -> (SourceMap, Vec<SourceId>) {
+/// Load a set of source files into a fresh [`SourceMap`], followed by the
+/// standard-library modules their text names (ADR-0038), each interned under
+/// its catalog name with its catalog text — as the CLI's `stdlib_input` does,
+/// so a host's native executor still tells them from the user's files.
+/// Returns the map, the user's source ids in file order, and the whole program
+/// (those ids, then the library's).
+fn load(files: &[SourceFile]) -> (SourceMap, Vec<SourceId>, Vec<SourceId>) {
     let mut map = SourceMap::new();
     let mut sources = Vec::with_capacity(files.len());
     for file in files {
@@ -358,7 +368,16 @@ fn load(files: &[SourceFile]) -> (SourceMap, Vec<SourceId>) {
             sources.push(source);
         }
     }
-    (map, sources)
+    let mut program = sources.clone();
+    for module in tuo_stdlib::referenced_by(files.iter().map(|file| file.text.as_str())) {
+        let file = map.intern_file(module.name);
+        // A catalog module is far below the source-size limit, so this add
+        // does not fail in practice.
+        if let Ok(id) = map.add_source(file, module.source) {
+            program.push(id);
+        }
+    }
+    (map, sources, program)
 }
 
 /// The diagnostic namespace a repair category's failure should carry, for a

@@ -1,0 +1,153 @@
+module app;
+
+/// Each vertex name mapped to its position in `names`; a repeated name
+/// keeps its last position, so the map is then shorter than `names`.
+fn index_names(in names: Array[Str]) -> Map[Str, Int] {
+    var index = std::map::empty();
+    var i = 0;
+    while i < std::array::len(names) {
+        std::map::insert(index, names[i], i);
+        i = i + 1;
+    }
+    index
+}
+
+/// The first slot of `order[0..count]` whose edge is heavier than
+/// `weight`, found by binary search, so an equal weight lands after its
+/// equals.
+fn upper_bound(in costs: Array[Int], in order: Array[Int], take count: Int, take weight: Int) -> Int {
+    var lo = 0;
+    var hi = count;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if costs[order[mid]] <= weight {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// The edge indices by ascending cost, by binary insertion sort: each edge
+/// is inserted just after the last edge that weighs no more.
+fn stable_order(in costs: Array[Int]) -> Array[Int] {
+    var order: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(costs) {
+        let at = upper_bound(costs, order, i, costs[i]);
+        std::array::push(order, i);
+        var j = i;
+        while j > at {
+            order[j] = order[j - 1];
+            j = j - 1;
+        }
+        order[at] = i;
+        i = i + 1;
+    }
+    order
+}
+
+/// The representative of `v`, walking parent links.
+fn chase(in parent: Array[Int], take v: Int) -> Int {
+    var x = v;
+    while parent[x] != x {
+        x = parent[x];
+    }
+    x
+}
+
+/// Kruskal's algorithm on a graph whose vertices are named by strings:
+/// the minimum spanning tree weight when edge `i` joins the vertices named
+/// `from[i]` and `to[i]` at cost `cost[i]`. The names are first resolved
+/// to positions through a `Map[Str, Int]`. Returns -1 when `names` is
+/// empty or repeats a name, the edge arrays differ in length, an edge
+/// names an unknown vertex, or the graph is disconnected.
+///
+/// Running time: O(E^2) for the binary insertion sort (O(E log E)
+/// comparisons, O(E^2) moves), O(V + E) map operations, and O(E V) for the
+/// scan. Loop invariant: the accepted edges are acyclic and are a subset
+/// of some minimum spanning tree.
+fn mst_by_name(in names: Array[Str], in from: Array[Str], in to: Array[Str], in cost: Array[Int]) -> Int {
+    let n = std::array::len(names);
+    let m = std::array::len(cost);
+    let index = index_names(names);
+    if n == 0 || std::map::len(index) != n || std::array::len(from) != m || std::array::len(to) != m {
+        return -1;
+    }
+    var us: Array[Int] = [];
+    var vs: Array[Int] = [];
+    var i = 0;
+    while i < m {
+        let a = std::map::get(index, from[i]);
+        let b = std::map::get(index, to[i]);
+        if std::core::is_none(a) || std::core::is_none(b) {
+            return -1;
+        }
+        std::array::push(us, std::core::unwrap_or(a, 0));
+        std::array::push(vs, std::core::unwrap_or(b, 0));
+        i = i + 1;
+    }
+    var parent: Array[Int] = [];
+    while std::array::len(parent) < n {
+        std::array::push(parent, std::array::len(parent));
+    }
+    var total = 0;
+    var edges = 0;
+    for e in stable_order(cost) {
+        let ra = chase(parent, us[e]);
+        let rb = chase(parent, vs[e]);
+        if ra != rb && edges < n - 1 {
+            parent[ra] = rb;
+            total = total + cost[e];
+            edges = edges + 1;
+        }
+    }
+    if edges == n - 1 {
+        total
+    } else {
+        -1
+    }
+}
+
+spec mst_by_name {
+    then mst_by_name(["a", "b", "c", "d", "e", "f", "g", "h", "i"], ["a", "a", "b", "b", "c", "c", "c", "d", "d", "e", "f", "g", "g", "h"], ["b", "h", "c", "h", "d", "f", "i", "e", "f", "f", "g", "h", "i", "i"], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]) == 37;
+    then mst_by_name(["oslo", "rome", "bern", "kyiv", "riga"], ["oslo", "rome", "rome", "kyiv"], ["rome", "bern", "kyiv", "riga"], [3, 5, 2, 6]) == 16;
+    then mst_by_name(["w", "x", "y", "z"], ["w", "w", "w", "x", "x", "y"], ["x", "y", "z", "y", "z", "z"], [5, 5, 5, 5, 5, 5]) == 15;
+    then mst_by_name(["p", "q"], ["q", "q"], ["p", "q"], [6, 1]) == 6;
+}
+
+spec "mst_by_name boundaries" {
+    then mst_by_name(["solo"], [], [], []) == 0;
+    then mst_by_name([], [], [], []) == -1;
+    then mst_by_name(["a", "b", "a"], ["a"], ["b"], [1]) == -1;
+    then mst_by_name(["a", "b", "c"], ["a", "b", "a"], ["b", "x", "c"], [1, 2, 3]) == -1;
+    then mst_by_name(["a", "b"], ["a"], ["b"], [1, 2]) == -1;
+    then mst_by_name(["a", "b", "c"], ["a"], ["b"], [1]) == -1;
+}
+
+spec index_names {
+    when let index = index_names(["u", "v", "w"]);
+    then std::map::len(index) == 3;
+    then std::core::unwrap_or(std::map::get(index, "w"), -1) == 2;
+    then std::map::len(index_names(["u", "u"])) == 1;
+}
+
+spec upper_bound {
+    then upper_bound([1, 3, 3, 7], [0, 1, 2, 3], 4, 3) == 3;
+    then upper_bound([1, 3, 3, 7], [0, 1, 2, 3], 4, 0) == 0;
+    then upper_bound([1, 3, 3, 7], [0, 1, 2, 3], 2, 9) == 2;
+}
+
+spec stable_order {
+    when let order = stable_order([4, 2, 4, 1]);
+    then order[0] == 3;
+    then order[1] == 1;
+    then order[2] == 0;
+    then order[3] == 2;
+}
+
+spec chase {
+    then chase([2, 0, 2], 1) == 2;
+    then chase([2, 0, 2], 2) == 2;
+}

@@ -10,12 +10,20 @@
 //! additionally runs the MIR optimization passes (the ones the native build
 //! applies) before printing, so the dump shows the optimized MIR a backend
 //! consumes; the passes re-verify their output, so it is still verified MIR.
+//!
+//! The HIR and MIR dumps resolve, so they load the standard-library modules
+//! the file names (ADR-0038), as `tuo check` does. The HIR dump shows the
+//! user's items only; the MIR dump shows the user's functions plus the library
+//! functions they reach. The syntax dumps resolve nothing and load nothing.
 
 use std::path::Path;
 use std::process::ExitCode;
 
 use tuo_compiler::ast::{self, Ast};
-use tuo_compiler::{diagnostics, hir, mir, parser, resolve, source::SourceMap};
+use tuo_compiler::source::{SourceId, SourceMap};
+use tuo_compiler::{diagnostics, hir, mir, parser, resolve};
+
+use crate::stdlib_input::{is_library, with_referenced_stdlib};
 
 /// Which representation to dump.
 #[derive(Clone, Debug)]
@@ -64,17 +72,34 @@ pub(crate) fn run(dump: Dump, path: &Path) -> ExitCode {
         }
     };
     if let Dump::Mir { filter, opt } = &dump {
-        return run_mir(&map, id, filter.as_deref(), *opt);
+        let program = with_referenced_stdlib(&mut map, &[id]);
+        return run_mir(&map, &program, filter.as_deref(), *opt);
     }
+    let program = match dump {
+        Dump::Hir => with_referenced_stdlib(&mut map, &[id]),
+        _ => vec![id],
+    };
     let result = parser::parse(map.source(id));
 
     let rendered = match dump {
         Dump::Syntax => result.tree.render(&text),
         Dump::Ast => ast::render(Ast::new(&result.tree, &text)),
         Dump::Hir => {
-            let asts = [Ast::new(&result.tree, &text)];
+            let parses: Vec<_> = program
+                .iter()
+                .map(|&id| parser::parse(map.source(id)))
+                .collect();
+            let asts: Vec<Ast<'_>> = parses
+                .iter()
+                .zip(&program)
+                .map(|(parse, &id)| Ast::new(&parse.tree, map.source(id).text()))
+                .collect();
             let resolution = resolve::resolve(&asts);
-            let lowered = hir::lower(&asts, &resolution);
+            let mut lowered = hir::lower(&asts, &resolution);
+            // The loaded library is resolved against, never shown.
+            lowered
+                .items
+                .retain(|item| !is_library(&map, item_span(item).source()));
             let rendered = hir::render(&lowered, &resolution);
             if !resolution.diagnostics().is_empty() {
                 eprint!(
@@ -103,13 +128,8 @@ pub(crate) fn run(dump: Dump, path: &Path) -> ExitCode {
     clippy::print_stderr,
     reason = "this is the CLI presentation layer: stdout carries the dump, stderr the diagnostics"
 )]
-fn run_mir(
-    map: &SourceMap,
-    id: tuo_compiler::source::SourceId,
-    filter: Option<&str>,
-    opt: bool,
-) -> ExitCode {
-    let check = tuo_compiler::check_sources(map, &[id]);
+fn run_mir(map: &SourceMap, program: &[SourceId], filter: Option<&str>, opt: bool) -> ExitCode {
+    let check = tuo_compiler::check_sources(map, program);
     if !check.diagnostics.is_empty() {
         eprint!(
             "{}",
@@ -120,8 +140,15 @@ fn run_mir(
         eprintln!("error: cannot lower MIR: the program has front-end errors");
         return ExitCode::FAILURE;
     }
-    let parse = parser::parse(map.source(id));
-    let asts = [Ast::new(&parse.tree, map.source(id).text())];
+    let parses: Vec<_> = program
+        .iter()
+        .map(|&id| parser::parse(map.source(id)))
+        .collect();
+    let asts: Vec<Ast<'_>> = parses
+        .iter()
+        .zip(program)
+        .map(|(parse, &id)| Ast::new(&parse.tree, map.source(id).text()))
+        .collect();
     let lowered_hir = hir::lower(&asts, &check.resolution);
     let mut program = mir::lower(&lowered_hir, &check.resolution, &check.types);
     // MIR is only meaningful when it verifies; a consumer must never accept
@@ -133,6 +160,11 @@ fn run_mir(
         eprintln!("error: internal: lowered MIR failed verification");
         return ExitCode::FAILURE;
     }
+    // Drop the loaded library's functions nothing reaches, as the native path
+    // does, so the dump shows the user's program and what it calls.
+    mir::retain_reachable(&mut program, crate::codegen::ENTRY, |f| {
+        !is_library(map, f.span.source())
+    });
     // With `--opt`, apply the optimization passes the native build runs. The
     // driver re-verifies after each pass, so the printed MIR is still verified.
     // Monomorphization runs first, as it does on the native path, so generic
@@ -160,4 +192,17 @@ fn run_mir(
     }
     print!("{}", mir::render(&program, &check.resolution));
     ExitCode::SUCCESS
+}
+
+/// The span of a lowered top-level item.
+fn item_span(item: &hir::Item) -> tuo_compiler::source::Span {
+    match item {
+        hir::Item::Fn(def) => def.span,
+        hir::Item::Struct(def) => def.span,
+        hir::Item::Enum(def) => def.span,
+        hir::Item::Interface(def) => def.span,
+        hir::Item::Impl(def) => def.span,
+        hir::Item::Const(def) => def.span,
+        hir::Item::Spec(def) => def.span,
+    }
 }

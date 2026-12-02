@@ -1,0 +1,20 @@
+task = """
+Port Prim's minimum spanning tree algorithm to real-valued edge lengths. \
+Store the graph in forward-star form as \
+`struct Mesh { head: Array[Int], next: Array[Int], dest: Array[Int], span: Array[Float] }` \
+with `mesh_new(take n: Int) -> Mesh`, \
+`add_arc(mut m: Mesh, take a: Int, take b: Int, take len: Float) -> ()` \
+and `mesh_link(mut m: Mesh, take a: Int, take b: Int, take len: Float) -> ()`. \
+Keep a lazy min-heap in two separate arrays, \
+`fpush(mut keys: Array[Float], mut verts: Array[Int], take k: Float, take v: Int) -> ()` \
+and `fpop(mut keys: Array[Float], mut verts: Array[Int]) -> Int`. \
+`lightest_float(in m: Mesh, take root: Int) -> Float` returns the tree's \
+total length, or -1.0 when `root` is not a vertex (an empty mesh has \
+none) or some vertex is unreachable."""
+notes = """
+`Float` is its own type with no implicit conversion from `Int`, so every \
+literal that meets a key is written with a decimal point (`0.0`, \
+`0.0 - 1.0`). The specs use lengths that are exact binary fractions, \
+such as 0.5 and 0.625, so comparing the float total with `==` is exact."""
+tier = "executable"
+difficulty = 3

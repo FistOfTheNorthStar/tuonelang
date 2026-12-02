@@ -1,0 +1,188 @@
+module app;
+
+/// An undirected edge `a`-`b` of weight `w`.
+struct Edge {
+    a: Int,
+    b: Int,
+    w: Int,
+}
+
+/// A candidate in the heap: `vertex` can join the tree through an edge of
+/// weight `key`.
+struct Entry {
+    key: Int,
+    vertex: Int,
+}
+
+/// Whether `x` is popped before `y`: the lighter key first, and the lower
+/// vertex on a tie, so the join order is fully determined.
+fn before(in x: Entry, in y: Entry) -> Bool {
+    x.key < y.key || x.key == y.key && x.vertex < y.vertex
+}
+
+/// Restores heap order below slot `i` by swapping it with its earliest
+/// child, recursively.
+fn sift_down_entries(mut heap: Array[Entry], take i: Int) -> () {
+    let size = std::array::len(heap);
+    var first = i;
+    var child = 2 * i + 1;
+    while child <= 2 * i + 2 && child < size {
+        if before(std::array::get(heap, child), std::array::get(heap, first)) {
+            first = child;
+        }
+        child = child + 1;
+    }
+    if first != i {
+        let moved = std::array::get(heap, i);
+        std::array::set(heap, i, std::array::get(heap, first));
+        std::array::set(heap, first, moved);
+        sift_down_entries(heap, first);
+    }
+}
+
+/// Adds `entry` to the heap and lifts it above every later parent.
+fn push_entry(mut heap: Array[Entry], take entry: Entry) -> () {
+    std::array::push(heap, entry);
+    var i = std::array::len(heap) - 1;
+    while i > 0 {
+        let up = (i - 1) / 2;
+        let child = std::array::get(heap, i);
+        let parent = std::array::get(heap, up);
+        if !before(child, parent) {
+            break;
+        }
+        std::array::set(heap, up, child);
+        std::array::set(heap, i, parent);
+        i = up;
+    }
+}
+
+/// Removes and returns the earliest entry of a non-empty heap.
+fn pop_entry(mut heap: Array[Entry]) -> Entry {
+    let top = std::array::get(heap, 0);
+    match std::array::pop(heap) {
+        Some { value } => {
+            if std::array::len(heap) > 0 {
+                std::array::set(heap, 0, value);
+                sift_down_entries(heap, 0);
+            }
+        },
+        None => {},
+    }
+    top
+}
+
+/// The vertices of `root`'s component in the order Prim's algorithm adds
+/// them to the minimum spanning tree, `root` first, over the `n`-vertex
+/// graph `edges`. Empty when `root` is not below `n`. Each joined vertex
+/// scans the whole edge list, so time is O(V * E + E log E). Loop
+/// invariant: `order` lists exactly the `joined` vertices, in the order
+/// they joined, and the heap holds an entry for every edge from them to a
+/// vertex outside.
+fn join_order(in edges: Array[Edge], take n: Int, take root: Int) -> Array[Int] {
+    var order: Array[Int] = [];
+    if root < 0 || root >= n {
+        return order;
+    }
+    var joined = std::array::filled(n, false);
+    var heap: Array[Entry] = [];
+    push_entry(heap, Entry { key: 0, vertex: root });
+    while std::array::len(heap) > 0 {
+        let next = pop_entry(heap);
+        if joined[next.vertex] {
+            continue;
+        }
+        joined[next.vertex] = true;
+        std::array::push(order, next.vertex);
+        for e in edges {
+            if e.a == next.vertex && !joined[e.b] {
+                push_entry(heap, Entry { key: e.w, vertex: e.b });
+            } else if e.b == next.vertex && !joined[e.a] {
+                push_entry(heap, Entry { key: e.w, vertex: e.a });
+            }
+        }
+    }
+    order
+}
+
+spec join_order {
+    when let clrs: Array[Edge] = [Edge { a: 0, b: 1, w: 4 }, Edge { a: 0, b: 7, w: 8 }, Edge { a: 1, b: 2, w: 8 }, Edge { a: 1, b: 7, w: 11 }, Edge { a: 2, b: 3, w: 7 }, Edge { a: 2, b: 5, w: 4 }, Edge { a: 2, b: 8, w: 2 }, Edge { a: 3, b: 4, w: 9 }, Edge { a: 3, b: 5, w: 14 }, Edge { a: 4, b: 5, w: 10 }, Edge { a: 5, b: 6, w: 2 }, Edge { a: 6, b: 7, w: 1 }, Edge { a: 6, b: 8, w: 6 }, Edge { a: 7, b: 8, w: 7 }];
+    when let order = join_order(clrs, 9, 0);
+    then std::array::len(order) == 9;
+    then order[0] == 0;
+    then order[1] == 1;
+    then order[2] == 2;
+    then order[3] == 8;
+    then order[4] == 5;
+    then order[5] == 6;
+    then order[6] == 7;
+    then order[7] == 3;
+    then order[8] == 4;
+    when let from_e = join_order(clrs, 9, 4);
+    then from_e[1] == 3;
+    then from_e[2] == 2;
+    then from_e[8] == 1;
+}
+
+spec "join_order on boundary graphs" {
+    when let none: Array[Edge] = [];
+    when let alone = join_order(none, 1, 0);
+    then std::array::len(alone) == 1;
+    then alone[0] == 0;
+    when let link: Array[Edge] = [Edge { a: 0, b: 1, w: 5 }];
+    when let pair = join_order(link, 2, 1);
+    then std::array::len(pair) == 2;
+    then pair[0] == 1;
+    then pair[1] == 0;
+    then std::array::len(join_order(link, 3, 2)) == 1;
+    then std::array::len(join_order(link, 2, 2)) == 0;
+    then std::array::len(join_order(none, 0, 0)) == 0;
+}
+
+spec before {
+    then before(Entry { key: 1, vertex: 9 }, Entry { key: 2, vertex: 0 });
+    then before(Entry { key: 2, vertex: 3 }, Entry { key: 2, vertex: 4 });
+    then before(Entry { key: 2, vertex: 4 }, Entry { key: 2, vertex: 4 }) == false;
+    then before(Entry { key: 3, vertex: 0 }, Entry { key: 2, vertex: 9 }) == false;
+}
+
+spec push_entry {
+    when var heap: Array[Entry] = [];
+    when push_entry(heap, Entry { key: 5, vertex: 1 });
+    when push_entry(heap, Entry { key: 5, vertex: 0 });
+    when push_entry(heap, Entry { key: 7, vertex: 2 });
+    then std::array::len(heap) == 3;
+    then std::array::get(heap, 0).vertex == 0;
+}
+
+spec pop_entry {
+    when var heap: Array[Entry] = [];
+    when push_entry(heap, Entry { key: 6, vertex: 1 });
+    when push_entry(heap, Entry { key: 2, vertex: 4 });
+    when push_entry(heap, Entry { key: 3, vertex: 2 });
+    when let first = pop_entry(heap);
+    when let second = pop_entry(heap);
+    then first.vertex == 4;
+    then second.vertex == 2;
+    then std::array::len(heap) == 1;
+}
+
+spec sift_down_entries {
+    when var heap: Array[Entry] = [Entry { key: 9, vertex: 0 }, Entry { key: 4, vertex: 1 }, Entry { key: 4, vertex: 2 }];
+    when sift_down_entries(heap, 0);
+    then std::array::get(heap, 0).vertex == 1;
+    then std::array::get(heap, 1).vertex == 0;
+}
+
+/// Exits with the sum of `i * order[i]` over the CLRS join order, 174.
+fn main() -> Int {
+    let clrs: Array[Edge] = [Edge { a: 0, b: 1, w: 4 }, Edge { a: 0, b: 7, w: 8 }, Edge { a: 1, b: 2, w: 8 }, Edge { a: 1, b: 7, w: 11 }, Edge { a: 2, b: 3, w: 7 }, Edge { a: 2, b: 5, w: 4 }, Edge { a: 2, b: 8, w: 2 }, Edge { a: 3, b: 4, w: 9 }, Edge { a: 3, b: 5, w: 14 }, Edge { a: 4, b: 5, w: 10 }, Edge { a: 5, b: 6, w: 2 }, Edge { a: 6, b: 7, w: 1 }, Edge { a: 6, b: 8, w: 6 }, Edge { a: 7, b: 8, w: 7 }];
+    let order = join_order(clrs, 9, 0);
+    var checksum = 0;
+    var i = 0;
+    while i < std::array::len(order) {
+        checksum = checksum + i * order[i];
+        i = i + 1;
+    }
+    checksum
+}

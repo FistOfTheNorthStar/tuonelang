@@ -1,0 +1,204 @@
+/// A graph with real-valued edge lengths in forward-star form: `head[v]`
+/// is the first arc out of `v` and `next[a]` the one after arc `a`, with -1
+/// ending each list; arc `a` reaches `dest[a]` at length `span[a]`.
+struct Mesh {
+    head: Array[Int],
+    next: Array[Int],
+    dest: Array[Int],
+    span: Array[Float],
+}
+
+/// A mesh of `n` vertices and no arcs.
+fn mesh_new(take n: Int) -> Mesh {
+    Mesh { head: std::array::filled(n, 0 - 1), next: [], dest: [], span: [] }
+}
+
+/// Adds one arc `a` -> `b` of length `len` at the front of `a`'s list.
+fn add_arc(mut m: Mesh, take a: Int, take b: Int, take len: Float) -> () {
+    std::array::push(m.next, m.head[a]);
+    std::array::push(m.dest, b);
+    std::array::push(m.span, len);
+    m.head[a] = std::array::len(m.dest) - 1;
+}
+
+/// Adds the undirected edge `a`-`b` of length `len` as two arcs.
+fn mesh_link(mut m: Mesh, take a: Int, take b: Int, take len: Float) -> () {
+    add_arc(m, a, b, len);
+    add_arc(m, b, a, len);
+}
+
+/// Pushes vertex `v` with key `k` onto the min-heap held in the parallel
+/// arrays `keys` and `verts`.
+fn fpush(mut keys: Array[Float], mut verts: Array[Int], take k: Float, take v: Int) -> () {
+    std::array::push(keys, k);
+    std::array::push(verts, v);
+    var i = std::array::len(keys) - 1;
+    while i > 0 {
+        let p = (i - 1) / 2;
+        if keys[p] <= keys[i] {
+            return;
+        }
+        let held_key = keys[p];
+        let held_vert = verts[p];
+        keys[p] = keys[i];
+        verts[p] = verts[i];
+        keys[i] = held_key;
+        verts[i] = held_vert;
+        i = p;
+    }
+}
+
+/// Pops the vertex with the smallest key from a non-empty heap.
+fn fpop(mut keys: Array[Float], mut verts: Array[Int]) -> Int {
+    let top = verts[0];
+    let last = std::array::len(keys) - 1;
+    keys[0] = keys[last];
+    verts[0] = verts[last];
+    let k = std::array::pop(keys);
+    let v = std::array::pop(verts);
+    var i = 0;
+    var settled = false;
+    while !settled {
+        let l = 2 * i + 1;
+        var m = i;
+        if l < last && keys[l] < keys[m] {
+            m = l;
+        }
+        if l + 1 < last && keys[l + 1] < keys[m] {
+            m = l + 1;
+        }
+        if m == i {
+            settled = true;
+        } else {
+            let held_key = keys[m];
+            let held_vert = verts[m];
+            keys[m] = keys[i];
+            verts[m] = verts[i];
+            keys[i] = held_key;
+            verts[i] = held_vert;
+            i = m;
+        }
+    }
+    top
+}
+
+/// The total length of a minimum spanning tree of `m`, by Prim's
+/// algorithm with `Float` keys and lazy deletion, or -1.0 when `root` is
+/// not a vertex or the mesh is disconnected. Time O(E log E). Loop
+/// invariant: the `reached` vertices form a minimum spanning tree of
+/// length `sum`, and every arc leaving them has an entry in the heap.
+fn lightest_float(in m: Mesh, take root: Int) -> Float {
+    let n = std::array::len(m.head);
+    if root < 0 || root >= n {
+        return 0.0 - 1.0;
+    }
+    var reached = std::array::filled(n, false);
+    var keys: Array[Float] = [];
+    var verts: Array[Int] = [];
+    fpush(keys, verts, 0.0, root);
+    var sum = 0.0;
+    var count = 0;
+    while std::array::len(verts) > 0 {
+        let k = keys[0];
+        let u = fpop(keys, verts);
+        if !reached[u] {
+            reached[u] = true;
+            sum = sum + k;
+            count = count + 1;
+            var a = m.head[u];
+            while a >= 0 {
+                if !reached[m.dest[a]] {
+                    fpush(keys, verts, m.span[a], m.dest[a]);
+                }
+                a = m.next[a];
+            }
+        }
+    }
+    if count < n {
+        return 0.0 - 1.0;
+    }
+    sum
+}
+
+spec lightest_float {
+    when var clrs = mesh_new(9);
+    when mesh_link(clrs, 0, 1, 2.0);
+    when mesh_link(clrs, 0, 7, 4.0);
+    when mesh_link(clrs, 1, 2, 4.0);
+    when mesh_link(clrs, 1, 7, 5.5);
+    when mesh_link(clrs, 2, 3, 3.5);
+    when mesh_link(clrs, 2, 5, 2.0);
+    when mesh_link(clrs, 2, 8, 1.0);
+    when mesh_link(clrs, 3, 4, 4.5);
+    when mesh_link(clrs, 3, 5, 7.0);
+    when mesh_link(clrs, 4, 5, 5.0);
+    when mesh_link(clrs, 5, 6, 1.0);
+    when mesh_link(clrs, 6, 7, 0.5);
+    when mesh_link(clrs, 6, 8, 3.0);
+    when mesh_link(clrs, 7, 8, 3.5);
+    then lightest_float(clrs, 0) == 18.5;
+    then lightest_float(clrs, 3) == 18.5;
+    when var tri = mesh_new(3);
+    when mesh_link(tri, 0, 1, 0.25);
+    when mesh_link(tri, 1, 2, 0.5);
+    when mesh_link(tri, 0, 2, 0.625);
+    then lightest_float(tri, 2) == 0.75;
+}
+
+spec "lightest_float on boundary meshes" {
+    then lightest_float(mesh_new(1), 0) == 0.0;
+    when var pair = mesh_new(2);
+    when mesh_link(pair, 0, 1, 1.5);
+    then lightest_float(pair, 1) == 1.5;
+    then lightest_float(mesh_new(2), 0) == 0.0 - 1.0;
+    then lightest_float(mesh_new(1), 2) == 0.0 - 1.0;
+    then lightest_float(mesh_new(0), 0) == 0.0 - 1.0;
+}
+
+spec mesh_new {
+    when let m = mesh_new(4);
+    then std::array::len(m.head) == 4;
+    then m.head[3] == 0 - 1;
+    then std::array::len(m.dest) == 0;
+}
+
+spec add_arc {
+    when var m = mesh_new(2);
+    when add_arc(m, 0, 1, 2.5);
+    then m.head[0] == 0;
+    then m.head[1] == 0 - 1;
+    then m.span[0] == 2.5;
+}
+
+spec mesh_link {
+    when var m = mesh_new(3);
+    when mesh_link(m, 0, 1, 2.0);
+    when mesh_link(m, 0, 2, 3.0);
+    then m.head[0] == 2;
+    then m.next[2] == 0;
+    then m.dest[3] == 0;
+    then std::array::len(m.span) == 4;
+}
+
+spec fpush {
+    when var keys: Array[Float] = [];
+    when var verts: Array[Int] = [];
+    when fpush(keys, verts, 3.5, 1);
+    when fpush(keys, verts, 1.25, 2);
+    when fpush(keys, verts, 2.0, 3);
+    then verts[0] == 2;
+    then keys[0] == 1.25;
+}
+
+spec fpop {
+    when var keys: Array[Float] = [];
+    when var verts: Array[Int] = [];
+    when fpush(keys, verts, 3.5, 1);
+    when fpush(keys, verts, 1.25, 2);
+    when fpush(keys, verts, 2.0, 3);
+    when let first = fpop(keys, verts);
+    when let second = fpop(keys, verts);
+    then first == 2;
+    then second == 3;
+    then verts[0] == 1;
+}

@@ -353,6 +353,16 @@ pub enum Builtin {
     /// `std::int::checked_mul(take a: T, take b: T) -> Option[T]` — as
     /// [`Self::IntCheckedAdd`], for `*`. Pure; never traps.
     IntCheckedMul,
+    /// `std::int::saturating_add(take a: T, take b: T) -> T` — the exact sum
+    /// clamped to `[T::MIN, T::MAX]`. Pure; never traps. (ADR-0031 Stage E.)
+    IntSaturatingAdd,
+    /// `std::int::saturating_sub(take a: T, take b: T) -> T` — as
+    /// [`Self::IntSaturatingAdd`], for `-` (an unsigned `a - b` with `b > a`
+    /// is `0`). Pure; never traps.
+    IntSaturatingSub,
+    /// `std::int::saturating_mul(take a: T, take b: T) -> T` — as
+    /// [`Self::IntSaturatingAdd`], for `*`. Pure; never traps.
+    IntSaturatingMul,
 }
 
 /// How one builtin parameter receives its argument (the surface
@@ -383,7 +393,7 @@ impl BuiltinParamMode {
 
 impl Builtin {
     /// Every builtin, in a fixed installation order.
-    pub const ALL: [Self; 71] = [
+    pub const ALL: [Self; 74] = [
         Self::RtWrite,
         Self::RtReadByte,
         Self::RtExit,
@@ -455,6 +465,9 @@ impl Builtin {
         Self::IntCheckedAdd,
         Self::IntCheckedSub,
         Self::IntCheckedMul,
+        Self::IntSaturatingAdd,
+        Self::IntSaturatingSub,
+        Self::IntSaturatingMul,
     ];
 
     /// The path of the module the builtin lives in.
@@ -527,7 +540,10 @@ impl Builtin {
             | Self::IntRotateRight
             | Self::IntCheckedAdd
             | Self::IntCheckedSub
-            | Self::IntCheckedMul => &["std", "int"],
+            | Self::IntCheckedMul
+            | Self::IntSaturatingAdd
+            | Self::IntSaturatingSub
+            | Self::IntSaturatingMul => &["std", "int"],
         }
     }
 
@@ -598,6 +614,9 @@ impl Builtin {
             Self::IntCheckedAdd => "checked_add",
             Self::IntCheckedSub => "checked_sub",
             Self::IntCheckedMul => "checked_mul",
+            Self::IntSaturatingAdd => "saturating_add",
+            Self::IntSaturatingSub => "saturating_sub",
+            Self::IntSaturatingMul => "saturating_mul",
         }
     }
 
@@ -676,6 +695,9 @@ impl Builtin {
             Self::IntCheckedAdd => "std::int::checked_add",
             Self::IntCheckedSub => "std::int::checked_sub",
             Self::IntCheckedMul => "std::int::checked_mul",
+            Self::IntSaturatingAdd => "std::int::saturating_add",
+            Self::IntSaturatingSub => "std::int::saturating_sub",
+            Self::IntSaturatingMul => "std::int::saturating_mul",
         }
     }
 
@@ -775,9 +797,12 @@ impl Builtin {
             Self::FloatSqrt => (&[("x", "Float")], "Float"),
             Self::BoxNew => (&[("value", "T")], "Box[T]"),
             Self::BoxGet | Self::BoxInto => (&[("b", "Box[T]")], "T"),
-            Self::IntWrappingAdd | Self::IntWrappingSub | Self::IntWrappingMul => {
-                (&[("a", "T"), ("b", "T")], "T")
-            }
+            Self::IntWrappingAdd
+            | Self::IntWrappingSub
+            | Self::IntWrappingMul
+            | Self::IntSaturatingAdd
+            | Self::IntSaturatingSub
+            | Self::IntSaturatingMul => (&[("a", "T"), ("b", "T")], "T"),
             Self::IntRotateLeft | Self::IntRotateRight => (&[("x", "T"), ("n", "N")], "T"),
             Self::IntCheckedAdd | Self::IntCheckedSub | Self::IntCheckedMul => {
                 (&[("a", "T"), ("b", "T")], "Option[T]")
@@ -866,7 +891,10 @@ impl Builtin {
             | Self::IntRotateRight
             | Self::IntCheckedAdd
             | Self::IntCheckedSub
-            | Self::IntCheckedMul => &[Take, Take],
+            | Self::IntCheckedMul
+            | Self::IntSaturatingAdd
+            | Self::IntSaturatingSub
+            | Self::IntSaturatingMul => &[Take, Take],
         }
     }
 }

@@ -196,8 +196,9 @@ different hardware, which is why ADR-0019 makes it trap. A rotation by `n + w`
 is the same rotation as by `n`.
 
 **`checked_add`/`checked_sub`/`checked_mul` → `Option[T]`** follow the same
-naming rule and land in Stage D. **`saturating_*`** is reserved by the rule but
-not landed, because nothing in the catalog, the examples, or the lab needs it.
+naming rule and land in Stage D. **`saturating_add`/`saturating_sub`/
+`saturating_mul` → `T`** follow it too and land in Stage E: the exact result
+clamped to `[T::MIN, T::MAX]`, never trapping.
 
 ### Semantics on each engine
 
@@ -227,8 +228,9 @@ not landed, because nothing in the catalog, the examples, or the lab needs it.
 ### Constant time
 
 - `T0020` gains an **explicit allowlist** of builtin callees. It holds exactly
-  these five. `checked_*` never joins it, since its `Option` must be branched on,
-  and `std::float::sqrt` stays refused.
+  these five and, since Stage E, the three `saturating_*` builtins: eight in
+  all. `checked_*` never joins it, since its `Option` must be branched on, and
+  `std::float::sqrt` stays refused.
 - `T0019` is extended to **refuse any shift whose amount is not an integer
   literal** (Finding 5). Its help text points at `rotate_left`/`rotate_right`.
 - ADR-0020's three links still hold, and the third is **hardware**, not the
@@ -277,6 +279,19 @@ retyped `U32` on the builtins.
 **Stage D — checked arithmetic.** Add `checked_add`/`checked_sub`/`checked_mul`
 and rewrite `std::str::parse_int` on them. Its doc stops telling callers to bound
 their input, and a spec pins `parse_int("99999999999999999999")` as an `Err`.
+
+**Stage E — saturating arithmetic.** Add `saturating_add`/`saturating_sub`/
+`saturating_mul`, `(take a: T, take b: T) -> T` for every integer type `T`,
+typed as `wrapping_*` is. The result is the exact mathematical result clamped
+to `[T::MIN, T::MAX]`: an unsigned `a - b` with `b > a` is `0`, and a signed
+overflow clamps toward the sign of the exact result, so a product is `MIN` when
+exactly one operand is negative and `MAX` otherwise. No input traps. They lower
+to new MIR ops, `BinOp::SaturatingAdd`/`SaturatingSub`/`SaturatingMul`, one
+`Rvalue::Binary` each as for `wrapping_*`, rather than to a branch on the
+Stage D predicates: MIR has no select, and a branch would rule out constant
+time. A three-way fixture probes every width's boundaries, and the
+constant-time disassembly test decides whether the three join `T0020`'s
+allowlist, all of them or none.
 
 ## Benchmark plan
 
@@ -383,6 +398,39 @@ Item 6, the interpreter (`tuo spec`, whole process, best of 5): `std::sha512`
 Q-0006 is marked resolved, and Constitution §24's example now reads
 `std::int::wrapping_add(a, b)`.
 
+**Stage E** (landed 2026-11-28). `std::int::saturating_add`/`saturating_sub`/
+`saturating_mul` return the exact result clamped to `[T::MIN, T::MAX]`, with
+the semantics above, and never trap. They are MIR's `BinOp::SaturatingAdd`/
+`SaturatingSub`/`SaturatingMul`, integer-only, not overflow predicates, and not
+counted as trapping by `dead_locals`. Each engine computes them as follows:
+
+- **Interpreter and constant folder**: add and sub clamp the exact `i128`
+  result. Mul clamps `i128::checked_mul`'s product, and when that overflows,
+  which only 64-bit operands can, it clamps by the operands' signs. Neither
+  panics on `U64::MAX * U64::MAX`, `I64::MIN * -1` or `I64::MIN * I64::MIN`.
+- **Cranelift**: the same `*_overflow` instruction the trapping operator guards
+  on, then a `select` between the wrapped result and a bound. The unsigned
+  bound is `MAX` for add and mul and `0` for sub. The signed bound is derived
+  without a branch: `MAX ^ s`, where `s` is the sign of `b` (add) or of `a ^ b`
+  (mul) smeared across the width by an arithmetic shift, and its complement
+  `MIN ^ s` for sub. Cranelift 0.124's `sadd_sat`/`uadd_sat` are not used,
+  because they accept SIMD vectors only, not scalars.
+- **LLVM**: add and sub are `llvm.sadd.sat`/`llvm.uadd.sat`/`llvm.ssub.sat`/
+  `llvm.usub.sat`. LLVM has no saturating multiply, so mul is
+  `llvm.smul.with.overflow`/`llvm.umul.with.overflow` plus a `select` against
+  the same bound as Cranelift's.
+
+`int_saturating` pins them three-way at `MIN` and `MAX` of all ten integer
+types, in each clamping direction and next to each boundary, together with
+`U64::MAX * U64::MAX`, `I64::MIN * -1`, `I64::MIN * I64::MIN`,
+`I64::MAX * -2` and `I8` `-128 * -1`.
+
+The constant-time outcome is **(a), all three join the allowlist**.
+`the_integer_builtins_compile_without_branches_on_both_backends` disassembles a
+marked `U64` use of each on both backends and finds no conditional branch and
+no trap edge: both lower the overflow flag to a conditional move (`cmov`), not
+a jump. That test stays as the proof, and `T0020` now allows eight builtins.
+
 ## Consequences
 
 - Modular arithmetic gets one name per operation at every width. The 64-bit
@@ -394,8 +442,8 @@ Q-0006 is marked resolved, and Constitution §24's example now reads
   `Array[Int]`), and `std::int::wrapping_add` works on `U32`. The first becomes an
   adapter over the second. Retiring it is a catalog decision for when the crypto
   modules move to `U32`.
-- Builtins are installed before user symbols, so this ADR's eight builtins shift
-  every user symbol id. Golden fixtures such as
+- Builtins are installed before user symbols, so this ADR's eight builtins
+  (eleven with Stage E) shift every user symbol id. Golden fixtures such as
   `tests/mir/opt/fixtures/fn_value.mir` and
   `benchmarks/runtime/results/example-report.json` must be re-blessed, after
   checking that the diff is pure renumbering. There is no ABI or grammar change.
@@ -406,7 +454,8 @@ Q-0006 is marked resolved, and Constitution §24's example now reads
 
 - **Any change to `+`.** It still traps (ADR-0026). These functions are the
   named exception §24 always promised.
-- **Saturating arithmetic.** Nothing calls it yet. The name is reserved.
+- **Saturating negation, shifts, or casts.** Stage E adds saturating add, sub
+  and mul only; `as` already saturates from a float.
 - **A 128-bit type or a widening multiply** (`mul_high`). Field arithmetic over
   64-bit limbs (radix 2^51) needs one. A radix-2^25.5 representation fits its
   products in `I64` without one.

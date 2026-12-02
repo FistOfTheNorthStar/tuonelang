@@ -1,0 +1,24 @@
+task = """
+Write a complete program in which Kruskal's algorithm checks Prim's. The \
+graph is `struct EdgeSet { n: Int, from: Array[Int], to: Array[Int], cost: Array[Int] }`. \
+Prim's side is a lazy heap of edge ids: \
+`heap_insert(mut heap: Array[Int], in cost: Array[Int], take edge: Int) -> ()`, \
+`heap_take(mut heap: Array[Int], in cost: Array[Int]) -> Int`, \
+`offer_edges(in g: EdgeSet, in inside: Array[Bool], mut heap: Array[Int], take v: Int) -> ()` \
+and `prim_total(in g: EdgeSet) -> Int`, grown from vertex 0. Kruskal's \
+side is `by_weight(in g: EdgeSet) -> Array[Int]` (an insertion sort of \
+edge ids), `find_root(mut up: Array[Int], take v: Int) -> Int` (path \
+halving) and `kruskal_total(in g: EdgeSet) -> Int` (union by size). Both \
+return -1 for zero vertices or a disconnected graph. \
+`grid(take side: Int) -> EdgeSet` builds a formula-weighted grid. The \
+specs assert the two totals are equal; `main` checks them on `grid(8)` \
+and on the CLRS graph and returns the CLRS weight 37, or 0 on a mismatch."""
+notes = """
+Kruskal is a second, unrelated route to the same number, so a spec of \
+the form `prim_total(g) == kruskal_total(g)` pins the answer on graphs \
+too big to work out by hand. Union-find mutates its `up` array through a \
+`mut` borrow on every lookup, which is why `find_root` takes it `mut` \
+even though it is a query."""
+run_exit = 37
+tier = "executable"
+difficulty = 4

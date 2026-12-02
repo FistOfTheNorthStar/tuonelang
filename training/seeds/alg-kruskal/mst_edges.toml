@@ -1,0 +1,23 @@
+task = """
+Write Kruskal's algorithm so that it reports the tree itself: \
+`mst_edges(take n: Int, in sources: Array[Int], in targets: Array[Int], \
+in weights: Array[Int]) -> Array[Int]` returns the indices of the edges of \
+a minimum spanning tree in the order Kruskal accepts them. Edge `i` is the \
+undirected edge `sources[i]`-`targets[i]` of weight `weights[i]` on the \
+vertices `0..n`, and equal weights are taken lowest index first. Order the \
+edges with a stable bottom-up merge sort, `sort_edges(in weights: \
+Array[Int]) -> Array[Int]`, and track components with union by size and \
+`find_root(mut parent: Array[Int], take v: Int) -> Int` doing full path \
+compression. On a disconnected graph return the minimum spanning forest's \
+edges (fewer than `n - 1`); on invalid input (`n <= 0`, arrays of unequal \
+length, or an endpoint outside `0..n`) return an empty array. `main` runs \
+the CLRS nine-vertex graph and exits with 10 * first index + last index."""
+notes = """
+The merge must take from the left run when the two weights are equal \
+(`<=`, not `<`); otherwise equal-weight edges swap places and the reported \
+tree changes even though its weight does not. `for s in sources` reads an \
+`in` array without copying it, which keeps the range checks short."""
+run_exit = 117
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core"]

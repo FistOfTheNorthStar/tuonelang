@@ -120,3 +120,70 @@ fn debug_requires_a_subcommand() {
         "bare `tuo debug` is a usage error"
     );
 }
+
+/// Write a one-file program calling `std::core::abs` by path, with no import
+/// and no copy of the module, and return its path.
+fn stdlib_program() -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("debug_commands");
+    std::fs::create_dir_all(&dir).expect("scratch dir is creatable");
+    let path = dir.join("calls_stdlib.tuo");
+    std::fs::write(
+        &path,
+        "fn main() -> Int {\n    std::core::abs(0 - 3) - 3\n}\n\nspec main {\n    then main() == 0;\n}\n",
+    )
+    .expect("write source");
+    path
+}
+
+#[test]
+fn debug_hir_loads_the_standard_library_but_shows_only_the_users_items() {
+    let path = stdlib_program();
+    let output = run(&["debug", "hir", path.to_str().expect("utf-8 path")]);
+    let stderr = String::from_utf8(output.stderr).expect("utf-8 diagnostics");
+    assert!(output.status.success(), "{stderr}");
+    assert!(!stderr.contains("R0002"), "{stderr}");
+    let stdout = String::from_utf8(output.stdout).expect("utf-8 dump");
+    assert!(stdout.contains("main"));
+    for library in ["signum", "clamp", "max"] {
+        assert!(!stdout.contains(library), "{library} shown:\n{stdout}");
+    }
+}
+
+#[test]
+fn debug_mir_shows_the_library_functions_the_program_reaches() {
+    let path = stdlib_program();
+    let path = path.to_str().expect("utf-8 path");
+    let output = run(&["debug", "mir", path]);
+    let stderr = String::from_utf8(output.stderr).expect("utf-8 diagnostics");
+    assert!(output.status.success(), "{stderr}");
+    assert!(!stderr.contains("R0002"), "{stderr}");
+    let stdout = String::from_utf8(output.stdout).expect("utf-8 dump");
+    assert!(stdout.contains("fn main("));
+    assert!(stdout.contains("fn abs("), "the reached library function");
+    assert!(
+        !stdout.contains("fn signum("),
+        "an unreached one:\n{stdout}"
+    );
+
+    let optimized = run(&["debug", "mir", "--opt", path]);
+    assert!(
+        optimized.status.success(),
+        "{}",
+        String::from_utf8_lossy(&optimized.stderr)
+    );
+
+    let filtered = run(&["debug", "mir", path, "main"]);
+    assert!(filtered.status.success());
+    let stdout = String::from_utf8(filtered.stdout).expect("utf-8 dump");
+    assert!(stdout.contains("fn main("));
+    assert!(!stdout.contains("fn abs("), "the filter keeps only `main`");
+}
+
+#[test]
+fn debug_ast_covers_only_the_users_file() {
+    let path = stdlib_program();
+    let output = run(&["debug", "ast", path.to_str().expect("utf-8 path")]);
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).expect("utf-8 dump");
+    assert!(!stdout.contains("signum"), "no library item:\n{stdout}");
+}

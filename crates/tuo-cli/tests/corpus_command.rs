@@ -223,3 +223,56 @@ fn validate_handles_a_repository_level_change_across_files() {
     assert_eq!(item["admitted"], Value::Bool(true));
     assert_eq!(item["metadata"]["complexity"]["specs"], 1);
 }
+
+/// A one-file program calling the standard library by path, with no import
+/// and no copy of the module (ADR-0038).
+const CALLS_STDLIB: &str = "\
+fn main() -> Int {
+    std::core::abs(0 - 3) - 3
+}
+
+spec main {
+    then main() == 0;
+}
+";
+
+#[test]
+fn validate_loads_the_standard_library_and_records_only_the_users_file() {
+    let dir = scratch("stdlib");
+    let file = write(&dir, "main.tuo", CALLS_STDLIB);
+    let output = run(&[
+        "--message-format=json",
+        "corpus",
+        "validate",
+        file.to_str().unwrap(),
+    ]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "validate failed:\nstdout:\n{stdout}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let events = serde_json::from_str::<Value>(&stdout).expect("one JSON envelope");
+    let item = events["events"]
+        .as_array()
+        .and_then(|events| events.iter().find(|event| event["event"] == "item"))
+        .expect("an item event")
+        .clone();
+    assert_eq!(item["admitted"], Value::Bool(true));
+    assert_eq!(item["category"], "correct");
+    let metadata = &item["metadata"];
+    let validation = metadata["validation"].as_object().expect("stages");
+    for (stage, status) in validation {
+        assert_eq!(status, "passed", "stage {stage}: {metadata}");
+    }
+    // The facts are the user's file alone, not the loaded `std::core`.
+    let complexity = &metadata["complexity"];
+    assert_eq!(complexity["bytes"], CALLS_STDLIB.len());
+    assert_eq!(complexity["specs"], 1);
+    assert_eq!(complexity["items"], 2, "`main` and its spec: {complexity}");
+    let features = metadata["features"].as_array().expect("features array");
+    assert!(
+        !features.iter().any(|feature| feature == "multi_module"),
+        "{features:?}"
+    );
+}
