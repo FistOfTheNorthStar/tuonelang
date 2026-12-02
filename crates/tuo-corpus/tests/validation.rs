@@ -268,3 +268,33 @@ fn every_category_has_a_stable_id() {
     unique.dedup();
     assert_eq!(ids.len(), unique.len(), "category ids must be unique");
 }
+
+/// A one-file program calling the standard library by path, with no import
+/// and no copy of the module (ADR-0038).
+const CALLS_STDLIB: &str = "\
+fn main() -> Int {
+    std::core::abs(0 - 3) - 3
+}
+
+spec main {
+    then main() == 0;
+}
+";
+
+#[test]
+fn admission_loads_the_standard_library_but_records_only_the_users_file() {
+    let candidate = Candidate::single(Category::Correct, Origin::Human, "main.tuo", CALLS_STDLIB);
+    let entry = admit(&candidate, Config::default(), None).expect("admitted");
+    assert!(entry.report.is_clean(), "{:?}", entry.report.diagnostics);
+    assert_eq!(entry.report.results.specs, StageStatus::Passed);
+    // Bytes, lines, items, specs and features cover `main.tuo` alone.
+    let complexity = entry.metadata.complexity;
+    assert_eq!(complexity.bytes, CALLS_STDLIB.len());
+    assert_eq!(complexity.lines, 6);
+    assert_eq!(complexity.items, 2, "`main` and its spec");
+    assert_eq!(complexity.specs, 1);
+    assert!(!entry.metadata.features.contains(Feature::MultiModule));
+    assert_eq!(complexity.features, entry.metadata.features.len());
+    // The stored entry is the user's file, canonical, and nothing else.
+    assert_eq!(entry.files, vec![SourceFile::new("main.tuo", CALLS_STDLIB)]);
+}

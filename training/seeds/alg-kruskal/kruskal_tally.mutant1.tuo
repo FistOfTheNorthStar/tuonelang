@@ -1,0 +1,200 @@
+module app;
+
+/// The operation counts of one Kruskal run: weight comparisons made by the
+/// sort, edges examined by the scan, unions performed, and parent links
+/// followed by all the root lookups.
+struct Tally {
+    comparisons: Int,
+    examined: Int,
+    unions: Int,
+    hops: Int,
+}
+
+/// The largest `k` with `2^k <= n`, for `n >= 1`.
+fn log2_floor(take n: Int) -> Int {
+    var k = 0;
+    var p = 1;
+    while p * 2 <= n {
+        p = p * 2;
+        k = k + 1;
+    }
+    k
+}
+
+/// Sorts the edge indices by weight in place with an insertion sort
+/// (stable) and returns how many weight comparisons it made.
+fn counted_sort(mut order: Array[Int], in weights: Array[Int]) -> Int {
+    var comparisons = 0;
+    var i = 1;
+    while i < std::array::len(order) {
+        let moving = order[i];
+        var j = i;
+        while j > 0 {
+            comparisons = comparisons + 1;
+            if weights[order[j - 1]] <= weights[moving] {
+                break;
+            }
+            order[j] = order[j - 1];
+            j = j - 1;
+        }
+        order[j] = moving;
+        i = i + 1;
+    }
+    comparisons
+}
+
+/// The number of parent links between `v` and its root.
+fn depth(in parent: Array[Int], take v: Int) -> Int {
+    var x = v;
+    var steps = 0;
+    while parent[x] != x {
+        x = parent[x];
+        steps = steps + 1;
+    }
+    steps
+}
+
+/// The root of `v`, the end of the parent links `depth` counts.
+fn base(in parent: Array[Int], take v: Int) -> Int {
+    var x = v;
+    while parent[x] != x {
+        x = parent[x];
+    }
+    x
+}
+
+/// Kruskal's algorithm instrumented with operation counts, for the minimum
+/// spanning tree of the undirected graph on `0..n` with edge `i` joining
+/// `sources[i]` and `targets[i]` at weight `weights[i]`. Union by size and
+/// no path compression keep every lookup within `log2_floor(n)` hops, and
+/// the scan stops as soon as `n - 1` unions are done. Invalid input
+/// (`n <= 0`, unequal lengths, an endpoint outside `0..n`) gives every
+/// count -1.
+///
+/// Running time: O(E^2) for the insertion sort, then O(E log V) for the
+/// scan. Loop invariant: `unions` accepted edges form a forest, every tree
+/// of size s has height at most log2(s), and `examined` counts the edges
+/// taken from the sorted order so far, never more than E.
+fn kruskal_tally(take n: Int, in sources: Array[Int], in targets: Array[Int], in weights: Array[Int]) -> Tally {
+    let m = std::array::len(weights);
+    let refused = Tally { comparisons: -1, examined: -1, unions: -1, hops: -1 };
+    if n <= 0 || std::array::len(sources) != m || std::array::len(targets) != m {
+        return refused;
+    }
+    var order: Array[Int] = [];
+    var i = 0;
+    while i < m {
+        if sources[i] < 0 || sources[i] >= n || targets[i] < 0 || targets[i] >= n {
+            return refused;
+        }
+        std::array::push(order, i);
+        i = i + 1;
+    }
+    let comparisons = counted_sort(order, weights);
+    var parent: Array[Int] = [];
+    while std::array::len(parent) < n {
+        std::array::push(parent, std::array::len(parent));
+    }
+    var size = std::array::filled(n, 1);
+    var examined = 0;
+    var unions = 0;
+    var hops = 0;
+    while examined < m {
+        let e = order[examined];
+        examined = examined + 1;
+        hops = hops + depth(parent, sources[e]) + depth(parent, targets[e]);
+        let a = base(parent, sources[e]);
+        let b = base(parent, targets[e]);
+        if a != b {
+            if size[a] < size[b] {
+                parent[a] = b;
+                size[b] = size[b] + size[a];
+            } else {
+                parent[b] = a;
+                size[a] = size[a] + size[b];
+            }
+            unions = unions + 1;
+        }
+    }
+    Tally { comparisons, examined, unions, hops }
+}
+
+/// Whether a tally respects the known bounds for a graph with `n` vertices
+/// and `m` edges: at most m(m - 1)/2 comparisons, at most `m` edges
+/// examined, at most `n - 1` unions, and at most `2 * log2_floor(n)` hops
+/// per examined edge.
+fn within_bounds(in t: Tally, take n: Int, take m: Int) -> Bool {
+    t.comparisons <= m * (m - 1) / 2 && t.examined <= m && t.unions <= n - 1 && t.hops <= 2 * log2_floor(n) * t.examined
+}
+
+spec kruskal_tally {
+    when let clrs = kruskal_tally(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]);
+    when let tree = kruskal_tally(5, [0, 1, 1, 3], [1, 2, 3, 4], [3, 5, 2, 6]);
+    when let flat = kruskal_tally(4, [0, 0, 0, 1, 1, 2], [1, 2, 3, 2, 3, 3], [5, 5, 5, 5, 5, 5]);
+    then clrs.examined == 11;
+    then clrs.unions == 8;
+    then within_bounds(clrs, 9, 14);
+    then tree.examined == 4;
+    then tree.unions == 4;
+    then within_bounds(tree, 5, 4);
+    then flat.examined == 3;
+    then flat.unions == 3;
+    then flat.comparisons == 5;
+    then within_bounds(flat, 4, 6);
+}
+
+spec "kruskal_tally boundaries" {
+    then kruskal_tally(1, [], [], []).examined == 0;
+    then kruskal_tally(1, [], [], []).comparisons == 0;
+    then kruskal_tally(3, [0], [1], [2]).unions == 1;
+    then kruskal_tally(3, [0], [1], [2]).examined == 1;
+    then kruskal_tally(0, [], [], []).examined == -1;
+    then kruskal_tally(2, [0], [1], [1, 1]).unions == -1;
+    then kruskal_tally(2, [0], [4], [1]).hops == -1;
+}
+
+spec log2_floor {
+    then log2_floor(1) == 0;
+    then log2_floor(8) == 3;
+    then log2_floor(9) == 3;
+}
+
+spec counted_sort {
+    when var order: Array[Int] = [0, 1, 2, 3];
+    when let made = counted_sort(order, [4, 3, 2, 1]);
+    then made == 6;
+    then order[0] == 3;
+    then order[3] == 0;
+}
+
+spec depth {
+    then depth([0, 0, 1, 2], 3) == 3;
+    then depth([0, 0, 1, 2], 0) == 0;
+}
+
+spec base {
+    then base([0, 0, 1, 2], 3) == 0;
+    then base([1, 1], 0) == 1;
+}
+
+spec within_bounds {
+    then within_bounds(Tally { comparisons: 6, examined: 4, unions: 3, hops: 8 }, 4, 4);
+    then !within_bounds(Tally { comparisons: 7, examined: 4, unions: 3, hops: 0 }, 4, 4);
+    then !within_bounds(Tally { comparisons: 0, examined: 5, unions: 3, hops: 0 }, 4, 4);
+    then !within_bounds(Tally { comparisons: 0, examined: 4, unions: 3, hops: 17 }, 4, 4);
+}
+
+/// Runs the instrumented Kruskal on the CLRS example; the exit status is
+/// the number of edges it examined, 11, or 0 if a bound is broken.
+fn main() -> Int {
+    let t = kruskal_tally(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]);
+    if within_bounds(t, 9, 14) {
+        t.examined
+    } else {
+        0
+    }
+}
+
+spec main {
+    then main() == 11;
+}

@@ -1390,6 +1390,7 @@ dependencies = [
  "tuo-resolve",
  "tuo-source",
  "tuo-spec",
+ "tuo-stdlib",
 ]
 
 [[package]]

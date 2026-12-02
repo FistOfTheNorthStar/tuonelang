@@ -1,0 +1,24 @@
+task = """
+Instrument a lazy-deletion Prim's algorithm so its specs can check the \
+work it does against its bound. The graph is \
+`struct Adj { start: Array[Int], cells: Array[Int] }`, where \
+`cells[start[v]]` is the degree of `v` followed by (neighbour, weight) \
+pairs, built by \
+`interleave(take n: Int, in us: Array[Int], in vs: Array[Int], in ws: Array[Int]) -> Adj`. \
+Heap entries are single words from `pack(take key: Int, take vertex: Int) -> Int` \
+(`key * 1024 + vertex`, for non-negative weights), kept by \
+`heap_add(mut h: Array[Int], take x: Int) -> ()` and \
+`heap_min_out(mut h: Array[Int]) -> Int`. \
+`prim_counted(in g: Adj, take root: Int) -> Tally` returns \
+`struct Tally { weight: Int, pushes: Int, pops: Int, scans: Int }`, with \
+`weight` -1 for a bad root, an empty graph, 1024 or more vertices, or a \
+disconnected graph. `within_bound(in t: Tally, take edges: Int) -> Bool` \
+checks at most E + 1 pushes, one pop per push and at most 2E scans."""
+notes = """
+Counters live in a returned struct whose fields are assigned in place \
+(`t.pushes = t.pushes + 1`) on a `var` binding, so the algorithm stays \
+pure and its specs can compare each count as a scalar. Packing a \
+(key, vertex) pair into one `Int` lets the heap be a plain \
+`Array[Int]` with indexed writes."""
+tier = "executable"
+difficulty = 4

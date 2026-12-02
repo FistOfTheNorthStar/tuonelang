@@ -1,0 +1,21 @@
+task = """
+Express Prim's minimum spanning tree algorithm recursively over a boxed \
+linked list of edges. Declare \
+`struct EdgeNode { u: Int, v: Int, w: Int, rest: Option[Box[EdgeNode]] }`, \
+`struct Graph { n: Int, edges: Option[Box[EdgeNode]] }` and \
+`struct Pick { w: Int, vertex: Int }` (a negative `vertex` is no pick). \
+Write `cons(take u: Int, take v: Int, take w: Int, take rest: Option[Box[EdgeNode]]) -> Option[Box[EdgeNode]]`, \
+`cheapest_from(in node: EdgeNode, in inside: Array[Bool]) -> Pick` (the \
+lightest edge from here to the end of the list with exactly one end \
+inside), `grow(in g: Graph, mut inside: Array[Bool], take remaining: Int) -> Int` \
+(one vertex per recursive call, -1 when stuck) and \
+`prim_rec(in g: Graph) -> Int`, starting from vertex 0. `prim_rec` \
+returns -1 for a graph with no vertices or one that is disconnected."""
+notes = """
+A recursive struct needs an indirection, so the list's tail is \
+`Option[Box[EdgeNode]]`. Walking it never moves a node: matching \
+`node.rest` through an `in` parameter lends the box, and \
+`std::boxed::get(value)` passed to an `in` parameter lends the pointee \
+without copying it."""
+tier = "executable"
+difficulty = 4

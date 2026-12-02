@@ -1,0 +1,21 @@
+task = """
+Implement Prim's algorithm with an enum as its key type so that no \
+weight has to be reserved as "infinity" and negative weights work. \
+Declare `enum Reach { Unreached, Via { w: Int } }` and use an \
+`Array[Reach]` both for the `n` x `n` adjacency matrix and for the keys. \
+Write `join(mut cells: Array[Reach], take n: Int, take u: Int, take v: Int, take w: Int) -> ()`, \
+`improves(in current: Reach, take w: Int) -> Bool`, \
+`weight_or(in r: Reach, take fallback: Int) -> Int`, \
+`closest(in key: Array[Reach], in done: Array[Bool]) -> Int` (-1 when no \
+unfinished vertex is reached) and \
+`prim_reach(in cells: Array[Reach], take n: Int) -> Option[Int]`, growing \
+from vertex 0. It is `None` when `n` is below 1, the matrix length is \
+not `n * n`, or the graph is disconnected."""
+notes = """
+An `Array` element cannot be an `Option`, but it can be a user enum, so \
+"no edge" and "no key yet" are the unit variant `Reach::Unreached` and a \
+weight is the named-field variant `Reach::Via { w }`. Every read of a \
+key is a `match` with one arm per variant, so the "no key yet" case can \
+never be forgotten the way a sentinel comparison can."""
+tier = "executable"
+difficulty = 3

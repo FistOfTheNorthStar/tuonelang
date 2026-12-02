@@ -1,0 +1,208 @@
+module app;
+
+/// An undirected weighted graph in compressed sparse row form: the arcs
+/// leaving vertex `v` are the slots `offsets[v]..offsets[v + 1]` of
+/// `targets` and `weights`, and each edge is stored once per direction.
+struct WeightedGraph {
+    offsets: Array[Int],
+    targets: Array[Int],
+    weights: Array[Int],
+}
+
+/// A binary min-heap of (key, vertex) pairs held in two parallel arrays.
+struct MinHeap {
+    keys: Array[Int],
+    verts: Array[Int],
+}
+
+/// Builds the CSR graph on `n` vertices from the undirected edges
+/// `us[e]`-`vs[e]` of weight `ws[e]`, by counting degrees first.
+fn from_edges(take n: Int, in us: Array[Int], in vs: Array[Int], in ws: Array[Int]) -> WeightedGraph {
+    var offsets = std::array::filled(n + 1, 0);
+    var e = 0;
+    while e < std::array::len(us) {
+        offsets[us[e] + 1] = offsets[us[e] + 1] + 1;
+        offsets[vs[e] + 1] = offsets[vs[e] + 1] + 1;
+        e = e + 1;
+    }
+    var v = 0;
+    while v < n {
+        offsets[v + 1] = offsets[v + 1] + offsets[v];
+        v = v + 1;
+    }
+    var used = std::array::filled(n, 0);
+    var targets = std::array::filled(offsets[n], 0);
+    var weights = std::array::filled(offsets[n], 0);
+    e = 0;
+    while e < std::array::len(us) {
+        let a = us[e];
+        let b = vs[e];
+        let slot_a = offsets[a] + used[a];
+        targets[slot_a] = b;
+        weights[slot_a] = ws[e];
+        used[a] = used[a] + 1;
+        let slot_b = offsets[b] + used[b];
+        targets[slot_b] = a;
+        weights[slot_b] = ws[e];
+        used[b] = used[b] + 1;
+        e = e + 1;
+    }
+    WeightedGraph { offsets: offsets, targets: targets, weights: weights }
+}
+
+/// Exchanges the heap entries at positions `i` and `j`.
+fn swap_entries(mut h: MinHeap, take i: Int, take j: Int) -> () {
+    let key = h.keys[i];
+    let vert = h.verts[i];
+    h.keys[i] = h.keys[j];
+    h.verts[i] = h.verts[j];
+    h.keys[j] = key;
+    h.verts[j] = vert;
+}
+
+/// Adds `vertex` with priority `key`, sifting it up past every parent
+/// with a larger key.
+fn heap_push(mut h: MinHeap, take key: Int, take vertex: Int) -> () {
+    std::array::push(h.keys, key);
+    std::array::push(h.verts, vertex);
+    var i = std::array::len(h.keys) - 1;
+    while i > 0 && h.keys[(i - 1) / 2] > h.keys[i] {
+        swap_entries(h, i, (i - 1) / 2);
+        i = (i - 1) / 2;
+    }
+}
+
+/// Removes the entry at the top of a non-empty heap: the last entry takes
+/// its place and sifts down below every smaller child.
+fn heap_remove_top(mut h: MinHeap) -> () {
+    let size = std::array::len(h.keys) - 1;
+    swap_entries(h, 0, size);
+    let dropped_key = std::array::pop(h.keys);
+    let dropped_vert = std::array::pop(h.verts);
+    var i = 0;
+    loop {
+        let left = 2 * i + 1;
+        if left >= size {
+            break;
+        }
+        var child = left;
+        if left + 1 < size && h.keys[left + 1] < h.keys[left] {
+            child = left + 1;
+        }
+        if h.keys[i] <= h.keys[child] {
+            break;
+        }
+        swap_entries(h, i, child);
+        i = child;
+    }
+}
+
+/// The total weight of a minimum spanning tree of `g` grown from `root`,
+/// or -1 when the graph is empty, `root` is not a vertex, or some vertex
+/// cannot be reached. Lazy deletion: a vertex may sit in the heap several
+/// times, and every entry popped after its vertex joined is skipped.
+/// Time O(E log E): each arc is pushed at most once. Loop invariant: the
+/// `in_tree` vertices form a minimum spanning tree of themselves whose
+/// weight is `total`, and the heap holds an entry for every arc leaving
+/// that tree.
+fn prim(in g: WeightedGraph, take root: Int) -> Int {
+    let n = std::array::len(g.offsets) - 1;
+    if n <= 0 || root < 0 || root >= n {
+        return 0 - 1;
+    }
+    var in_tree = std::array::filled(n, false);
+    var heap = MinHeap { keys: [], verts: [] };
+    heap_push(heap, 0, root);
+    var total = 0;
+    var joined = 0;
+    while std::array::len(heap.keys) > 0 {
+        let key = heap.keys[0];
+        let u = heap.verts[0];
+        heap_remove_top(heap);
+        in_tree[u] = true;
+        total = total + key;
+        joined = joined + 1;
+        var arc = g.offsets[u];
+        while arc < g.offsets[u + 1] {
+            if !in_tree[g.targets[arc]] {
+                heap_push(heap, g.weights[arc], g.targets[arc]);
+            }
+            arc = arc + 1;
+        }
+    }
+    if joined < n {
+        return 0 - 1;
+    }
+    total
+}
+
+spec prim {
+    when let clrs = from_edges(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]);
+    then prim(clrs, 0) == 37;
+    then prim(clrs, 4) == 37;
+    then prim(clrs, 8) == 37;
+    when let square = from_edges(4, [0, 1, 2, 3, 0], [1, 2, 3, 0, 2], [1, 2, 3, 4, 5]);
+    then prim(square, 2) == 6;
+}
+
+spec "prim on boundary graphs" {
+    when let single = from_edges(1, [], [], []);
+    then prim(single, 0) == 0;
+    when let pair = from_edges(2, [0], [1], [9]);
+    then prim(pair, 0) == 9;
+    then prim(pair, 1) == 9;
+    when let doubled = from_edges(2, [0, 1], [1, 0], [9, 3]);
+    then prim(doubled, 0) == 3;
+    when let apart = from_edges(3, [0], [1], [5]);
+    then prim(apart, 0) == 0 - 1;
+    then prim(single, 1) == 0 - 1;
+    then prim(single, 0 - 1) == 0 - 1;
+    when let empty = from_edges(0, [], [], []);
+    then prim(empty, 0) == 0 - 1;
+}
+
+spec from_edges {
+    when let g = from_edges(3, [0, 1], [1, 2], [5, 6]);
+    then std::array::len(g.offsets) == 4;
+    then g.offsets[1] == 1;
+    then g.offsets[2] == 3;
+    then g.targets[0] == 1;
+    then g.weights[2] == 6;
+}
+
+spec swap_entries {
+    when var h = MinHeap { keys: [1, 2], verts: [7, 8] };
+    when swap_entries(h, 0, 1);
+    then h.keys[0] == 2;
+    then h.verts[0] == 8;
+    then h.verts[1] == 7;
+}
+
+spec heap_push {
+    when var h = MinHeap { keys: [], verts: [] };
+    when heap_push(h, 5, 1);
+    when heap_push(h, 3, 2);
+    when heap_push(h, 4, 3);
+    when heap_push(h, 1, 4);
+    then std::array::len(h.keys) == 4;
+    then h.keys[0] == 1;
+    then h.verts[0] == 4;
+}
+
+spec heap_remove_top {
+    when var h = MinHeap { keys: [], verts: [] };
+    when heap_push(h, 5, 1);
+    when heap_push(h, 3, 2);
+    when heap_push(h, 4, 3);
+    when heap_remove_top(h);
+    then std::array::len(h.keys) == 2;
+    then h.verts[0] == 3;
+    when heap_remove_top(h);
+    then h.verts[0] == 1;
+}
+
+/// Exits with the tree weight of the CLRS example graph, 37.
+fn main() -> Int {
+    let clrs = from_edges(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]);
+    prim(clrs, 0)
+}

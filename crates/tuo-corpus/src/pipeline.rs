@@ -124,10 +124,30 @@ pub struct Config {
 /// recorded as [`StageStatus::Skipped`]. Native execution runs only when the
 /// semantic stages all passed (validating a broken program natively is
 /// meaningless) and a [`NativeExecutor`] was supplied; otherwise it is skipped.
+///
+/// Every source is the user's; see [`validate_scoped`] for a program that
+/// carries standard-library modules beside them.
 #[must_use]
 pub fn validate(
     map: &SourceMap,
     sources: &[SourceId],
+    config: Config,
+    native: Option<&dyn NativeExecutor>,
+) -> ValidationReport {
+    validate_scoped(map, sources, sources, config, native)
+}
+
+/// [`validate`] the program formed by `sources`, of which only `scope` are the
+/// user's files; the rest are standard-library modules loaded beside them
+/// (ADR-0038). The whole program is resolved, checked, MIR-verified and run
+/// natively, but only the `scope` files are format-checked, counted into the
+/// facts, and have their specs run: a library module is not the candidate's
+/// text, and its own specs and declarations say nothing about it.
+#[must_use]
+pub fn validate_scoped(
+    map: &SourceMap,
+    sources: &[SourceId],
+    scope: &[SourceId],
     config: Config,
     native: Option<&dyn NativeExecutor>,
 ) -> ValidationReport {
@@ -136,7 +156,7 @@ pub fn validate(
 
     // Stage 1: format. A corpus program has one canonical representation; a file
     // is well-formatted when the formatter leaves it unchanged (`fmt --check`).
-    let canonical_source = format_stage(map, sources, &mut results);
+    let canonical_source = format_stage(map, scope, &mut results);
     if results.format == StageStatus::Failed {
         return report(results, diagnostics, canonical_source, None, false);
     }
@@ -151,7 +171,7 @@ pub fn validate(
         return report(results, diagnostics, canonical_source, None, false);
     }
 
-    let facts = extract_facts(map, sources, &check.resolution);
+    let facts = extract_facts(map, scope, &check.resolution);
     let has_native_entry = facts.has_native_entry;
 
     // Stage 6: MIR verify. Lower the accepted program and run the mandatory
@@ -170,7 +190,7 @@ pub fn validate(
     // Stage 7: specs/tests. Run every colocated spec through the reference
     // interpreter; any failure fails the stage. A program with no specs passes
     // this stage vacuously (there is nothing to falsify).
-    results.specs = specs_stage(map, sources, config.limits, &mut diagnostics);
+    results.specs = specs_stage(map, sources, scope, config.limits, &mut diagnostics);
     if results.specs == StageStatus::Failed {
         return report(
             results,
@@ -319,17 +339,18 @@ fn mir_verify_stage(
     }
 }
 
-/// Run every colocated spec; fail the stage on any spec failure. A front-end
-/// re-check inside the runner should not fire (the program already checked), but
-/// if it somehow does, that is a failure. Spec failures are surfaced as
-/// specification diagnostics appended to the report.
+/// Run every colocated spec written in `scope`; fail the stage on any spec
+/// failure. A front-end re-check inside the runner should not fire (the
+/// program already checked), but if it somehow does, that is a failure. Spec
+/// failures are surfaced as specification diagnostics appended to the report.
 fn specs_stage(
     map: &SourceMap,
     sources: &[SourceId],
+    scope: &[SourceId],
     limits: Limits,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> StageStatus {
-    match tuo_spec::run(map, sources, &Selection::All, limits) {
+    match tuo_spec::run_scoped(map, sources, scope, &Selection::All, limits) {
         RunOutcome::NotChecked(mut problems) => {
             // The program checked a moment ago; a NotChecked here is unexpected.
             diagnostics.append(&mut problems);

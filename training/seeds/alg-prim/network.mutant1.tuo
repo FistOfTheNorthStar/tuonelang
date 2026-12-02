@@ -1,0 +1,381 @@
+module app;
+
+const NONE: Int = 0 - 1;
+
+/// An undirected graph on `n` vertices: edge `e` joins `a[e]` and `b[e]`
+/// at weight `w[e]`.
+struct Net {
+    n: Int,
+    a: Array[Int],
+    b: Array[Int],
+    w: Array[Int],
+}
+
+/// For each vertex `v`, the ids of the edges touching it are
+/// `ids[first[v]..first[v + 1]]`.
+struct Incidence {
+    first: Array[Int],
+    ids: Array[Int],
+}
+
+/// The next state of a 31-bit linear congruential generator.
+fn lcg_next(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// A connected test network on `n` vertices drawn from `seed`: the path
+/// 0-1-...-(n-1) plus about a quarter of the other pairs, each edge
+/// weighted 1 to 20.
+fn random_net(take n: Int, take seed: Int) -> Net {
+    var g = Net { n: n, a: [], b: [], w: [] };
+    var state = seed;
+    var u = 0;
+    while u < n {
+        var v = u + 1;
+        while v < n {
+            state = lcg_next(state);
+            if v == u + 1 || state % 4 == 0 {
+                state = lcg_next(state);
+                std::array::push(g.a, u);
+                std::array::push(g.b, v);
+                std::array::push(g.w, state / 65536 % 20 + 1);
+            }
+            v = v + 1;
+        }
+        u = u + 1;
+    }
+    g
+}
+
+/// The incidence lists of `g`, built by counting degrees.
+fn incidence(in g: Net) -> Incidence {
+    var first = std::array::filled(g.n + 1, 0);
+    for x in g.a {
+        first[x + 1] = first[x + 1] + 1;
+    }
+    for y in g.b {
+        first[y + 1] = first[y + 1] + 1;
+    }
+    var v = 0;
+    while v < g.n {
+        first[v + 1] = first[v + 1] + first[v];
+        v = v + 1;
+    }
+    var cursor = std::array::filled(g.n, 0);
+    v = 0;
+    while v < g.n {
+        cursor[v] = first[v];
+        v = v + 1;
+    }
+    var ids = std::array::filled(2 * std::array::len(g.w), 0);
+    var e = 0;
+    while e < std::array::len(g.w) {
+        ids[cursor[g.a[e]]] = e;
+        cursor[g.a[e]] = cursor[g.a[e]] + 1;
+        ids[cursor[g.b[e]]] = e;
+        cursor[g.b[e]] = cursor[g.b[e]] + 1;
+        e = e + 1;
+    }
+    Incidence { first: first, ids: ids }
+}
+
+/// Pushes `item` with key `k` onto a 4-ary min-heap kept in `keys` and
+/// `items`; the parent of slot `i` is slot `(i - 1) / 4`.
+fn quad_push(mut keys: Array[Int], mut items: Array[Int], take k: Int, take item: Int) -> () {
+    std::array::push(keys, k);
+    std::array::push(items, item);
+    var i = std::array::len(keys) - 1;
+    while i > 0 && keys[(i - 1) / 4] > k {
+        keys[i] = keys[(i - 1) / 4];
+        items[i] = items[(i - 1) / 4];
+        i = (i - 1) / 4;
+    }
+    keys[i] = k;
+    items[i] = item;
+}
+
+/// Pops the item with the smallest key from a non-empty 4-ary heap.
+fn quad_pop(mut keys: Array[Int], mut items: Array[Int]) -> Int {
+    let top = items[0];
+    let size = std::array::len(keys) - 1;
+    let k = keys[size];
+    let item = items[size];
+    let dropped_key = std::array::pop(keys);
+    let dropped_item = std::array::pop(items);
+    if size == 0 {
+        return top;
+    }
+    var i = 0;
+    loop {
+        var best = NONE;
+        var c = 4 * i + 1;
+        while c <= 4 * i + 4 && c < size {
+            if best == NONE || keys[c] > keys[best] {
+                best = c;
+            }
+            c = c + 1;
+        }
+        if best == NONE || keys[best] >= k {
+            break;
+        }
+        keys[i] = keys[best];
+        items[i] = items[best];
+        i = best;
+    }
+    keys[i] = k;
+    items[i] = item;
+    top
+}
+
+/// The parent array of a minimum spanning tree of `g` rooted at 0, by
+/// Prim's algorithm over a lazy 4-ary heap of edge ids: an edge whose two
+/// ends have both joined is dropped when popped. The root and unreachable
+/// vertices hold `NONE`. Time O(E log E). Loop invariant: the `inside`
+/// vertices and their parent links form a minimum spanning tree of
+/// themselves, and every edge leaving them is in the heap.
+fn prim_tree(in g: Net, in inc: Incidence) -> Array[Int] {
+    var parent = std::array::filled(g.n, NONE);
+    if g.n == 0 {
+        return parent;
+    }
+    var inside = std::array::filled(g.n, false);
+    var keys: Array[Int] = [];
+    var items: Array[Int] = [];
+    var fresh = 0;
+    loop {
+        inside[fresh] = true;
+        var s = inc.first[fresh];
+        while s < inc.first[fresh + 1] {
+            let e = inc.ids[s];
+            if !inside[g.a[e]] || !inside[g.b[e]] {
+                quad_push(keys, items, g.w[e], e);
+            }
+            s = s + 1;
+        }
+        fresh = NONE;
+        while fresh == NONE && std::array::len(items) > 0 {
+            let e = quad_pop(keys, items);
+            if !inside[g.a[e]] {
+                fresh = g.a[e];
+                parent[fresh] = g.b[e];
+            } else if !inside[g.b[e]] {
+                fresh = g.b[e];
+                parent[fresh] = g.a[e];
+            }
+        }
+        if fresh == NONE {
+            break;
+        }
+    }
+    parent
+}
+
+/// The lightest edge between `u` and `v`, or `NONE`.
+fn lightest(in g: Net, take u: Int, take v: Int) -> Int {
+    var best = NONE;
+    var e = 0;
+    while e < std::array::len(g.w) {
+        if (g.a[e] == u && g.b[e] == v || g.a[e] == v && g.b[e] == u) && (best == NONE || g.w[e] < best) {
+            best = g.w[e];
+        }
+        e = e + 1;
+    }
+    best
+}
+
+/// The total weight of the tree `parent`, or `NONE` when a parent link
+/// is not an edge of `g`.
+fn tree_weight(in g: Net, in parent: Array[Int]) -> Int {
+    var sum = 0;
+    var v = 0;
+    while v < g.n {
+        if parent[v] != NONE {
+            let w = lightest(g, v, parent[v]);
+            if w == NONE {
+                return NONE;
+            }
+            sum = sum + w;
+        }
+        v = v + 1;
+    }
+    sum
+}
+
+/// Marks the vertices whose parent chain passes through `top` (`top`
+/// included) within `n` steps.
+fn subtree_mask(in parent: Array[Int], take top: Int) -> Array[Bool] {
+    let n = std::array::len(parent);
+    var mask = std::array::filled(n, false);
+    var v = 0;
+    while v < n {
+        var at = v;
+        var steps = 0;
+        while at != NONE && at != top && steps < n {
+            at = parent[at];
+            steps = steps + 1;
+        }
+        mask[v] = at == top;
+        v = v + 1;
+    }
+    mask
+}
+
+/// The cut property for the tree edge above `child`: no edge of `g`
+/// between `child`'s subtree and the rest is lighter than it.
+fn cut_ok(in g: Net, in parent: Array[Int], take child: Int) -> Bool {
+    let mask = subtree_mask(parent, child);
+    let tree_edge = lightest(g, child, parent[child]);
+    var e = 0;
+    while e < std::array::len(g.w) {
+        if mask[g.a[e]] != mask[g.b[e]] && g.w[e] < tree_edge {
+            return false;
+        }
+        e = e + 1;
+    }
+    true
+}
+
+/// Whether `parent` is a minimum spanning tree of `g` of weight `claimed`:
+/// every vertex but the root 0 has a parent, all of them hang below the
+/// root, the weights add up, and every tree edge passes `cut_ok`.
+fn verify(in g: Net, in parent: Array[Int], take claimed: Int) -> Bool {
+    if g.n == 0 || parent[0] != NONE {
+        return false;
+    }
+    let below_root = subtree_mask(parent, 0);
+    var v = 1;
+    while v < g.n {
+        if parent[v] == NONE || !below_root[v] || !cut_ok(g, parent, v) {
+            return false;
+        }
+        v = v + 1;
+    }
+    tree_weight(g, parent) == claimed
+}
+
+spec prim_tree {
+    when let clrs = Net { n: 9, a: [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], b: [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], w: [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7] };
+    when let p = prim_tree(clrs, incidence(clrs));
+    then tree_weight(clrs, p) == 37;
+    then verify(clrs, p, 37);
+    then p[1] == 0;
+    then p[8] == 2;
+    when let big = random_net(20, 7);
+    when let q = prim_tree(big, incidence(big));
+    then verify(big, q, tree_weight(big, q));
+}
+
+spec "prim_tree on boundary graphs" {
+    when let one = Net { n: 1, a: [], b: [], w: [] };
+    when let p1 = prim_tree(one, incidence(one));
+    then p1[0] == NONE;
+    then verify(one, p1, 0);
+    when let two = Net { n: 2, a: [1], b: [0], w: [5] };
+    when let p2 = prim_tree(two, incidence(two));
+    then p2[1] == 0;
+    then verify(two, p2, 5);
+    when let cut = Net { n: 3, a: [0], b: [1], w: [5] };
+    when let p3 = prim_tree(cut, incidence(cut));
+    then p3[2] == NONE;
+    then verify(cut, p3, 5) == false;
+    when let empty = Net { n: 0, a: [], b: [], w: [] };
+    then std::array::len(prim_tree(empty, incidence(empty))) == 0;
+}
+
+spec lcg_next {
+    then lcg_next(0) == 12345;
+    then lcg_next(1) == 1103527590;
+}
+
+spec random_net {
+    when let g = random_net(6, 99);
+    then g.n == 6;
+    then std::array::len(g.w) >= 5;
+    then g.a[0] == 0;
+    then g.b[0] == 1;
+    then std::array::len(random_net(1, 5).w) == 0;
+}
+
+spec incidence {
+    when let g = Net { n: 3, a: [0, 1], b: [1, 2], w: [4, 6] };
+    when let inc = incidence(g);
+    then inc.first[1] == 1;
+    then inc.first[2] == 3;
+    then inc.ids[1] == 0;
+    then inc.ids[2] == 1;
+}
+
+spec quad_push {
+    when var keys: Array[Int] = [];
+    when var items: Array[Int] = [];
+    when quad_push(keys, items, 9, 1);
+    when quad_push(keys, items, 4, 2);
+    when quad_push(keys, items, 6, 3);
+    then items[0] == 2;
+    then keys[0] == 4;
+}
+
+spec quad_pop {
+    when var keys: Array[Int] = [];
+    when var items: Array[Int] = [];
+    when quad_push(keys, items, 9, 1);
+    when quad_push(keys, items, 4, 2);
+    when quad_push(keys, items, 6, 3);
+    when quad_push(keys, items, 1, 4);
+    when quad_push(keys, items, 5, 5);
+    when quad_push(keys, items, 8, 6);
+    when let first = quad_pop(keys, items);
+    when let second = quad_pop(keys, items);
+    when let third = quad_pop(keys, items);
+    then first == 4;
+    then second == 2;
+    then third == 5;
+}
+
+spec lightest {
+    when let g = Net { n: 3, a: [0, 1, 2], b: [1, 0, 0], w: [5, 3, 8] };
+    then lightest(g, 1, 0) == 3;
+    then lightest(g, 0, 2) == 8;
+    then lightest(g, 1, 2) == NONE;
+}
+
+spec tree_weight {
+    when let g = Net { n: 3, a: [0, 1], b: [1, 2], w: [5, 6] };
+    then tree_weight(g, [NONE, 0, 1]) == 11;
+    then tree_weight(g, [NONE, 0, 0]) == NONE;
+}
+
+spec subtree_mask {
+    when let mask = subtree_mask([NONE, 0, 1, 0], 1);
+    then mask[1];
+    then mask[2];
+    then mask[3] == false;
+    then mask[0] == false;
+}
+
+spec cut_ok {
+    when let g = Net { n: 3, a: [0, 1, 0], b: [1, 2, 2], w: [1, 4, 2] };
+    then cut_ok(g, [NONE, 0, 1], 1);
+    then cut_ok(g, [NONE, 0, 1], 2) == false;
+    then cut_ok(g, [NONE, 0, 0], 2);
+}
+
+spec verify {
+    when let g = Net { n: 3, a: [0, 1, 0], b: [1, 2, 2], w: [1, 4, 2] };
+    then verify(g, [NONE, 0, 0], 3);
+    then verify(g, [NONE, 0, 0], 4) == false;
+    then verify(g, [NONE, 0, 1], 5) == false;
+    then verify(g, [NONE, 2, 1], 6) == false;
+}
+
+/// Exits with the tree weight of `random_net(14, 2026)`, 44, or 255 when
+/// the tree fails verification.
+fn main() -> Int {
+    let g = random_net(14, 2026);
+    let parent = prim_tree(g, incidence(g));
+    let total = tree_weight(g, parent);
+    if !verify(g, parent, total) {
+        return 255;
+    }
+    total
+}

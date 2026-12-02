@@ -1,0 +1,153 @@
+module app;
+
+/// The edge indices by ascending weight, lower index first on a tie, by
+/// gnome sort: step back past every adjacent pair that is out of order.
+fn gnome_order(in weights: Array[Int]) -> Array[Int] {
+    let m = std::array::len(weights);
+    var order: Array[Int] = [];
+    var i = 0;
+    while i < m {
+        std::array::push(order, i);
+        i = i + 1;
+    }
+    var pos = 1;
+    while pos < m {
+        if pos == 0 || weights[order[pos - 1]] <= weights[order[pos]] {
+            pos = pos + 1;
+        } else {
+            let held = order[pos];
+            order[pos] = order[pos - 1];
+            order[pos - 1] = held;
+            pos = pos - 1;
+        }
+    }
+    order
+}
+
+/// The root of `v`'s set.
+fn set_of(in parent: Array[Int], take v: Int) -> Int {
+    var x = v;
+    while parent[x] != x {
+        x = parent[x];
+    }
+    x
+}
+
+/// One Kruskal pass over `order` that never uses edge `skip` (-1 skips
+/// nothing): the indices it accepts, in order. A spanning tree exists when
+/// there are `n - 1` of them.
+fn kruskal_skipping(take n: Int, in sources: Array[Int], in targets: Array[Int], in order: Array[Int], take skip: Int) -> Array[Int] {
+    var parent: Array[Int] = [];
+    var v = 0;
+    while v < n {
+        std::array::push(parent, v);
+        v = v + 1;
+    }
+    var kept: Array[Int] = [];
+    for e in order {
+        if e == skip || std::array::len(kept) == n - 1 {
+            continue;
+        }
+        let a = set_of(parent, sources[e]);
+        let b = set_of(parent, targets[e]);
+        if a != b {
+            parent[a] = b;
+            std::array::push(kept, e);
+        }
+    }
+    kept
+}
+
+/// The total weight of the edges `picked`.
+fn weight_of(in weights: Array[Int], in picked: Array[Int]) -> Int {
+    var total = 0;
+    for e in picked {
+        total = total + weights[e];
+    }
+    total
+}
+
+/// The weight of a second-best spanning tree, built on Kruskal's algorithm:
+/// the lightest spanning tree that differs from the minimum one Kruskal
+/// picks (CLRS problem 23-1), so it equals the minimum weight when the
+/// minimum spanning tree is not unique. A second-best tree must swap out
+/// one edge of the first tree, so each first-tree edge is banned in turn
+/// and Kruskal is rerun. Returns -1 when no second spanning tree exists
+/// (the graph is itself a tree), the graph is disconnected, or the input is
+/// invalid (`n <= 0`, unequal lengths, an endpoint outside `0..n`).
+///
+/// Running time: O(E^2) for the gnome sort, then V - 1 reruns of
+/// O(E V) each, so O(E V^2) overall. Loop invariant: `best` is the
+/// lightest spanning tree seen that avoids one of the first tree's edges
+/// examined so far, or -1 if none spans.
+fn second_best_mst(take n: Int, in sources: Array[Int], in targets: Array[Int], in weights: Array[Int]) -> Int {
+    let m = std::array::len(weights);
+    if n <= 0 || std::array::len(sources) != m || std::array::len(targets) != m {
+        return -1;
+    }
+    var i = 0;
+    while i < m {
+        if sources[i] < 0 || sources[i] >= n || targets[i] < 0 || targets[i] >= n {
+            return -1;
+        }
+        i = i + 1;
+    }
+    let order = gnome_order(weights);
+    let first = kruskal_skipping(n, sources, targets, order, -1);
+    if std::array::len(first) != n - 1 {
+        return -1;
+    }
+    var best = -1;
+    for banned in first {
+        let other = kruskal_skipping(n, sources, targets, order, banned);
+        if std::array::len(other) == n - 1 {
+            let alt = weight_of(weights, other);
+            if best < 0 || alt < best {
+                best = alt;
+            }
+        }
+    }
+    best
+}
+
+spec second_best_mst {
+    then second_best_mst(9, [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7], [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8], [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7]) == 37;
+    then second_best_mst(5, [0, 1, 1, 3], [1, 2, 3, 4], [3, 5, 2, 6]) == -1;
+    then second_best_mst(4, [0, 0, 0, 1, 1, 2], [1, 2, 3, 2, 3, 3], [5, 5, 5, 5, 5, 5]) == 15;
+    then second_best_mst(3, [0, 1, 0], [1, 2, 2], [1, 2, 3]) == 4;
+    then second_best_mst(4, [0, 1, 2, 3, 0], [1, 2, 3, 0, 2], [1, 2, 3, 4, 10]) == 7;
+}
+
+spec "second_best_mst boundaries" {
+    then second_best_mst(1, [], [], []) == -1;
+    then second_best_mst(0, [], [], []) == -1;
+    then second_best_mst(2, [0, 0], [1, 1], [3, 5]) == 5;
+    then second_best_mst(4, [0, 2, 0], [1, 3, 1], [1, 1, 2]) == -1;
+    then second_best_mst(2, [0], [1], [1, 2]) == -1;
+    then second_best_mst(2, [0, 0], [1, 2], [1, 2]) == -1;
+}
+
+spec gnome_order {
+    when let order = gnome_order([4, 1, 4, 0, 1]);
+    then order[0] == 3;
+    then order[1] == 1;
+    then order[2] == 4;
+    then order[3] == 0;
+    then order[4] == 2;
+}
+
+spec set_of {
+    then set_of([1, 1, 0], 2) == 1;
+    then set_of([1, 1, 0], 1) == 1;
+}
+
+spec kruskal_skipping {
+    then std::array::len(kruskal_skipping(3, [0, 1, 0], [1, 2, 2], [0, 1, 2], -1)) == 2;
+    then kruskal_skipping(3, [0, 1, 0], [1, 2, 2], [0, 1, 2], 0)[1] == 2;
+    then std::array::len(kruskal_skipping(3, [0, 1], [1, 2], [0, 1], 1)) == 1;
+}
+
+spec weight_of {
+    then weight_of([4, 8, 2], [0, 2]) == 6;
+    then weight_of([4, 8, 2], []) == 0;
+}

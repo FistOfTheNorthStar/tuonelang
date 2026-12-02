@@ -18,6 +18,9 @@ workspace = true
 # codegen interface. It never names a concrete backend: native execution is a
 # host-injected seam (see `NativeExecutor`), mirroring how the agent injects a
 # `Formatter`. Token counting reuses the research harness's tokenizers.
+# The standard-library catalog supplies the modules a candidate names, loaded
+# after its own files (ADR-0038) so the corpus compiles a program the way
+# `tuo check` does; the catalog is plain data below every stage.
 tuo-source.workspace = true
 tuo-diagnostics.workspace = true
 tuo-resolve.workspace = true
@@ -27,6 +30,7 @@ tuo-spec.workspace = true
 tuo-fmt.workspace = true
 tuo-compiler.workspace = true
 tuo-bench.workspace = true
+tuo-stdlib.workspace = true
 
 serde.workspace = true
 serde_json.workspace = true

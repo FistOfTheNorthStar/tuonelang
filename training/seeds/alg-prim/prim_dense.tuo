@@ -1,0 +1,119 @@
+module app;
+
+const ABSENT: Int = 0 - 1;
+
+/// Records the undirected edge `u`-`v` of weight `w` in both triangles of
+/// the row-major `n` x `n` matrix `adj`.
+fn link(mut adj: Array[Int], take n: Int, take u: Int, take v: Int, take w: Int) -> () {
+    adj[u * n + v] = w;
+    adj[v * n + u] = w;
+}
+
+/// The unfinished vertex with the smallest known key, or `ABSENT` when no
+/// unfinished vertex has been reached yet. Ties go to the lower index.
+fn nearest_outside(in key: Array[Int], in done: Array[Bool]) -> Int {
+    var best = ABSENT;
+    var v = 0;
+    while v < std::array::len(key) {
+        if !done[v] && key[v] != ABSENT && (best == ABSENT || key[v] < key[best]) {
+            best = v;
+        }
+        v = v + 1;
+    }
+    best
+}
+
+/// The weight of a minimum spanning tree of the graph whose `n` x `n`
+/// matrix `adj` holds `adj[u * n + v]`, the edge weight or `ABSENT`, grown
+/// from vertex 0 with no heap. Returns `ABSENT` when `n` is not positive,
+/// `adj` does not hold `n * n` cells, or the graph is not connected.
+/// Time O(V^2), the best possible on a dense graph. Loop invariant: after
+/// `round` rounds the `done` vertices form a minimum spanning tree of
+/// weight `total`, and `key[v]` of every other vertex is the lightest edge
+/// from it into that tree.
+fn prim_dense(in adj: Array[Int], take n: Int) -> Int {
+    if n <= 0 || std::array::len(adj) != n * n {
+        return ABSENT;
+    }
+    var key = std::array::filled(n, ABSENT);
+    var done = std::array::filled(n, false);
+    key[0] = 0;
+    var total = 0;
+    var round = 0;
+    while round < n {
+        let u = nearest_outside(key, done);
+        if u == ABSENT {
+            return ABSENT;
+        }
+        done[u] = true;
+        total = total + key[u];
+        var v = 0;
+        while v < n {
+            let w = adj[u * n + v];
+            if w != ABSENT && !done[v] && (key[v] == ABSENT || w < key[v]) {
+                key[v] = w;
+            }
+            v = v + 1;
+        }
+        round = round + 1;
+    }
+    total
+}
+
+spec prim_dense {
+    when var clrs = std::array::filled(81, ABSENT);
+    when link(clrs, 9, 0, 1, 4);
+    when link(clrs, 9, 0, 7, 8);
+    when link(clrs, 9, 1, 2, 8);
+    when link(clrs, 9, 1, 7, 11);
+    when link(clrs, 9, 2, 3, 7);
+    when link(clrs, 9, 2, 5, 4);
+    when link(clrs, 9, 2, 8, 2);
+    when link(clrs, 9, 3, 4, 9);
+    when link(clrs, 9, 3, 5, 14);
+    when link(clrs, 9, 4, 5, 10);
+    when link(clrs, 9, 5, 6, 2);
+    when link(clrs, 9, 6, 7, 1);
+    when link(clrs, 9, 6, 8, 6);
+    when link(clrs, 9, 7, 8, 7);
+    then prim_dense(clrs, 9) == 37;
+    then prim_dense([ABSENT, 3, 1, 3, ABSENT, 1, 1, 1, ABSENT], 3) == 2;
+    then prim_dense([ABSENT, 0, 0, ABSENT], 2) == 0;
+}
+
+spec "prim_dense on boundary matrices" {
+    then prim_dense([ABSENT], 1) == 0;
+    then prim_dense([ABSENT, 5, 5, ABSENT], 2) == 5;
+    then prim_dense([ABSENT, ABSENT, ABSENT, ABSENT], 2) == ABSENT;
+    then prim_dense([ABSENT, 5, 5], 2) == ABSENT;
+    then prim_dense([], 0) == ABSENT;
+}
+
+spec link {
+    when var m = std::array::filled(9, ABSENT);
+    when link(m, 3, 0, 2, 6);
+    then m[2] == 6;
+    then m[6] == 6;
+    then m[1] == ABSENT;
+}
+
+spec nearest_outside {
+    then nearest_outside([0, 4, 2], [true, false, false]) == 2;
+    then nearest_outside([0, 3, 3], [true, false, false]) == 1;
+    then nearest_outside([0, ABSENT], [true, false]) == ABSENT;
+    then nearest_outside([0, 1], [true, true]) == ABSENT;
+}
+
+/// Exits with the tree weight of the CLRS example graph, 37.
+fn main() -> Int {
+    let us: Array[Int] = [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7];
+    let vs: Array[Int] = [1, 7, 2, 7, 3, 5, 8, 4, 5, 5, 6, 7, 8, 8];
+    let ws: Array[Int] = [4, 8, 8, 11, 7, 4, 2, 9, 14, 10, 2, 1, 6, 7];
+    var adj = std::array::filled(81, ABSENT);
+    var e = 0;
+    while e < std::array::len(us) {
+        link(adj, 9, us[e], vs[e], ws[e]);
+        e = e + 1;
+    }
+    prim_dense(adj, 9)
+}

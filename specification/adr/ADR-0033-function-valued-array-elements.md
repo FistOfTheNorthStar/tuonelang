@@ -253,7 +253,13 @@ Three findings come out of that table and shape the plan:
 - **tuonelang's `match` is 2.1x C's `switch`** on the same handlers.
   `tuo debug mir --opt` shows an `Int` match lowered as a chain of single-arm
   `switch` terminators. The cause is not investigated here; it is recorded for
-  its own follow-up.
+  its own follow-up. **Resolved by issue #102:** a run of unguarded integer or
+  `Char` literal arms now lowers to one multi-way `switch`. The `match` probe
+  is committed as `benchmarks/runtime/programs/tuo/match-dispatch.tuo` with its
+  C peer `benchmarks/runtime/programs/c/match-dispatch.c` (a reconstruction of
+  the uncommitted probe, exiting 169 rather than 225), and the ignored test
+  `match_dispatch_timing` in `crates/tuo-cli/tests/lab_command.rs` prints both
+  times.
 - **The handlers must be dissimilar.** In a first variant the handlers
   differed only by a constant, and clang folded the `switch` into arithmetic
   (24.4 ms against 113.5 ms for the table). That compared the optimizer
@@ -269,6 +275,10 @@ measures the tuonelang side through `tuo run` (unoptimized Cranelift), so its
 committed comparison sets an unoptimized indirect-call loop against a C
 constant. This ADR records that and does not change the workload. Changing a
 committed workload is a decision of its own.
+
+*Since then (issue #103):* `indirect-calls` has been redesigned to data-selected
+table dispatch: a fixed `[fn(take Int) -> Int; 8]` of dissimilar handlers
+chosen by an LCG, with a C function-pointer array and a Go func array as peers.
 
 The plan, fixed before implementation:
 

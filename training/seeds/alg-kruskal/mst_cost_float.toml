@@ -1,0 +1,23 @@
+task = """
+Write Kruskal's minimum spanning tree algorithm for real-valued weights: \
+`mst_cost_float(take n: Int, in sources: Array[Int], in targets: \
+Array[Int], in weights: Array[Float]) -> Float` returns the total cost of \
+a minimum spanning tree of the undirected graph on `0..n`, where edge `i` \
+joins `sources[i]` and `targets[i]` and costs `weights[i]` (negative costs \
+are allowed). Sort with a recursive top-down merge sort, `float_sort(in \
+weights: Array[Float], take lo: Int, take hi: Int) -> Array[Int]`, over \
+`merge_runs(in weights: Array[Float], in left: Array[Int], in right: \
+Array[Int]) -> Array[Int]` (stable: the left run wins ties), and use \
+`split_find(mut parent: Array[Int], take v: Int) -> Int` with path \
+splitting. Return -1.0 when `n <= 0`, the lengths differ, a vertex is out \
+of range, a weight is NaN, or the graph is disconnected. `main` runs the \
+CLRS graph with halved weights and exits with twice its cost."""
+notes = """
+NaN is the one `Float` that is not equal to itself, so `weights[i] != \
+weights[i]` finds it without a library call; left in, it would compare \
+false against everything and the sort would place it arbitrarily. The \
+total starts as `0.0`, not `0`: there is no implicit conversion between \
+`Int` and `Float`, and `as Int` is written out where `main` needs one."""
+run_exit = 37
+tier = "executable"
+difficulty = 3
