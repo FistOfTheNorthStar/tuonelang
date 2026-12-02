@@ -89,6 +89,7 @@ the replacement, preserving the decision history.
 | [ADR-0038](ADR-0038-the-standard-library-is-in-scope.md) | The standard library is in scope — a host loads the modules a program names | accepted |
 | [ADR-0039](ADR-0039-for-borrows-what-it-walks.md) | `for` borrows what it walks — reading an array without an index loop | accepted (Stage A landed) |
 | [ADR-0040](ADR-0040-growable-array-literals.md) | Array literals for growable arrays — a literal takes its array type from context | proposed |
+| [ADR-0041](ADR-0041-remote-dependencies.md) | Remote dependencies — git sources for `tdg.toml`, pinned by commit and checksum | proposed |
 | [ADR-0042](ADR-0042-nested-owned-containers.md) | Nested owned containers — `Array` and `Map` inside each other, and `Box` as an element or value | proposed |
 | [ADR-0047](ADR-0047-reproducible-builds.md) | Reproducible builds — what already reproduces, how MIR is content-addressed, and which configuration counts | proposed |
 | [ADR-0048](ADR-0048-parent-modules-and-relative-imports.md) | Parent modules and relative imports — the `module` declaration names the module, and paths stay absolute | proposed |
