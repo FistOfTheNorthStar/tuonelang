@@ -95,6 +95,7 @@ the replacement, preserving the decision history.
 | [ADR-0047](ADR-0047-reproducible-builds.md) | Reproducible builds — what already reproduces, how MIR is content-addressed, and which configuration counts | proposed |
 | [ADR-0048](ADR-0048-parent-modules-and-relative-imports.md) | Parent modules and relative imports — the `module` declaration names the module, and paths stay absolute | proposed |
 | [ADR-0049](ADR-0049-the-unsafe-boundary-and-ffi.md) | The `unsafe` boundary — what it unlocks, and the FFI surface | proposed |
+| [ADR-0050](ADR-0050-deferred-type-system-features.md) | Deferred type-system features — tuple structs, range and `ref` patterns, const generics, higher-kinded types, and the rest of user generics (Q-0010) | proposed |
 
 (`ADR-parser-strategy.md` carries number 0001 without it in the filename;
 new ADRs should follow the `ADR-NNNN-…` naming above. ADR-0005 is intentionally
@@ -127,7 +128,9 @@ parsed records in an `Array[Record]`, spec-pinned equal to its packed-`Int`
 predecessor). Neither needed a trait system: both ride the same
 monomorphic-builtin machinery ADR-0009 used for `Array[Int]` — ADR-0012 is that
 machinery's element-surface widening, explicitly **not** user-written generics
-(`fn f[T]`, generic structs), which stay deferred under Q-0010.
+(`fn f[T]`, generic structs). Generic functions have since landed natively
+under ADR-0027 Stage B. Native generic structs and enums, generic impls and
+enforced bounds are still open under Q-0010 (see ADR-0050).
 
 **ADR-0011** and **ADR-0007** have since been accepted as well (2026-08-22):
 ADR-0011 (the hash map) landed all three stages — `Ty::Map` with the
@@ -337,3 +340,19 @@ declaration in a package. It keeps paths absolute (§7) and improves the
 `super` and `self` diagnostics, filing the `self::` one as a defect (#445).
 Relative paths are reopened only if a multi-file benchmark, which the harness
 cannot yet run, shows that models need them.
+
+**ADR-0050** (deferred type-system features, Q-0010) probes 28 programs on all
+three engines. Tuple structs, range and `ref` patterns, const generics and
+higher-kinded parameters are all refused by the parser, never mis-compiled,
+but with a `P0002` on the enclosing statement and follow-on errors. Generic
+functions run everywhere. Generic structs and enums check and run on the
+interpreter, but both backends refuse them, `std::collections::pair` included,
+although ADR-0027's Resolution says they lower. Counted by a quoted script,
+shipped code holds 33 distinct range checks and one `if` chain a range pattern
+would replace, and guards already turn that chain into a `match`. ADR-0037's
+lent bindings cover reading through an `in` borrow, the main use of `ref`. It
+recommends that tuple structs, `ref` patterns and higher-kinded types are not
+planned, that range patterns and const generics reopen on stated conditions,
+and that the remaining user generic types get their own ADR, with native
+generic aggregates first. The benchmark plan for that ADR compares speed on
+Cranelift and LLVM and code size against hand-monomorphic twins.
