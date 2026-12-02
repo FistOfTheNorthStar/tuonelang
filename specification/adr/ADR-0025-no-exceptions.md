@@ -80,7 +80,9 @@ accepted deliberately — `std::core`'s error chains exist to make it tolerable.
 reasonable later increment; it is sugar over `Result`, not an exception.
 *(Correction, 2026-10-16: the claim above was already false when written — `?`
 exists and type-checks with exact-match error types, as ADR-0032's probe
-found. ADR-0032 D7 proposes keeping that exact-match rule for Q-0003.)*
+found. ADR-0032 D7 proposed keeping that exact-match rule for Q-0003, and
+[ADR-0046](ADR-0046-question-mark-error-types.md) settles it: exact match, with
+conversion written by hand.)*
 
 *For translation from exception-based languages* (`py2tuo` and any successor):
 `try`/`except`/`raise` are refused with a diagnostic naming `Result[T, E]`. This

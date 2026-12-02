@@ -1103,6 +1103,67 @@ fn try_requires_matching_fallibility() {
 }
 
 #[test]
+fn try_with_a_different_error_type_shows_the_hand_written_conversion() {
+    let (_, result) = check_one(
+        "fn parse() -> Result[Int, Str] { Ok { value: 1 } }\n\
+         fn crossed() -> Result[Int, Bool] {\n\
+             let v = parse()?;\n\
+             Ok { value: v }\n\
+         }\n",
+    );
+    assert_eq!(codes(&result), ["T0001"]);
+    let diagnostic = &result.diagnostics()[0];
+    assert_eq!(
+        diagnostic.message,
+        "`?` requires the same error type as the function returns"
+    );
+    assert_eq!(
+        diagnostic.primary_label.as_deref(),
+        Some("expected error type `Bool`, found `Str`")
+    );
+    let help = diagnostic
+        .help
+        .as_deref()
+        .expect("the mismatch carries help");
+    assert!(help.contains("match"), "{help}");
+    assert!(
+        help.contains("return Err { error: convert(error) }"),
+        "{help}"
+    );
+    assert!(help.contains("`Str`") && help.contains("`Bool`"), "{help}");
+}
+
+#[test]
+fn try_error_mismatch_reports_the_whole_error_types() {
+    let (_, result) = check_one(
+        "fn parse() -> Result[Int, Array[Str]] { Ok { value: 1 } }\n\
+         fn crossed() -> Result[Int, Array[Int]] {\n\
+             let v = parse()?;\n\
+             Ok { value: v }\n\
+         }\n",
+    );
+    assert_eq!(codes(&result), ["T0001"]);
+    let diagnostic = &result.diagnostics()[0];
+    let expected: Vec<String> = diagnostic
+        .expected
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let actual: Vec<String> = diagnostic.actual.iter().map(ToString::to_string).collect();
+    assert_eq!(expected, ["`Array[I64]`"]);
+    assert_eq!(actual, ["`Array[Str]`"]);
+}
+
+#[test]
+fn an_ordinary_mismatch_has_no_try_help() {
+    let (_, result) = check_one("fn f() { let x: Bool = 1; }\n");
+    assert_eq!(codes(&result), ["T0001"]);
+    let diagnostic = &result.diagnostics()[0];
+    assert_eq!(diagnostic.message, "mismatched types");
+    assert_eq!(diagnostic.help, None);
+}
+
+#[test]
 fn type_argument_arity_is_checked() {
     let (_, result) = check_one(
         "struct Pair[A, B] { first: A, second: B }\n\

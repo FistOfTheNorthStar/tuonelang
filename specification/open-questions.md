@@ -60,7 +60,8 @@ remains in version control).
 
 ### Q-0003: Error-type conversion across `?`
 
-- **Status:** open
+- **Status:** resolved (→ [ADR-0046](adr/ADR-0046-question-mark-error-types.md):
+  exact match only; convert explicitly with a `match`)
 - **Area:** types / diagnostics
 - **Constitution ref:** §20
 - **Question:** When `?` propagates an `Err(e: E1)` into a function returning

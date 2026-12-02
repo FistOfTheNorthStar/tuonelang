@@ -294,7 +294,10 @@ constants, so every loop over data is provably finite.
 ### `?` and `move`
 
 - `expr?` propagates the `Err` of a `Result` out of a `Result`-returning
-  function (`T0009` elsewhere).
+  function (`T0009` elsewhere). The error passes on unchanged, so the
+  `Result` must have the same error type as the function's; a different error
+  type is `T0001`. To change the error type, write the conversion by hand with
+  a `match` that returns `Err { error: convert(error) }` (ADR-0046).
 - `move place` makes a move explicit; applying it to a Copy value is `O0007`.
 
 ---
