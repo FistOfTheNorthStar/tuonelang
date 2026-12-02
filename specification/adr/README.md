@@ -82,17 +82,23 @@ the replacement, preserving the decision history.
 | [ADR-0031](ADR-0031-wrapping-arithmetic-and-rotation.md) | Wrapping arithmetic and rotation — named non-trapping integer operations (Q-0006) | accepted (all stages landed) |
 | [ADR-0032](ADR-0032-traits-and-method-dispatch.md) | Interfaces and method dispatch — bounds first, and no `x.f()` until it is measured | proposed (Stage A landed) |
 | [ADR-0033](ADR-0033-function-valued-array-elements.md) | Function-valued array elements — admitting `fn` values to the growable `Array` | proposed (Stage A landed) |
-| [ADR-0034](ADR-0034-shared-state-across-threads.md) | Shared state across threads — what may cross `par_map`, atomic `Shared`, and one atomic cell | proposed (worker stacks landed) |
+| [ADR-0034](ADR-0034-shared-state-across-threads.md) | Shared state across threads — what may cross `par_map`, atomic `Shared`, and one atomic cell | proposed (worker stacks and D1 landed) |
 | [ADR-0035](ADR-0035-integer-index-operand.md) | The index operand — any integer type, bounds-checked, never cast | proposed (Stage A landed) |
 | [ADR-0036](ADR-0036-tls-in-tuonelang.md) | TLS in tuonelang — admitting ciphers, key exchange, and certificates into the standard library | accepted (retroactive; conformance gaps fixed) |
 | [ADR-0037](ADR-0037-reading-through-borrows.md) | Reading through borrows — lent pattern bindings, and a boxed pointee lent without a copy | accepted |
 | [ADR-0038](ADR-0038-the-standard-library-is-in-scope.md) | The standard library is in scope — a host loads the modules a program names | accepted |
 | [ADR-0039](ADR-0039-for-borrows-what-it-walks.md) | `for` borrows what it walks — reading an array without an index loop | accepted (Stage A landed) |
 | [ADR-0040](ADR-0040-growable-array-literals.md) | Array literals for growable arrays — a literal takes its array type from context | proposed |
+| [ADR-0041](ADR-0041-remote-dependencies.md) | Remote dependencies — git sources for `tdg.toml`, pinned by commit and checksum | proposed |
 | [ADR-0042](ADR-0042-nested-owned-containers.md) | Nested owned containers — `Array` and `Map` inside each other, and `Box` as an element or value | proposed |
+| [ADR-0043](ADR-0043-structural-equality.md) | Structural `==` for arrays and aggregates — compared part by part, read in place | proposed |
 | [ADR-0044](ADR-0044-spec-surface-syntax.md) | The surface syntax of `spec` — `then` conditions over ordinary statements | proposed |
+| [ADR-0045](ADR-0045-no-interface-objects-or-associated-items-in-v0.md) | No interface objects or associated items in v0 — resolving Q-0002 | proposed |
+| [ADR-0046](ADR-0046-question-mark-error-types.md) | Q-0003 — `?` keeps exact-match error types | accepted |
 | [ADR-0047](ADR-0047-reproducible-builds.md) | Reproducible builds — what already reproduces, how MIR is content-addressed, and which configuration counts | proposed |
 | [ADR-0048](ADR-0048-parent-modules-and-relative-imports.md) | Parent modules and relative imports — the `module` declaration names the module, and paths stay absolute | proposed |
+| [ADR-0049](ADR-0049-the-unsafe-boundary-and-ffi.md) | The `unsafe` boundary — what it unlocks, and the FFI surface | proposed |
+| [ADR-0050](ADR-0050-deferred-type-system-features.md) | Deferred type-system features — tuple structs, range and `ref` patterns, const generics, higher-kinded types, and the rest of user generics (Q-0010) | proposed |
 
 (`ADR-parser-strategy.md` carries number 0001 without it in the filename;
 new ADRs should follow the `ADR-NNNN-…` naming above. ADR-0005 is intentionally
@@ -125,7 +131,9 @@ parsed records in an `Array[Record]`, spec-pinned equal to its packed-`Int`
 predecessor). Neither needed a trait system: both ride the same
 monomorphic-builtin machinery ADR-0009 used for `Array[Int]` — ADR-0012 is that
 machinery's element-surface widening, explicitly **not** user-written generics
-(`fn f[T]`, generic structs), which stay deferred under Q-0010.
+(`fn f[T]`, generic structs). Generic functions have since landed natively
+under ADR-0027 Stage B. Native generic structs and enums, generic impls and
+enforced bounds are still open under Q-0010 (see ADR-0050).
 
 **ADR-0011** and **ADR-0007** have since been accepted as well (2026-08-22):
 ADR-0011 (the hash map) landed all three stages — `Ty::Map` with the
@@ -335,3 +343,19 @@ declaration in a package. It keeps paths absolute (§7) and improves the
 `super` and `self` diagnostics, filing the `self::` one as a defect (#445).
 Relative paths are reopened only if a multi-file benchmark, which the harness
 cannot yet run, shows that models need them.
+
+**ADR-0050** (deferred type-system features, Q-0010) probes 28 programs on all
+three engines. Tuple structs, range and `ref` patterns, const generics and
+higher-kinded parameters are all refused by the parser, never mis-compiled,
+but with a `P0002` on the enclosing statement and follow-on errors. Generic
+functions run everywhere. Generic structs and enums check and run on the
+interpreter, but both backends refuse them, `std::collections::pair` included,
+although ADR-0027's Resolution says they lower. Counted by a quoted script,
+shipped code holds 33 distinct range checks and one `if` chain a range pattern
+would replace, and guards already turn that chain into a `match`. ADR-0037's
+lent bindings cover reading through an `in` borrow, the main use of `ref`. It
+recommends that tuple structs, `ref` patterns and higher-kinded types are not
+planned, that range patterns and const generics reopen on stated conditions,
+and that the remaining user generic types get their own ADR, with native
+generic aggregates first. The benchmark plan for that ADR compares speed on
+Cranelift and LLVM and code size against hand-monomorphic twins.

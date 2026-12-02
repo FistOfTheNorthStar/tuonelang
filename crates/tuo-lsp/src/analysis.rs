@@ -37,7 +37,8 @@ use crate::wire::{
     CodeAction, CompletionItem, CompletionItemKind, Diagnostic, DiagnosticRelatedInformation,
     DiagnosticSeverity, DocumentSymbol, Hover, Location, ParameterInformation, Position, Range,
     SemanticToken, SemanticTokens, SignatureHelp, SignatureInformation,
-    SymbolKind as LspSymbolKind, TextDocumentEdit, TextEdit, WorkspaceEdit,
+    SymbolKind as LspSymbolKind, TextDocumentEdit, TextEdit, VersionedTextDocumentIdentifier,
+    WorkspaceEdit,
 };
 
 /// The keywords offered by completion when no better candidate applies.
@@ -63,6 +64,13 @@ pub struct Analysis {
     /// session's `set_file` interns the name; we retain the mapping so requests
     /// can turn a URI back into a [`FileId`] without scanning.
     files: std::collections::BTreeMap<String, FileId>,
+    /// Each open document's latest text, by URI — what decides which
+    /// standard-library modules the program names.
+    texts: std::collections::BTreeMap<String, String>,
+    /// The standard-library modules loaded beside the documents (ADR-0038), by
+    /// file name. They are analysed with the program but are never reported as
+    /// editor documents.
+    library: Vec<&'static str>,
 }
 
 impl Default for Analysis {
@@ -78,6 +86,8 @@ impl Analysis {
         Self {
             session: IncrementalSession::new(),
             files: std::collections::BTreeMap::new(),
+            texts: std::collections::BTreeMap::new(),
+            library: Vec::new(),
         }
     }
 
@@ -86,13 +96,40 @@ impl Analysis {
     pub fn set_document(&mut self, uri: &str, text: &str) -> FileId {
         let file = self.session.set_file(uri, text);
         self.files.insert(uri.to_owned(), file);
+        self.texts.insert(uri.to_owned(), text.to_owned());
+        // Load the standard-library modules the documents now name, exactly
+        // as the agent session does. A module stays loaded once a document has
+        // named it: an unused module costs a little checking and nothing else.
+        let texts = self.texts.values().map(String::as_str);
+        for module in tuo_stdlib::referenced_by(texts) {
+            if !self.library.contains(&module.name) {
+                self.session.set_file(module.name, module.source);
+                self.library.push(module.name);
+            }
+        }
         file
+    }
+
+    /// Close a document. The session cannot remove a file, so its text is set
+    /// to the empty string — an empty file declares nothing — and it leaves the
+    /// open-document set and the texts that decide which library modules load.
+    pub fn close_document(&mut self, uri: &str) {
+        if self.files.remove(uri).is_some() {
+            self.session.set_file(uri, "");
+        }
+        self.texts.remove(uri);
     }
 
     /// The [`FileId`] of an open document, if any.
     #[must_use]
     pub fn file_of(&self, uri: &str) -> Option<FileId> {
         self.files.get(uri).copied()
+    }
+
+    /// The URIs of the open documents, in order. Loaded library modules are
+    /// not documents and never appear here.
+    pub fn documents(&self) -> impl Iterator<Item = &str> {
+        self.files.keys().map(String::as_str)
     }
 
     // ------------------------------------------------------------------
@@ -603,7 +640,10 @@ fn workspace_edit(map: &SourceMap, spans: &[Span], new_name: &str) -> WorkspaceE
     WorkspaceEdit {
         document_changes: by_uri
             .into_iter()
-            .map(|(uri, edits)| TextDocumentEdit { uri, edits })
+            .map(|(uri, edits)| TextDocumentEdit {
+                text_document: VersionedTextDocumentIdentifier { uri, version: None },
+                edits,
+            })
             .collect(),
     }
 }
@@ -627,7 +667,10 @@ fn suggestion_edit(
     Some(WorkspaceEdit {
         document_changes: by_uri
             .into_iter()
-            .map(|(uri, edits)| TextDocumentEdit { uri, edits })
+            .map(|(uri, edits)| TextDocumentEdit {
+                text_document: VersionedTextDocumentIdentifier { uri, version: None },
+                edits,
+            })
             .collect(),
     })
 }

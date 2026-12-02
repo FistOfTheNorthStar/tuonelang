@@ -136,10 +136,11 @@ build, while the interpreter — which executes only what is called — ran it.
 
 ### Not yet covered
 
-This host still compiles only what it is given, and is a follow-up:
+The last host that compiled only what it was given is now covered:
 
-- `tuo-lsp` — it has no transport yet; when it gets one it should load the
-  library as the agent session does.
+- `tuo-lsp` — done: since it gained its JSON-RPC/stdio transport (`tuo lsp
+  --stdio`), `Analysis::set_document` loads the library as the agent session
+  does.
 
 ## Resolution
 

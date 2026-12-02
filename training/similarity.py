@@ -27,11 +27,24 @@ little shape for a partial overlap to mean anything (``a + b`` is
 everywhere). Two smaller programs still match when their shapes are
 identical and at least ``MIN_IDENTICAL`` tokens long, which is a renamed copy
 however short.
+
+Pairs are not compared all against all. A ``CandidateIndex`` is an exact
+inverted index: it maps each shape of ``MIN_IDENTICAL`` tokens or more to the
+programs that have it, and each program shingle and task trigram to the items
+with it among their rarest members, as many of them as any partner at the
+threshold must share one of. A size-ratio prefilter then drops a pair whose
+fingerprint sizes alone keep its Jaccard index below the threshold. Only the
+pairs it proposes are scored, by the same functions, so the result equals
+the all-pairs comparison: a pair it does not propose cannot reach the
+threshold.
 """
 
 from __future__ import annotations
 
+import math
 import re
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 K = 5
@@ -204,6 +217,126 @@ def program_similarity(a: Item, b: Item) -> float:
     return 0.0
 
 
+def _sizes_allow(m: int, n: int, threshold: float) -> bool:
+    """Whether fingerprints of ``m`` and ``n`` members can have a Jaccard
+    index of ``threshold`` or more.
+
+    The index is at most ``min / max``: the intersection is no larger than
+    the smaller set, the union no smaller than the larger. ``jaccard``
+    divides two ints, which Python rounds correctly, and rounding is
+    monotonic, so its result never exceeds ``min / max`` computed the same
+    way. A pair this refuses falls below ``threshold`` in ``jaccard`` too."""
+    return min(m, n) / max(m, n) >= threshold
+
+
+def _min_overlap(size: int, threshold: float) -> int:
+    """The fewest members a fingerprint of ``size`` members must share with
+    another for ``jaccard`` to reach ``threshold``, and at least one.
+
+    The union is at least ``size``, so by the argument in ``_sizes_allow``
+    ``jaccard`` never exceeds ``shared / size`` computed in floating point;
+    the answer is the least ``shared`` for which that reaches ``threshold``
+    (``size + 1`` when none does)."""
+    shared = max(1, min(size + 1, math.floor(threshold * size)))
+    while shared > 1 and (shared - 1) / size >= threshold:
+        shared -= 1
+    while shared <= size and shared / size < threshold:
+        shared += 1
+    return shared
+
+
+class _PrefixIndex:
+    """Fingerprints of one kind (program shingles or task trigrams), each
+    filed under the members of its prefix.
+
+    Members are ordered rarest first among the fingerprints the index starts
+    with (an unseen member counts as rarest), then by value. A fingerprint's
+    prefix is its first ``size - _min_overlap(size, threshold) + 1`` members,
+    which leaves ``_min_overlap(size, threshold) - 1`` after it. A pair that
+    reaches ``threshold`` shares at least ``_min_overlap`` members with
+    either fingerprint, so at least one shared member is in each prefix, and
+    the rarest shared member is in both. Because the prefixes leave out the
+    commonest members (``fn v0 ( take``), most pairs that cannot reach the
+    threshold share no prefix member. At a threshold of 0.0 the prefix is
+    the whole fingerprint, and every pair sharing a member is proposed."""
+
+    def __init__(self, fingerprints: Iterable[frozenset], threshold: float) -> None:
+        self.threshold = threshold
+        self._counts = Counter(member for fp in fingerprints for member in fp)
+        self._postings: dict[tuple[str, ...], list[int]] = {}
+        self._sizes: dict[int, int] = {}
+
+    def _prefix(self, fp: frozenset) -> list[tuple[str, ...]]:
+        ordered = sorted(fp, key=lambda member: (self._counts.get(member, 0), member))
+        return ordered[: len(fp) - _min_overlap(len(fp), self.threshold) + 1]
+
+    def add(self, fp: frozenset, position: int) -> None:
+        self._sizes[position] = len(fp)
+        for member in self._prefix(fp):
+            self._postings.setdefault(member, []).append(position)
+
+    def overlapping(self, fp: frozenset) -> set[int]:
+        """The positions of the fingerprints that may have a Jaccard index of
+        ``threshold`` or more with ``fp``, and a positive one."""
+        shared: set[int] = set()
+        for member in self._prefix(fp):
+            shared.update(self._postings.get(member, ()))
+        return {j for j in shared if _sizes_allow(len(fp), self._sizes[j], self.threshold)}
+
+
+class CandidateIndex:
+    """An exact index of items, for finding the pairs that can reach a
+    program threshold or a task threshold without comparing every pair.
+
+    It maps each program shape of ``MIN_IDENTICAL`` tokens or more to its
+    items, and each program shingle and task trigram to the items with it in
+    their prefix (see ``_PrefixIndex``). ``candidates`` proposes, for an item,
+    every indexed item whose ``program_similarity`` with it, or (with a task
+    threshold) the Jaccard index of their tasks, could be positive and at
+    least the threshold. Every pair it does not propose scores 0.0 or below
+    both thresholds, so scoring only the proposed pairs finds every pair that
+    comparing all of them finds. With thresholds of 0.0 it proposes every
+    pair with a positive score."""
+
+    def __init__(
+        self, items: Iterable[Item], program_threshold: float, task_threshold: float | None = None
+    ) -> None:
+        items = list(items)
+        self.items: list[Item] = []
+        self._shapes: dict[tuple[str, ...], list[int]] = {}
+        self._programs = _PrefixIndex(
+            (item.program_fp for item in items if len(item.program_fp) >= MIN_SHINGLES), program_threshold
+        )
+        self._tasks = (
+            _PrefixIndex((item.task_fp for item in items), task_threshold) if task_threshold is not None else None
+        )
+        for item in items:
+            self.add(item)
+
+    def add(self, item: Item) -> None:
+        """Index ``item`` at the next position of ``items``."""
+        i = len(self.items)
+        self.items.append(item)
+        if len(item.program_shape) >= MIN_IDENTICAL:
+            self._shapes.setdefault(item.program_shape, []).append(i)
+        # A smaller program scores only by an identical shape.
+        if len(item.program_fp) >= MIN_SHINGLES:
+            self._programs.add(item.program_fp, i)
+        if self._tasks is not None and item.task_fp:
+            self._tasks.add(item.task_fp, i)
+
+    def candidates(self, item: Item) -> set[int]:
+        """The positions in ``items`` of the items that may match ``item``."""
+        found: set[int] = set()
+        if len(item.program_shape) >= MIN_IDENTICAL:
+            found.update(self._shapes.get(item.program_shape, ()))
+        if len(item.program_fp) >= MIN_SHINGLES:
+            found |= self._programs.overlapping(item.program_fp)
+        if self._tasks is not None and item.task_fp:
+            found |= self._tasks.overlapping(item.task_fp)
+        return found
+
+
 def near_duplicates(
     items: list[Item],
     against: list[Item] | None,
@@ -213,21 +346,27 @@ def near_duplicates(
     """Every pair whose programs or tasks are at least as similar as the
     thresholds: ``items`` against ``against``, or, when that is ``None``,
     ``items`` against each other. Each pair is reported once, by its program
-    when both match. A ``task_threshold`` of ``None`` compares programs only."""
+    when both match. A ``task_threshold`` of ``None`` compares programs only.
+
+    Pairs come in the order of ``items``, then of ``against`` (or of the later
+    ``items``), as if every pair were compared; a ``CandidateIndex`` proposes
+    the ones worth scoring, so the thresholds must be positive."""
+    if program_threshold <= 0 or (task_threshold is not None and task_threshold <= 0):
+        raise ValueError("near_duplicates needs positive thresholds")
+    index = CandidateIndex(against if against is not None else items, program_threshold, task_threshold)
     found = []
-    pairs = (
-        ((a, b) for a in items for b in against)
-        if against is not None
-        else ((a, b) for i, a in enumerate(items) for b in items[i + 1 :])
-    )
-    for a, b in pairs:
-        score = program_similarity(a, b)
-        if score >= program_threshold:
-            found.append(Match(a, b, "program", score))
-            continue
-        if task_threshold is None:
-            continue
-        score = jaccard(a.task_fp, b.task_fp)
-        if score >= task_threshold:
-            found.append(Match(a, b, "task", score))
+    for i, a in enumerate(items):
+        candidates = index.candidates(a)
+        if against is None:
+            candidates = {j for j in candidates if j > i}
+        for b in (index.items[j] for j in sorted(candidates)):
+            score = program_similarity(a, b)
+            if score >= program_threshold:
+                found.append(Match(a, b, "program", score))
+                continue
+            if task_threshold is None:
+                continue
+            score = jaccard(a.task_fp, b.task_fp)
+            if score >= task_threshold:
+                found.append(Match(a, b, "task", score))
     return found

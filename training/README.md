@@ -36,6 +36,11 @@ training/
   overlap.py       The overlap rules generate.py and CI enforce; run it to
                    review the closest pairs before adding seeds.
   test_overlap.py  Their tests (python3 -m unittest discover -s training).
+  test_overlap_scale.py  The indexed comparison against the all-pairs one,
+                   on a synthetic corpus of 2,043 items.
+  volume.py        Volume counts: lines, bytes, spec blocks and `then` assertions
+                   of the material, for stats.json and the volume report (below).
+  test_volume.py   Their tests, which need no compiler.
   live_attempts.py Asks a model for every training task and records the attempts
                    the compiler has feedback on, under live/ (below).
   live/            Those attempts, one directory per model run (committed).
@@ -79,7 +84,7 @@ This writes, under `training/dataset/`:
 |------|---------|--------|-----------|
 | `sft_oneshot.jsonl` | Supervised fine-tuning for **fluency**: task → correct program. | Chat: `system`, `user`, `assistant`. | no, published |
 | `sft_repair.jsonl` | SFT for the **feedback loop**: task → buggy attempt → *real* compiler diagnostic → corrected program. | Chat with a `tool` (name `tuo_compiler`) turn between the two `assistant` turns. | no, published |
-| `stats.json` | Coverage: seed/example counts, per-concept and per-break breakdown, harvest kept/dropped counts. | JSON. | yes |
+| `stats.json` | Coverage: seed/example counts, per-concept and per-break breakdown, harvest kept/dropped counts, seeds per difficulty, and volume: lines, bytes, spec blocks and `then` assertions per origin and per concept (see [Volume](#volume)). | JSON. | yes |
 | `manifest.json` | The source commit, whether the tree was clean, the compiler version, and a SHA-256 per file above; for the eval set, only its hash and size. | JSON. | yes |
 
 Every public seed is a training seed. Generation is byte-reproducible, so
@@ -219,7 +224,112 @@ such as two loops over an array, score up to about 0.76. CI runs
 to see the closest pairs before adding seeds, and with `TUO_EVAL_DIR` set to
 check the eval seeds (keep that output private).
 
+Pairs are not compared all against all. `CandidateIndex` in `similarity.py`
+is an exact inverted index. It files each program under its shape, which
+finds renamed short programs. It also files each program under its rarest
+shingles and each task under its rarest trigrams, taking as many as any
+partner at the threshold must share at least one of. A size-ratio prefilter
+then drops each pair whose fingerprint sizes alone keep its Jaccard index
+below the threshold. Only the pairs it proposes are scored, by the unchanged
+functions, so the result is what comparing every pair gives.
+`test_overlap_scale.py` checks that against the old quadratic code on a
+synthetic corpus of 2,043 items, with pairs planted just below, exactly on
+and just above every threshold.
+
+Measured on 2026-12-01 on an Apple M4 MacBook Pro (10 cores, 32 GB,
+macOS 27.0.1) with Python 3.15.0, while other jobs were using the machine.
+"Before" is `main` at `07c4fb5`, which compared every pair:
+
+| What | Before | After |
+|------|-------:|------:|
+| `python3 training/overlap.py` (175 seeds, 417 harvested examples, 55 benchmark tasks) | 0.46 s | 0.29 s |
+| `python3 training/overlap.py --top 10`, the same material | 0.74 s | 0.62 s |
+| `near_duplicates`, the 2,043 synthetic items against each other, at 0.7 / task 0.5 | 5.16 s | 0.105 s |
+| the same at 0.8 / task 0.5 | 5.16 s | 0.079 s |
+| the same at 0.9, programs only | 3.45 s | 0.049 s |
+| `near_duplicates`, 200 of them against the other 1,843, at 0.7 / task 0.5 | 0.91 s | 0.044 s |
+| `harvest_duplicates`, 200 of them as seeds and 1,843 harvested | 2.26 s | 0.047 s |
+| `closest`, the 2,043 items against each other, top 10 | 5.92 s | 0.077 s |
+
+The `overlap.py` figures are the median of 11 runs of the whole command, run
+from a Python script with `time.perf_counter` around `subprocess.run`, with
+the two versions taking turns. They include interpreter start-up and loading
+the material. The synthetic figures are the median of 3 calls of each
+function in one process, with every fingerprint computed beforehand and the
+corpus built by `test_overlap_scale.py`.
+
 Skip the harvest with `--no-harvest` to regenerate from seeds alone.
+
+### Volume
+
+`stats.json` measures how much tuonelang the run validated, so progress
+towards a corpus of millions of lines is a number. Counts come only from
+what the compiler validated in that run, never estimated: a run with a
+failing seed emits nothing, `stats.json` included.
+
+`volume` holds one record per origin, kept apart so hand-written volume is
+not confused with mined volume, and their total:
+
+| Key | Programs it measures |
+|-----|----------------------|
+| `seed` | the solution of every training seed |
+| `mutant` | every mutant of those seeds (a seed with two mutants is two programs) |
+| `harvested` | the harvested examples emitted, after the compile gate and the copy drop; all zeros with `--no-harvest` |
+| `live` | the live attempts emitted as repair transcripts; a stale attempt, or one repeating a program already emitted for the seed, is not counted |
+| `total_lines` | the sum of the four records' `lines` |
+
+Each record has these fields, all integers:
+
+| Field | What |
+|-------|------|
+| `programs` | how many programs were measured |
+| `lines` | their lines (the rule below) |
+| `bytes` | their UTF-8 bytes |
+| `spec_lines` | the lines inside their `spec` blocks, so "lines with specs" is a number |
+| `spec_bytes` | the bytes of those blocks |
+| `spec_blocks` | how many `spec` blocks they hold |
+| `spec_assertions` | how many `then` assertions those blocks hold |
+
+`volume_by_concept` gives the `seed` and `mutant` records of each concept,
+`{concept: {"seed": ..., "mutant": ...}}`. `difficulties` counts the training
+seeds per `difficulty`, keyed by the difficulty as a string (`"0"`, unrated,
+to `"5"`), listing only the values that occur, next to the per-tier `tiers`.
+
+How `volume.py` counts, as `test_volume.py` pins:
+
+- A **line** is a line with at least one non-whitespace character. Blank and
+  whitespace-only lines are not counted. Comment lines, `///` doc comments
+  included, are counted: they are part of the source a model learns from.
+- **Bytes** are the UTF-8 length of the whole program, blank lines included.
+- A **spec block** starts at a `spec` keyword at the top level (outside every
+  brace, comment and string), named or `spec "<string>"`, and runs through the
+  `}` that closes its first `{`. Nested braces (a struct literal, an `if`)
+  are followed, and braces in strings, characters and comments are ignored.
+  Its lines are the counted lines from the line holding `spec` through the
+  line holding that `}`. Its bytes are the bytes of those whole lines,
+  newlines and any blank line between them included.
+- An **assertion** is a `then` keyword inside a spec block. A `then` in a
+  comment or a string is not one.
+
+Comments and strings are recognised with `similarity.py`'s tokenizer.
+
+At the end of a full run `generate.py` prints a short report of the same
+numbers: the total lines of validated tuonelang, the lines, spec lines, spec
+blocks and `then` assertions per origin, and the ten largest and ten smallest
+concepts by seed plus mutant lines (ties broken by name).
+
+To check progress in seconds, without the compiler:
+
+```bash
+python3 training/generate.py --stats-only
+```
+
+prints the same report from the seed files on disk. It counts files and
+validates nothing, and says so. It writes no file, and it never counts or
+mentions the private eval seeds. Its limits follow from having no compiler:
+harvested examples are not counted (harvesting needs the compiler), and live
+attempts are counted as recorded, including any stale one a full run would
+drop, so its `live` line can be higher than a full run's.
 
 ### Chat record shapes
 

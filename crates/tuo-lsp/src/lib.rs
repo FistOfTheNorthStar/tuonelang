@@ -29,6 +29,7 @@
 //!   and carrying no compiler types.
 //! - [`convert`] is the sole boundary between the compiler's UTF-8 byte
 //!   positions and the protocol's UTF-16 line/character positions.
+//! - [`server`] is the JSON-RPC 2.0 transport over that request surface.
 //!
 //! # Supported features
 //!
@@ -40,14 +41,18 @@
 //!
 //! # Transport
 //!
-//! This crate is the *analysis core*, not a wire server: [`Analysis`] answers
-//! requests as plain typed values so it is exhaustively testable in-process. A
-//! JSON-RPC/stdio transport that owns an [`Analysis`] and marshals
-//! `initialize`/`textDocument/*` traffic is a thin future addition; the semantic
-//! answers it would serve live here.
+//! [`server`] is the JSON-RPC 2.0 language server: `Content-Length`-framed
+//! messages over any reader and writer, answered by one long-lived
+//! [`Analysis`]. `tuo lsp --stdio` wires it to the process's standard streams.
+//! It is only marshalling — params in, [`wire`] values out — so [`Analysis`]
+//! stays the semantic core, answering requests as plain typed values that are
+//! exhaustively testable in-process. The server syncs full document text, and
+//! [`Analysis`] loads the standard-library modules an open document names
+//! (ADR-0038), as the agent session does.
 
 pub mod analysis;
 pub mod convert;
+pub mod server;
 pub mod wire;
 
 pub use analysis::Analysis;

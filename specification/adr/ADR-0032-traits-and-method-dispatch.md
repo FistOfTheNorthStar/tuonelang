@@ -245,7 +245,8 @@ spelling.
 
 ### D6 — No dynamic dispatch
 
-No interface objects; Q-0002 stays open. Closed sets are served by enums and
+No interface objects; Q-0002 stays open (see ADR-0045, which resolves it and
+corrects the `Box` claim below). Closed sets are served by enums and
 exhaustive `match`, open ones by tables of function values — which
 `examples/router` already uses natively as its dispatch table
 (`[fn(in Request) -> Int; N]`). A `Box[dyn I]` would also need `Box` values,
@@ -259,6 +260,9 @@ dogfooding program neither an enum nor a function-value table can express.
 `From`-style conversion needs generic interfaces, which are out of scope, so
 this ADR recommends resolving Q-0003 as **explicit conversion only** — the
 behaviour that ships.
+
+*Resolved by [ADR-0046](ADR-0046-question-mark-error-types.md) (2026-12-01):
+exact match only, conversion written by hand with a `match`.*
 
 ## Staging
 
@@ -405,8 +409,9 @@ change as purely additive.
 **Follow-ups on acceptance.** Constitution §19 says dynamic dispatch "is
 available"; it would say deferred. §8's description of methods stays true.
 ADR-0027's "impl is a `P0002` refusal" and ADR-0025's "tuonelang has no `?`
-operator" are both stale and get corrected. Q-0002 stays open; Q-0003
-resolves as above.
+operator" are both stale and get corrected. Q-0002 stays open (see
+ADR-0045, which resolves it); Q-0003 resolves as above
+([ADR-0046](ADR-0046-question-mark-error-types.md)).
 
 ## What this ADR does not propose
 

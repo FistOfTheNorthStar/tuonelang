@@ -24,6 +24,15 @@ fn chain_result(in ok: Bool) -> Result[Int, Str] {
     Ok { value }
 }
 
+fn convert(in error: Str) -> Bool {
+    error == "bad input"
+}
+
+fn crossed(in ok: Bool) -> Result[Int, Bool] {
+    let v = match parse(ok) { Ok { value } => value, Err { error } => return Err { error: convert(error) } };
+    Ok { value: v }
+}
+
 fn unwrap_or_zero(in v: Option[Int]) -> Int {
     match v {
         Some { value } => value,

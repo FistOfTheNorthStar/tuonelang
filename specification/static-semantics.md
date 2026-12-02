@@ -269,7 +269,7 @@ inference context. It verifies:
   sets;
 - casts (numeric-only, §3.3);
 - `?` propagation — permitted **only** in a function whose return type is a
-  compatible `Result` (or `Option`, for `None`-propagation), §20;
+  `Result` with the same error type (or `Option`, for `None`-propagation), §20;
 - **exhaustiveness** for `match` over enums, `Option`/`Result`, structs, and
   `Bool` (§16, §17), reporting the **specific missing cases**. Coverage is
   checked through nested patterns (the usefulness algorithm): a constructor is
@@ -797,7 +797,7 @@ rule the grammar deliberately does not decide.
 | `match` exhaustiveness & arm reachability | type checker | §17 |
 | Generic bound satisfaction; monomorphization | type checker | §18 |
 | Interface coherence (one impl per `(interface, type)`, `T0038`), impl placement (`T0037`), concrete targets (`T0035`/`T0036`) and conformance (`T0032`–`T0034`) — ADR-0032 Stage B | type checker | §19 |
-| `?` used only in a compatible `Result`/`Option` function | type checker | §20 |
+| `?` used only in a `Result` function with the same error type, or an `Option` function | type checker | §20 |
 | Ownership: move/borrow, use-after-move, the borrow rule | ownership checker | §21, §22 |
 | No `null`; every `T` is a valid initialized `T` | type + ownership | §23 |
 | Integer overflow traps (runtime / interp) | codegen / interp | §24 |

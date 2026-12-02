@@ -391,9 +391,12 @@ struct tuo_shared_block[T] {
   payload `T` is dropped in place and the implicit weak count is released.
 - The block's backing allocation is freed only when **both** `strong == 0` and
   `weak == 0` — so a live `Weak` keeps the block (but not the payload) alive.
-- Counts are plain (non-atomic) in v0: tuonelang v0 is single-threaded, so a
-  `Shared` is never shared across threads. Making the counts atomic for a
-  future threaded target is a version-bumping change.
+- `strong` and `weak` are atomic counts (ADR-0034 D1), with the size and
+  alignment of `usize`, so the block layout above is unchanged. Increment is a
+  relaxed `fetch_add`; decrement is an acquire-release `fetch_sub`, and the
+  payload is destroyed when `strong` reaches zero. `Weak` upgrade is a
+  compare-and-swap loop that increments `strong` only while it is non-zero.
+  `ABI_VERSION` bumps when ADR-0028 Stage C first lowers a `Shared`.
 
 ## Weak
 

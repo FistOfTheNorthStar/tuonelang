@@ -5,7 +5,7 @@
 //! `tuo spec`, `tuo verify`, `tuo fmt`, `tuo build`, `tuo run`, the package
 //! commands (`tuo new`/`add`/`remove`/`test` and the package-aware forms of
 //! `check`/`build`/`verify`, plus `tuo package symbols`), `tuo corpus validate`,
-//! `tuo bench report`, `tuo cheatsheet`, `tuo agent --stdio`,
+//! `tuo bench report`, `tuo cheatsheet`, `tuo agent --stdio`, `tuo lsp --stdio`,
 //! and the `tuo debug` developer tools. Further compiler subcommands are added
 //! as their functionality is implemented — a new [`Command`] variant plus a
 //! match arm in [`Cli::dispatch`].
@@ -23,6 +23,7 @@ use crate::codegen;
 use crate::corpus::{self, CorpusCategory, CorpusOrigin};
 use crate::debug::{self, Dump};
 use crate::fmt;
+use crate::lsp;
 use crate::output::{MessageFormat, OutputMode};
 use crate::package;
 use crate::spec;
@@ -37,7 +38,7 @@ use crate::spec;
                   as their functionality is implemented; today the CLI exposes check, spec, \
                   verify, fmt, build, run, the package commands (new, add, remove, test, \
                   package), corpus, bench, cheatsheet, the agent protocol (`agent --stdio`), \
-                  and the `debug` developer tools.",
+                  the language server (`lsp --stdio`), and the `debug` developer tools.",
     disable_help_subcommand = true
 )]
 pub(crate) struct Cli {
@@ -203,6 +204,23 @@ enum Command {
     /// `--stdio` selects the (only, today) transport; it is required so the CLI
     /// never advertises a transport it does not have.
     Agent {
+        /// Serve the protocol over standard input/output.
+        #[arg(long, required = true)]
+        stdio: bool,
+    },
+    /// Serve the tuonelang language server (LSP) over stdio.
+    ///
+    /// Speaks JSON-RPC 2.0 with `Content-Length` framing, as an editor expects:
+    /// the editor writes requests and notifications to stdin and reads responses
+    /// and published diagnostics from stdout. The server keeps one compiler
+    /// database alive for the whole session and answers diagnostics, hover,
+    /// definitions, references, rename, document symbols, completion, signature
+    /// help, semantic tokens, quick fixes, and spec navigation from the same
+    /// shared queries as `tuo check` and the agent protocol.
+    ///
+    /// `--stdio` selects the (only, today) transport; it is required so the CLI
+    /// never advertises a transport it does not have.
+    Lsp {
         /// Serve the protocol over standard input/output.
         #[arg(long, required = true)]
         stdio: bool,
@@ -564,6 +582,9 @@ impl Cli {
             // internal logging honors `--log`.
             Some(Command::Cheatsheet) => cheatsheet::run(mode),
             Some(Command::Agent { stdio: _ }) => agent::run(mode),
+            // The language server is LSP's own JSON-RPC contract on stdio, also
+            // independent of `--message-format`.
+            Some(Command::Lsp { stdio: _ }) => lsp::run(mode),
             // The `debug` dumps are developer tools with deliberately unstable
             // output, not a language protocol — so they have no machine
             // encoding. Refuse a machine format here rather than emit

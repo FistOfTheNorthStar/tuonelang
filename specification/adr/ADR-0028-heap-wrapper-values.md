@@ -140,8 +140,8 @@ why `T0016` exists: before it, such a type hung codegen.
 
 Heap wrappers become real values in three stages, `Box` first. The ordering
 follows the dependency: `Box` needs only unique ownership, which the checker
-already enforces; `Shared` and `Weak` additionally need an answer to the open
-question Q-0005.
+already enforces; `Shared` and `Weak` additionally need the answer ADR-0034
+D1 gives to Q-0005: their counts are atomic.
 
 ### The constructor is a builtin function, not syntax
 
@@ -216,11 +216,13 @@ restored. ABI version bump, since `layout_of` gains a lowered case.
 
 ### Stage C — `Shared[T]` and `Weak[T]`
 
-Blocked on Q-0005 (atomic reference counts, or an atomic and a non-atomic
-sibling). `par_map` moves only `Copy` tasks across threads today, so a
-non-atomic `Shared` would be sound under the current concurrency model, but
-that is a property of ADR-0007's restrictions and not of `Shared`. The
-question is settled before Stage C begins, not during it.
+No longer blocked on Q-0005 (atomic reference counts, or an atomic and a
+non-atomic sibling): ADR-0034 D1 settles it as atomic-only, with the count
+protocol `abi.md` §Shared records. `par_map` moves only `Copy` tasks across
+threads today, so a non-atomic `Shared` would be sound under the current
+concurrency model, but that is a property of ADR-0007's restrictions and not
+of `Shared`. As this ADR required, the question was settled before Stage C
+began, not during it.
 
 ## Benchmark plan
 
@@ -323,8 +325,8 @@ It was the lab's last `Unsupported` entry; the catalog has none now.
 - **`arena-vs-box`**, the **`std::json` oracle**, and the **differential
   generator** were not done when Stage B landed; they have since been done
   (below).
-- **Stage C** (`Shared`/`Weak`) waits on Q-0005, which ADR-0034 proposes to
-  settle as atomic-only.
+- **Stage C** (`Shared`/`Weak`) is unblocked: ADR-0034 D1 resolved Q-0005 as
+  atomic-only. It is not yet implemented.
 
 ### The three Stage B follow-ups (2026-10-16)
 

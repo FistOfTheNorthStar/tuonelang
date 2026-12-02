@@ -32,6 +32,7 @@ Usage:
     python3 training/generate.py            # validate seeds, emit all datasets
     python3 training/generate.py --check    # validate only; emit nothing
     python3 training/generate.py --limit 5  # first N seeds (smoke test)
+    python3 training/generate.py --stats-only  # count the seed files; no compiler
     TUO_EVAL_DIR=../tuonelang-eval python3 training/generate.py  # ...and the eval set
 
 The seeds are read from ``training/seeds/`` (see ``seeds.py`` for the layout);
@@ -77,6 +78,7 @@ from overlap import (  # noqa: E402
     seed_duplicates,
 )
 from seeds import EVAL_DIR, EVAL_SEEDS, SEEDS, Seed  # noqa: E402
+from volume import by_concept, difficulties, report, totals  # noqa: E402
 
 PUBLIC_OUTPUTS = ("sft_oneshot.jsonl", "sft_repair.jsonl", "stats.json")
 """What ``manifest.json`` hashes and ``publish.py`` uploads. Never the eval set."""
@@ -500,6 +502,15 @@ def seed_repairs(seed: Seed) -> tuple[list[tuple[str, str, str, str, str]], int]
     return repairs, stale
 
 
+def stats_only() -> int:
+    """``--stats-only``: the volume report from the training seed files, their
+    mutants and every recorded live attempt. No compiler runs, so it validates
+    nothing and has no harvest."""
+    live = [attempt for seed in SEEDS for _, attempt in seed.attempts]
+    print(report(totals(SEEDS, [], live), by_concept(SEEDS), validated=False))
+    return 0
+
+
 def main() -> int:
     global JOBS
     ap = argparse.ArgumentParser(description=__doc__)
@@ -516,8 +527,15 @@ def main() -> int:
         default=JOBS,
         help=f"compiler calls in flight (default: one per CPU, {JOBS} here)",
     )
+    ap.add_argument(
+        "--stats-only",
+        action="store_true",
+        help="print the volume report from the seed files; no compiler, no output files",
+    )
     args = ap.parse_args()
     JOBS = max(1, args.jobs)
+    if args.stats_only:
+        return stats_only()
 
     OUT.mkdir(parents=True, exist_ok=True)
     seeds = SEEDS[: args.limit] if args.limit else SEEDS
@@ -629,6 +647,7 @@ def main() -> int:
     repair_by_break: dict[str, int] = {}
     repair_by_kind: dict[str, int] = {}
     live_stale = 0
+    live_used: list[str] = []
     with repair_path.open("w") as f:
         for seed, (repairs, stale) in zip(train, pmap(seed_repairs, train)):
             live_stale += stale
@@ -650,6 +669,8 @@ def main() -> int:
                 n_repair += 1
                 repair_by_break[label] = repair_by_break.get(label, 0) + 1
                 repair_by_kind[kind] = repair_by_kind.get(kind, 0) + 1
+                if label.startswith("live:"):
+                    live_used.append(broken)
 
     n_eval = len(eval_)
     if eval_path:
@@ -675,6 +696,8 @@ def main() -> int:
         concepts[s.concept] = concepts.get(s.concept, 0) + 1
         tier = s.tier or infer_tier(s.solution)
         tiers[tier] = tiers.get(tier, 0) + 1
+    volume = totals(train, [h.solution for h in harvested], live_used)
+    concept_volume = by_concept(train)
     # The eval set's size is in the manifest; nothing more about it is public.
     stats = {
         "train_seeds": len(train),
@@ -690,6 +713,9 @@ def main() -> int:
         "harvested_by_origin": harvest_by_origin,
         "live_attempts": sum(len(s.attempts) for s in train),
         "live_attempts_stale": live_stale,
+        "volume": volume,
+        "volume_by_concept": concept_volume,
+        "difficulties": difficulties(train),
     }
     (OUT / "stats.json").write_text(json.dumps(stats, indent=2, sort_keys=True) + "\n")
     manifest = write_manifest(eval_path, n_eval)
@@ -707,6 +733,7 @@ def main() -> int:
             f"Harvested examples included: {len(harvested)} "
             f"({harvest_dropped} dropped by the compile gate)"
         )
+    print("\n" + report(volume, concept_volume, validated=True))
     return 0
 
 

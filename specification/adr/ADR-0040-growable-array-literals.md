@@ -212,11 +212,13 @@ The predictions below are fixed before implementation.
 - The literal's type now depends on its context. That is already true of
   `0`, and the default keeps an unconstrained literal's meaning unchanged.
 - It prepares a structural `==` for specs (roadmap P2), which would let a spec
-  say `then evens_up_to(5) == [0, 2, 4]`. This ADR does not propose that.
+  say `then evens_up_to(5) == [0, 2, 4]`. This ADR does not propose that;
+  [ADR-0043](ADR-0043-structural-equality.md) does.
 
 ## What this ADR does not propose
 
-- **Structural `==` on arrays**, in specs or elsewhere.
+- **Structural `==` on arrays**, in specs or elsewhere. That is
+  [ADR-0043](ADR-0043-structural-equality.md).
 - **Map literals.** `Map[K, V]` keeps `empty` and `insert`.
 - **A growable repeat form** `[v; n]`. `filled` remains the spelling.
 - **Implicit conversion** between `[T; N]` and `Array[T]`. A *value* of one
