@@ -1284,6 +1284,7 @@ dependencies = [
  "tuo-compiler",
  "tuo-corpus",
  "tuo-fmt",
+ "tuo-lsp",
  "tuo-mir",
  "tuo-mir-interp",
  "tuo-package",
@@ -1474,6 +1475,7 @@ dependencies = [
  "tuo-diagnostics",
  "tuo-resolve",
  "tuo-source",
+ "tuo-stdlib",
  "tuo-types",
 ]
 

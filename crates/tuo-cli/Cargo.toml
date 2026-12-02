@@ -30,6 +30,9 @@ tuo-spec.workspace = true
 # and supplies the canonical formatter (tuo-fmt sits at the agent's own layer,
 # so the agent takes it through an injected seam) to the protocol core.
 tuo-agent.workspace = true
+# `tuo lsp --stdio` hosts the language server; the JSON-RPC loop lives in
+# tuo-lsp (layer 110, below the CLI) and the CLI only wires stdin and stdout.
+tuo-lsp.workspace = true
 # `tuo build` / `tuo run` drive the code generator: the backend-agnostic
 # interface plus both backends behind it (Cranelift for the default debug build,
 # LLVM for `--release`), and the runtime whose trap object is linked into the

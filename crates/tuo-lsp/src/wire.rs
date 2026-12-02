@@ -1,8 +1,8 @@
 //! The Language Server Protocol wire vocabulary tuonelang's server speaks.
 //!
 //! These are plain data shapes — positions, ranges, locations, hovers, edits,
-//! symbols, completions — that mirror the LSP JSON forms field-for-field
-//! (camelCase where the protocol uses it) and derive [`serde`] so a transport
+//! symbols, completions — that mirror the LSP 3.17 JSON forms field-for-field
+//! (camelCase field names) and derive [`serde`] so a transport
 //! layer can serialize them directly. They deliberately carry **no** compiler
 //! types: a [`Span`](tuo_source::Span) is translated to a [`Range`] at the
 //! presentation edge (see [`crate::convert`]), so nothing below the LSP
@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 /// A zero-based position in a text document: a line and a UTF-16 code-unit
 /// column (the LSP default encoding).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Position {
     /// Zero-based line number.
     pub line: u32,
@@ -38,6 +39,7 @@ impl Position {
 
 /// A half-open range in a text document, `[start, end)`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Range {
     /// The (inclusive) start position.
     pub start: Position,
@@ -65,6 +67,7 @@ impl Range {
 
 /// A range within a specific document.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Location {
     /// The document's URI (here, its file name).
     pub uri: String,
@@ -113,6 +116,7 @@ impl TryFrom<u8> for DiagnosticSeverity {
 
 /// A related location and message attached to a diagnostic (a secondary label).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DiagnosticRelatedInformation {
     /// Where the related code is.
     pub location: Location,
@@ -122,6 +126,7 @@ pub struct DiagnosticRelatedInformation {
 
 /// A published diagnostic: a ranged problem in a document.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Diagnostic {
     /// The range the diagnostic applies to.
     pub range: Range,
@@ -138,6 +143,7 @@ pub struct Diagnostic {
 
 /// The contents of a hover response.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Hover {
     /// The rendered hover text (Markdown).
     pub contents: String,
@@ -148,6 +154,7 @@ pub struct Hover {
 
 /// A single textual edit within one document.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TextEdit {
     /// The range to replace.
     pub range: Range,
@@ -155,11 +162,23 @@ pub struct TextEdit {
     pub new_text: String,
 }
 
+/// The document a [`TextDocumentEdit`] applies to: its URI and the version the
+/// edit was computed against (`null` — the server tracks no versions).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionedTextDocumentIdentifier {
+    /// The document's URI (here, its file name).
+    pub uri: String,
+    /// The document version, or `None` (serialized `null`) when unknown.
+    pub version: Option<i32>,
+}
+
 /// A set of edits to one document.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TextDocumentEdit {
-    /// The document to edit (its URI / file name).
-    pub uri: String,
+    /// The document to edit.
+    pub text_document: VersionedTextDocumentIdentifier,
     /// The edits to apply, in no particular order (LSP requires
     /// non-overlapping).
     pub edits: Vec<TextEdit>,
@@ -167,6 +186,7 @@ pub struct TextDocumentEdit {
 
 /// A workspace-wide edit: edits grouped by document. Used by rename.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkspaceEdit {
     /// The per-document edits.
     pub document_changes: Vec<TextDocumentEdit>,
@@ -232,6 +252,7 @@ impl TryFrom<u8> for SymbolKind {
 /// One entry in a document's symbol outline (a flat [`SymbolInformation`]-style
 /// item with a location).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DocumentSymbol {
     /// The symbol's name.
     pub name: String,
@@ -303,6 +324,7 @@ impl TryFrom<u8> for CompletionItemKind {
 
 /// A single completion candidate.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CompletionItem {
     /// The label shown and inserted.
     pub label: String,
@@ -315,6 +337,7 @@ pub struct CompletionItem {
 
 /// One parameter within a signature.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ParameterInformation {
     /// The parameter's rendered label (e.g. `take a: Int`).
     pub label: String,
@@ -322,6 +345,7 @@ pub struct ParameterInformation {
 
 /// One callable signature.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SignatureInformation {
     /// The whole signature, rendered.
     pub label: String,
@@ -331,6 +355,7 @@ pub struct SignatureInformation {
 
 /// A signature-help response.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SignatureHelp {
     /// The applicable signatures (tuonelang has no overloading, so at most one).
     pub signatures: Vec<SignatureInformation>,
@@ -355,6 +380,7 @@ pub const SEMANTIC_TOKEN_TYPES: [&str; 7] = [
 /// A decoded semantic token (before LSP's delta-encoding). The server produces
 /// these in document order; [`SemanticTokens`] carries their flat encoding.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SemanticToken {
     /// Zero-based start line.
     pub line: u32,
@@ -370,6 +396,7 @@ pub struct SemanticToken {
 /// (five integers per token: deltaLine, deltaStart, length, tokenType,
 /// tokenModifiers).
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SemanticTokens {
     /// The delta-encoded token data.
     pub data: Vec<u32>,
@@ -400,6 +427,7 @@ impl SemanticTokens {
 
 /// A code action offering a safe fix (an LSP `quickfix`).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CodeAction {
     /// The user-facing title.
     pub title: String,
@@ -471,6 +499,46 @@ mod tests {
         );
         let round: DiagnosticSeverity = serde_json::from_str("4").unwrap();
         assert_eq!(round, DiagnosticSeverity::Hint);
+    }
+
+    #[test]
+    fn code_action_serializes_the_lsp_json_shape() {
+        let range = Range::new(Position::new(1, 4), Position::new(1, 7));
+        let action = CodeAction {
+            title: "make it mutable".to_owned(),
+            kind: "quickfix".to_owned(),
+            edit: WorkspaceEdit {
+                document_changes: vec![TextDocumentEdit {
+                    text_document: VersionedTextDocumentIdentifier {
+                        uri: "m.tuo".to_owned(),
+                        version: None,
+                    },
+                    edits: vec![TextEdit {
+                        range,
+                        new_text: "var".to_owned(),
+                    }],
+                }],
+            },
+            is_preferred: true,
+        };
+        let range_json = serde_json::json!({
+            "start": { "line": 1, "character": 4 },
+            "end": { "line": 1, "character": 7 },
+        });
+        assert_eq!(
+            serde_json::to_value(&action).unwrap(),
+            serde_json::json!({
+                "title": "make it mutable",
+                "kind": "quickfix",
+                "edit": {
+                    "documentChanges": [{
+                        "textDocument": { "uri": "m.tuo", "version": null },
+                        "edits": [{ "range": range_json, "newText": "var" }],
+                    }],
+                },
+                "isPreferred": true,
+            })
+        );
     }
 
     #[test]

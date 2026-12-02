@@ -56,6 +56,7 @@ cargo run -p tuo-cli -- corpus validate file.tuo # validate a program through th
 cargo run -p tuo-cli -- corpus validate --category type-repair a.tuo # …proving it fails at exactly one stage
 cargo run -p tuo-cli -- --message-format=json corpus validate file.tuo # …with the full metadata record as a protocol item
 cargo run -p tuo-cli -- cheatsheet             # emit the context-injectable language brief (ADR-0018)
+cargo run -p tuo-cli -- lsp --stdio            # serve the language server (JSON-RPC 2.0, Content-Length framing)
 cargo run -p tuo-cli -- --message-format=json cheatsheet # …the brief as a protocol item
 cargo run -p tuo-cli -- bench report tasks.json run.json # score a code-gen benchmark by recompiling the model's outputs
 cargo run -p tuo-cli -- bench run tasks.json --model qwen3:4b -o run.json # produce a run live against an OpenAI-compatible endpoint (Ollama default)
@@ -328,6 +329,8 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   optimization passes the native build applies), `tuo agent --stdio` (serve the
   versioned JSON-lines agent protocol over stdio — a long-lived compiler-intelligence
   server reusing one database across requests; see the agent-protocol convention below),
+  `tuo lsp --stdio` (serve the language server — JSON-RPC 2.0 with `Content-Length`
+  framing over stdio, one long-lived database; see the LSP convention below),
   and the **package commands** — `tuo new <name>`, `tuo add <name> --path <p>`,
   `tuo remove <name>`, `tuo test`, the package-aware forms of `check`/`build`/`run`/`verify`
   (invoked with no file arguments, optionally `--manifest <dir>`, they resolve the
@@ -1075,15 +1078,33 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   (`Resolution::resolved_at` / `references_to` / `rename_spans` / `specs_for` / `target_of`,
   `TypeckResult::type_of` / `expr_ty`, `Ty::render`, the collected diagnostics), so the CLI,
   the LSP, and the agent server all drive the *same* compiler queries — the whole
-  point of the shared engine. The crate is three layers: `wire` (the LSP JSON vocabulary,
-  `serde`-serializable, carrying no compiler types), `convert` (the **only** place UTF-8
+  point of the shared engine. The crate is four layers: `wire` (the LSP 3.17 JSON vocabulary,
+  `serde`-serializable with camelCase field names, carrying no compiler types), `convert` (the **only** place UTF-8
   byte `Span`s meet LSP's UTF-16 line/character `Position`s — both directions, clamping
   out-of-range input rather than failing), and `analysis` (the `Analysis` request surface,
-  one method per feature over the session). Code actions offer **only** compiler-authored,
+  one method per feature over the session), and `server` (the JSON-RPC 2.0 transport,
+  below). Code actions offer **only** compiler-authored,
   machine-applicable suggestions — the server never invents a fix the compiler did not
   vouch for. `Analysis` is the testable semantic core (answers are plain typed values,
-  pinned in `tuo-lsp/tests/features.rs`); a JSON-RPC/stdio transport is a thin future
-  addition, so no wire server is advertised before it exists. The read-only
+  pinned in `tuo-lsp/tests/features.rs`). `server::serve` is the transport: generic over a
+  `BufRead` and a `Write`, it reads `Content-Length`-framed JSON-RPC 2.0 messages (at most
+  `MAX_CONTENT_LENGTH`, 64 MiB), owns one `Analysis` for its whole life, answers requests
+  single-threaded in arrival order, and does only marshalling — params into `wire` values,
+  `Analysis` answers out — never span or position math. It follows the LSP lifecycle
+  (`ServerNotInitialized` before `initialize`, `InvalidRequest` after `shutdown`; `exit` or
+  EOF ends it with status 0 only after `shutdown`), syncs **full** document text
+  (`didOpen`/`didChange`/`didClose`, republishing diagnostics for every open document after
+  each), and advertises in `ServerCapabilities` exactly the features `Analysis` implements,
+  plus two custom requests under `experimental`: `tuonelang/specsForFunction` and
+  `tuonelang/targetOfSpec`. Like the agent session, `Analysis::set_document` loads the
+  standard-library modules the open documents name (`tuo_stdlib::referenced_by`, ADR-0038);
+  library files are never published as editor documents, and `close_document` empties a
+  closed document's text, since the session cannot remove a file. The transport is pinned
+  in-process by `tuo-lsp/tests/server.rs` (framing, lifecycle, every error code,
+  capabilities), and `tuo lsp --stdio` — the CLI only wires stdin and stdout to `serve` —
+  end-to-end by `tuo-cli/tests/lsp_command.rs` through the real binary (initialize, an
+  O0004 diagnostic, hover, definition, the `let` → `var` quick fix applied, shutdown, exit
+  0). `--stdio` is required, so the CLI never advertises a transport it does not have. The read-only
   `SourceMap::file_id(name)` lookup lets a host resolve a document URI to its `FileId`
   without mutating the map.
 - **The agent protocol is the third projection of the shared engine — a compiler
@@ -1163,7 +1184,8 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   still proves it exact and acyclic), minus any module the program declares
   itself, and the CLI's `stdlib_input` (file and package mode, `verify
   --affected-by`, `package symbols`), the agent session behind `tuo agent` and
-  the MCP tools, and the codegen harness add them after the user's sources — so
+  the MCP tools, the language server's `Analysis` behind `tuo lsp`, and the
+  codegen harness add them after the user's sources — so
   a one-file program calls the library by path with no copy and no import
   (before, nothing could: `std::core::abs` was `R0002 no \`core\` in \`std\``,
   while the brief listed it). The facade still never depends on the catalog;
@@ -1173,9 +1195,9 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   function, so a user's own unsupported code is still refused), since
   `std::collections::pair` — never called, generic, outside the native subset —
   had refused every build of a program using the module. `tuo corpus
-  validate` (its format, facts and spec runs scoped to the user's files) and
-  the `debug hir|mir` dumps load it too.
-  The hosts that do not load it yet: `tuo-lsp` alone (ADR-0038 lists it).
+  validate` (its format, facts and spec runs scoped to the user's files),
+  the `debug hir|mir` dumps, and — since its JSON-RPC/stdio transport —
+  `tuo-lsp` (`Analysis::set_document`) load it too.
   `tuo_stdlib::exports()` is a lexical index of every catalog
   `pub fn` declaration, which the agent's `imports_for_symbol` searches so the
   answer does not depend on the program already naming the module. Every public API carries an exact signature, a doc

@@ -143,6 +143,7 @@ protocol with `--message-format json` / `json-lines`.
 | `tuo bench report <tasks> <run>` | Score a recorded LLM code-generation run by recompiling its outputs through the real compiler. |
 | `tuo cheatsheet` | Emit a dense, context-injectable language brief generated from the compiler's own sources. |
 | `tuo agent --stdio` | Serve the versioned JSON-lines agent protocol (one long-lived compiler DB). |
+| `tuo lsp --stdio` | Serve the language server for editors (JSON-RPC 2.0 over stdio, one long-lived compiler DB). |
 | `tuo debug syntax\|ast\|hir\|mir <file>` | Developer dumps (unstable output, not a language protocol). |
 
 See [`CLAUDE.md`](CLAUDE.md) for the full command surface and the conventions
@@ -173,6 +174,10 @@ compiler exposes its knowledge rather than making an agent guess:
   `visible_symbols_at`, `valid_members_of`, `call_signature`, …) help write the
   next token, and each one states in-band whether its answer is exhaustive —
   never over-claiming a power the compiler lacks.
+- `tuo lsp --stdio` is the same engine as a standard **language server** for
+  editors and editor-hosted agents — diagnostics, hover, definition,
+  references, rename, symbols, completion, signature help, semantic tokens,
+  compiler-authored quick fixes, and spec navigation.
 - [`tuonelang-cheat-sheet.txt`](tuonelang-cheat-sheet.txt) is a dense language
   brief to paste into a model's context before asking it to write tuonelang —
   syntax skeleton, the real stdlib surface, the runnable-core boundary, and the
