@@ -5,7 +5,7 @@ the value of the tail `coeffs[i] + coeffs[i + 1] * x + ...` defined as \
 `coeffs[i] + x * horner_from(coeffs, i + 1, x)`, with 0 for a start index \
 at or past the end, and `horner_rec(in coeffs: Array[Int], take x: Int) -> Int`, \
 which evaluates the whole polynomial from index 0. Coefficients run from \
-the constant term up, and no coefficients evaluate to 0."""
+the constant term up; `horner_rec` returns 0 for no coefficients."""
 notes = """
 The recursion threads an index rather than building a shorter array \
 per call (`std::array` has no slice function), so `coeffs` stays one \
