@@ -1,0 +1,17 @@
+task = """
+Using linear search, report every occurrence of a value rather than the \
+first. Write `count_of(in xs: Array[Int], take needle: Int) -> Int`, the \
+number of matching elements, and `indices_of(in xs: Array[Int], take \
+needle: Int) -> Array[Int]`, all matching indices in ascending order, plus \
+`index_sum(in hits: Array[Int]) -> Int`. An empty input or a missing \
+needle gives a count of 0 and an empty index array. `main` takes \
+`[4, 1, 4, 6, 4, 2]` and exits with ten times the count of 4 plus the sum \
+of its indices, 36."""
+notes = """
+A function returning a fresh `Array[Int]` builds it in a `var` local \
+annotated `Array[Int]` and returns it as the last expression; ownership \
+moves to the caller, so nothing is copied. Counting needs no index at \
+all, so `count_of` walks the borrowed array with `for`."""
+run_exit = 36
+tier = "executable"
+difficulty = 2

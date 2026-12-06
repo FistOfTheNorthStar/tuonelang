@@ -1,0 +1,16 @@
+task = """
+Write a complete program around a plain linear search over a growable \
+array. `linear_search(in xs: Array[Int], take needle: Int) -> Option[Int]` \
+scans from index 0 upward and returns `Some { value: i }` for the first \
+index `i` with `xs[i] == needle`, so duplicates report their earliest \
+position, and `None` when the needle is absent or `xs` is empty. Add \
+`index_or_minus_one(in found: Option[Int]) -> Int` for the specs. `main` \
+searches `[12, 7, 30, 41, 5]` for 41 and exits with the index, 3."""
+notes = """
+Absence is a value of its own, `None`, rather than a -1 the caller might \
+use as an index. A spec compares scalars, so a small `match` helper turns \
+the `Option` into an `Int` before `==`."""
+run_exit = 3
+tier = "executable"
+difficulty = 1
+stdlib_deps = ["core"]

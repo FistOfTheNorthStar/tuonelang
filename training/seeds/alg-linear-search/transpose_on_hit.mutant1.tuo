@@ -1,0 +1,76 @@
+module app;
+
+/// Searches `names` for the first entry equal to `wanted` and, on a hit
+/// past the front, swaps it with the entry just before it, so frequently
+/// requested names drift forward one step per request. Returns the index
+/// the name was found at before the swap, or `None`.
+///
+/// Running time: O(n) comparisons plus O(1) for the swap. Loop invariant:
+/// no entry before index `i` equals `wanted`.
+fn transpose_on_hit(mut names: Array[Str], in wanted: Str) -> Option[Int] {
+    let n = std::array::len(names);
+    var i = 0;
+    while i < n {
+        if names[i] == wanted {
+            if i > 0 {
+                names[i - 1] = names[i];
+            }
+            return Some { value: i };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// Whether `names` is exactly the four entries `a`, `b`, `c`, `d`.
+fn order_is(in names: Array[Str], in a: Str, in b: Str, in c: Str, in d: Str) -> Bool {
+    std::array::len(names) == 4 && names[0] == a && names[1] == b && names[2] == c && names[3] == d
+}
+
+/// The index inside `found`, or -1 for `None`.
+fn where_found(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+spec transpose_on_hit {
+    when var hosts: Array[Str] = ["alpha", "beta", "gamma", "delta"];
+    when let front = where_found(transpose_on_hit(hosts, "alpha"));
+    when let unchanged = order_is(hosts, "alpha", "beta", "gamma", "delta");
+    when let middle = where_found(transpose_on_hit(hosts, "gamma"));
+    when let moved = order_is(hosts, "alpha", "gamma", "beta", "delta");
+    when let last = where_found(transpose_on_hit(hosts, "delta"));
+    then front == 0;
+    then unchanged;
+    then middle == 2;
+    then moved;
+    then last == 3;
+    then order_is(hosts, "alpha", "gamma", "delta", "beta");
+}
+
+spec "transpose_on_hit on misses, empty input and repeated names" {
+    when var hosts: Array[Str] = ["x", "y", "x", "y"];
+    when var none: Array[Str] = [];
+    when let miss = where_found(transpose_on_hit(hosts, "z"));
+    when let same = order_is(hosts, "x", "y", "x", "y");
+    when let dup = where_found(transpose_on_hit(hosts, "y"));
+    then miss == -1;
+    then same;
+    then dup == 1;
+    then order_is(hosts, "y", "x", "x", "y");
+    then where_found(transpose_on_hit(none, "x")) == -1;
+    then std::array::len(none) == 0;
+}
+
+spec order_is {
+    then order_is(["p", "q", "r", "s"], "p", "q", "r", "s");
+    then !order_is(["p", "q", "r", "s"], "p", "q", "s", "r");
+    then !order_is(["p", "q", "r"], "p", "q", "r", "r");
+}
+
+spec where_found {
+    then where_found(Some { value: 2 }) == 2;
+    then where_found(None) == -1;
+}

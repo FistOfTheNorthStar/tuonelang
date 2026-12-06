@@ -1,0 +1,17 @@
+task = """
+Implement the transpose heuristic for a self-organising list of names. \
+`transpose_on_hit(mut names: Array[Str], in wanted: Str) -> Option[Int]` \
+does a linear search for the first entry equal to `wanted`, returns the \
+index where it was found, and swaps that entry with its predecessor \
+unless it is already at index 0. A name that is not present, or an empty \
+list, gives `None` and changes nothing. Add `order_is(in names: \
+Array[Str], in a: Str, in b: Str, in c: Str, in d: Str) -> Bool` to check \
+a four-entry order in one call, and `where_found(in found: Option[Int]) \
+-> Int` (-1 for `None`)."""
+notes = """
+`Str` is a borrowed view and `Copy`, so a swap is three indexed reads and \
+writes through a temporary. An `Array[String]` of owned names would \
+need `std::array::set` for each write instead, since indexed assignment \
+takes only `Copy` elements."""
+tier = "executable"
+difficulty = 3

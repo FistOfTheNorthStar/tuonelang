@@ -1,0 +1,21 @@
+task = """
+Write a complete program with a hardened linear search that resumes from \
+a given index and never traps. `find_after(in xs: Array[Int], take \
+needle: Int, take start: Int) -> Result[Int, Str]` returns `Ok` with the \
+first index `i >= start` where `xs[i] == needle`. Its errors are exactly \
+\"negative start\" for `start < 0`, \"start past end\" for a `start` \
+greater than the length, and \"not found\" otherwise, which includes an \
+empty array and `start` equal to the length. Add `error_of(in r: \
+Result[Int, Str]) -> Str` (empty for `Ok`). `main` refuses a start of \
+-4, then finds the first 20 in `[10, 20, 30, 20, 50]` and searches again \
+just past it, exiting with 3."""
+notes = """
+Indexing with a negative or too-large `Int` traps, so the start is \
+checked before the loop and the loop only ever reads `start <= i < n`. \
+`Result` payloads are named fields, and the specs read the outcome \
+through `std::core::ok_or` and an `error_of` helper that turns it into a \
+`Str` for `==`."""
+run_exit = 3
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

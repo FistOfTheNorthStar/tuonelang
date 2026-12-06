@@ -1,0 +1,26 @@
+task = """
+Write a complete warehouse program built on linear search. Declare \
+`struct Catalog { skus: Array[Int], stock: Array[Int] }` (parallel \
+arrays, one entry per shelf) and `struct Tally { shipped: Int, missing: \
+Int, short: Int }`. Write `stocked(take n: Int) -> Catalog` (shelf `k` \
+holds product `100 + 7 * k` with `k % 4 + 1` units), `locate(in c: \
+Catalog, take sku: Int) -> Option[Int]` (the first shelf holding the \
+product, `None` if no shelf does or the catalog is empty), `confirms(in \
+c: Catalog, take sku: Int, in at: Option[Int]) -> Bool` (checks that \
+answer against its postcondition), `fulfil(mut c: Catalog, in skus: \
+Array[Int], in quantities: Array[Int]) -> Result[Tally, Str]` (each order \
+draws from its first shelf only and ships nothing if that shelf is short; \
+`Err` for unequal lengths or a quantity below 1) and `tally_code(in r: \
+Result[Tally, Str]) -> Int` (`shipped + 10 * missing + 100 * short`, -1 \
+for `Err`). `main` stocks 12 shelves, confirms each lookup of the orders \
+100, 135, 177, 999, 135, 121 (quantities 1, 2, 4, 1, 1, 3), exiting 1 if \
+one fails, and then exits with the batch's tally code, 120."""
+notes = """
+`fulfil` takes the catalog `mut` and still calls `locate(c, ...)`, which \
+wants it `in`: a `mut` borrow can be lent on as a shared one for a call. \
+Writing a struct's array field in place, `c.stock[value] = ...`, works \
+because the whole path is a mutable place and the element is `Copy`."""
+run_exit = 120
+tier = "executable"
+difficulty = 5
+stdlib_deps = ["core"]

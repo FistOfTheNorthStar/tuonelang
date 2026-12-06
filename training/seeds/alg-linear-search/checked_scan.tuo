@@ -1,0 +1,91 @@
+module app;
+
+/// The index of the first element of `xs` equal to `needle`, or `None`.
+///
+/// Running time: O(n). Loop invariant: `at` counts the elements already
+/// walked, and none of them equals `needle`.
+fn scan_first(in xs: Array[Int], take needle: Int) -> Option[Int] {
+    var at = 0;
+    for x in xs {
+        if x == needle {
+            return Some { value: at };
+        }
+        at = at + 1;
+    }
+    None
+}
+
+/// The postcondition of a first-occurrence search, checked on its own:
+/// `Some { value: i }` is right exactly when `i` is in range, `xs[i]` is
+/// `needle` and no earlier element is; `None` is right exactly when no
+/// element is `needle`.
+fn is_first_match(in xs: Array[Int], take needle: Int, in answer: Option[Int]) -> Bool {
+    let n = std::array::len(xs);
+    let limit = match answer {
+        Some { value } => value,
+        None => n,
+    };
+    if limit < 0 || limit > n {
+        return false;
+    }
+    if limit < n && xs[limit] != needle {
+        return false;
+    }
+    if limit == n && std::core::is_some(answer) {
+        return false;
+    }
+    var j = 0;
+    while j < limit {
+        if xs[j] == needle {
+            return false;
+        }
+        j = j + 1;
+    }
+    true
+}
+
+spec scan_first {
+    when let xs: Array[Int] = [64, 25, 12, 22, 11];
+    then std::core::unwrap_or(scan_first(xs, 64), -1) == 0;
+    then std::core::unwrap_or(scan_first(xs, 12), -1) == 2;
+    then std::core::unwrap_or(scan_first(xs, 11), -1) == 4;
+    then is_first_match(xs, 22, scan_first(xs, 22));
+}
+
+spec "scan_first on absent needles, empty input and repeats" {
+    then std::core::is_none(scan_first([64, 25], 13));
+    then std::core::is_none(scan_first([], 13));
+    then std::core::unwrap_or(scan_first([0, 7, 0, 7], 7), -1) == 1;
+    then std::core::unwrap_or(scan_first([7, 7], 7), -1) == 0;
+    then is_first_match([0, 7, 0, 7], 0, scan_first([0, 7, 0, 7], 0));
+}
+
+spec is_first_match {
+    when let xs: Array[Int] = [5, 8, 5, 9];
+    then is_first_match(xs, 5, Some { value: 0 });
+    then is_first_match(xs, 9, Some { value: 3 });
+    then is_first_match(xs, 4, None);
+    then is_first_match([], 4, None);
+    then !is_first_match(xs, 5, Some { value: 2 });
+    then !is_first_match(xs, 8, Some { value: 0 });
+    then !is_first_match(xs, 5, None);
+    then !is_first_match(xs, 5, Some { value: 4 });
+    then !is_first_match(xs, 5, Some { value: -1 });
+    then !is_first_match([], 4, Some { value: 0 });
+}
+
+/// Checks `scan_first` against its postcondition for every needle from 0
+/// to 9 over a list with repeats, and exits with the number of needles
+/// that passed, 10.
+fn main() -> Int {
+    let xs: Array[Int] = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3];
+    var passed = 0;
+    var needle = 0;
+    while needle < 10 {
+        if is_first_match(xs, needle, scan_first(xs, needle)) {
+            passed = passed + 1;
+        }
+        needle = needle + 1;
+    }
+    passed
+}
