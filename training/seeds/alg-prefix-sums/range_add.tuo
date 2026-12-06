@@ -1,0 +1,159 @@
+module app;
+
+/// A fresh difference array for `n` zeros: `n + 1` slots, the last one a
+/// sentinel that absorbs updates ending at `n`.
+fn diff_new(take n: Int) -> Array[Int] {
+    std::array::filled(n + 1, 0)
+}
+
+/// Records "add `delta` to every element of `[lo, hi)`" in O(1): the
+/// change starts at `lo` and is cancelled at `hi`. An empty range
+/// (`lo >= hi`) changes nothing.
+fn range_add(mut diff: Array[Int], take lo: Int, take hi: Int, take delta: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    diff[lo] = diff[lo] + delta;
+    diff[hi] = diff[hi] - delta;
+}
+
+/// The `n` values the recorded updates produce, rebuilt by a running sum
+/// over the first `n` slots of `diff`. Time O(n). Loop invariant: before
+/// step `i`, `level` is the total of every update whose range starts at or
+/// before `i - 1` and has not yet been cancelled.
+fn reconstruct(in diff: Array[Int]) -> Array[Int] {
+    let n = std::array::len(diff) - 1;
+    var values = std::array::filled(n, 0);
+    var level = 0;
+    var i = 0;
+    while i < n {
+        level = level + diff[i];
+        values[i] = level;
+        i = i + 1;
+    }
+    values
+}
+
+/// Adds `delta` to each element of `[lo, hi)` of `values` one by one: the
+/// direct O(hi - lo) update that the difference array replaces.
+fn add_direct(mut values: Array[Int], take lo: Int, take hi: Int, take delta: Int) -> () {
+    var i = lo;
+    while i < hi {
+        values[i] = values[i] + delta;
+        i = i + 1;
+    }
+}
+
+/// Whether two arrays have the same length and the same elements.
+fn same(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether applying the updates `(los[k], his[k], deltas[k])` to `n` zeros
+/// through a difference array gives the same values as applying each one
+/// directly.
+fn agrees_with_direct(take n: Int, in los: Array[Int], in his: Array[Int], in deltas: Array[Int]) -> Bool {
+    var diff = diff_new(n);
+    var direct = std::array::filled(n, 0);
+    var k = 0;
+    while k < std::array::len(los) {
+        range_add(diff, los[k], his[k], deltas[k]);
+        add_direct(direct, los[k], his[k], deltas[k]);
+        k = k + 1;
+    }
+    same(reconstruct(diff), direct)
+}
+
+spec range_add {
+    when var diff = diff_new(6);
+    when range_add(diff, 1, 4, 5);
+    when range_add(diff, 2, 6, 0 - 2);
+    when let values = reconstruct(diff);
+    then values[0] == 0;
+    then values[1] == 5;
+    then values[2] == 3;
+    then values[3] == 3;
+    then values[4] == 0 - 2;
+    then values[5] == 0 - 2;
+}
+
+spec "range_add on empty, whole and edge ranges" {
+    when var diff = diff_new(4);
+    when range_add(diff, 2, 2, 9);
+    when range_add(diff, 3, 1, 9);
+    then same(reconstruct(diff), [0, 0, 0, 0]);
+    when range_add(diff, 0, 4, 7);
+    then same(reconstruct(diff), [7, 7, 7, 7]);
+    when range_add(diff, 3, 4, 1);
+    then same(reconstruct(diff), [7, 7, 7, 8]);
+    then std::array::len(reconstruct(diff_new(0))) == 0;
+}
+
+spec "range_add agrees with direct updates" {
+    then agrees_with_direct(5, [0, 1, 2, 0], [5, 3, 5, 1], [1, 10, 100, 1000]);
+    then agrees_with_direct(4, [3, 0, 2, 1], [4, 2, 2, 4], [0 - 6, 4, 8, 3]);
+    then agrees_with_direct(1, [0, 0], [1, 1], [2, 3]);
+    then agrees_with_direct(3, [], [], []);
+}
+
+spec diff_new {
+    when let d = diff_new(3);
+    then std::array::len(d) == 4;
+    then d[0] == 0;
+    then d[3] == 0;
+}
+
+spec reconstruct {
+    when let values = reconstruct([2, 0, 0 - 1, 3, 0 - 4]);
+    then std::array::len(values) == 4;
+    then values[0] == 2;
+    then values[1] == 2;
+    then values[2] == 1;
+    then values[3] == 4;
+}
+
+spec add_direct {
+    when var values: Array[Int] = [1, 1, 1, 1];
+    when add_direct(values, 1, 3, 4);
+    then values[0] == 1;
+    then values[1] == 5;
+    then values[2] == 5;
+    then values[3] == 1;
+}
+
+spec same {
+    then same([1, 2], [1, 2]);
+    then !same([1, 2], [1, 3]);
+    then !same([1], [1, 1]);
+    then same([], []);
+}
+
+spec agrees_with_direct {
+    then agrees_with_direct(2, [0], [2], [5]);
+    then agrees_with_direct(0, [], [], []);
+}
+
+/// Exits with the highest value after adding 3 to `[0, 6)`, 4 to `[2, 5)`
+/// and 5 to `[4, 8)` on eight zeros: index 4 gets all three, 12.
+fn main() -> Int {
+    var diff = diff_new(8);
+    range_add(diff, 0, 6, 3);
+    range_add(diff, 2, 5, 4);
+    range_add(diff, 4, 8, 5);
+    let values = reconstruct(diff);
+    var best = values[0];
+    for v in values {
+        best = std::core::max(best, v);
+    }
+    best
+}

@@ -1,0 +1,163 @@
+module app;
+
+/// The error message of `r`, or the empty string when `r` is `Ok`.
+fn error_of(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Entry `i` of a prefix table held in `r`, or `fallback` when `r` is an
+/// `Err` or has no entry `i`.
+fn entry_or(in r: Result[Array[Int], Str], take i: Int, take fallback: Int) -> Int {
+    match r {
+        Ok { value } => {
+            if i < 0 || i >= std::array::len(value) {
+                fallback
+            } else {
+                value[i]
+            }
+        },
+        Err { error } => fallback,
+    }
+}
+
+/// The exclusive prefix sums of `xs`, or `Err` with "overflow" when some
+/// running total does not fit in `Int`, instead of trapping. Time O(n).
+/// Loop invariant: `table` holds the `i + 1` sums of `xs[0..0]` to
+/// `xs[0..i]`, all of which fit.
+fn safe_prefix(in xs: Array[Int]) -> Result[Array[Int], Str] {
+    var table: Array[Int] = [0];
+    var acc = 0;
+    for x in xs {
+        match std::int::checked_add(acc, x) {
+            Some { value } => {
+                acc = value;
+            },
+            None => {
+                return Err { error: "overflow" };
+            },
+        }
+        std::array::push(table, acc);
+    }
+    Ok { value: table }
+}
+
+/// The sum of `[lo, hi)` from a prefix table, with every bad query an
+/// `Err` rather than a trap, checked in this order: "empty table" (no
+/// entry at all), "negative start", "reversed range", "end past table",
+/// and "overflow" if the difference itself does not fit.
+fn safe_range_sum(in table: Array[Int], take lo: Int, take hi: Int) -> Result[Int, Str] {
+    let size = std::array::len(table);
+    if size == 0 {
+        return Err { error: "empty table" };
+    }
+    if lo < 0 {
+        return Err { error: "negative start" };
+    }
+    if lo >= hi {
+        return Err { error: "reversed range" };
+    }
+    if hi >= size {
+        return Err { error: "end past table" };
+    }
+    match std::int::checked_sub(table[hi], table[lo]) {
+        Some { value } => Ok { value: value },
+        None => Err { error: "overflow" },
+    }
+}
+
+/// Both steps at once: the sum of `xs[lo..hi)`, or the first error from
+/// building the table or answering the query.
+fn checked_sum(in xs: Array[Int], take lo: Int, take hi: Int) -> Result[Int, Str] {
+    match safe_prefix(xs) {
+        Ok { value } => safe_range_sum(value, lo, hi),
+        Err { error } => Err { error: error },
+    }
+}
+
+/// Whether `checked_sum` is `Ok` with the direct sum for every valid range
+/// of `xs`, whose sums are assumed to fit.
+fn checked_agrees(in xs: Array[Int]) -> Bool {
+    let n = std::array::len(xs);
+    var lo = 0;
+    while lo <= n {
+        var hi = lo;
+        var direct = 0;
+        while hi <= n {
+            let r = checked_sum(xs, lo, hi);
+            if std::core::is_err(r) || std::core::ok_or(r, 0) != direct {
+                return false;
+            }
+            if hi < n {
+                direct = direct + xs[hi];
+            }
+            hi = hi + 1;
+        }
+        lo = lo + 1;
+    }
+    true
+}
+
+spec checked_sum {
+    then std::core::ok_or(checked_sum([9, 0 - 4, 6, 1, 3], 1, 4), 0 - 99) == 3;
+    then std::core::ok_or(checked_sum([9, 0 - 4, 6, 1, 3], 2, 5), 0 - 99) == 10;
+    then std::core::ok_or(checked_sum([9, 0 - 4, 6, 1, 3], 0, 1), 0 - 99) == 9;
+}
+
+spec "checked_sum on empty, whole and invalid input" {
+    then std::core::ok_or(checked_sum([9, 0 - 4, 6, 1, 3], 0, 5), 0 - 99) == 15;
+    then std::core::ok_or(checked_sum([9, 0 - 4, 6, 1, 3], 3, 3), 0 - 99) == 0;
+    then std::core::ok_or(checked_sum([], 0, 0), 0 - 99) == 0;
+    then error_of(checked_sum([1, 2], 0 - 1, 1)) == "negative start";
+    then error_of(checked_sum([1, 2], 2, 1)) == "reversed range";
+    then error_of(checked_sum([1, 2], 0, 3)) == "end past table";
+    then error_of(checked_sum([9223372036854775807, 1], 0, 1)) == "overflow";
+    then error_of(checked_sum([1, 2], 0, 2)) == "";
+    then checked_agrees([9, 0 - 4, 6, 1, 3]);
+    then checked_agrees([0, 0 - 7, 7]);
+}
+
+spec safe_prefix {
+    when let r = safe_prefix([5, 0 - 3, 8]);
+    then entry_or(r, 0, 0 - 99) == 0;
+    then entry_or(r, 1, 0 - 99) == 5;
+    then entry_or(r, 3, 0 - 99) == 10;
+    then entry_or(r, 4, 0 - 99) == 0 - 99;
+    then entry_or(safe_prefix([]), 0, 0 - 99) == 0;
+    then entry_or(safe_prefix([0 - 9223372036854775807, 0 - 2]), 0, 0 - 99) == 0 - 99;
+}
+
+spec safe_range_sum {
+    then std::core::ok_or(safe_range_sum([0, 4, 10], 1, 2), 0 - 99) == 6;
+    then error_of(safe_range_sum([], 0, 0)) == "empty table";
+    then error_of(safe_range_sum([0 - 9223372036854775807, 9223372036854775807], 0, 1)) == "overflow";
+    then error_of(safe_range_sum([0, 4, 10], 0 - 2, 5)) == "negative start";
+}
+
+spec error_of {
+    then error_of(Ok { value: 1 }) == "";
+    then error_of(Err { error: "boom" }) == "boom";
+}
+
+spec entry_or {
+    then entry_or(Ok { value: [7, 8] }, 1, 0) == 8;
+    then entry_or(Ok { value: [7, 8] }, 0 - 1, 3) == 3;
+    then entry_or(Err { error: "x" }, 0, 3) == 3;
+}
+
+spec checked_agrees {
+    then checked_agrees([]);
+    then checked_agrees([4]);
+}
+
+/// Exits with the sum of `[9, -4, 6, 1, 3]` over `[1, 4)`, 3, once a
+/// table whose total overflows has been refused, and with 0 otherwise.
+fn main() -> Int {
+    let refused = std::core::is_err(checked_sum([9223372036854775807, 1], 0, 1));
+    if !refused {
+        return 0;
+    }
+    std::core::ok_or(checked_sum([9, 0 - 4, 6, 1, 3], 1, 4), 0)
+}

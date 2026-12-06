@@ -1,0 +1,18 @@
+task = """
+Over one week of daily counts held in a fixed `[Int; 7]`, find the \
+busiest run of consecutive days with prefix sums. Write \
+`week_prefix(in days: [Int; 7]) -> [Int; 8]` (slot 0 is 0, slot 7 the \
+week total), `week_span(in prefix: [Int; 8], take from: Int, take to: Int) -> Int` \
+(the total of days `[from, to)`, 0 for an empty span; an index outside \
+`0..=7` traps), `busiest_stretch(in days: [Int; 7], take len: Int) -> Int` \
+(the first day of the run of `len` days with the largest total, the \
+earliest on a tie, and -1 when `len` is not between 1 and 7) and \
+`spans_agree(in days: [Int; 7]) -> Bool`, true when `week_span` matches \
+direct addition on every span."""
+notes = """
+A fixed array's length is part of its type, so the prefix of a \
+`[Int; 7]` is declared `[Int; 8]` and built from the repeat literal \
+`[0; 8]` on the stack, and `for d in 0 .. 7` walks a range whose bound \
+is a literal rather than a call to `std::array::len`."""
+tier = "executable"
+difficulty = 2

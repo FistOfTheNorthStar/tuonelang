@@ -1,0 +1,22 @@
+task = """
+Write a checker for the postcondition of prefix sums, separate from the \
+code it checks. `build_prefix(in xs: Array[Int]) -> Array[Int]` returns \
+the `n + 1` exclusive prefix sums. \
+`audit_prefix(in xs: Array[Int], in table: Array[Int]) -> Int` returns 0 \
+when `table` is exactly the prefix sums of `xs`, and otherwise the first \
+failed check: 1 for a length other than `n + 1`, 2 for an entry 0 that \
+is not 0, 3 for a step `table[i + 1] - table[i]` that is not `xs[i]`. It \
+never traps, whatever the lengths. \
+`corrupt(in table: Array[Int], take from: Int, take delta: Int) -> Array[Int]` \
+returns a copy with `delta` added from index `from` onward (unchanged \
+when `from` is past the end). `main` exits with 10 times the code for a \
+table shifted by 5 everywhere plus the code for the true table, 20."""
+notes = """
+The checker returns a numbered `Int` code instead of trapping or \
+returning a `Bool`, so a spec can pin which check failed with one scalar \
+comparison, and the checks run in the order that makes each later index \
+safe: the length test comes first, so `table[0]` and `table[i + 1]` can \
+never be out of range."""
+run_exit = 20
+tier = "executable"
+difficulty = 3

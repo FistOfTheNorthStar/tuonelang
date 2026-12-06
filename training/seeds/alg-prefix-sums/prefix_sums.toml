@@ -1,0 +1,20 @@
+task = """
+Write a complete program around exclusive prefix sums. \
+`prefix_sums(in xs: Array[Int]) -> Array[Int]` returns an array of length \
+n + 1 whose element `i` is the sum of the first `i` elements, so element 0 \
+is 0 and an empty input gives `[0]`. \
+`range_sum(in prefix: Array[Int], take lo: Int, take hi: Int) -> Int` \
+answers the half-open range `[lo, hi)` in constant time: 0 when \
+`lo == hi`, the negated sum of `[hi, lo)` when `lo > hi`, and it traps \
+on an index outside `0..=n`. Also write \
+`all_ranges_agree(in xs: Array[Int]) -> Bool`, true when `range_sum` \
+equals a direct loop for every `lo <= hi`. `main` exits with the sum of \
+the elements at indices 3 to 6 of `[3, 1, 4, 1, 5, 9, 2, 6]`, 17."""
+notes = """
+The prefix array is allocated once with `std::array::filled(n + 1, 0)` \
+and written by index, which a `var` growable array of `Int` allows; the \
+extra leading slot is what lets `range_sum` be one subtraction with no \
+special case for `lo == 0`."""
+run_exit = 17
+tier = "executable"
+difficulty = 2
