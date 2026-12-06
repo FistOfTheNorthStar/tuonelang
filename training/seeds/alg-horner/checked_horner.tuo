@@ -1,0 +1,75 @@
+module app;
+
+/// The error text of `r`, or the empty string when it is `Ok`.
+fn error_of(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// The value at `x` of the polynomial with coefficients from the constant
+/// term up, by Horner's rule with every multiplication and addition
+/// checked: `Err` with "overflow" as soon as an intermediate leaves the
+/// `Int` range, instead of trapping. No coefficients give `Ok` 0. Time
+/// O(n) for degree n. Loop invariant: before the step at index `i`, `acc`
+/// is the exact value at `x` of the polynomial made of `coeffs[i + 1..]`.
+fn checked_horner(in coeffs: Array[Int], take x: Int) -> Result[Int, Str] {
+    let n = std::array::len(coeffs);
+    if n == 0 {
+        return Ok { value: 0 };
+    }
+    var acc = coeffs[n - 1];
+    var i = n - 2;
+    while i >= 0 {
+        let scaled = match std::int::checked_mul(acc, x) {
+            Some { value } => value,
+            None => return Err { error: "overflow" },
+        };
+        acc = match std::int::checked_add(scaled, coeffs[i]) {
+            Some { value } => value,
+            None => return Err { error: "overflow" },
+        };
+        i = i - 1;
+    }
+    Ok { value: acc }
+}
+
+spec checked_horner {
+    then std::core::ok_or(checked_horner([1, 2, 3], 2), -1) == 17;
+    then error_of(checked_horner([1, 2, 3], 2)) == "";
+    then std::core::ok_or(checked_horner([-1, 2, -6, 2], 3), -1) == 5;
+    then std::core::ok_or(checked_horner([0, 0, 0, 1], 2097151), -1) == 9223358842721533951;
+    then std::core::ok_or(checked_horner([8, -1, 3], 6), -1) == 8 - 6 + 3 * 6 * 6;
+}
+
+spec "checked_horner on boundary and overflowing inputs" {
+    then std::core::ok_or(checked_horner([], 4), -1) == 0;
+    then std::core::ok_or(checked_horner([12], 999999999999), -1) == 12;
+    then std::core::ok_or(checked_horner([5, 6, 7], 0), -1) == 5;
+    then error_of(checked_horner([0, 0, 0, 1], 2097152)) == "overflow";
+    then error_of(checked_horner([9223372036854775807, 1], 1)) == "overflow";
+    then std::core::is_err(checked_horner([1, 1, 1, 1, 1], 100000));
+}
+
+spec "checked_horner at a negative x" {
+    then std::core::ok_or(checked_horner([0, 0, 0, 1], -2097152), 0) == -9223372036854775808;
+    then std::core::ok_or(checked_horner([1, 1, 1], -3), -1) == 7;
+    then error_of(checked_horner([0, 0, 0, 0, 1], -2097152)) == "overflow";
+}
+
+spec error_of {
+    then error_of(Ok { value: 3 }) == "";
+    then error_of(Err { error: "overflow" }) == "overflow";
+}
+
+/// Exits with 2 - 3x + x^2 at x = 9, 56, after checking that x^4 at
+/// 100000 is refused as an overflow; 0 if it is not.
+fn main() -> Int {
+    let quartic: Array[Int] = [0, 0, 0, 0, 1];
+    if !std::core::is_err(checked_horner(quartic, 100000)) {
+        return 0;
+    }
+    let p: Array[Int] = [2, -3, 1];
+    std::core::ok_or(checked_horner(p, 9), 0)
+}

@@ -1,0 +1,102 @@
+module app;
+
+/// One non-zero term of a sparse polynomial: `coef * x^power`.
+struct Term {
+    power: Int,
+    coef: Int,
+}
+
+/// `x` to the non-negative power `e` by repeated squaring, O(log e)
+/// multiplications; the power 0 is 1.
+fn power_of(take x: Int, take e: Int) -> Int {
+    var result = 1;
+    var base = x;
+    var left = e;
+    while left > 0 {
+        if left % 2 == 1 {
+            result = result * base;
+        }
+        left = left / 2;
+        if left > 0 {
+            base = base * base;
+        }
+    }
+    result
+}
+
+/// Whether every power in `terms` is non-negative and the powers
+/// strictly decrease from one term to the next.
+fn is_descending(in terms: Array[Term]) -> Bool {
+    var i = 0;
+    while i < std::array::len(terms) {
+        if terms[i].power < 0 {
+            return false;
+        }
+        if i > 0 && terms[i - 1].power <= terms[i].power {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The value at `x` of the sparse polynomial `terms`, listed from the
+/// highest power down, by Horner's rule over the gaps: between two terms
+/// the accumulator is multiplied by `x` to the size of the gap, and after
+/// the last term by `x` to that term's power. `Some` 0 for no terms and
+/// `None` when `is_descending` refuses the list. Time O(t log d) for t
+/// terms and degree d. Loop invariant: after a term is folded in, `acc`
+/// times `x^prev` is the value of the terms read so far.
+fn sparse_eval(in terms: Array[Term], take x: Int) -> Option[Int] {
+    if !is_descending(terms) {
+        return None;
+    }
+    if std::array::len(terms) == 0 {
+        return Some { value: 0 };
+    }
+    var acc = 0;
+    var prev = terms[0].power;
+    for t in terms {
+        acc = acc * power_of(x, prev - t.power) + t.coef;
+        prev = t.power;
+    }
+    Some { value: acc * power_of(x, prev) }
+}
+
+spec sparse_eval {
+    then std::core::unwrap_or(sparse_eval([Term { power: 3, coef: 2 }, Term { power: 1, coef: -4 }, Term { power: 0, coef: 5 }], 2), -1) == 13;
+    then std::core::unwrap_or(sparse_eval([Term { power: 100, coef: 1 }, Term { power: 0, coef: 1 }], 1), -1) == 2;
+    then std::core::unwrap_or(sparse_eval([Term { power: 10, coef: 1 }], 2), -1) == 1024;
+    then std::core::unwrap_or(sparse_eval([Term { power: 4, coef: 1 }, Term { power: 1, coef: 3 }], 3), -1) == 3 * 3 * 3 * 3 + 3 * 3;
+}
+
+spec "sparse_eval on boundary and invalid terms" {
+    then std::core::unwrap_or(sparse_eval([], 5), -1) == 0;
+    then std::core::unwrap_or(sparse_eval([Term { power: 0, coef: 7 }], 50), -1) == 7;
+    then std::core::unwrap_or(sparse_eval([Term { power: 0, coef: 7 }], -50), -1) == 7;
+    then std::core::unwrap_or(sparse_eval([Term { power: 2, coef: 5 }, Term { power: 0, coef: 3 }], 0), -1) == 3;
+    then std::core::unwrap_or(sparse_eval([Term { power: 2, coef: 5 }], 0), -1) == 0;
+    then std::core::is_none(sparse_eval([Term { power: 1, coef: 1 }, Term { power: 1, coef: 2 }], 3));
+    then std::core::is_none(sparse_eval([Term { power: 1, coef: 1 }, Term { power: 3, coef: 2 }], 3));
+    then std::core::is_none(sparse_eval([Term { power: -1, coef: 4 }], 3));
+}
+
+spec "sparse_eval at a negative x" {
+    then std::core::unwrap_or(sparse_eval([Term { power: 5, coef: 3 }, Term { power: 2, coef: -1 }], -2), 0) == -100;
+    then std::core::unwrap_or(sparse_eval([Term { power: 3, coef: 1 }, Term { power: 2, coef: 1 }, Term { power: 1, coef: 1 }, Term { power: 0, coef: 1 }], -1), -1) == 0;
+}
+
+spec power_of {
+    then power_of(2, 10) == 1024;
+    then power_of(-3, 3) == -27;
+    then power_of(5, 0) == 1;
+    then power_of(0, 0) == 1;
+    then power_of(3, 13) == 1594323;
+}
+
+spec is_descending {
+    then is_descending([Term { power: 3, coef: 1 }, Term { power: 0, coef: 1 }]);
+    then is_descending([]);
+    then !is_descending([Term { power: 0, coef: 1 }, Term { power: 3, coef: 1 }]);
+    then !is_descending([Term { power: -2, coef: 1 }]);
+}

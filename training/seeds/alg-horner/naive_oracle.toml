@@ -1,0 +1,22 @@
+task = """
+Write a complete program that checks Horner's rule against the \
+textbook sum of terms. `power(take base: Int, take exp: Int) -> Int` \
+multiplies repeatedly (any base to the power 0 is 1), \
+`naive_eval(in coefficients: Array[Int], take x: Int) -> Int` adds up \
+`coefficients[i] * power(x, i)`, \
+`horner_eval(in coefficients: Array[Int], take x: Int) -> Int` nests the \
+same sum from the top coefficient down, and \
+`agreements(in coefficients: Array[Int], take low: Int, take high: Int) -> Int` \
+counts the integers in `low..=high` where the two agree (0 for an empty \
+range). Coefficients are listed constant term first; both evaluators \
+give 0 for no coefficients. `main` compares them on \
+3 - x + 2x^3 - 5x^4 over -6..=6 and exits with the count, 13."""
+notes = """
+Calling `naive_eval(coefficients, x)` inside `agreements` lends the \
+array again without copying it, because `agreements` itself only holds \
+an `in` borrow and a borrow may be passed on as `in`. `horner_eval` \
+starts the accumulator at 0 and its index at `len - 1`, so the empty \
+array runs the loop zero times instead of needing a guard."""
+run_exit = 13
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,20 @@
+task = """
+Write a complete program that gets a polynomial's value and its \
+derivative's value at a point in a single Horner's rule pass. Declare \
+`struct Tangent { value: Int, slope: Int }` and write \
+`tangent_at(in coeffs: Array[Int], take x: Int) -> Tangent` with \
+`coeffs` from the constant term up. For checking it, write \
+`derivative(in coeffs: Array[Int]) -> Array[Int]` (the differentiated \
+coefficients, empty for a constant) and \
+`value_at(in coeffs: Array[Int], take x: Int) -> Int` (plain Horner). \
+No coefficients means value 0 and slope 0. `main` exits with \
+10 * p(4) + p'(4) for p(x) = (x - 1)(x - 2)(x - 3), which is 71."""
+notes = """
+There are no tuples, so the two results come back in a small struct, \
+and its fields are updated in place on a `var` binding \
+(`t.slope = t.slope * x + t.value`). The slope line must read \
+`t.value` before the next line overwrites it: assignments run in order, \
+and swapping the two lines silently computes a different number."""
+run_exit = 71
+tier = "executable"
+difficulty = 3

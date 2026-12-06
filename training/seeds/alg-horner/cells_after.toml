@@ -1,0 +1,21 @@
+task = """
+A lab grows a culture that multiplies by `factor` every hour, and at the \
+start of hour `h` a technician adds `batches[h]` fresh cells. Write a \
+complete program that predicts the culture's size after the last hour \
+using Horner's rule, without naming the rule in any function. Write \
+`cells_after(in batches: Array[Int], take factor: Int) -> Int`, \
+`growth_of(take count: Int, take factor: Int, take hours: Int) -> Int` \
+and `grown_one_by_one(in batches: Array[Int], take factor: Int) -> Int`, \
+which grows each batch separately and sums them, as a cross-check. Both \
+counts are 0 for no hours and -1 when `factor < 1` or any batch is \
+negative. `main` uses batches 5, 0, 2, 1 with doubling and exits with \
+90."""
+notes = """
+The model is Horner's rule at x = factor with one extra multiply, since \
+each hour adds first and grows second: the loop body is \
+`(cells + added) * factor`, not `cells * factor + added`. `for added in \
+batches` walks the `in` borrow directly, and a `return` inside a `for` \
+leaves the whole function, which is how a bad batch stops the count."""
+run_exit = 90
+tier = "executable"
+difficulty = 2

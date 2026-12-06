@@ -1,0 +1,16 @@
+task = """
+Evaluate a polynomial with Horner's rule. Write \
+`horner(in coefficients: Array[Int], take x: Int) -> Int`, where \
+`coefficients[i]` is the coefficient of `x` to the power `i` (the \
+constant term comes first). Work from the leading coefficient down, one \
+multiply and one add per step, without computing any power of `x`. An \
+empty array is the zero polynomial and gives 0."""
+notes = """
+The coefficients are only read, so they are borrowed `in` and the \
+caller keeps its array; `x` is a plain `Int` taken by value. The loop \
+index counts down past 0 to -1 to stop, which is safe because `Int` is \
+signed, and the leading coefficient seeds the accumulator so the empty \
+array needs its own early return before `coefficients[n - 1]` would \
+trap."""
+tier = "executable"
+difficulty = 2

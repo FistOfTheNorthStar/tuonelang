@@ -1,0 +1,21 @@
+task = """
+Evaluate a sparse polynomial, stored as a list of terms, with Horner's \
+rule adapted to gaps between powers. Declare \
+`struct Term { power: Int, coef: Int }` and write \
+`power_of(take x: Int, take e: Int) -> Int` (by repeated squaring, power \
+0 is 1), `is_descending(in terms: Array[Term]) -> Bool` (every power \
+non-negative and strictly decreasing) and \
+`sparse_eval(in terms: Array[Term], take x: Int) -> Option[Int]` over \
+terms listed from the highest power down. It returns `Some` 0 for no \
+terms and `None` when the powers are not valid, and never expands the \
+polynomial into a dense coefficient array, so x^100 + 1 costs two \
+terms."""
+notes = """
+An `Array[Term]` of a struct of scalars is a supported element type, and \
+`terms[i].power` reads a field straight from an element. The result is \
+an `Option[Int]` because -1 or 0 could both be real values, and the \
+specs unwrap it with `std::core::unwrap_or`, since a spec compares \
+scalars."""
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 3

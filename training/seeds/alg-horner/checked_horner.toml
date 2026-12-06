@@ -1,0 +1,21 @@
+task = """
+Write a complete program with a hardened Horner's rule that reports \
+overflow instead of trapping. \
+`checked_horner(in coeffs: Array[Int], take x: Int) -> Result[Int, Str]` \
+evaluates the polynomial whose coefficients run from the constant term \
+up, returning `Ok` with the value, `Ok` 0 for no coefficients, and \
+`Err` with exactly \"overflow\" when any product or sum leaves the \
+`Int` range, even if a later step would bring it back. Write \
+`error_of(in r: Result[Int, Str]) -> Str` (empty for `Ok`) so specs can \
+compare the error as a string. `main` makes sure x^4 at 100000 is \
+refused, then exits with x^2 - 3x + 2 at 9, which is 56."""
+notes = """
+`std::int::checked_mul` and `std::int::checked_add` return `None` exactly \
+where `*` and `+` would trap, and a `match` arm may `return` early, so \
+each step is a `match` that either yields the number or leaves the \
+function with the `Err`. Result payloads are named fields, \
+`Ok { value }` and `Err { error }`."""
+stdlib_deps = ["core"]
+run_exit = 56
+tier = "executable"
+difficulty = 3

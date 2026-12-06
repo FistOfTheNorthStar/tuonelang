@@ -1,0 +1,93 @@
+module app;
+
+/// A polynomial's value together with the arithmetic spent on it.
+struct Work {
+    value: Int,
+    muls: Int,
+    adds: Int,
+}
+
+/// The value at `x` of the polynomial with coefficients from the constant
+/// term up, by Horner's rule, counting every multiplication and addition
+/// it performs. The empty polynomial is value 0 at no cost; degree d costs
+/// exactly d of each, time O(d). Loop invariant: before the step at index
+/// `i`, `w.value` is the value at `x` of the polynomial made of
+/// `coeffs[i + 1..]`, and `w.muls == w.adds == n - 2 - i`.
+fn counted_eval(in coeffs: Array[Int], take x: Int) -> Work {
+    let n = std::array::len(coeffs);
+    var w = Work { value: 0, muls: 0, adds: 0 };
+    if n == 0 {
+        return w;
+    }
+    var i = n - 1;
+    while i >= 0 {
+        w.value = w.value * x;
+        w.muls = w.muls + 1;
+        w.value = w.value + coeffs[i];
+        w.adds = w.adds + 1;
+        i = i - 1;
+    }
+    w
+}
+
+/// Whether `w` stayed within Horner's bound for a polynomial of the given
+/// degree: at most `degree` multiplications and at most `degree`
+/// additions.
+fn within_bound(in w: Work, take degree: Int) -> Bool {
+    w.muls <= degree && w.adds <= degree
+}
+
+/// The multiplications term-by-term evaluation spends on degree `degree`
+/// when it builds each power of x from scratch: 1 + 2 + ... + degree.
+fn naive_muls(take degree: Int) -> Int {
+    degree * (degree + 1) / 2
+}
+
+spec counted_eval {
+    when let cubic = counted_eval([-1, 2, -6, 2], 3);
+    then cubic.value == 5;
+    then cubic.muls == 3;
+    then cubic.adds == 3;
+    when let square = counted_eval([4, 0, 1], 10);
+    then square.value == 104;
+    then square.muls == 2;
+    then square.adds == 2;
+    then counted_eval([7, -3, 0, 2], 4).value == 7 - 3 * 4 + 2 * 4 * 4 * 4;
+}
+
+spec "counted_eval on boundary polynomials" {
+    when let none = counted_eval([], 5);
+    then none.value == 0;
+    then none.muls == 0;
+    then none.adds == 0;
+    when let constant = counted_eval([9], 5);
+    then constant.value == 9;
+    then constant.muls == 0;
+    then constant.adds == 0;
+    when let origin = counted_eval([3, 5, 7], 0);
+    then origin.value == 3;
+    then origin.muls == 2;
+    then origin.adds == 2;
+}
+
+spec "counted_eval at a negative x" {
+    when let ones = counted_eval([1, 1, 1, 1], -1);
+    then ones.value == 0;
+    then ones.muls == 3;
+    then ones.adds == 3;
+    then counted_eval([0, 0, 1], -6).value == 36;
+}
+
+spec within_bound {
+    then within_bound(counted_eval([-1, 2, -6, 2], 3), 3);
+    then within_bound(counted_eval([2, 0, 0, 0, 0, 0, 1], -2), 6);
+    then !within_bound(Work { value: 0, muls: 4, adds: 3 }, 3);
+    then !within_bound(Work { value: 0, muls: 3, adds: 4 }, 3);
+}
+
+spec naive_muls {
+    then naive_muls(0) == 0;
+    then naive_muls(3) == 6;
+    then naive_muls(10) == 55;
+    then counted_eval([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 2).muls < naive_muls(10);
+}

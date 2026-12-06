@@ -1,0 +1,18 @@
+task = """
+Instrument Horner's rule so its specs can check the work against the \
+bound of n multiplications and n additions for degree n. Declare \
+`struct Work { value: Int, muls: Int, adds: Int }` and write \
+`counted_eval(in coeffs: Array[Int], take x: Int) -> Work` (coefficients \
+constant term first; no coefficients give value 0 and zero counts), \
+`within_bound(in w: Work, take degree: Int) -> Bool`, true when neither \
+count exceeds `degree`, and `naive_muls(take degree: Int) -> Int`, the \
+degree(degree + 1) / 2 multiplications of building every power afresh, \
+for comparison."""
+notes = """
+Counting through fields of a `var` struct keeps the function pure, so \
+specs can read the counts back as scalars. Seeding the value with the \
+leading coefficient instead of 0 saves one multiply by `x` and one add \
+of 0, which is what makes the count exactly the degree rather than one \
+more."""
+tier = "executable"
+difficulty = 2

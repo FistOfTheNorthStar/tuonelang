@@ -1,0 +1,17 @@
+task = """
+Evaluate an integer polynomial modulo `m` with Horner's rule, keeping \
+every intermediate small. Write `residue(take a: Int, take m: Int) -> Int` \
+(the value of `a` mod `m` in `0..m`, negative `a` included) and \
+`mod_eval(in coeffs: Array[Int], take x: Int, take m: Int) -> Int`, \
+with `coeffs` ordered constant term first and coefficients or `x` \
+possibly negative. `mod_eval` returns 0 for an empty coefficient array \
+and -1 when `m < 1`. The program's `main` reads the digits of 28937 as \
+a polynomial at 10 and exits with its value mod 97, 31."""
+notes = """
+`%` truncates toward zero, so `-3 % 7` is -3; `residue` adds `m` and \
+reduces again to land in `0..m`. Reducing after each step is not only \
+for speed: `+` and `*` trap on overflow instead of wrapping, so an \
+unreduced accumulator for a large `x` would abort the program."""
+run_exit = 31
+tier = "executable"
+difficulty = 3

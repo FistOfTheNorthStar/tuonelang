@@ -1,0 +1,21 @@
+task = """
+Write a complete program that reads a number given as digits in any \
+base, by Horner's rule with the base as x. Write \
+`valid_digits(in digits: Array[Int], take base: Int) -> Bool` (base at \
+least 2, every digit in `0..base`, an empty list allowed), \
+`base_value(in digits: Array[Int], take base: Int) -> Int` with the most \
+significant digit first, returning 0 for no digits and -1 for an invalid \
+base or digit, and the inverse \
+`to_digits(take n: Int, take base: Int) -> Array[Int]` for a \
+non-negative `n` (zero is the single digit 0). `main` checks a round trip \
+of 2024 through base 16 and then exits with binary 101101, which is 45."""
+notes = """
+The digits come most significant first, which is already the order \
+Horner's rule consumes them, so `base_value` walks them with a plain \
+`for d in digits` over its `in` borrow. `to_digits` produces digits in \
+the opposite order, so it pushes into a scratch array and copies it \
+back in reverse rather than inserting at the front, which `std::array` \
+has no function for."""
+run_exit = 45
+tier = "executable"
+difficulty = 2

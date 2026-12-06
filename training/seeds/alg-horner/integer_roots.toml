@@ -1,0 +1,27 @@
+task = """
+Write a complete program that finds every integer root of an integer \
+polynomial, using Horner's rule both to test candidates and, as \
+synthetic division, to divide each root out. Coefficients run from the \
+constant term up. Write `eval_at(in p: Array[Int], take x: Int) -> Int`, \
+`deflate(in p: Array[Int], take r: Int) -> Array[Int]` (the quotient by \
+x - r, dropping the remainder; empty for a constant), \
+`divisors(take n: Int) -> Array[Int]` (positive divisors of a non-zero \
+`n`, ascending), `expand(in roots: Array[Int]) -> Array[Int]` (the \
+product of x - r; [1] for no roots), \
+`same_poly(in a: Array[Int], in b: Array[Int]) -> Bool`, and \
+`integer_roots(take p: Array[Int]) -> Array[Int]`, all integer roots \
+repeated by multiplicity and sorted ascending, empty for an empty or \
+constant input or a zero leading coefficient. `main` builds \
+x(x - 1)(x + 2)(x - 3)^2, recovers its roots, checks they multiply back \
+to it, and exits with the sum of their squares, 23."""
+notes = """
+`integer_roots` takes its polynomial `take`: it overwrites a working \
+copy with each deflation, and `var work = p;` from an `in` parameter is \
+refused (O0003, cannot move out of a borrowed parameter). Callers pass a \
+fresh array such as `expand(roots)`, so nothing is lost by giving it \
+away. The divisor loop keeps going after a hit but the `!hit` guards \
+stop later candidates from replacing the first root found."""
+stdlib_deps = ["core", "collections"]
+run_exit = 23
+tier = "executable"
+difficulty = 5

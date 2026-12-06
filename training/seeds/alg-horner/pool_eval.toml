@@ -1,0 +1,23 @@
+task = """
+Store many polynomials in a single index arena and evaluate any of them \
+by Horner's rule. Declare \
+`struct PolyPool { coeffs: Array[Int], start: Array[Int], count: Array[Int] }`, \
+where polynomial `id` is the run of `count[id]` coefficients at \
+`start[id]`, constant term first. Write `pool_new() -> PolyPool`, \
+`pool_add(mut pool: PolyPool, in coeffs: Array[Int]) -> Int` (returns the \
+new id, counting from 0), \
+`pool_eval(in pool: PolyPool, take id: Int, take x: Int) -> Option[Int]` \
+(`None` for an id that names no polynomial, `Some` 0 for one with no \
+coefficients) and `pool_total(in pool: PolyPool, take x: Int) -> Int`, \
+the sum of every polynomial's value. The program's `main` pools 1 + x, \
+x^2, the zero polynomial and 5, and exits with their total at 3, 18."""
+notes = """
+There is no array of arrays, so every polynomial's coefficients share \
+one flat `Array[Int]` and an id is just an index into the `start` and \
+`count` arrays. `pool_add` takes the pool `mut` and grows its three \
+arrays through field paths (`std::array::push(pool.start, ...)`), while \
+evaluation only needs `in`."""
+stdlib_deps = ["core"]
+run_exit = 18
+tier = "executable"
+difficulty = 3

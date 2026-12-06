@@ -1,0 +1,19 @@
+task = """
+Generalise Horner's rule by passing its two operations as function \
+values. Write \
+`horner_with(in coeffs: Array[Int], take x: Int, take zero: Int, take mul: fn(take Int, take Int) -> Int, take add: fn(take Int, take Int) -> Int) -> Int`, \
+which folds the coefficients (constant term first) from the top down \
+with `add(mul(acc, x), c)` and returns `zero` when there are none. \
+Provide `plain_mul` and `plain_add` for ordinary arithmetic, `mul_mod7` \
+and `add_mod7` for arithmetic modulo 7 with results in `0..7`, and \
+`plus` and `larger` for the max-plus algebra, where the same fold yields \
+the largest `coeffs[i] + i * x`; each is \
+`fn(take a: Int, take b: Int) -> Int`."""
+notes = """
+A top-level function's bare name is a value of type \
+`fn(take Int, take Int) -> Int`, so `horner_with(p, x, 0, plain_mul, plain_add)` \
+passes two of them; they capture nothing, which is the only kind of \
+function value. The empty case returns the caller's `zero` because no \
+single number is the identity for every pair of operations."""
+tier = "executable"
+difficulty = 3

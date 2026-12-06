@@ -1,0 +1,105 @@
+module app;
+
+/// Whether `base` is at least 2 and every entry of `digits` lies in
+/// `0..base`. An empty digit list is valid.
+fn valid_digits(in digits: Array[Int], take base: Int) -> Bool {
+    if base < 2 {
+        return false;
+    }
+    for d in digits {
+        if d < 0 || d >= base {
+            return false;
+        }
+    }
+    true
+}
+
+/// The number whose digits in `base` are `digits`, most significant
+/// first, by Horner's rule at x = `base`: each digit is a coefficient and
+/// the first is the leading one. Returns 0 for no digits and -1 when
+/// `valid_digits` refuses the input. Time O(n) for n digits. Loop
+/// invariant: after a digit is folded in, `value` is the number written by
+/// the digits read so far.
+fn base_value(in digits: Array[Int], take base: Int) -> Int {
+    if !valid_digits(digits, base) {
+        return -1;
+    }
+    var value = 0;
+    for d in digits {
+        value = (value + d) * base;
+    }
+    value
+}
+
+/// The digits of a non-negative `n` in `base` (at least 2), most
+/// significant first; zero is the single digit 0.
+fn to_digits(take n: Int, take base: Int) -> Array[Int] {
+    var low_first: Array[Int] = [];
+    var rest = n;
+    while rest >= base {
+        std::array::push(low_first, rest % base);
+        rest = rest / base;
+    }
+    std::array::push(low_first, rest);
+    var out: Array[Int] = [];
+    var i = std::array::len(low_first) - 1;
+    while i >= 0 {
+        std::array::push(out, low_first[i]);
+        i = i - 1;
+    }
+    out
+}
+
+spec base_value {
+    then base_value([1, 0, 1, 1, 0, 1], 2) == 45;
+    then base_value([7, 5, 5], 8) == 493;
+    then base_value([15, 15], 16) == 255;
+    then base_value([2, 0, 2, 4], 10) == 2024;
+    then base_value([3, 1, 4], 5) == 3 * 5 * 5 + 1 * 5 + 4;
+}
+
+spec "base_value on boundary and invalid digits" {
+    then base_value([], 10) == 0;
+    then base_value([9], 10) == 9;
+    then base_value([0, 0, 7], 10) == 7;
+    then base_value([0], 1) == -1;
+    then base_value([1], 0) == -1;
+    then base_value([1, 2], 2) == -1;
+    then base_value([3, -1], 10) == -1;
+}
+
+spec valid_digits {
+    then valid_digits([1, 0], 2);
+    then !valid_digits([2], 2);
+    then valid_digits([], 2);
+    then !valid_digits([0], 1);
+}
+
+spec to_digits {
+    when let bits = to_digits(45, 2);
+    then std::array::len(bits) == 6;
+    then bits[0] == 1;
+    then bits[1] == 0;
+    then bits[2] == 1;
+    then bits[3] == 1;
+    then bits[4] == 0;
+    then bits[5] == 1;
+    when let zero = to_digits(0, 7);
+    then std::array::len(zero) == 1;
+    then zero[0] == 0;
+    when let hex = to_digits(255, 16);
+    then std::array::len(hex) == 2;
+    then hex[0] == 15;
+    then hex[1] == 15;
+    then base_value(to_digits(2024, 16), 16) == 2024;
+}
+
+/// Exits with the binary number 101101, 45, after checking that 2024
+/// survives a round trip through base 16; 0 if it does not.
+fn main() -> Int {
+    if base_value(to_digits(2024, 16), 16) != 2024 {
+        return 0;
+    }
+    let bits: Array[Int] = [1, 0, 1, 1, 0, 1];
+    base_value(bits, 2)
+}

@@ -1,0 +1,14 @@
+task = """
+Port Horner's rule to `Float` coefficients. Write \
+`eval_real(in coeffs: Array[Float], take x: Float) -> Float`, the value \
+at `x` of the polynomial `coeffs[0] + coeffs[1] * x + coeffs[2] * x^2 + ...`, \
+folding in one coefficient per step from the highest down. An empty \
+coefficient array evaluates to 0.0. Test it with coefficients and points \
+that are exact binary fractions so that every comparison can be `==`."""
+notes = """
+`Float` never mixes with `Int`: an accumulator started as `var acc = 0;` \
+is an `Int`, and `acc * x` with a `Float` `x` is refused (T0001), so the \
+start value is written `0.0`. Halves, quarters and eighths are exact in \
+binary, so the specs compare results with `==` instead of a tolerance."""
+tier = "executable"
+difficulty = 2

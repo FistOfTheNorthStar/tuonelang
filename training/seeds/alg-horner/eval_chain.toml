@@ -1,0 +1,20 @@
+task = """
+Write a complete program that keeps a polynomial as a boxed linked \
+chain and evaluates it with Horner's rule. The node is \
+`struct Coef { c: Int, higher: Option[Box[Coef]] }`, the lowest power \
+first. Write `chain_from(in coeffs: Array[Int]) -> Option[Box[Coef]]` \
+(constant term first; `None` for no coefficients), \
+`chain_len(in head: Option[Box[Coef]]) -> Int`, \
+`eval_node(in node: Coef, take x: Int) -> Int` (the node's coefficient \
+plus `x` times the value of the chain above it) and \
+`eval_chain(in head: Option[Box[Coef]], take x: Int) -> Int`, which is 0 \
+for an empty chain. `main` evaluates 1 - 2x + x^2 at 7 and exits with 36."""
+notes = """
+A struct cannot contain itself directly, so the link is \
+`Option[Box[Coef]]`. Building runs from the top coefficient down because \
+each `Coef` takes ownership of the chain above it: `higher: rest` moves \
+`rest` into the new node, and the `var` is then reassigned to the box \
+that now owns it."""
+run_exit = 36
+tier = "executable"
+difficulty = 3

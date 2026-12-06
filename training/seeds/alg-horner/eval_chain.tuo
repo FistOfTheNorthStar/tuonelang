@@ -1,0 +1,98 @@
+module app;
+
+/// One coefficient of a polynomial stored as a linked chain from the
+/// constant term up: `higher` holds the coefficients of higher powers.
+struct Coef {
+    c: Int,
+    higher: Option[Box[Coef]],
+}
+
+/// The chain for `coeffs`, constant term first, built from the top
+/// coefficient down so each new node can own the part above it. No
+/// coefficients give `None`.
+fn chain_from(in coeffs: Array[Int]) -> Option[Box[Coef]] {
+    var rest: Option[Box[Coef]] = None;
+    var i = std::array::len(coeffs) - 1;
+    while i >= 0 {
+        rest = Some { value: std::boxed::new(Coef { c: coeffs[i], higher: rest }) };
+        i = i - 1;
+    }
+    rest
+}
+
+/// The number of nodes in the chain starting at `head`.
+fn chain_len(in head: Option[Box[Coef]]) -> Int {
+    match head {
+        Some { value } => 1 + chain_len(std::boxed::get(value).higher),
+        None => 0,
+    }
+}
+
+/// The value at `x` of the polynomial whose lowest coefficient is `node`,
+/// by Horner's rule walking up the chain: `node.c` plus `x` times the
+/// value of the chain above it. Time O(n) and recursion depth n for n
+/// nodes. Invariant: each call returns exactly the value of the chain
+/// that starts at its node.
+fn eval_node(in node: Coef, take x: Int) -> Int {
+    let above = match node.higher {
+        Some { value } => eval_node(std::boxed::get(value), x),
+        None => 0,
+    };
+    node.c + x * above
+}
+
+/// The value at `x` of the polynomial stored in the chain `head`; an
+/// empty chain is the zero polynomial, 0.
+fn eval_chain(in head: Option[Box[Coef]], take x: Int) -> Int {
+    match head {
+        Some { value } => eval_node(std::boxed::get(value), x),
+        None => 0,
+    }
+}
+
+spec eval_chain {
+    when let p = chain_from([1, 2, 3]);
+    then eval_chain(p, 2) == 17;
+    then eval_chain(p, 3) == 1 + 2 * 3 + 3 * 3 * 3;
+    when let q = chain_from([-1, 2, -6, 2]);
+    then eval_chain(q, 3) == 5;
+}
+
+spec "eval_chain on boundary chains" {
+    when let none = chain_from([]);
+    then eval_chain(none, 8) == 0;
+    when let constant = chain_from([-4]);
+    then eval_chain(constant, 8) == -4;
+    then eval_chain(constant, -8) == -4;
+    when let r = chain_from([6, 1, 1]);
+    then eval_chain(r, 0) == 6;
+}
+
+spec "eval_chain at a negative x" {
+    when let ones = chain_from([1, 1, 1, 1]);
+    then eval_chain(ones, -1) == 0;
+    when let square = chain_from([1, -2, 1]);
+    then eval_chain(square, -3) == 16;
+}
+
+spec eval_node {
+    then eval_node(Coef { c: 5, higher: None }, 9) == 5;
+    then eval_node(Coef { c: 1, higher: chain_from([2]) }, 10) == 21;
+}
+
+spec chain_from {
+    then chain_len(chain_from([4, 5, 6])) == 3;
+    then chain_len(chain_from([])) == 0;
+}
+
+spec chain_len {
+    then chain_len(None) == 0;
+    then chain_len(chain_from([7])) == 1;
+}
+
+/// Exits with (x - 1)^2 at x = 7, stored as the chain 1, -2, 1: 36.
+fn main() -> Int {
+    let coeffs: Array[Int] = [1, -2, 1];
+    let p = chain_from(coeffs);
+    eval_chain(p, 7)
+}

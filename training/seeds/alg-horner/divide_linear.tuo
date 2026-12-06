@@ -1,0 +1,134 @@
+module app;
+
+/// The result of dividing a polynomial by (x - c): the quotient's
+/// coefficients from the constant term up, and the remainder.
+struct Division {
+    quotient: Array[Int],
+    remainder: Int,
+}
+
+/// Synthetic division of the polynomial with coefficients `coeffs`
+/// (constant term first) by (x - c). This is Horner's rule at `c` with
+/// every partial value kept: the partial values are the quotient and the
+/// final value is the remainder, p(c). No coefficients give an empty
+/// quotient and remainder 0. Time O(n) for degree n. Loop invariant:
+/// before the step at index `i`, `carry` is the value at `c` of the
+/// polynomial made of `coeffs[i + 1..]`, and `quotient[i..]` is filled.
+fn divide_linear(in coeffs: Array[Int], take c: Int) -> Division {
+    let n = std::array::len(coeffs);
+    if n == 0 {
+        return Division { quotient: [], remainder: 0 };
+    }
+    var quotient = std::array::filled(n - 1, 0);
+    var carry = 0;
+    var i = n - 1;
+    while i >= 1 {
+        carry = carry * c + coeffs[i];
+        quotient[i - 1] = carry;
+        i = i - 1;
+    }
+    Division { quotient: quotient, remainder: carry * c + coeffs[0] }
+}
+
+/// The value at `x` of the polynomial with coefficients `coeffs`, constant
+/// term first, by Horner's rule; 0 for no coefficients.
+fn value_at(in coeffs: Array[Int], take x: Int) -> Int {
+    var acc = 0;
+    var i = std::array::len(coeffs) - 1;
+    while i >= 0 {
+        acc = acc * x + coeffs[i];
+        i = i - 1;
+    }
+    acc
+}
+
+/// The coefficients of (x - c) * q(x) + r, constant term first, by
+/// multiplying out term by term: the naive inverse of `divide_linear`.
+fn multiply_back(in q: Array[Int], take c: Int, take r: Int) -> Array[Int] {
+    let m = std::array::len(q);
+    var out = std::array::filled(m + 1, 0);
+    var i = 0;
+    while i < m {
+        out[i + 1] = out[i + 1] + q[i];
+        out[i] = out[i] - c * q[i];
+        i = i + 1;
+    }
+    out[0] = out[0] + r;
+    out
+}
+
+spec divide_linear {
+    when let cubic = divide_linear([-6, 11, -6, 1], 1);
+    then std::array::len(cubic.quotient) == 3;
+    then cubic.quotient[0] == 6;
+    then cubic.quotient[1] == -5;
+    then cubic.quotient[2] == 1;
+    then cubic.remainder == 0;
+    when let square = divide_linear([1, 2, 3], 2);
+    then std::array::len(square.quotient) == 2;
+    then square.quotient[0] == 8;
+    then square.quotient[1] == 3;
+    then square.remainder == 17;
+}
+
+spec "divide_linear on boundary inputs" {
+    when let none = divide_linear([], 4);
+    then std::array::len(none.quotient) == 0;
+    then none.remainder == 0;
+    when let single = divide_linear([9], 4);
+    then std::array::len(single.quotient) == 0;
+    then single.remainder == 9;
+    when let at_zero = divide_linear([3, 5, 7], 0);
+    then std::array::len(at_zero.quotient) == 2;
+    then at_zero.quotient[0] == 5;
+    then at_zero.quotient[1] == 7;
+    then at_zero.remainder == 3;
+}
+
+spec "divide_linear by x + 1 agrees with the naive product" {
+    when let p: Array[Int] = [5, 0, 0, 2];
+    when let d = divide_linear(p, -1);
+    then std::array::len(d.quotient) == 3;
+    then d.quotient[0] == 2;
+    then d.quotient[1] == -2;
+    then d.quotient[2] == 2;
+    then d.remainder == 3;
+    then d.remainder == value_at(p, -1);
+    when let back = multiply_back(d.quotient, -1, d.remainder);
+    then std::array::len(back) == 4;
+    then back[0] == 5;
+    then back[1] == 0;
+    then back[2] == 0;
+    then back[3] == 2;
+}
+
+spec value_at {
+    then value_at([1, 2, 3], 2) == 17;
+    then value_at([], 3) == 0;
+    then value_at([5, 0, 0, 2], -1) == 3;
+}
+
+spec multiply_back {
+    when let p = multiply_back([6, -5, 1], 1, 0);
+    then std::array::len(p) == 4;
+    then p[0] == -6;
+    then p[1] == 11;
+    then p[2] == -6;
+    then p[3] == 1;
+    when let lone = multiply_back([], 7, 4);
+    then std::array::len(lone) == 1;
+    then lone[0] == 4;
+}
+
+/// Divides (x - 1)(x - 2)(x - 3) by (x - 1) and then by (x - 2), and exits
+/// with the root left in the linear quotient, 3, or 0 when either division
+/// leaves a remainder.
+fn main() -> Int {
+    let p: Array[Int] = [-6, 11, -6, 1];
+    let first = divide_linear(p, 1);
+    let second = divide_linear(first.quotient, 2);
+    if first.remainder != 0 || second.remainder != 0 {
+        return 0;
+    }
+    -second.quotient[0] / second.quotient[1]
+}

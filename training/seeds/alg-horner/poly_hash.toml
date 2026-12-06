@@ -1,0 +1,21 @@
+task = """
+Write a complete program around a rolling-style string hash, which is \
+Horner's rule over the string's bytes modulo 2^64. \
+`poly_hash(in s: Str, take base: Int) -> Int` treats the first byte as \
+the leading coefficient and combines with `std::int::wrapping_mul` and \
+`std::int::wrapping_add`; the empty string hashes to 0. Check it against \
+`naive_hash(in s: Str, take base: Int) -> Int`, which adds each byte \
+times its own power from \
+`wrapped_power(take base: Int, take exp: Int) -> Int` (also wrapping, \
+power 0 is 1). `main` confirms the two agree on \"the quick brown fox \
+jumps over the lazy dog\" at base 1000003 and exits with the hash of \
+\"abc\" at base 31 modulo 256, which is 98."""
+notes = """
+A hash is defined modulo 2^64, but `*` and `+` trap on overflow, so \
+every step goes through `std::int::wrapping_mul` and \
+`std::int::wrapping_add`, free functions called with both operands. The \
+specs pin the wrapped value of a long sentence, and `2^63` wraps to the \
+most negative `Int`, -9223372036854775808."""
+run_exit = 98
+tier = "executable"
+difficulty = 3
