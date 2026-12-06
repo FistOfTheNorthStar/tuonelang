@@ -1,0 +1,93 @@
+module app;
+
+/// `base^exponent` by exponentiation by squaring with every product taken
+/// through `std::int::checked_mul`, so an overflow comes back as `None`
+/// instead of trapping. A negative exponent is also `None`. A square is
+/// only formed while exponent bits remain, and then the answer contains it
+/// as a factor, so `None` from a square means the answer overflows too.
+/// Time O(log exponent). Loop invariant: `acc * sq^e` equals
+/// `base^exponent`, and neither `acc` nor `sq` has overflowed.
+fn checked_power(take base: Int, take exponent: Int) -> Option[Int] {
+    if exponent < 0 {
+        return None;
+    }
+    var acc = 1;
+    var sq = base;
+    var e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            match std::int::checked_mul(acc, sq) {
+                Some { value } => {
+                    acc = value;
+                },
+                None => {
+                    return None;
+                },
+            }
+        }
+        e = e / 2;
+        match std::int::checked_mul(sq, sq) {
+            Some { value } => {
+                sq = value;
+            },
+            None => {
+                return None;
+            },
+        }
+    }
+    Some { value: acc }
+}
+
+/// The largest `n` for which `base^n` fits in an `Int`, for a `base` of
+/// 2 or more; -1 for any base below 2.
+fn largest_fitting(take base: Int) -> Int {
+    if base < 2 {
+        return 0 - 1;
+    }
+    var n = 0;
+    while std::core::is_some(checked_power(base, n + 1)) {
+        n = n + 1;
+    }
+    n
+}
+
+spec checked_power {
+    then std::core::unwrap_or(checked_power(3, 4), 0) == 81;
+    then std::core::unwrap_or(checked_power(10, 18), 0) == 1000000000000000000;
+    then std::core::unwrap_or(checked_power(0 - 5, 3), 0) == 0 - 125;
+    then std::core::unwrap_or(checked_power(0 - 5, 4), 0) == 625;
+    then std::core::unwrap_or(checked_power(3, 39), 0) == std::math::pow(3, 39);
+    then std::core::unwrap_or(checked_power(0 - 7, 21), 0) == std::math::pow(0 - 7, 21);
+    then std::core::is_none(checked_power(3, 40));
+    then std::core::is_none(checked_power(10, 19));
+    then std::core::is_none(checked_power(0 - 3, 41));
+}
+
+spec "checked_power on boundary exponents" {
+    then std::core::unwrap_or(checked_power(0, 0), 0) == 1;
+    then std::core::unwrap_or(checked_power(123, 0), 0) == 1;
+    then std::core::unwrap_or(checked_power(123, 1), 0) == 123;
+    then std::core::unwrap_or(checked_power(0 - 123, 1), 0) == 0 - 123;
+    then std::core::unwrap_or(checked_power(0, 77), 1) == 0;
+    then std::core::unwrap_or(checked_power(0 - 1, 9223372036854775807), 0) == 0 - 1;
+    then std::core::unwrap_or(checked_power(2, 62), 0) == 4611686018427387904;
+    then std::core::is_none(checked_power(2, 63));
+    then std::core::unwrap_or(checked_power(0 - 2, 63), 0) == 0 - 9223372036854775807 - 1;
+    then std::core::is_none(checked_power(0 - 2, 64));
+    then std::core::is_none(checked_power(2, 0 - 1));
+}
+
+spec largest_fitting {
+    then largest_fitting(2) == 62;
+    then largest_fitting(3) == 39;
+    then largest_fitting(10) == 18;
+    then largest_fitting(3037000499) == 2;
+    then largest_fitting(3037000500) == 1;
+    then largest_fitting(1) == 0 - 1;
+    then largest_fitting(0 - 2) == 0 - 1;
+}
+
+/// Exits with the largest power of three that fits in an `Int`, 39.
+fn main() -> Int {
+    largest_fitting(3)
+}

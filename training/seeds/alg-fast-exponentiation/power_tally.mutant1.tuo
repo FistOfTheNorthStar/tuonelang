@@ -1,0 +1,106 @@
+module app;
+
+/// One power computed twice: `value` is the result, `fast` the number of
+/// multiplications exponentiation by squaring used and `naive` the number
+/// the one-factor-at-a-time loop used.
+struct Tally {
+    value: Int,
+    fast: Int,
+    naive: Int,
+}
+
+/// `base^exponent` by right-to-left exponentiation by squaring and by the
+/// naive loop, counting every multiplication each one performs. The two
+/// values must agree; a negative exponent gives value 0 and both counts 0.
+/// Time O(exponent), dominated by the naive loop. Loop invariant of the
+/// squaring loop: `t.value * sq^e` equals `base^exponent`, and `t.fast`
+/// is the number of `*` evaluated so far.
+fn power_tally(take base: Int, take exponent: Int) -> Tally {
+    var t = Tally { value: 0, fast: 0, naive: 0 };
+    if exponent < 0 {
+        return t;
+    }
+    t.value = 1;
+    var sq = base;
+    var e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            t.value = t.value * sq;
+            t.fast = t.fast + 1;
+        }
+        e = e / 2;
+        if e > 0 {
+            sq = sq * sq;
+        }
+    }
+    var slow = 1;
+    var i = 0;
+    while i < exponent {
+        slow = slow * base;
+        t.naive = t.naive + 1;
+        i = i + 1;
+    }
+    if slow != t.value {
+        t.value = 0;
+    }
+    t
+}
+
+/// How many multiplications squaring saved over the naive loop in `t`.
+fn saved(in t: Tally) -> Int {
+    t.naive - t.fast
+}
+
+spec power_tally {
+    when let a = power_tally(3, 13);
+    then a.value == 1594323;
+    then a.fast == 6;
+    then a.naive == 13;
+    when let b = power_tally(1, 1000);
+    then b.value == 1;
+    then b.fast == 15;
+    then b.naive == 1000;
+    when let c = power_tally(0 - 2, 63);
+    then c.value == 0 - 9223372036854775807 - 1;
+    then c.fast == 11;
+    then c.naive == 63;
+    when let d = power_tally(0 - 2, 62);
+    then d.value == 4611686018427387904;
+    then d.value == std::math::pow(0 - 2, 62);
+    when let f = power_tally(2, 8);
+    then f.value == 256;
+    then f.fast == 4;
+    then power_tally(0 - 1, 100000).fast == 22;
+}
+
+spec "power_tally on boundary exponents" {
+    when let z = power_tally(0, 0);
+    then z.value == 1;
+    then z.fast == 0;
+    then z.naive == 0;
+    when let one = power_tally(0 - 9, 1);
+    then one.value == 0 - 9;
+    then one.fast == 1;
+    then one.naive == 1;
+    then power_tally(0, 4).value == 0;
+    then power_tally(0 - 3, 3).value == 0 - 27;
+    then power_tally(5, 0 - 1).value == 0;
+    then power_tally(5, 0 - 1).fast == 0;
+}
+
+spec saved {
+    then saved(power_tally(1, 1000)) == 985;
+    then saved(power_tally(7, 3)) == 0;
+    then saved(Tally { value: 1, fast: 4, naive: 9 }) == 5;
+}
+
+/// Exits with the number of multiplications squaring needs for an
+/// exponent of 1000, which is 15, or 0 if the two methods disagreed.
+fn main() -> Int {
+    let t = power_tally(1, 1000);
+    if t.value == 1 {
+        t.fast
+    } else {
+        0
+    }
+}

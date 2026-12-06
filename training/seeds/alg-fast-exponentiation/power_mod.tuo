@@ -1,0 +1,75 @@
+module app;
+
+/// The largest modulus whose residues can be multiplied without overflow:
+/// (LIMIT - 1)^2 still fits in an `Int`.
+const LIMIT: Int = 3037000499;
+
+/// `x` reduced into `0..m` for a positive `m`, negative `x` included.
+fn normalize(take x: Int, take m: Int) -> Int {
+    let r = x % m;
+    if r < 0 {
+        r + m
+    } else {
+        r
+    }
+}
+
+/// `base^exponent mod modulus` by right-to-left exponentiation by squaring,
+/// reducing after every multiplication so no product exceeds
+/// `(modulus - 1)^2`. Returns -1 for a negative exponent or a modulus
+/// outside `1..=LIMIT`. Time O(log exponent). Loop invariant:
+/// `result * b^e mod modulus` equals `base^exponent mod modulus`, and both
+/// `result` and `b` lie in `0..modulus`.
+fn power_mod(take base: Int, take exponent: Int, take modulus: Int) -> Int {
+    if exponent < 0 || modulus < 1 || modulus > LIMIT {
+        return 0 - 1;
+    }
+    var result = 1 % modulus;
+    var b = normalize(base, modulus);
+    var e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % modulus;
+        }
+        b = b * b % modulus;
+        e = e / 2;
+    }
+    result
+}
+
+spec power_mod {
+    then power_mod(4, 13, 497) == 445;
+    then power_mod(2, 100, 1000000007) == 976371285;
+    then power_mod(7, 560, 561) == 1;
+    then power_mod(3, 1000000, 1000003) == 222223;
+    then power_mod(123456789, 987654321, 3037000499) == 2722213508;
+    then power_mod(2, 62, 1000) == 904;
+    then power_mod(2, 10, 100000) == std::math::pow(2, 10);
+    then power_mod(3, 21, 1000000000) == std::math::pow(3, 21) % 1000000000;
+}
+
+spec "power_mod on boundary and invalid input" {
+    then power_mod(0, 0, 7) == 1;
+    then power_mod(5, 0, 7) == 1;
+    then power_mod(5, 1, 7) == 5;
+    then power_mod(12, 1, 7) == 5;
+    then power_mod(9, 0, 1) == 0;
+    then power_mod(9, 5, 1) == 0;
+    then power_mod(0 - 2, 3, 5) == 2;
+    then power_mod(0 - 3, 4, 7) == 4;
+    then power_mod(0 - 3, 5, 7) == 2;
+    then power_mod(0, 4, 7) == 0;
+    then power_mod(3037000498, 2, 3037000499) == 1;
+    then power_mod(2, 0 - 1, 7) == 0 - 1;
+    then power_mod(2, 3, 0) == 0 - 1;
+    then power_mod(2, 3, 0 - 7) == 0 - 1;
+    then power_mod(2, 3, 3037000500) == 0 - 1;
+}
+
+spec normalize {
+    then normalize(17, 5) == 2;
+    then normalize(0 - 17, 5) == 3;
+    then normalize(0 - 10, 5) == 0;
+    then normalize(4, 9) == 4;
+    then normalize(8, 1) == 0;
+}

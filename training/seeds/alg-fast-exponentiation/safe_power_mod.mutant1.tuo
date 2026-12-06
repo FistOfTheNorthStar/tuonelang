@@ -1,0 +1,98 @@
+module app;
+
+/// The error carried by `r`, or "" when `r` is `Ok`.
+fn error_of(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// `a * b`, or the error "product overflow" when it does not fit in `Int`.
+fn checked_product(take a: Int, take b: Int) -> Result[Int, Str] {
+    match std::int::checked_mul(a, b) {
+        Some { value } => Ok { value: value },
+        None => Err { error: "product overflow" },
+    }
+}
+
+/// `base^exponent mod modulus` by exponentiation by squaring that never
+/// traps. Errors, checked in this order: "modulus below 1",
+/// "negative exponent", and "product overflow" when the modulus is so
+/// large that two residues cannot be multiplied. Both the running result
+/// and the squared base are reduced after every product. Time
+/// O(log exponent). Loop invariant: `result * b^e` is congruent to
+/// `base^exponent` modulo `modulus`, with `result` and `b` in
+/// `0..modulus`.
+fn safe_power_mod(take base: Int, take exponent: Int, take modulus: Int) -> Result[Int, Str] {
+    if modulus < 1 {
+        return Err { error: "modulus below 1" };
+    }
+    if exponent < 0 {
+        return Err { error: "negative exponent" };
+    }
+    var result = 1 % modulus;
+    var b = std::math::modulo(base, modulus);
+    var e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            match checked_product(result, b) {
+                Ok { value } => {
+                    result = value % modulus;
+                },
+                Err { error } => {
+                    return Err { error: error };
+                },
+            }
+        }
+        e = e / 2;
+        if e > 0 {
+            match checked_product(b, b) {
+                Ok { value } => {
+                    b = value;
+                },
+                Err { error } => {
+                    return Err { error: error };
+                },
+            }
+        }
+    }
+    Ok { value: result }
+}
+
+spec safe_power_mod {
+    then std::core::ok_or(safe_power_mod(5, 3, 13), 0 - 1) == 8;
+    then std::core::ok_or(safe_power_mod(2, 100, 1000000007), 0 - 1) == 976371285;
+    then std::core::ok_or(safe_power_mod(2, 62, 1000000007), 0 - 1) == 145586002;
+    then std::core::ok_or(safe_power_mod(7, 4611686018427387904, 1000), 0 - 1) == 401;
+    then std::core::ok_or(safe_power_mod(3, 1000000000000000000, 998244353), 0 - 1) == 865857325;
+    then std::core::ok_or(safe_power_mod(0 - 4, 3, 9), 0 - 1) == 8;
+    then std::core::ok_or(safe_power_mod(0 - 4, 2, 9), 0 - 1) == 7;
+    then std::core::ok_or(safe_power_mod(6, 11, 1000000000), 0 - 1) == std::math::pow(6, 11);
+}
+
+spec "safe_power_mod on boundary and invalid input" {
+    then std::core::ok_or(safe_power_mod(0, 0, 10), 0 - 1) == 1;
+    then std::core::ok_or(safe_power_mod(3, 0, 10), 0 - 1) == 1;
+    then std::core::ok_or(safe_power_mod(3, 1, 10), 0 - 1) == 3;
+    then std::core::ok_or(safe_power_mod(13, 1, 10), 0 - 1) == 3;
+    then std::core::ok_or(safe_power_mod(3, 0, 1), 0 - 1) == 0;
+    then std::core::ok_or(safe_power_mod(3, 50, 1), 0 - 1) == 0;
+    then std::core::ok_or(safe_power_mod(0, 50, 10), 0 - 1) == 0;
+    then error_of(safe_power_mod(3, 5, 0)) == "modulus below 1";
+    then error_of(safe_power_mod(3, 0 - 5, 0)) == "modulus below 1";
+    then error_of(safe_power_mod(3, 0 - 5, 10)) == "negative exponent";
+    then error_of(safe_power_mod(9999999999, 2, 10000000000)) == "product overflow";
+    then error_of(safe_power_mod(3, 5, 10)) == "";
+}
+
+spec checked_product {
+    then std::core::ok_or(checked_product(6, 7), 0 - 1) == 42;
+    then std::core::ok_or(checked_product(0 - 3037000499, 3037000499), 0) == 0 - 9223372030926249001;
+    then error_of(checked_product(4294967296, 4294967296)) == "product overflow";
+}
+
+spec error_of {
+    then error_of(Ok { value: 1 }) == "";
+    then error_of(Err { error: "no" }) == "no";
+}

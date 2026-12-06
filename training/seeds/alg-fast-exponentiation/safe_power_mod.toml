@@ -1,0 +1,20 @@
+task = """
+A trap-free modular power: \
+`safe_power_mod(take base: Int, take exponent: Int, take modulus: Int) -> Result[Int, Str]` \
+computes base^exponent mod modulus by binary exponentiation (squaring), \
+reducing both the accumulator and the squared base after each product. \
+It fails with exactly \"modulus below 1\", then \"negative exponent\", \
+then \"product overflow\" whenever a product of residues exceeds `Int`. \
+Modulus 1 yields `Ok` 0, and a negative base is reduced into 0..modulus \
+first. Helpers: `checked_product(take a: Int, take b: Int) -> Result[Int, Str]` \
+wraps `std::int::checked_mul`, and \
+`error_of(in r: Result[Int, Str]) -> Str` returns the message, or \"\" \
+for `Ok`."""
+notes = """
+`Result` variants carry named fields, `Ok { value }` and \
+`Err { error }`, so passing an error up is a `match` arm that rebuilds \
+`Err { error: error }` and returns it. A spec compares scalars, so it \
+reads the outcome through `std::core::ok_or` or `error_of`, never by \
+comparing two `Result` values with `==`."""
+tier = "executable"
+difficulty = 3

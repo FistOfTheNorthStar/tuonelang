@@ -1,0 +1,74 @@
+module app;
+
+/// `base` multiplied into 1.0 `exponent` times, one factor at a time; 1.0
+/// for an exponent below 1. The slow reference the specs compare against.
+fn naive_float(take base: Float, take exponent: Int) -> Float {
+    var result = 1.0;
+    var i = 0;
+    while i < exponent {
+        result = result * base;
+        i = i + 1;
+    }
+    result
+}
+
+/// `base` raised to the integer `exponent`, negative exponents included,
+/// by exponentiation by squaring. For a negative exponent -n it squares
+/// the reciprocal `1.0 / base` instead, starting from one factor already
+/// taken so that n - 1 never overflows, even for the most negative `Int`.
+/// A base of 0.0 with a negative exponent gives positive infinity. Time
+/// O(log |exponent|). Loop invariant: `result * b^e` equals
+/// `base^exponent`.
+fn power_float(take base: Float, take exponent: Int) -> Float {
+    var result = 1.0;
+    var b = base;
+    var e = exponent;
+    if exponent < 0 {
+        b = 1.0 / base;
+        e = 0 - (exponent + 1);
+    }
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b;
+        }
+        e = e / 2;
+        if e > 0 {
+            b = b * b;
+        }
+    }
+    result
+}
+
+spec power_float {
+    then power_float(2.0, 0 - 3) == 0.125;
+    then power_float(0.5, 0 - 10) == 1024.0;
+    then power_float(4.0, 0 - 1) == 0.25;
+    then power_float(0.0 - 2.0, 0 - 3) == 0.0 - 0.125;
+    then power_float(0.0 - 2.0, 0 - 4) == 0.0625;
+    then power_float(1.5, 4) == 5.0625;
+    then power_float(0.0 - 1.5, 3) == 0.0 - 3.375;
+    then power_float(2.0, 10) == 1024.0;
+    then power_float(1.5, 20) == naive_float(1.5, 20);
+    then power_float(0.0 - 3.0, 33) == naive_float(0.0 - 3.0, 33);
+}
+
+spec "power_float on boundary exponents" {
+    then power_float(0.0, 0) == 1.0;
+    then power_float(7.25, 0) == 1.0;
+    then power_float(7.25, 1) == 7.25;
+    then power_float(0.0 - 7.25, 1) == 0.0 - 7.25;
+    then power_float(8.0, 0 - 1) == 0.125;
+    then power_float(0.0, 3) == 0.0;
+    then power_float(0.0, 0 - 2) == 1.0 / 0.0;
+    then power_float(2.0, 0 - 1022) * power_float(2.0, 1022) == 1.0;
+    then power_float(1.0, 0 - 9223372036854775807 - 1) == 1.0;
+    then power_float(0.0 - 1.0, 0 - 9223372036854775807 - 1) == 1.0;
+    then power_float(0.0 - 1.0, 0 - 9223372036854775807) == 0.0 - 1.0;
+}
+
+spec naive_float {
+    then naive_float(3.0, 4) == 81.0;
+    then naive_float(0.0 - 0.5, 3) == 0.0 - 0.125;
+    then naive_float(9.0, 0) == 1.0;
+    then naive_float(9.0, 0 - 2) == 1.0;
+}

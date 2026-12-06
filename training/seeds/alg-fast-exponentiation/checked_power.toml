@@ -1,0 +1,19 @@
+task = """
+Make exponentiation by squaring overflow-safe: \
+`checked_power(take base: Int, take exponent: Int) -> Option[Int]` gives \
+`Some` with the power, or `None` when any product overflows `Int`, \
+detected with `std::int::checked_mul`. A negative exponent is invalid and \
+also gives `None`; 0^0 is `Some` 1. Then \
+`largest_fitting(take base: Int) -> Int` finds the biggest exponent whose \
+power still fits, for bases of 2 and up (-1 for any base below 2), \
+and `main` exits with that \
+exponent for base 3, which is 39."""
+notes = """
+`std::int::checked_mul` returns `None` exactly where `*` would trap, and \
+`Option` payloads are named fields, so each product is a `match` on \
+`Some { value }` whose `None` arm returns early. Squaring only while bits \
+remain is what makes `None` mean the answer overflows, not just a square \
+the answer never needed."""
+run_exit = 39
+tier = "executable"
+difficulty = 3

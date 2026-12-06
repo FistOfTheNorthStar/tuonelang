@@ -1,0 +1,67 @@
+module app;
+
+/// The largest power of two that is at most `n`, or 0 when `n` is below 1.
+fn top_bit(take n: Int) -> Int {
+    if n < 1 {
+        return 0;
+    }
+    var bit = 1;
+    while bit <= n / 2 {
+        bit = bit << 1;
+    }
+    bit
+}
+
+/// `base` raised to `exponent` by left-to-right binary exponentiation:
+/// the exponent's bits are read from the highest set bit down, squaring
+/// the result for every bit and multiplying in `base` for every set bit.
+/// A negative exponent gives 0. Time O(log exponent) multiplications. Loop
+/// invariant: `result` is `base^p`, where `p` is the exponent's prefix of
+/// bits above `mask` (the value `exponent / (2 * mask)`).
+fn power_ltr(take base: Int, take exponent: Int) -> Int {
+    if exponent < 0 {
+        return 0;
+    }
+    var result = 1;
+    var mask = top_bit(exponent);
+    while mask > 0 {
+        if (exponent & mask) != 0 {
+            result = result * base;
+        }
+        result = result * result;
+        mask = mask >> 1;
+    }
+    result
+}
+
+spec power_ltr {
+    then power_ltr(3, 13) == 1594323;
+    then power_ltr(5, 6) == 15625;
+    then power_ltr(2, 20) == 1048576;
+    then power_ltr(0 - 3, 7) == 0 - 2187;
+    then power_ltr(0 - 3, 8) == 6561;
+    then power_ltr(17, 11) == std::math::pow(17, 11);
+    then power_ltr(0 - 9, 19) == std::math::pow(0 - 9, 19);
+}
+
+spec "power_ltr on boundary exponents" {
+    then power_ltr(0, 0) == 1;
+    then power_ltr(0 - 4, 0) == 1;
+    then power_ltr(0, 9) == 0;
+    then power_ltr(21, 1) == 21;
+    then power_ltr(0 - 21, 1) == 0 - 21;
+    then power_ltr(2, 0) == 1;
+    then power_ltr(2, 1) == 2;
+    then power_ltr(2, 62) == 4611686018427387904;
+    then power_ltr(0 - 2, 63) == 0 - 9223372036854775807 - 1;
+    then power_ltr(3, 0 - 2) == 0;
+}
+
+spec top_bit {
+    then top_bit(1) == 1;
+    then top_bit(13) == 8;
+    then top_bit(16) == 16;
+    then top_bit(9223372036854775807) == 4611686018427387904;
+    then top_bit(0) == 0;
+    then top_bit(0 - 5) == 0;
+}

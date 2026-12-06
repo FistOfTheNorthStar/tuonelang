@@ -1,0 +1,19 @@
+task = """
+Modular exponentiation for moduli too wide to square. Provide \
+`add_mod(take a: Int, take b: Int, take m: Int) -> Int` for residues \
+already in 0..m, `multiply_mod(take a: Int, take b: Int, take modulus: Int) -> Int` \
+built from repeated doubling and adding (never multiplying two residues), \
+and `power_mod_wide(take base: Int, take exponent: Int, take modulus: Int) -> Int`, \
+exponentiation by squaring whose every product goes through \
+`multiply_mod`. Both may take negative inputs, which are reduced first. \
+Each returns -1 when the modulus is below 1, and `power_mod_wide` also \
+when the exponent is negative. `main` exits 61 after checking Fermat's \
+little theorem for base 3 modulo 2^61 - 1."""
+notes = """
+Overflow traps on `+` as well as `*`, so `add_mod` never forms `a + b` \
+when it could pass the modulus: it compares `a >= m - b` first and then \
+subtracts. That keeps the whole program trap-free up to a modulus of \
+`Int`'s maximum."""
+run_exit = 61
+tier = "executable"
+difficulty = 4
