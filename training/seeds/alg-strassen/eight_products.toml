@@ -1,0 +1,25 @@
+task = """
+Implement the straightforward recursive divide-and-conquer matrix \
+product from CLRS, the eight-multiplication scheme that Strassen's \
+algorithm later cuts to seven. Matrices are `n` x `n` row-major \
+`Array[Int]`s. Write \
+`accumulate(in a: Array[Int], in b: Array[Int], mut c: Array[Int], take n: Int, take ar: Int, take ac: Int, take br: Int, take bc: Int, take cr: Int, take cc: Int, take size: Int) -> ()`, \
+which adds the product of two blocks addressed by their corners into a \
+block of `c` without copying, and \
+`multiply_dc(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]`, \
+which returns `[]` when `n` is not a positive power of two or an array \
+is not `n * n` long. Also write `power_of_two(take n: Int) -> Bool`, a \
+schoolbook oracle `schoolbook(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]`, \
+`agree(in x: Array[Int], in y: Array[Int]) -> Bool` and the generator \
+`wave(take n: Int, take step: Int) -> Array[Int]` with entry `i` equal to \
+`(i * step + i / n) % 7 - 3`. `main` exits with 100 plus the entry sum of \
+`wave(8, 3)` times `wave(8, 4)`, 123."""
+notes = """
+The recursion passes block corners instead of copied quadrants: `a` and \
+`b` stay `in` borrows and the one output buffer `c` is threaded through \
+every call as a `mut` borrow, so the eight sub-products add straight \
+into place. Eleven `take Int` coordinates are verbose, but tuonelang has \
+no slices, and a corner plus a size is the cheapest block view."""
+run_exit = 123
+tier = "executable"
+difficulty = 3

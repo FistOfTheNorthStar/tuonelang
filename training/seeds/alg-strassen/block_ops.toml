@@ -1,0 +1,24 @@
+task = """
+Write only the block helpers that Strassen's matrix multiplication \
+needs, without the product itself. A matrix is \
+`struct Block { side: Int, data: Array[Int] }`, row-major. Provide \
+`counting(take side: Int) -> Block` (entry `i` is `i + 1`), \
+`window(in m: Block, take row: Int, take col: Int, take h: Int) -> Block`, \
+`quadrant(in m: Block, take which: Int) -> Block` with `which` 1..4 for \
+A11, A12, A21, A22, \
+`place(mut target: Block, in piece: Block, take row: Int, take col: Int) -> ()`, \
+`join(in c11: Block, in c12: Block, in c21: Block, in c22: Block) -> Block`, \
+`combine(in x: Block, in y: Block, take sign: Int) -> Block` for \
+`x + sign * y`, `add` and `sub` over two `in Block`s, and \
+`checksum(in m: Block) -> Int`, the sum of `(i + 1) * data[i]`. \
+`quadrant` returns the empty block (side 0) for a `which` outside 1..4 \
+or an odd or zero side; `join`, `combine`, `add` and `sub` return it \
+when the sides differ."""
+notes = """
+`join` builds its result in a `var` and hands it to `place` as a `mut` \
+borrow four times, so the quadrants are written in place rather than \
+rebuilt; the pieces themselves stay `in` borrows. Specs compare scalars, \
+so the round trip through `quadrant` and `join` is pinned through a \
+position-weighted `checksum` rather than by comparing structs."""
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,290 @@
+module app;
+
+/// Reserves `count` zeroed cells at the end of the arena `heap` and
+/// returns the index of the first one.
+fn alloc(mut heap: Array[Int], take count: Int) -> Int {
+    let start = std::array::len(heap);
+    var i = 0;
+    while i < count {
+        std::array::push(heap, 0);
+        i = i + 1;
+    }
+    start
+}
+
+/// Copies the whole array `m` into fresh arena cells; returns where it
+/// starts.
+fn load(mut heap: Array[Int], in m: Array[Int]) -> Int {
+    let at = alloc(heap, std::array::len(m));
+    var i = 0;
+    while i < std::array::len(m) {
+        heap[at + i] = m[i];
+        i = i + 1;
+    }
+    at
+}
+
+/// The `count` arena cells starting at `at`, as an array of their own.
+fn read_out(in heap: Array[Int], take at: Int, take count: Int) -> Array[Int] {
+    var out = std::array::filled(count, 0);
+    var i = 0;
+    while i < count {
+        out[i] = heap[at + i];
+        i = i + 1;
+    }
+    out
+}
+
+/// Copies the `h` x `h` block at (`r0`, `c0`) of the side-`2h` matrix
+/// stored at `src` into fresh arena cells; returns where the copy starts.
+fn carve(mut heap: Array[Int], take src: Int, take h: Int, take r0: Int, take c0: Int) -> Int {
+    let at = alloc(heap, h * h);
+    var i = 0;
+    while i < h * h {
+        heap[at + i] = heap[src + (r0 + i / h) * 2 * h + c0 + i % h];
+        i = i + 1;
+    }
+    at
+}
+
+/// Stores `x + sign * y` for the `count`-cell matrices at `x` and `y` in
+/// fresh arena cells; returns where the result starts.
+fn blend(mut heap: Array[Int], take x: Int, take y: Int, take count: Int, take sign: Int) -> Int {
+    let at = alloc(heap, count);
+    var i = 0;
+    while i < count {
+        heap[at + i] = heap[x + i] + sign * heap[y + i];
+        i = i + 1;
+    }
+    at
+}
+
+/// Copies the `h` x `h` matrix at `src` into the block at (`r0`, `c0`) of
+/// the side-`2h` matrix at `dst`.
+fn settle(mut heap: Array[Int], take dst: Int, take src: Int, take h: Int, take r0: Int, take c0: Int) -> () {
+    var i = 0;
+    while i < h * h {
+        heap[dst + (r0 + i / h) * 2 * h + c0 + i % h] = heap[src + i];
+        i = i + 1;
+    }
+}
+
+/// Strassen's product of the side-`n` matrices stored at `a` and `b` in
+/// the arena, written to fresh cells; returns where the product starts.
+/// Every intermediate block is allocated in the same arena and never
+/// freed, so a run on side n uses O(n^lg 7) cells. Recursion invariant:
+/// a call never writes below the arena length it started with except
+/// through `settle` into its own result, so its inputs stay intact.
+fn arena_mul(mut heap: Array[Int], take a: Int, take b: Int, take n: Int) -> Int {
+    if n == 1 {
+        let at = alloc(heap, 1);
+        heap[at] = heap[a] * heap[b];
+        return at;
+    }
+    let h = n / 2;
+    let q = h * h;
+    let a11 = carve(heap, a, h, 0, 0);
+    let a12 = carve(heap, a, h, 0, h);
+    let a21 = carve(heap, a, h, h, 0);
+    let a22 = carve(heap, a, h, h, h);
+    let b11 = carve(heap, b, h, 0, 0);
+    let b12 = carve(heap, b, h, 0, h);
+    let b21 = carve(heap, b, h, h, 0);
+    let b22 = carve(heap, b, h, h, h);
+    let p1 = arena_mul(heap, a11, blend(heap, b12, b22, q, -1), h);
+    let p2 = arena_mul(heap, blend(heap, a11, a12, q, 1), b22, h);
+    let p3 = arena_mul(heap, blend(heap, a21, a22, q, 1), b11, h);
+    let p4 = arena_mul(heap, a22, blend(heap, b21, b11, q, -1), h);
+    let p5 = arena_mul(heap, blend(heap, a11, a22, q, 1), blend(heap, b11, b22, q, 1), h);
+    let p6 = arena_mul(heap, blend(heap, a12, a22, q, -1), blend(heap, b21, b22, q, 1), h);
+    let p7 = arena_mul(heap, blend(heap, a11, a21, q, -1), blend(heap, b11, b12, q, 1), h);
+    let c11 = blend(heap, blend(heap, blend(heap, p5, p4, q, 1), p2, q, -1), p6, q, 1);
+    let c12 = blend(heap, p1, p2, q, 1);
+    let c21 = blend(heap, p3, p4, q, 1);
+    let c22 = blend(heap, blend(heap, blend(heap, p5, p1, q, 1), p3, q, -1), p7, q, -1);
+    let c = alloc(heap, n * n);
+    settle(heap, c, c11, h, 0, 0);
+    settle(heap, c, c12, h, 0, h);
+    settle(heap, c, c21, h, h, 0);
+    settle(heap, c, c22, h, h, h);
+    c
+}
+
+/// The product of two `n` x `n` row-major matrices by Strassen's
+/// algorithm, with every matrix kept as an offset into one growable
+/// arena instead of an array of its own. Returns `[]` when `n` is not a
+/// positive power of two or an array is not `n * n` long. Time
+/// O(n^lg 7). Invariant: an offset handed out by `alloc` stays valid for
+/// the whole run, since the arena only grows.
+fn strassen_arena(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int] {
+    var k = n;
+    while k > 1 && k % 2 == 0 {
+        k = k / 2;
+    }
+    if k != 1 || std::array::len(a) != n * n || std::array::len(b) != n * n {
+        return [];
+    }
+    var heap: Array[Int] = [];
+    let at = load(heap, a);
+    let bt = load(heap, b);
+    let ct = arena_mul(heap, at, bt, n);
+    read_out(heap, ct, n * n)
+}
+
+/// The product of two `n` x `n` row-major matrices by the triple loop.
+fn slow_product(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var r = 0;
+    while r < n {
+        var c = 0;
+        while c < n {
+            var k = 0;
+            while k < n {
+                out[r * n + c] = out[r * n + c] + a[r * n + k] * b[k * n + c];
+                k = k + 1;
+            }
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    out
+}
+
+/// Whether two arrays hold the same entries in the same order.
+fn equal_arrays(in x: Array[Int], in y: Array[Int]) -> Bool {
+    if std::array::len(x) != std::array::len(y) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(x) {
+        if x[i] != y[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// A test matrix of side `n`: entry `i` is `(i * 5 + i / n * 3 + seed) % 8 - 4`.
+fn stripes(take n: Int, take seed: Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        out[i] = (i * 5 + i / n * 3 + seed) % 8 - 4;
+        i = i + 1;
+    }
+    out
+}
+
+spec strassen_arena {
+    when let c = strassen_arena([-1, 2, 3, 0], [4, -2, 1, 5], 2);
+    then c[0] == -2;
+    then c[1] == 12;
+    then c[2] == 12;
+    then c[3] == -6;
+    then std::array::len(c) == 4;
+    then equal_arrays(strassen_arena(stripes(2, 3), stripes(2, 6), 2), slow_product(stripes(2, 3), stripes(2, 6), 2));
+    then equal_arrays(strassen_arena(stripes(4, 1), stripes(4, 6), 4), slow_product(stripes(4, 1), stripes(4, 6), 4));
+    then equal_arrays(strassen_arena(stripes(8, 2), stripes(8, 5), 8), slow_product(stripes(8, 2), stripes(8, 5), 8));
+    then equal_arrays(strassen_arena(stripes(8, 7), stripes(8, 0), 8), slow_product(stripes(8, 7), stripes(8, 0), 8));
+}
+
+spec "strassen_arena on boundary and invalid input" {
+    then strassen_arena([8], [-8], 1)[0] == -64;
+    then std::array::len(strassen_arena([], [], 0)) == 0;
+    then std::array::len(strassen_arena(stripes(3, 0), stripes(3, 0), 3)) == 0;
+    then std::array::len(strassen_arena([1, 2, 3, 4], [1], 2)) == 0;
+}
+
+spec arena_mul {
+    when var heap: Array[Int] = [2, 3];
+    when let at = arena_mul(heap, 0, 1, 1);
+    then at == 2;
+    then heap[2] == 6;
+    then std::array::len(heap) == 3;
+}
+
+spec alloc {
+    when var heap: Array[Int] = [9];
+    when let a = alloc(heap, 3);
+    when let b = alloc(heap, 2);
+    then a == 1;
+    then b == 4;
+    then std::array::len(heap) == 6;
+    then heap[5] == 0;
+}
+
+spec load {
+    when var heap: Array[Int] = [1, 1];
+    when let at = load(heap, [7, 8]);
+    then at == 2;
+    then heap[3] == 8;
+}
+
+spec read_out {
+    then read_out([1, 2, 3, 4, 5], 2, 3)[2] == 5;
+    then std::array::len(read_out([1, 2], 0, 0)) == 0;
+}
+
+spec carve {
+    when var heap: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    when let at = carve(heap, 0, 2, 2, 2);
+    then at == 16;
+    then heap[16] == 11;
+    then heap[19] == 16;
+}
+
+spec blend {
+    when var heap: Array[Int] = [5, 7, 1, 2];
+    when let at = blend(heap, 0, 2, 2, -1);
+    then heap[at] == 4;
+    then heap[at + 1] == 5;
+}
+
+spec settle {
+    when var heap: Array[Int] = [0, 0, 0, 0, 9];
+    when settle(heap, 0, 4, 1, 1, 0);
+    then heap[2] == 9;
+    then heap[0] == 0;
+    when var round: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    when let whole = alloc(round, 16);
+    when settle(round, whole, carve(round, 0, 2, 0, 0), 2, 0, 0);
+    when settle(round, whole, carve(round, 0, 2, 0, 2), 2, 0, 2);
+    when settle(round, whole, carve(round, 0, 2, 2, 0), 2, 2, 0);
+    when settle(round, whole, carve(round, 0, 2, 2, 2), 2, 2, 2);
+    then equal_arrays(read_out(round, whole, 16), read_out(round, 0, 16));
+}
+
+spec slow_product {
+    then slow_product([-1, 2, 3, 0], [4, -2, 1, 5], 2)[3] == -6;
+}
+
+spec equal_arrays {
+    then equal_arrays([1, 2], [1, 2]);
+    then equal_arrays([1, 2], [2, 1]) == false;
+    then equal_arrays([1], [1, 1]) == false;
+}
+
+spec stripes {
+    then stripes(2, 0)[0] == -4;
+    then stripes(2, 0)[2] == 1;
+}
+
+/// Exits with the sum of the diagonal of `stripes(8, 2)` times
+/// `stripes(8, 5)` plus 400, -320 + 400 = 80, once the arena product
+/// matches the triple loop; 0 otherwise.
+fn main() -> Int {
+    let a = stripes(8, 2);
+    let b = stripes(8, 5);
+    let c = strassen_arena(a, b, 8);
+    if !equal_arrays(c, slow_product(a, b, 8)) {
+        return 0;
+    }
+    var trace = 400;
+    var i = 0;
+    while i < 8 {
+        trace = trace + c[i * 9];
+        i = i + 1;
+    }
+    trace
+}

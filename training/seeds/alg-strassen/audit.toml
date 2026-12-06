@@ -1,0 +1,30 @@
+task = """
+Write a complete program that multiplies random matrices with \
+Strassen's algorithm and audits every result with an independent \
+checker. Matrices are `n` x `n` row-major `Array[Int]`s. Write \
+`draw(mut state: Int) -> Int` (one LCG step, \
+`state = (state * 1103515245 + 12345) % 2147483648`, returning \
+`state / 65536 % 19 - 9`), \
+`random_matrix(mut state: Int, take n: Int) -> Array[Int]`, \
+`cut(in m: Array[Int], take n: Int, take r0: Int, take c0: Int) -> Array[Int]`, \
+`signed_sum(in x: Array[Int], in y: Array[Int], take sign: Int) -> Array[Int]`, \
+`paste(mut m: Array[Int], take n: Int, in q: Array[Int], take r0: Int, take c0: Int) -> ()`, \
+`strassen_flat(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]` \
+(`[]` for a non-power-of-two `n` or a wrong length), \
+`dot(in a: Array[Int], in b: Array[Int], take n: Int, take i: Int, take j: Int) -> Int`, \
+`row_sums_agree(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int) -> Bool`, \
+`audit(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int) -> Int` \
+(0 correct, 1 wrong length or `n` below 1, 2 a row sum off, 3 an entry \
+off) and `trial(take seed: Int, take n: Int) -> Int`. `main` audits a \
+good 16 x 16 product from seed 2024 (0), the same with one entry off \
+by one (2) and a 6 x 6 trial (1), and exits with 100 * 1 + 10 * 2 + 0, \
+120."""
+notes = """
+The generator's state is a `mut Int` borrow, so two calls to \
+`random_matrix` on one `var state` draw consecutive numbers and the \
+inputs differ without any global. The audit returns a graded `Int` \
+code rather than a `Bool`, so a spec can tell the cheap row-sum screen \
+(code 2) from the exact entry check (code 3)."""
+run_exit = 120
+tier = "executable"
+difficulty = 5

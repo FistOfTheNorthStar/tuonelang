@@ -1,0 +1,103 @@
+module app;
+
+/// The seven Strassen products of the 2 x 2 matrices `a` and `b`, each
+/// stored row-major as [x11, x12, x21, x22]: entry `k` is P(k + 1), with
+/// the sums S1..S10 written inline. Exactly seven multiplications.
+fn products(in a: [Int; 4], in b: [Int; 4]) -> [Int; 7] {
+    let s1 = b[1] - b[3];
+    let s2 = a[0] + a[1];
+    let s3 = a[2] + a[3];
+    let s4 = b[2] - b[0];
+    let s5 = a[0] + a[3];
+    let s6 = b[0] + b[3];
+    let s7 = a[1] - a[3];
+    let s8 = b[2] + b[3];
+    let s9 = a[0] - a[2];
+    let s10 = b[0] + b[1];
+    [a[0] * s1, s2 * b[3], s3 * b[0], a[3] * s4, s5 * s6, s7 * s8, s9 * s10]
+}
+
+/// The 2 x 2 product `a * b` by Strassen's base case: seven products
+/// from `products`, then C11 = P5 + P4 - P2 + P6, C12 = P1 + P2, C21 =
+/// P3 + P4 and C22 = P5 + P1 - P3 - P7. Every input is valid: a fixed
+/// `[Int; 4]` always holds a full 2 x 2 matrix, so there is no empty or
+/// misshapen case to report. Time O(1): seven multiplications and
+/// eighteen additions, against eight and four for `naive2`. Invariant:
+/// each combination cancels the cross terms of the products it adds, so
+/// every entry equals the row-by-column dot product.
+fn strassen2(in a: [Int; 4], in b: [Int; 4]) -> [Int; 4] {
+    let p = products(a, b);
+    [p[4] + p[3] - p[1] + p[5], p[0] + p[1], p[2] + p[3], p[4] + p[0] - p[2] - p[6]]
+}
+
+/// The 2 x 2 product `a * b` by four dot products: eight multiplications.
+fn naive2(in a: [Int; 4], in b: [Int; 4]) -> [Int; 4] {
+    [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3]]
+}
+
+/// Whether two 2 x 2 matrices are entrywise equal.
+fn same4(in x: [Int; 4], in y: [Int; 4]) -> Bool {
+    x[0] == y[0] && x[1] == y[1] && x[2] == y[2] && x[3] == y[3]
+}
+
+spec strassen2 {
+    when let c = strassen2([1, 2, 3, 4], [5, 6, 7, 8]);
+    then c[0] == 19;
+    then c[1] == 22;
+    then c[2] == 43;
+    then c[3] == 50;
+    when let d = strassen2([-3, 5, 2, -7], [4, -1, -6, 9]);
+    then d[0] == -42;
+    then d[1] == 48;
+    then d[2] == 50;
+    then d[3] == -65;
+    then same4(strassen2([0, -8, 11, 1], [-2, 3, 3, -4]), naive2([0, -8, 11, 1], [-2, 3, 3, -4]));
+    then same4(strassen2([9, 9, -9, 9], [1, -1, 1, 1]), naive2([9, 9, -9, 9], [1, -1, 1, 1]));
+}
+
+spec "strassen2 on boundary matrices" {
+    then same4(strassen2([1, 0, 0, 1], [6, -5, 4, 3]), [6, -5, 4, 3]);
+    then same4(strassen2([6, -5, 4, 3], [1, 0, 0, 1]), [6, -5, 4, 3]);
+    then same4(strassen2([0, 0, 0, 0], [6, -5, 4, 3]), [0, 0, 0, 0]);
+    then same4(strassen2([0, 1, 0, 0], [0, 1, 0, 0]), [0, 0, 0, 0]);
+    then same4(strassen2([1000000, 0, 0, -1000000], [1000000, 1, 1, 1000000]), naive2([1000000, 0, 0, -1000000], [1000000, 1, 1, 1000000]));
+}
+
+spec products {
+    when let p = products([1, 2, 3, 4], [5, 6, 7, 8]);
+    then p[0] == -2;
+    then p[1] == 24;
+    then p[2] == 35;
+    then p[3] == 8;
+    then p[4] == 65;
+    then p[5] == -30;
+    then p[6] == -22;
+}
+
+spec naive2 {
+    when let c = naive2([1, 2, 3, 4], [5, 6, 7, 8]);
+    then c[0] == 19;
+    then c[1] == 22;
+    then c[2] == 43;
+    then c[3] == 50;
+}
+
+spec same4 {
+    then same4([1, 2, 3, 4], [1, 2, 3, 4]);
+    then same4([1, 2, 3, 4], [1, 2, 3, 5]) == false;
+    then same4([1, 2, 3, 4], [0, 2, 3, 4]) == false;
+}
+
+/// Exits with the trace of [[2, -1], [3, 4]] times [[5, 2], [-3, 6]] by
+/// Strassen's base case, 13 + 30 = 43, or 0 if it disagrees with the
+/// naive product.
+fn main() -> Int {
+    let a: [Int; 4] = [2, -1, 3, 4];
+    let b: [Int; 4] = [5, 2, -3, 6];
+    let c = strassen2(a, b);
+    if same4(c, naive2(a, b)) {
+        c[0] + c[3]
+    } else {
+        0
+    }
+}

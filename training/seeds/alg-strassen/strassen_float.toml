@@ -1,0 +1,26 @@
+task = """
+Port Strassen's matrix multiplication to real numbers. A matrix is \
+`struct FMat { n: Int, v: Array[Float] }`, row-major. Write \
+`quarters(take n: Int, take k: Int) -> FMat` (entry `i` is \
+`((i * k) % 9 - 4) / 4` as a `Float`), \
+`fquad(in m: FMat, take r0: Int, take c0: Int) -> FMat` (the half-side \
+block at that corner), \
+`fsum(in x: FMat, take wx: Float, in y: FMat, take wy: Float) -> FMat`, \
+`fput(mut whole: FMat, in part: FMat, take r0: Int, take c0: Int) -> ()`, \
+`fnaive(in a: FMat, in b: FMat) -> FMat`, \
+`max_gap(in x: FMat, in y: FMat) -> Float`, the recursion \
+`fstep(in a: FMat, in b: FMat) -> FMat` and \
+`strassen_float(in a: FMat, in b: FMat) -> FMat`, which returns side 0 \
+with no entries when the sides differ, the side is not a positive power \
+of two, or an entry count is wrong. `main` exits with four times the \
+trace of [[0.5, -1.5], [2.0, 0.25]] times [[4.0, 1.0], [-2.0, 0.5]], \
+28.5, truncated to 28."""
+notes = """
+`Float` never mixes with `Int` implicitly: the generator converts with \
+`as Float`, every weight is written `1.0` or `-1.0`, and `main` turns the \
+result back with `as Int`. Strassen reassociates sums, so the specs use \
+quarters, whose products and sums are exact in binary, and compare with \
+`max_gap(...) == 0.0` rather than trusting rounding to agree."""
+run_exit = 28
+tier = "executable"
+difficulty = 3

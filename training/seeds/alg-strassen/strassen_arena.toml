@@ -1,0 +1,30 @@
+task = """
+Implement Strassen's matrix multiplication over an index arena: every \
+matrix, input, block, sum and product lives in one growable \
+`Array[Int]` and is named by the offset of its first cell. Write \
+`alloc(mut heap: Array[Int], take count: Int) -> Int`, \
+`load(mut heap: Array[Int], in m: Array[Int]) -> Int`, \
+`read_out(in heap: Array[Int], take at: Int, take count: Int) -> Array[Int]`, \
+`carve(mut heap: Array[Int], take src: Int, take h: Int, take r0: Int, take c0: Int) -> Int` \
+(copy an `h` x `h` block of a side-`2h` matrix), \
+`blend(mut heap: Array[Int], take x: Int, take y: Int, take count: Int, take sign: Int) -> Int` \
+(`x + sign * y`), \
+`settle(mut heap: Array[Int], take dst: Int, take src: Int, take h: Int, take r0: Int, take c0: Int) -> ()`, \
+`arena_mul(mut heap: Array[Int], take a: Int, take b: Int, take n: Int) -> Int` \
+and `strassen_arena(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]` \
+on `n` x `n` row-major inputs, which returns `[]` when `n` is not a \
+positive power of two or an array is not `n * n` long. Also a \
+triple-loop `slow_product(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]`, \
+`equal_arrays(in x: Array[Int], in y: Array[Int]) -> Bool` and \
+`stripes(take n: Int, take seed: Int) -> Array[Int]` (entry `i` is \
+`(i * 5 + i / n * 3 + seed) % 8 - 4`). `main` exits with the trace of \
+`stripes(8, 2)` times `stripes(8, 5)` plus 400, 80."""
+notes = """
+Offsets are plain `Int`s, so the matrices are `Copy` handles and every \
+helper takes the one arena as a single `mut` borrow; there is never a \
+second live borrow to conflict with it. Because the arena only grows, \
+an offset handed out earlier stays valid even after `std::array::push` \
+has reallocated the storage behind it."""
+run_exit = 80
+tier = "executable"
+difficulty = 4

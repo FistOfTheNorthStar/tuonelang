@@ -1,0 +1,293 @@
+/// A square tile of side `side`, entries row-major in `at`.
+struct Tile {
+    side: Int,
+    at: Array[Int],
+}
+
+/// A product together with the scalar work it took: `mults`
+/// multiplications and `adds` additions or subtractions.
+struct Run {
+    out: Tile,
+    mults: Int,
+    adds: Int,
+}
+
+/// Quarter `q` of tile `t` (0 top left, 1 top right, 2 bottom left, 3
+/// bottom right), for an even side.
+fn tile_quarter(in t: Tile, take q: Int) -> Tile {
+    let h = t.side / 2;
+    var at = std::array::filled(h * h, 0);
+    var k = 0;
+    while k < h * h {
+        let r = k / h + q / 2 * h;
+        let c = k % h + q % 2 * h;
+        at[k] = t.at[r * t.side + c];
+        k = k + 1;
+    }
+    Tile { side: h, at: at }
+}
+
+/// `x - y` when `minus` holds and `x + y` otherwise, adding one to `adds`
+/// for each entry, since each costs one scalar addition or subtraction.
+fn tile_mix(in x: Tile, in y: Tile, take minus: Bool, mut adds: Int) -> Tile {
+    var at = std::array::filled(x.side * x.side, 0);
+    var k = 0;
+    while k < x.side * x.side {
+        at[k] = if minus {
+            x.at[k] - y.at[k]
+        } else {
+            x.at[k] + y.at[k]
+        };
+        k = k + 1;
+    }
+    adds = adds + x.side;
+    Tile { side: x.side, at: at }
+}
+
+/// The tile of twice the side whose quarters are `t0` .. `t3` in the
+/// order of `tile_quarter`.
+fn tile_glue(in t0: Tile, in t1: Tile, in t2: Tile, in t3: Tile) -> Tile {
+    let h = t0.side;
+    let n = 2 * h;
+    var at = std::array::filled(n * n, 0);
+    var k = 0;
+    while k < n * n {
+        let r = k / n;
+        let c = k % n;
+        let inner = r % h * h + c % h;
+        at[k] = if r < h && c < h {
+            t0.at[inner]
+        } else if r < h {
+            t1.at[inner]
+        } else if c < h {
+            t2.at[inner]
+        } else {
+            t3.at[inner]
+        };
+        k = k + 1;
+    }
+    Tile { side: n, at: at }
+}
+
+/// Strassen's recursion, threading the two counters through every call.
+fn ops_step(in a: Tile, in b: Tile, mut mults: Int, mut adds: Int) -> Tile {
+    if a.side == 1 {
+        mults = mults + 1;
+        return Tile { side: 1, at: [a.at[0] * b.at[0]] };
+    }
+    let a11 = tile_quarter(a, 0);
+    let a12 = tile_quarter(a, 1);
+    let a21 = tile_quarter(a, 2);
+    let a22 = tile_quarter(a, 3);
+    let b11 = tile_quarter(b, 0);
+    let b12 = tile_quarter(b, 1);
+    let b21 = tile_quarter(b, 2);
+    let b22 = tile_quarter(b, 3);
+    let s1 = tile_mix(b12, b22, true, adds);
+    let s2 = tile_mix(a11, a12, false, adds);
+    let s3 = tile_mix(a21, a22, false, adds);
+    let s4 = tile_mix(b21, b11, true, adds);
+    let s5 = tile_mix(a11, a22, false, adds);
+    let s6 = tile_mix(b11, b22, false, adds);
+    let s7 = tile_mix(a12, a22, true, adds);
+    let s8 = tile_mix(b21, b22, false, adds);
+    let s9 = tile_mix(a11, a21, true, adds);
+    let s10 = tile_mix(b11, b12, false, adds);
+    let p1 = ops_step(a11, s1, mults, adds);
+    let p2 = ops_step(s2, b22, mults, adds);
+    let p3 = ops_step(s3, b11, mults, adds);
+    let p4 = ops_step(a22, s4, mults, adds);
+    let p5 = ops_step(s5, s6, mults, adds);
+    let p6 = ops_step(s7, s8, mults, adds);
+    let p7 = ops_step(s9, s10, mults, adds);
+    let u = tile_mix(p5, p4, false, adds);
+    let v = tile_mix(u, p2, true, adds);
+    let c11 = tile_mix(v, p6, false, adds);
+    let c12 = tile_mix(p1, p2, false, adds);
+    let c21 = tile_mix(p3, p4, false, adds);
+    let w = tile_mix(p5, p1, false, adds);
+    let x = tile_mix(w, p3, true, adds);
+    let c22 = tile_mix(x, p7, true, adds);
+    tile_glue(c11, c12, c21, c22)
+}
+
+/// Strassen's product of two tiles of one power-of-two side, with the
+/// number of scalar multiplications and additions it made. On side
+/// n = 2^k that is exactly 7^k multiplications and 6 * 7^k - 6 * 4^k
+/// additions, since each level makes 18 additions of half-size tiles.
+/// Returns side 0, no entries and both counts 0 when the sides differ, a
+/// side is not a positive power of two, or an entry count is wrong. Time
+/// O(n^lg 7). Recursion invariant: a call on side `m` returns the exact
+/// product and adds 7^lg(m) to `mults` and 6 m^lg 7 - 6 m^2 to `adds`.
+fn strassen_ops(in a: Tile, in b: Tile) -> Run {
+    var k = a.side;
+    while k > 1 && k % 2 == 0 {
+        k = k / 2;
+    }
+    if k != 1 || b.side != a.side || std::array::len(a.at) != a.side * a.side || std::array::len(b.at) != a.side * a.side {
+        return Run { out: Tile { side: 0, at: [] }, mults: 0, adds: 0 };
+    }
+    var mults = 0;
+    var adds = 0;
+    let out = ops_step(a, b, mults, adds);
+    Run { out: out, mults: mults, adds: adds }
+}
+
+/// The exact multiplication count 7^lg n for a power of two `n`.
+fn mult_bound(take n: Int) -> Int {
+    var count = 1;
+    var m = n;
+    while m > 1 {
+        count = count * 7;
+        m = m / 2;
+    }
+    count
+}
+
+/// The exact addition count 6 n^lg 7 - 6 n^2 for a power of two `n`.
+fn add_bound(take n: Int) -> Int {
+    6 * mult_bound(n) - 6 * n * n
+}
+
+/// Whether a run on side `n` stayed within the known bounds, and so beat
+/// the n^3 multiplications of the triple loop once `n` is 2 or more.
+fn within_bounds(in r: Run, take n: Int) -> Bool {
+    r.mults <= mult_bound(n) && r.adds <= add_bound(n) && (n < 2 || r.mults < n * n * n)
+}
+
+/// A test tile of side `n` with entries `(3 * i + bias) % 10 - 5`.
+fn tile_of(take n: Int, take bias: Int) -> Tile {
+    var at = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        at[i] = (3 * i + bias) % 10 - 5;
+        i = i + 1;
+    }
+    Tile { side: n, at: at }
+}
+
+/// Entry (`r`, `c`) of the product of `a` and `b` as a plain dot product.
+fn dot_entry(in a: Tile, in b: Tile, take r: Int, take c: Int) -> Int {
+    var sum = 0;
+    var k = 0;
+    while k < a.side {
+        sum = sum + a.at[r * a.side + k] * b.at[k * a.side + c];
+        k = k + 1;
+    }
+    sum
+}
+
+/// How many entries of `strassen_ops(a, b)` differ from the dot product.
+fn wrong_entries(in a: Tile, in b: Tile) -> Int {
+    let r = strassen_ops(a, b);
+    var wrong = 0;
+    var k = 0;
+    while k < a.side * a.side {
+        if r.out.at[k] != dot_entry(a, b, k / a.side, k % a.side) {
+            wrong = wrong + 1;
+        }
+        k = k + 1;
+    }
+    wrong
+}
+
+spec strassen_ops {
+    when let r2 = strassen_ops(tile_of(2, 1), tile_of(2, 4));
+    then r2.mults == 7;
+    then r2.adds == 18;
+    when let r4 = strassen_ops(tile_of(4, 2), tile_of(4, 7));
+    then r4.mults == 49;
+    then r4.adds == 198;
+    when let r8 = strassen_ops(tile_of(8, 3), tile_of(8, 9));
+    then r8.mults == 343;
+    then r8.adds == 1674;
+    then within_bounds(r8, 8);
+    then wrong_entries(tile_of(2, 1), tile_of(2, 4)) == 0;
+    then wrong_entries(tile_of(4, 2), tile_of(4, 7)) == 0;
+    then wrong_entries(tile_of(8, 3), tile_of(8, 9)) == 0;
+    then r2.out.at[0] == 9;
+    then r2.out.at[1] == -6;
+    then r2.out.at[2] == 23;
+    then r2.out.at[3] == 14;
+}
+
+spec "strassen_ops on boundary and invalid input" {
+    when let one = strassen_ops(Tile { side: 1, at: [-4] }, Tile { side: 1, at: [5] });
+    then one.out.at[0] == -20;
+    then one.mults == 1;
+    then one.adds == 0;
+    when let bad = strassen_ops(tile_of(3, 0), tile_of(3, 0));
+    then bad.out.side == 0;
+    then bad.mults == 0;
+    then bad.adds == 0;
+    then strassen_ops(tile_of(2, 0), tile_of(4, 0)).out.side == 0;
+    then strassen_ops(Tile { side: 0, at: [] }, Tile { side: 0, at: [] }).out.side == 0;
+    then strassen_ops(Tile { side: 2, at: [1, 2] }, tile_of(2, 0)).mults == 0;
+}
+
+spec mult_bound {
+    then mult_bound(1) == 1;
+    then mult_bound(2) == 7;
+    then mult_bound(8) == 343;
+}
+
+spec add_bound {
+    then add_bound(1) == 0;
+    then add_bound(2) == 18;
+    then add_bound(4) == 198;
+    then add_bound(8) == 1674;
+}
+
+spec within_bounds {
+    then within_bounds(Run { out: Tile { side: 0, at: [] }, mults: 343, adds: 1674 }, 8);
+    then within_bounds(Run { out: Tile { side: 0, at: [] }, mults: 344, adds: 1674 }, 8) == false;
+    then within_bounds(Run { out: Tile { side: 0, at: [] }, mults: 49, adds: 199 }, 4) == false;
+}
+
+spec tile_quarter {
+    when let t = Tile { side: 4, at: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] };
+    then tile_quarter(t, 1).at[2] == 6;
+    then tile_quarter(t, 2).at[1] == 9;
+    then tile_quarter(t, 3).at[3] == 15;
+}
+
+spec tile_glue {
+    when let t = tile_of(4, 6);
+    when let back = tile_glue(tile_quarter(t, 0), tile_quarter(t, 1), tile_quarter(t, 2), tile_quarter(t, 3));
+    then back.at[0] == t.at[0];
+    then back.at[7] == t.at[7];
+    then back.at[10] == t.at[10];
+    then back.at[13] == t.at[13];
+}
+
+spec tile_mix {
+    when var adds = 0;
+    when let d = tile_mix(Tile { side: 1, at: [3] }, Tile { side: 1, at: [8] }, true, adds);
+    then d.at[0] == -5;
+    then adds == 1;
+    when let s = tile_mix(tile_of(2, 0), tile_of(2, 0), false, adds);
+    then s.at[3] == 8;
+    then adds == 5;
+}
+
+spec ops_step {
+    when var m = 0;
+    when var a = 0;
+    when let t = ops_step(tile_of(2, 1), tile_of(2, 4), m, a);
+    then t.at[3] == 14;
+    then m == 7;
+    then a == 18;
+}
+
+spec tile_of {
+    then tile_of(2, 1).at[0] == -4;
+    then tile_of(2, 1).at[3] == -5;
+}
+
+spec dot_entry {
+    then dot_entry(tile_of(2, 1), tile_of(2, 4), 1, 1) == 14;
+}
+
+spec wrong_entries {
+    then wrong_entries(tile_of(1, 2), tile_of(1, 3)) == 0;
+}

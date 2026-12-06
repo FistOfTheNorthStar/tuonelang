@@ -1,0 +1,242 @@
+module app;
+
+/// Leaves `x` unchanged: ordinary integer arithmetic.
+fn keep(take x: Int) -> Int {
+    x
+}
+
+/// The residue of `x` modulo 7 in 0..6, negatives included.
+fn mod_seven(take x: Int) -> Int {
+    (x % 7 + 7) % 7
+}
+
+/// The residue of `x` modulo 2 in 0..1: arithmetic over GF(2), where
+/// subtraction and addition agree.
+fn parity(take x: Int) -> Int {
+    (x % 2 + 2) % 2
+}
+
+/// Part `which` (0 top left, 1 top right, 2 bottom left, 3 bottom right)
+/// of the `n` x `n` row-major matrix `m`, for even `n`.
+fn part(in m: Array[Int], take n: Int, take which: Int) -> Array[Int] {
+    let h = n / 2;
+    let base = which / 2 * h * n + which % 2 * h;
+    var out = std::array::filled(h * h, 0);
+    var i = 0;
+    while i < h * h {
+        out[i] = m[base + i / h * n + i % h];
+        i = i + 1;
+    }
+    out
+}
+
+/// `reduce(x + sign * y)` entry by entry.
+fn lincomb(in x: Array[Int], in y: Array[Int], take sign: Int, take reduce: fn(take Int) -> Int) -> Array[Int] {
+    var out = std::array::filled(std::array::len(x), 0);
+    var i = 0;
+    while i < std::array::len(x) {
+        out[i] = reduce(x[i] + sign * y[i]);
+        i = i + 1;
+    }
+    out
+}
+
+/// The side-`2h` matrix whose parts 0..3 are `p0` .. `p3`.
+fn assemble(in p0: Array[Int], in p1: Array[Int], in p2: Array[Int], in p3: Array[Int], take h: Int) -> Array[Int] {
+    let n = 2 * h;
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < h * h {
+        let r = i / h;
+        let c = i % h;
+        out[r * n + c] = p0[i];
+        out[r * n + h + c] = p1[i];
+        out[(r + h) * n + c] = p2[i];
+        out[(r + h) * n + h + c] = p3[i];
+        i = i + 1;
+    }
+    out
+}
+
+/// Strassen's recursion, applying `reduce` after every scalar operation.
+fn mod_step(in a: Array[Int], in b: Array[Int], take n: Int, take reduce: fn(take Int) -> Int) -> Array[Int] {
+    if n == 1 {
+        return [reduce(a[0] * b[0])];
+    }
+    let h = n / 2;
+    let a11 = part(a, n, 0);
+    let a12 = part(a, n, 1);
+    let a21 = part(a, n, 2);
+    let a22 = part(a, n, 3);
+    let b11 = part(b, n, 0);
+    let b12 = part(b, n, 1);
+    let b21 = part(b, n, 2);
+    let b22 = part(b, n, 3);
+    let p1 = mod_step(a11, lincomb(b12, b22, -1, reduce), h, reduce);
+    let p2 = mod_step(lincomb(a11, a12, 1, reduce), b22, h, reduce);
+    let p3 = mod_step(lincomb(a21, a22, 1, reduce), b11, h, reduce);
+    let p4 = mod_step(a22, lincomb(b21, b11, -1, reduce), h, reduce);
+    let p5 = mod_step(lincomb(a11, a22, 1, reduce), lincomb(b11, b22, 1, reduce), h, reduce);
+    let p6 = mod_step(lincomb(a12, a22, -1, reduce), lincomb(b21, b22, 1, reduce), h, reduce);
+    let p7 = mod_step(lincomb(a11, a21, -1, reduce), lincomb(b11, b12, 1, reduce), h, reduce);
+    let c11 = lincomb(lincomb(p5, p4, 1, reduce), lincomb(p6, p2, -1, reduce), 1, reduce);
+    let c12 = lincomb(p1, p2, 1, reduce);
+    let c21 = lincomb(p3, p4, 1, reduce);
+    let c22 = lincomb(lincomb(p5, p1, 1, reduce), lincomb(p3, p7, 1, reduce), -1, reduce);
+    assemble(c11, c12, c21, c22, h)
+}
+
+/// The product of two `n` x `n` row-major matrices by Strassen's
+/// algorithm in the ring that `reduce` defines: `keep` gives the integers,
+/// `mod_seven` the integers modulo 7, `parity` GF(2). Strassen needs only
+/// a ring (it subtracts, so it does not work over a semiring such as
+/// min-plus), and reducing after every step keeps the entries small.
+/// Returns `[]` when `n` is not a positive power of two or an array is
+/// not `n * n` long. Time O(n^lg 7). Recursion invariant: each call
+/// returns the product of its arguments with every entry already reduced.
+fn strassen_mod(in a: Array[Int], in b: Array[Int], take n: Int, take reduce: fn(take Int) -> Int) -> Array[Int] {
+    var k = n;
+    while k > 1 && k % 2 == 0 {
+        k = k / 2;
+    }
+    if k != 1 || std::array::len(a) != n * n || std::array::len(b) != n * n {
+        return [];
+    }
+    mod_step(a, b, n, reduce)
+}
+
+/// The product of two `n` x `n` matrices by the triple loop, with
+/// `reduce` applied once to each finished entry.
+fn direct_mod(in a: Array[Int], in b: Array[Int], take n: Int, take reduce: fn(take Int) -> Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        var s = 0;
+        var k = 0;
+        while k < n {
+            s = s + a[i / n * n + k] * b[k * n + i % n];
+            k = k + 1;
+        }
+        out[i] = reduce(s);
+        i = i + 1;
+    }
+    out
+}
+
+/// How many entries of two arrays of one length differ.
+fn differing(in x: Array[Int], in y: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(x) {
+        if x[i] != y[i] {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+/// A test matrix of side `n` with entries `(i * 13 + seed) % 15 - 7`.
+fn spread(take n: Int, take seed: Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        out[i] = (i * 13 + seed) % 15 - 7;
+        i = i + 1;
+    }
+    out
+}
+
+spec strassen_mod {
+    when let c = strassen_mod([3, -4, 5, 6], [2, 1, -1, 7], 2, keep);
+    then c[0] == 10;
+    then c[1] == -25;
+    then c[2] == 4;
+    then c[3] == 47;
+    when let m = strassen_mod([3, -4, 5, 6], [2, 1, -1, 7], 2, mod_seven);
+    then m[0] == 3;
+    then m[1] == 3;
+    then m[2] == 4;
+    then m[3] == 5;
+    then differing(strassen_mod(spread(2, 4), spread(2, 10), 2, keep), direct_mod(spread(2, 4), spread(2, 10), 2, keep)) == 0;
+    then differing(strassen_mod(spread(4, 1), spread(4, 9), 4, keep), direct_mod(spread(4, 1), spread(4, 9), 4, keep)) == 0;
+    then differing(strassen_mod(spread(8, 2), spread(8, 3), 8, keep), direct_mod(spread(8, 2), spread(8, 3), 8, keep)) == 0;
+    then differing(strassen_mod(spread(8, 2), spread(8, 3), 8, mod_seven), direct_mod(spread(8, 2), spread(8, 3), 8, mod_seven)) == 0;
+    then differing(strassen_mod(spread(8, 5), spread(8, 11), 8, parity), direct_mod(spread(8, 5), spread(8, 11), 8, parity)) == 0;
+}
+
+spec "strassen_mod on boundary and invalid input" {
+    then strassen_mod([-3], [5], 1, keep)[0] == -15;
+    then strassen_mod([-3], [5], 1, mod_seven)[0] == 6;
+    then strassen_mod([-3], [5], 1, parity)[0] == 1;
+    then std::array::len(strassen_mod([], [], 0, keep)) == 0;
+    then std::array::len(strassen_mod(spread(3, 0), spread(3, 0), 3, keep)) == 0;
+    then std::array::len(strassen_mod([1, 2, 3, 4], [1, 2, 3], 2, parity)) == 0;
+}
+
+spec mod_step {
+    then differing(mod_step(spread(4, 6), spread(4, 4), 4, mod_seven), direct_mod(spread(4, 6), spread(4, 4), 4, mod_seven)) == 0;
+}
+
+spec keep {
+    then keep(-12) == -12;
+}
+
+spec mod_seven {
+    then mod_seven(10) == 3;
+    then mod_seven(-10) == 4;
+    then mod_seven(0) == 0;
+}
+
+spec parity {
+    then parity(-3) == 1;
+    then parity(8) == 0;
+}
+
+spec part {
+    when let m: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    then part(m, 4, 1)[2] == 7;
+    then part(m, 4, 2)[0] == 9;
+    then part(m, 4, 3)[3] == 16;
+    then differing(assemble(part(m, 4, 0), part(m, 4, 1), part(m, 4, 2), part(m, 4, 3), 2), m) == 0;
+}
+
+spec lincomb {
+    then lincomb([5, 1], [3, 4], -1, mod_seven)[1] == 4;
+    then lincomb([5, 1], [3, 4], 1, keep)[0] == 8;
+}
+
+spec assemble {
+    when let m = assemble([1], [2], [3], [4], 1);
+    then m[1] == 2;
+    then m[2] == 3;
+}
+
+spec direct_mod {
+    then direct_mod([3, -4, 5, 6], [2, 1, -1, 7], 2, keep)[1] == -25;
+    then direct_mod([3, -4, 5, 6], [2, 1, -1, 7], 2, mod_seven)[1] == 3;
+}
+
+spec differing {
+    then differing([1, 2, 3], [1, 0, 0]) == 2;
+    then differing([], []) == 0;
+}
+
+spec spread {
+    then spread(2, 0)[0] == -7;
+    then spread(2, 0)[1] == 6;
+}
+
+/// Exits with the number of odd entries of the GF(2) product of
+/// `spread(8, 5)` and `spread(8, 11)` plus 10 times the residue modulo 7
+/// of its entry (0, 0): 33 + 10 * 1 = 43.
+fn main() -> Int {
+    let a = spread(8, 5);
+    let b = spread(8, 11);
+    let bits = strassen_mod(a, b, 8, parity);
+    var odd = 0;
+    for x in bits {
+        odd = odd + x;
+    }
+    odd + 10 * strassen_mod(a, b, 8, mod_seven)[0]
+}

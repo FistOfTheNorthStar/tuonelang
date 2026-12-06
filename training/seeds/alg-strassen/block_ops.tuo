@@ -1,0 +1,194 @@
+/// A square block of side `side`, stored row-major in `data`.
+struct Block {
+    side: Int,
+    data: Array[Int],
+}
+
+/// The block of side `side` whose entry (`r`, `c`) is `r * side + c + 1`,
+/// a pattern where every entry is distinct.
+fn counting(take side: Int) -> Block {
+    var data = std::array::filled(side * side, 0);
+    var i = 0;
+    while i < side * side {
+        data[i] = i + 1;
+        i = i + 1;
+    }
+    Block { side: side, data: data }
+}
+
+/// Copies the `h` x `h` window of `m` whose top-left corner is (`row`,
+/// `col`) into a block of its own.
+fn window(in m: Block, take row: Int, take col: Int, take h: Int) -> Block {
+    var data = std::array::filled(h * h, 0);
+    var r = 0;
+    while r < h {
+        var c = 0;
+        while c < h {
+            data[r * h + c] = m.data[(row + r) * m.side + col + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    Block { side: h, data: data }
+}
+
+/// Quadrant `which` of `m`, numbered like the blocks of the CLRS
+/// partition: 1 is A11, 2 is A12, 3 is A21 and 4 is A22. Returns the empty
+/// block when `which` is outside 1..4 or the side of `m` is odd or zero.
+fn quadrant(in m: Block, take which: Int) -> Block {
+    if which < 1 || which > 4 || m.side == 0 || m.side % 2 != 0 {
+        return Block { side: 0, data: [] };
+    }
+    let h = m.side / 2;
+    let row = (which - 1) / 2 * h;
+    let col = (which - 1) % 2 * h;
+    window(m, row, col, h)
+}
+
+/// Writes `piece` into `target` with its top-left corner at (`row`, `col`).
+fn place(mut target: Block, in piece: Block, take row: Int, take col: Int) -> () {
+    var r = 0;
+    while r < piece.side {
+        var c = 0;
+        while c < piece.side {
+            target.data[(row + r) * target.side + col + c] = piece.data[r * piece.side + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+}
+
+/// The block of twice the side assembled from four quadrants of one side:
+/// `c11` top left, `c12` top right, `c21` bottom left, `c22` bottom right.
+/// Returns the empty block when the four sides differ.
+fn join(in c11: Block, in c12: Block, in c21: Block, in c22: Block) -> Block {
+    let h = c11.side;
+    if c12.side != h || c21.side != h || c22.side != h {
+        return Block { side: 0, data: [] };
+    }
+    var whole = Block { side: 2 * h, data: std::array::filled(4 * h * h, 0) };
+    place(whole, c11, 0, 0);
+    place(whole, c12, 0, h);
+    place(whole, c21, h, 0);
+    place(whole, c22, h, h);
+    whole
+}
+
+/// `x + sign * y` entry by entry, for blocks of one side; the empty block
+/// when the sides differ.
+fn combine(in x: Block, in y: Block, take sign: Int) -> Block {
+    if x.side != y.side {
+        return Block { side: 0, data: [] };
+    }
+    var data = std::array::filled(x.side * x.side, 0);
+    var i = 0;
+    while i < x.side * x.side {
+        data[i] = x.data[i] + sign * y.data[i];
+        i = i + 1;
+    }
+    Block { side: x.side, data: data }
+}
+
+/// The entrywise sum `x + y`, or the empty block when the sides differ.
+fn add(in x: Block, in y: Block) -> Block {
+    combine(x, y, 1)
+}
+
+/// The entrywise difference `x - y`, or the empty block when the sides
+/// differ.
+fn sub(in x: Block, in y: Block) -> Block {
+    combine(x, y, -1)
+}
+
+/// The sum of every entry of `m` weighted by its position, `(i + 1) *
+/// data[i]`, so that two blocks with the same entries in a different
+/// order give different checksums.
+fn checksum(in m: Block) -> Int {
+    var total = 0;
+    var i = 0;
+    while i < std::array::len(m.data) {
+        total = total + (i + 1) * m.data[i];
+        i = i + 1;
+    }
+    total
+}
+
+spec quadrant {
+    when let m = counting(4);
+    then quadrant(m, 1).data[0] == 1;
+    then quadrant(m, 1).data[3] == 6;
+    then quadrant(m, 2).data[0] == 3;
+    then quadrant(m, 2).data[3] == 8;
+    then quadrant(m, 3).data[0] == 9;
+    then quadrant(m, 3).data[3] == 14;
+    then quadrant(m, 4).data[0] == 11;
+    then quadrant(m, 4).data[3] == 16;
+    then checksum(quadrant(m, 2)) == 3 + 8 + 21 + 32;
+}
+
+spec "quadrant on boundary input" {
+    then quadrant(counting(2), 4).data[0] == 4;
+    then quadrant(counting(2), 4).side == 1;
+    then quadrant(counting(4), 0).side == 0;
+    then quadrant(counting(4), 5).side == 0;
+    then quadrant(counting(3), 1).side == 0;
+    then std::array::len(quadrant(counting(0), 1).data) == 0;
+}
+
+spec join {
+    when let m = counting(8);
+    when let back = join(quadrant(m, 1), quadrant(m, 2), quadrant(m, 3), quadrant(m, 4));
+    then back.side == 8;
+    then checksum(back) == checksum(m);
+    then back.data[37] == 38;
+    when let two = counting(2);
+    then checksum(join(quadrant(two, 1), quadrant(two, 2), quadrant(two, 3), quadrant(two, 4))) == 30;
+    then join(counting(1), counting(1), counting(1), counting(2)).side == 0;
+}
+
+spec window {
+    when let w = window(counting(4), 1, 1, 2);
+    then w.data[0] == 6;
+    then w.data[3] == 11;
+}
+
+spec place {
+    when var target = Block { side: 3, data: std::array::filled(9, 0) };
+    when place(target, counting(2), 1, 1);
+    then target.data[4] == 1;
+    then target.data[8] == 4;
+    then target.data[0] == 0;
+}
+
+spec combine {
+    then combine(counting(2), counting(2), 3).data[3] == 16;
+    then combine(counting(2), counting(1), 1).side == 0;
+}
+
+spec add {
+    when let s = add(counting(2), Block { side: 2, data: [5, -5, 0, 10] });
+    then s.data[0] == 6;
+    then s.data[1] == -3;
+    then s.data[2] == 3;
+    then s.data[3] == 14;
+    then add(counting(2), counting(4)).side == 0;
+}
+
+spec sub {
+    when let d = sub(counting(2), Block { side: 2, data: [5, -5, 0, 10] });
+    then d.data[0] == -4;
+    then d.data[1] == 7;
+    then d.data[2] == 3;
+    then d.data[3] == -6;
+    then sub(counting(4), counting(4)).data[15] == 0;
+}
+
+spec counting {
+    then counting(3).data[8] == 9;
+    then std::array::len(counting(0).data) == 0;
+}
+
+spec checksum {
+    then checksum(counting(2)) == 30;
+    then checksum(Block { side: 1, data: [7] }) == 7;
+}

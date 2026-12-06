@@ -1,0 +1,27 @@
+task = """
+Count both kinds of scalar work in Strassen's matrix multiplication and \
+check them against the known exact counts: on side n = 2^k it makes \
+7^k multiplications and 6 * 7^k - 6 * 4^k additions and subtractions. \
+Types: `struct Tile { side: Int, at: Array[Int] }` (row-major) and \
+`struct Run { out: Tile, mults: Int, adds: Int }`. Write \
+`tile_quarter(in t: Tile, take q: Int) -> Tile` (q 0..3), \
+`tile_mix(in x: Tile, in y: Tile, take minus: Bool, mut adds: Int) -> Tile`, \
+`tile_glue(in t0: Tile, in t1: Tile, in t2: Tile, in t3: Tile) -> Tile`, \
+`ops_step(in a: Tile, in b: Tile, mut mults: Int, mut adds: Int) -> Tile`, \
+`strassen_ops(in a: Tile, in b: Tile) -> Run`, \
+`mult_bound(take n: Int) -> Int`, `add_bound(take n: Int) -> Int`, \
+`within_bounds(in r: Run, take n: Int) -> Bool`, \
+`tile_of(take n: Int, take bias: Int) -> Tile` (entry `i` is \
+`(3 * i + bias) % 10 - 5`), \
+`dot_entry(in a: Tile, in b: Tile, take r: Int, take c: Int) -> Int` and \
+`wrong_entries(in a: Tile, in b: Tile) -> Int`. `strassen_ops` returns \
+an empty side-0 tile with both counts 0 when the sides differ, a side \
+is not a positive power of two, or an entry count is wrong."""
+notes = """
+Two counters travel as two `mut Int` borrows of the caller's locals, \
+and the public entry point gathers them into a returned `Run` so specs \
+read `r.mults` and `r.adds` as plain scalars. An `if` is an expression, \
+so `tile_mix` picks plus or minus per entry inside one assignment \
+instead of duplicating the loop."""
+tier = "executable"
+difficulty = 4

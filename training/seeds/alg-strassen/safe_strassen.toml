@@ -1,0 +1,31 @@
+task = """
+Write a hardened Strassen matrix multiplication that never traps and \
+reports every bad input as a `Result` error. A matrix is \
+`struct Sq { side: Int, xs: Array[Int] }`, row-major. Write \
+`validate(in a: Sq, in b: Sq) -> Result[Int, Str]` (`Ok` with the side) \
+whose errors, checked in this order, are exactly \"empty\" (a side of 0 \
+or less), \"ragged\", \"size mismatch\", \"not a power of two\", \
+\"too large\" (side above `MAX_SIDE` = 16) and \"entry out of range\" \
+(magnitude above `MAX_ENTRY` = 1000000, in either input). Then \
+`quarter(in m: Sq, take k: Int) -> Sq`, \
+`add_signed(in x: Sq, in y: Sq, take s: Int) -> Sq`, \
+`quarters_joined(in q0: Sq, in q1: Sq, in q2: Sq, in q3: Sq) -> Sq`, \
+the recursion `unchecked(in a: Sq, in b: Sq) -> Sq` and \
+`safe_strassen(in a: Sq, in b: Sq) -> Result[Sq, Str]`. For specs, \
+write `problem(in r: Result[Sq, Str]) -> Str` (empty on `Ok`), \
+`entry_or(in r: Result[Sq, Str], take i: Int, take fallback: Int) -> Int`, \
+a triple-loop `loops(in a: Sq, in b: Sq) -> Sq`, \
+`misses(in r: Result[Sq, Str], in want: Sq) -> Int` (-1 on error or \
+wrong side) and `tagged(take n: Int, take tag: Int) -> Sq` (entry `i` is \
+`(i * 9 + tag) % 17 - 8`). `main` checks that a 3 x 3 request is refused \
+and exits with entry 3 of [[5, -3], [0, 2]] times [[1, 1], [-4, 6]], 12."""
+notes = """
+`+` and `*` trap on overflow, so the hardened version bounds the side \
+and the entries up front, which proves no intermediate can overflow, \
+instead of paying for `std::int::checked_mul` on every scalar. \
+`Result` payloads are named fields, and `std::core` only has helpers \
+for `Result[Int, Str]`, so the seed matches `Ok { value }` and \
+`Err { error }` itself to read a `Result[Sq, Str]`."""
+run_exit = 12
+tier = "executable"
+difficulty = 4

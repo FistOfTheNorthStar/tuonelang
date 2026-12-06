@@ -1,0 +1,21 @@
+task = """
+Write out the base case of Strassen's algorithm for 2 x 2 matrices held \
+in fixed arrays `[Int; 4]` ([x11, x12, x21, x22]). \
+`products(in a: [Int; 4], in b: [Int; 4]) -> [Int; 7]` returns P1..P7 \
+in order, computing the sums S1..S10 as CLRS names them; \
+`strassen2(in a: [Int; 4], in b: [Int; 4]) -> [Int; 4]` combines them \
+into C11, C12, C21, C22; `naive2(in a: [Int; 4], in b: [Int; 4]) -> [Int; 4]` \
+is the eight-multiplication reference and \
+`same4(in x: [Int; 4], in y: [Int; 4]) -> Bool` compares two results. \
+There is no invalid input: a `[Int; 4]` is always a complete 2 x 2 \
+matrix. `main` exits with the trace of [[2, -1], [3, 4]] times \
+[[5, 2], [-3, 6]], 43."""
+notes = """
+A fixed `[Int; 4]` is a value with its length in its type, so the 2 x 2 \
+case needs no size checks and no allocation, and an array literal can be \
+the function's last expression. The seven products come back as a \
+`[Int; 7]` that the caller indexes as `p[4]` for P5, which keeps the \
+CLRS numbering one off from the indices; the doc comment says so."""
+run_exit = 43
+tier = "executable"
+difficulty = 2

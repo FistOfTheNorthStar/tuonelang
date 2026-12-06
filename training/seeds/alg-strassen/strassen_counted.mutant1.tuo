@@ -1,0 +1,268 @@
+/// The `h` x `h` block of the `2h` x `2h` row-major matrix `m` whose top
+/// left corner is at row `r0`, column `c0`.
+fn block(in m: Array[Int], take h: Int, take r0: Int, take c0: Int) -> Array[Int] {
+    var out = std::array::filled(h * h, 0);
+    var r = 0;
+    while r < h {
+        var c = 0;
+        while c < h {
+            out[r * h + c] = m[(r0 + r) * 2 * h + c0 + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    out
+}
+
+/// `x + s * y` entry by entry, for `s` of 1 or -1; no multiplication of
+/// matrix entries is counted for it, since `s` only picks a sign.
+fn axpy(in x: Array[Int], in y: Array[Int], take s: Int) -> Array[Int] {
+    var out = std::array::filled(std::array::len(x), 0);
+    var i = 0;
+    while i < std::array::len(x) {
+        if s < 0 {
+            out[i] = x[i] - y[i];
+        } else {
+            out[i] = x[i] + y[i];
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// The `2h` x `2h` row-major matrix with quadrants `c11`, `c12`, `c21`
+/// and `c22`, each `h` x `h`.
+fn stitch(in c11: Array[Int], in c12: Array[Int], in c21: Array[Int], in c22: Array[Int], take h: Int) -> Array[Int] {
+    let n = 2 * h;
+    var out = std::array::filled(n * n, 0);
+    var r = 0;
+    while r < h {
+        var c = 0;
+        while c < h {
+            out[r * n + c] = c11[r * h + c];
+            out[r * n + h + c] = c12[r * h + c];
+            out[(h + r) * n + c] = c21[r * h + c];
+            out[(h + r) * n + h + c] = c22[r * h + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    out
+}
+
+/// Whether `n` is a positive power of two.
+fn pow2(take n: Int) -> Bool {
+    n > 0 && (n & (n - 1)) == 0
+}
+
+/// Seven to the power `k`, for `k` of 0 or more.
+fn seven_pow(take k: Int) -> Int {
+    var p = 1;
+    var i = 0;
+    while i < k {
+        p = p * 7;
+        i = i + 1;
+    }
+    p
+}
+
+/// The exponent `k` with `2^k == n`, for `n` a positive power of two.
+fn log2_exact(take n: Int) -> Int {
+    var k = 0;
+    var m = n;
+    while m > 1 {
+        m = m / 2;
+        k = k + 1;
+    }
+    k
+}
+
+/// The product of two `n` x `n` row-major matrices by Strassen's
+/// algorithm, adding to `tally` one for every multiplication of two
+/// scalars it performs. At side 1 it does exactly one; above, it does
+/// none itself and makes seven half-size products, so a run on side
+/// `2^k` adds exactly 7^k. Returns `[]` and leaves `tally` alone when `n`
+/// is not a positive power of two or an array is not `n * n` long. Time
+/// O(n^lg 7). Recursion invariant: a call on side `m` returns the exact
+/// product and has added exactly 7^lg(m) to `tally`.
+fn counted(in a: Array[Int], in b: Array[Int], take n: Int, mut tally: Int) -> Array[Int] {
+    if !pow2(n) || std::array::len(a) != n * n || std::array::len(b) != n * n {
+        return [];
+    }
+    tally = tally + 1;
+    if n == 1 {
+        return [a[0] * b[0]];
+    }
+    let h = n / 2;
+    let a11 = block(a, h, 0, 0);
+    let a12 = block(a, h, 0, h);
+    let a21 = block(a, h, h, 0);
+    let a22 = block(a, h, h, h);
+    let b11 = block(b, h, 0, 0);
+    let b12 = block(b, h, 0, h);
+    let b21 = block(b, h, h, 0);
+    let b22 = block(b, h, h, h);
+    let p1 = counted(a11, axpy(b12, b22, -1), h, tally);
+    let p2 = counted(axpy(a11, a12, 1), b22, h, tally);
+    let p3 = counted(axpy(a21, a22, 1), b11, h, tally);
+    let p4 = counted(a22, axpy(b21, b11, -1), h, tally);
+    let p5 = counted(axpy(a11, a22, 1), axpy(b11, b22, 1), h, tally);
+    let p6 = counted(axpy(a12, a22, -1), axpy(b21, b22, 1), h, tally);
+    let p7 = counted(axpy(a11, a21, -1), axpy(b11, b12, 1), h, tally);
+    let c11 = axpy(axpy(p5, p4, 1), axpy(p6, p2, -1), 1);
+    let c12 = axpy(p1, p2, 1);
+    let c21 = axpy(p3, p4, 1);
+    let c22 = axpy(axpy(p5, p1, 1), axpy(p3, p7, 1), -1);
+    stitch(c11, c12, c21, c22, h)
+}
+
+/// The product of two `n` x `n` row-major matrices by the triple loop.
+fn reference(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        var k = 0;
+        while k < n {
+            out[i] = out[i] + a[i / n * n + k] * b[k * n + i % n];
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// A test matrix of side `n` with entries `(i * i + shift) % 13 - 6`.
+fn squares_mod(take n: Int, take shift: Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        out[i] = (i * i + shift) % 13 - 6;
+        i = i + 1;
+    }
+    out
+}
+
+/// How many scalar multiplications `counted` makes on two test matrices
+/// of side `n`, or 0 when `n` is not a positive power of two.
+fn mults_for(take n: Int) -> Int {
+    var tally = 0;
+    let product = counted(squares_mod(n, 1), squares_mod(n, 2), n, tally);
+    if std::array::len(product) != n * n {
+        return 0;
+    }
+    tally
+}
+
+/// Whether `counted` returns the reference product on test matrices of
+/// side `n` built from `shift` and `shift + 5`.
+fn matches_reference(take n: Int, take shift: Int) -> Bool {
+    var tally = 0;
+    let a = squares_mod(n, shift);
+    let b = squares_mod(n, shift + 5);
+    let got = counted(a, b, n, tally);
+    let want = reference(a, b, n);
+    var i = 0;
+    while i < n * n {
+        if got[i] != want[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    std::array::len(got) == n * n
+}
+
+spec counted {
+    then mults_for(2) == 7;
+    then mults_for(4) == 49;
+    then mults_for(8) == 343;
+    then mults_for(16) == seven_pow(log2_exact(16));
+    then matches_reference(2, 0);
+    then matches_reference(4, 3);
+    then matches_reference(8, 7);
+    when var tally = 10;
+    when let c = counted([3, -2, 1, 4], [-1, 5, 2, 0], 2, tally);
+    then tally == 17;
+    then c[0] == -7;
+    then c[1] == 15;
+    then c[2] == 7;
+    then c[3] == 5;
+}
+
+spec "counted on boundary and invalid input" {
+    then mults_for(1) == 1;
+    when var tally = 0;
+    when let one = counted([-9], [4], 1, tally);
+    then one[0] == -36;
+    then tally == 1;
+    when var untouched = 5;
+    when let none = counted([1, 2, 3], [1, 2, 3], 3, untouched);
+    then std::array::len(none) == 0;
+    then untouched == 5;
+    then mults_for(0) == 0;
+    then mults_for(6) == 0;
+    when var bad = 0;
+    when let short = counted([1, 2, 3], [1, 2, 3, 4], 2, bad);
+    then std::array::len(short) == 0;
+    then bad == 0;
+}
+
+spec block {
+    then block([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], 2, 2, 2)[0] == 11;
+    then block([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], 2, 0, 2)[3] == 8;
+}
+
+spec axpy {
+    then axpy([5, 1], [2, 3], -1)[0] == 3;
+    then axpy([5, 1], [2, 3], -1)[1] == -2;
+    then axpy([5, 1], [2, 3], 1)[1] == 4;
+}
+
+spec stitch {
+    when let m = stitch([1], [2], [3], [4], 1);
+    then m[0] == 1;
+    then m[1] == 2;
+    then m[2] == 3;
+    then m[3] == 4;
+    when let big = squares_mod(4, 3);
+    when let back = stitch(block(big, 2, 0, 0), block(big, 2, 0, 2), block(big, 2, 2, 0), block(big, 2, 2, 2), 2);
+    then back[6] == big[6];
+    then back[13] == big[13];
+}
+
+spec pow2 {
+    then pow2(1);
+    then pow2(64);
+    then pow2(12) == false;
+    then pow2(0) == false;
+}
+
+spec seven_pow {
+    then seven_pow(0) == 1;
+    then seven_pow(3) == 343;
+}
+
+spec log2_exact {
+    then log2_exact(1) == 0;
+    then log2_exact(8) == 3;
+}
+
+spec reference {
+    when let c = reference([3, -2, 1, 4], [-1, 5, 2, 0], 2);
+    then c[0] == -7;
+    then c[3] == 5;
+}
+
+spec squares_mod {
+    then squares_mod(2, 0)[0] == -6;
+    then squares_mod(2, 0)[3] == 3;
+}
+
+spec mults_for {
+    then mults_for(2) == 7;
+    then mults_for(3) == 0;
+}
+
+spec matches_reference {
+    then matches_reference(1, 4);
+    then matches_reference(2, 9);
+}
