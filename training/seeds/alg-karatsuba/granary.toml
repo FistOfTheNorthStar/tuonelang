@@ -1,0 +1,30 @@
+task = """
+A granary keeps its ledger as grain counts far too large for a machine \
+integer: each entry is a little-endian list of decimal digits with no \
+high zeros, and an empty entry records nothing. Legend says the \
+granary releases a whole chessboard of grain every day (one grain on \
+the first square, doubling across all 64, 2^64 - 1 in all). Write a \
+complete program that works out the yearly release quickly by splitting \
+each entry into a low and a high part and making three part products \
+instead of four. Write `ledger_of(take n: Int) -> Array[Int]`, \
+`ledger_value(in l: Array[Int]) -> Int`, `tidy(mut l: Array[Int]) -> ()`, \
+`merge(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`deduct(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`raise(in a: Array[Int], take places: Int) -> Array[Int]`, \
+`columns_of(in a: Array[Int], take lo: Int, take hi: Int) -> Array[Int]`, \
+the clerk's long multiplication `count_by_hand(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`scale_ledger(in amount: Array[Int], in factor: Array[Int]) -> Array[Int]` \
+(by hand when either entry has at most two digits; empty when either is \
+empty), `chessboard_total() -> Array[Int]` and \
+`same_ledger(in a: Array[Int], in b: Array[Int]) -> Bool`. `main` \
+multiplies the chessboard by 365 and exits with the digit sum of the \
+total, 111, or 255 if the fast and the clerk's counts disagree."""
+notes = """
+A `var` holding a growable array can be rebound to a new array, as \
+`total = merge(total, square)` does, and the old one is dropped; no \
+in-place update is needed. A borrow flag is set with an `if` \
+expression, `borrow = if t < 0 { 1 } else { 0 };`, since casting a \
+`Bool` with `(t < 0) as Int` is refused (T0008)."""
+run_exit = 111
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,23 @@
+task = """
+Apply Karatsuba's three-product split to polynomial multiplication, \
+where nothing is carried: a polynomial is a little-endian coefficient \
+array (`p[i]` multiplies x^i) of arbitrary, possibly negative, `Int`s. \
+Write `coeffs(in p: Array[Int], take lo: Int, take hi: Int) -> Array[Int]` \
+(exactly `hi - lo` coefficients, zero past the end), \
+`poly_add(in p: Array[Int], in q: Array[Int]) -> Array[Int]`, \
+`place(mut acc: Array[Int], in q: Array[Int], take at: Int, take sign: Int) -> ()`, \
+a quadratic reference `naive_mul(in p: Array[Int], in q: Array[Int]) -> Array[Int]`, \
+`eval_at(in p: Array[Int], take x: Int) -> Int` (Horner), \
+`same_poly(in p: Array[Int], in q: Array[Int]) -> Bool` and \
+`poly_karatsuba(in p: Array[Int], in q: Array[Int]) -> Array[Int]`, \
+which returns exactly `len(p) + len(q) - 1` coefficients, zero \
+coefficients included, and the empty array when either polynomial is \
+empty."""
+notes = """
+A spec's `==` compares scalars, not arrays, so equality is a \
+`same_poly` helper that checks the length first, and a product of the \
+wrong length fails rather than matching a prefix. Integer literals may \
+be negative inside an array literal, as in `[1, -1]`, so test \
+polynomials are written out directly."""
+tier = "executable"
+difficulty = 3

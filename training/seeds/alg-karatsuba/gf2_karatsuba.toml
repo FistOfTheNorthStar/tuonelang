@@ -1,0 +1,24 @@
+task = """
+Write a complete program for carry-less multiplication: Karatsuba over \
+polynomials with coefficients in GF(2), held as `Array[Bool]` least \
+significant first, where adding and subtracting are both exclusive or. \
+Write `bits_of(take n: Int) -> Array[Bool]` (no high `false`, zero is \
+empty), `bits_value(in p: Array[Bool]) -> Int`, \
+`segment(in p: Array[Bool], take lo: Int, take hi: Int) -> Array[Bool]`, \
+`xor_poly(in p: Array[Bool], in q: Array[Bool]) -> Array[Bool]`, \
+`xor_into(mut acc: Array[Bool], in q: Array[Bool], take at: Int) -> ()`, \
+a shift-and-xor reference `clmul_naive(take x: Int, take y: Int) -> Int`, \
+`gf2_karatsuba(in p: Array[Bool], in q: Array[Bool]) -> Array[Bool]` \
+(trimmed, empty when either operand is empty or zero) and \
+`clmul(take x: Int, take y: Int) -> Int`. `main` multiplies 0x57 by \
+0x83 and exits with the high byte of the unreduced product 0x2B79, 43, \
+or 255 if the two methods disagree."""
+notes = """
+The bitwise operators work on integers only, never on `Bool`, so the \
+exclusive or of two coefficients is written `a != b`; the integer \
+reference uses `^`, `&`, `<<` and `>>` on `Int`. A growable array of \
+`Bool` is made with `std::array::filled(n, false)` and written by index \
+like any `Copy` element."""
+run_exit = 43
+tier = "executable"
+difficulty = 3

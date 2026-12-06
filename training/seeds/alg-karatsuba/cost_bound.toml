@@ -1,0 +1,25 @@
+task = """
+Measure the work Karatsuba multiplication does and spec it against the \
+known bound of 3^ceil(log2 n) one-digit products for n-digit operands. \
+Declare `struct Run { digits: Array[Int], mults: Int, calls: Int }`. Write \
+`ceil_log2(take n: Int) -> Int`, `pow3(take k: Int) -> Int`, \
+`mult_bound(take n: Int) -> Int`, the exact recurrence \
+`predicted_mults(take n: Int) -> Int` (T(1) = 1, \
+T(n) = T(n / 2) + 2 T(n - n / 2)), \
+`take_part(in a: Array[Int], take from: Int, take len: Int) -> Array[Int]`, \
+`measure(in a: Array[Int], in b: Array[Int], mut r: Run) -> Array[Int]` \
+(equal lengths, low half n / 2, uncarried columns), \
+`karatsuba_run(in a: Array[Int], in b: Array[Int]) -> Run` over \
+little-endian decimal digits (zero and any empty operand give empty \
+digits; an empty operand also does no work), \
+`within_bound(in r: Run, take n: Int) -> Bool` (at most \
+3^ceil(log2 n) products and (3^(ceil(log2 n) + 1) - 1) / 2 calls), \
+`worth(in d: Array[Int]) -> Int` and a schoolbook \
+`school_worth(in a: Array[Int], in b: Array[Int]) -> Int`."""
+notes = """
+The digits and both counters live in one struct passed `mut` down the \
+recursion, so a call updates `r.mults` and pushes onto `r.digits` \
+through field paths. The bound is a pure function of n, so a spec can \
+hold a measured count against it with plain `<=` on two `Int`s."""
+tier = "executable"
+difficulty = 4

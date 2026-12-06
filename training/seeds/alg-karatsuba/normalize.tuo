@@ -1,0 +1,132 @@
+/// Turns little-endian base-10 columns holding any non-negative sums, as
+/// a Karatsuba recombination leaves them, into proper digits: each column
+/// keeps its value mod 10 and passes the rest up, new digits are pushed
+/// while a carry remains, and high zero digits are removed, down to a
+/// single `[0]` for zero (also the answer for no columns). Time O(n +
+/// log c) for n columns and largest column c. Loop invariant: the digits
+/// written so far plus `carry` times 10^i equal the value of the first i
+/// columns.
+fn normalize(in cols: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var carry = 0;
+    for c in cols {
+        let t = c + carry;
+        std::array::push(out, t % 10);
+        carry = t / 10;
+    }
+    while carry > 0 {
+        std::array::push(out, carry % 10);
+        carry = carry / 10;
+    }
+    while std::array::len(out) > 1 && out[std::array::len(out) - 1] == 0 {
+        let _ = std::array::pop(out);
+    }
+    if std::array::len(out) == 0 {
+        std::array::push(out, 0);
+    }
+    out
+}
+
+/// The uncarried column sums of the product of two digit arrays: column
+/// k is the sum of `a[i] * b[j]` over `i + j == k`.
+fn columns(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    if std::array::len(a) == 0 || std::array::len(b) == 0 {
+        return [];
+    }
+    var cols = std::array::filled(std::array::len(a) + std::array::len(b) - 1, 0);
+    var i = 0;
+    while i < std::array::len(a) {
+        var j = 0;
+        while j < std::array::len(b) {
+            cols[i + j] = cols[i + j] + a[i] * b[j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    cols
+}
+
+/// Compares two normalized digit arrays as numbers: -1, 0 or 1. A longer
+/// array is the larger number, which holds only because normalized arrays
+/// carry no high zeros.
+fn compare(in a: Array[Int], in b: Array[Int]) -> Int {
+    if std::array::len(a) != std::array::len(b) {
+        return if std::array::len(a) < std::array::len(b) {
+            -1
+        } else {
+            1
+        };
+    }
+    var i = std::array::len(a);
+    while i > 0 {
+        i = i - 1;
+        if a[i] != b[i] {
+            return if a[i] < b[i] {
+                -1
+            } else {
+                1
+            };
+        }
+    }
+    0
+}
+
+/// The value of a digit array, when it fits in an `Int`.
+fn number(in d: Array[Int]) -> Int {
+    var total = 0;
+    var i = std::array::len(d);
+    while i > 0 {
+        i = i - 1;
+        total = total * 10 + d[i];
+    }
+    total
+}
+
+spec normalize {
+    then number(normalize([12, 34, 5])) == 12 + 340 + 500;
+    then std::array::len(normalize([12, 34, 5])) == 3;
+    then number(normalize([95, 95, 95])) == 10545;
+    then std::array::len(normalize([95, 95, 95])) == 5;
+    then number(normalize(columns([9, 9, 9], [9, 9, 9]))) == 998001;
+}
+
+spec "normalize at the boundaries" {
+    then std::array::len(normalize([])) == 1;
+    then normalize([])[0] == 0;
+    then std::array::len(normalize([0, 0, 0, 0])) == 1;
+    then std::array::len(normalize([7, 0, 0])) == 1;
+    then std::array::len(normalize([3, 2, 1])) == 3;
+    then number(normalize([3, 2, 1])) == 123;
+    then std::array::len(normalize([1000000])) == 7;
+    then std::array::len(normalize([10, 0, 0, 0])) == 2;
+}
+
+spec "a normalized product orders by length" {
+    when let big = normalize(columns([0, 0, 0, 1], [1, 0, 0]));
+    when let small = normalize(columns([9, 9, 9, 0, 0], [1, 0]));
+    then compare(big, small) == 1;
+    then compare(small, big) == -1;
+    then compare(normalize([0, 1, 0, 0]), normalize([10, 0])) == 0;
+    then compare(normalize([0, 0, 0, 0, 0]), normalize([1])) == -1;
+}
+
+spec columns {
+    when let c = columns([3, 2, 1], [6, 5, 4]);
+    then std::array::len(c) == 5;
+    then c[0] == 18;
+    then c[2] == 28;
+    then c[4] == 4;
+    then std::array::len(columns([], [1])) == 0;
+}
+
+spec compare {
+    then compare([1, 2], [9]) == 1;
+    then compare([9], [1, 2]) == -1;
+    then compare([4, 5], [3, 5]) == 1;
+    then compare([3, 5], [3, 5]) == 0;
+}
+
+spec number {
+    then number([4, 3, 2, 1]) == 1234;
+    then number([0]) == 0;
+}

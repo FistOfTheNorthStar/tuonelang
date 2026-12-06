@@ -1,0 +1,25 @@
+task = """
+Instrument Karatsuba multiplication of little-endian decimal digit arrays \
+to count its base-case (one-digit) multiplications. Declare \
+`struct Counted { digits: Array[Int], base_mults: Int }`. Write \
+`next_pow2(take n: Int) -> Int`, \
+`pad_to(in a: Array[Int], take from: Int, take n: Int) -> Array[Int]`, \
+`carry_digits(in raw: Array[Int]) -> Array[Int]` (carried, high zeros \
+stripped, zero is empty), \
+`split_count(in a: Array[Int], in b: Array[Int], mut count: Int) -> Array[Int]` \
+(equal power-of-two lengths n, uncarried, 2n - 1 columns back), \
+`counted_multiply(in a: Array[Int], in b: Array[Int]) -> Counted`, \
+which pads both operands to the next power of two of the longer length \
+so the count is exactly 3^k for a padded length 2^k, a schoolbook \
+`reference(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`digit_value(in d: Array[Int]) -> Int` and \
+`equal_digits(in a: Array[Int], in b: Array[Int]) -> Bool`. An empty \
+operand gives empty digits and a count of 0."""
+notes = """
+The counter is a `mut count: Int` parameter threaded through every \
+recursive call, so the three recursive calls bump one caller-owned \
+`var`; a spec declares it with `when var count = 0;` and reads it after \
+the call. A struct carries the digits and the count out together, since \
+there are no tuples."""
+tier = "executable"
+difficulty = 3

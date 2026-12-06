@@ -1,0 +1,266 @@
+/// Each limb holds four decimal digits, so a limb product is below 10^8.
+const BASE: Int = 10000;
+
+/// Below this many limbs the recursion multiplies directly: a half plus
+/// its carry limb would otherwise be as long as the whole.
+const CUTOFF: Int = 4;
+
+/// The little-endian base-10^4 limbs of a non-negative `n`; zero is empty.
+fn limbs_of(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var rest = n;
+    while rest > 0 {
+        std::array::push(out, rest % BASE);
+        rest = rest / BASE;
+    }
+    out
+}
+
+/// The number little-endian limbs `a` stand for, when it fits in an `Int`.
+fn limbs_value(in a: Array[Int]) -> Int {
+    var total = 0;
+    var i = std::array::len(a);
+    while i > 0 {
+        i = i - 1;
+        total = total * BASE + a[i];
+    }
+    total
+}
+
+/// Removes zero limbs from the top of `a` in place.
+fn strip(mut a: Array[Int]) -> () {
+    while std::array::len(a) > 0 && a[std::array::len(a) - 1] == 0 {
+        let _ = std::array::pop(a);
+    }
+}
+
+/// Exactly `len` limbs of `a` starting at limb `lo`, reading zero past
+/// its end.
+fn padded(in a: Array[Int], take lo: Int, take len: Int) -> Array[Int] {
+    var out = std::array::filled(len, 0);
+    var i = 0;
+    while i < len && lo + i < std::array::len(a) {
+        out[i] = a[lo + i];
+        i = i + 1;
+    }
+    out
+}
+
+/// Adds `sign` times the limbs of `x` into the columns of `acc` from
+/// column `offset`, without carrying; `acc` must be long enough.
+fn accumulate(mut acc: Array[Int], in x: Array[Int], take offset: Int, take sign: Int) -> () {
+    var i = 0;
+    while i < std::array::len(x) {
+        acc[offset + i] = acc[offset + i] + sign * x[i];
+        i = i + 1;
+    }
+}
+
+/// Carries every column of `acc` into the next so each lies in
+/// `0..BASE`. A negative column borrows from the next one; the total
+/// must be non-negative and fit in the columns.
+fn carry_out(mut acc: Array[Int]) -> () {
+    var carry = 0;
+    var i = 0;
+    while i < std::array::len(acc) {
+        var t = acc[i] + carry;
+        carry = t / BASE;
+        t = t % BASE;
+        if t < 0 {
+            t = t + BASE;
+            carry = carry - 1;
+        }
+        acc[i] = t;
+        i = i + 1;
+    }
+}
+
+/// Schoolbook product of limb arrays, carried and stripped.
+fn limb_school(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var acc = std::array::filled(std::array::len(a) + std::array::len(b) + 1, 0);
+    var i = 0;
+    while i < std::array::len(a) {
+        var j = 0;
+        while j < std::array::len(b) {
+            acc[i + j] = acc[i + j] + a[i] * b[j];
+            j = j + 1;
+        }
+        carry_out(acc);
+        i = i + 1;
+    }
+    strip(acc);
+    acc
+}
+
+/// Karatsuba on two limb arrays of the same length n, returning exactly
+/// 2n carried limbs. The low halves have m = n / 2 limbs and the high
+/// halves h = n - m; their sums get h + 1 limbs, which is shorter than n
+/// from `CUTOFF` on. Time O(n^1.585). Recursion invariant: each call
+/// returns the full product of its equal-length operands, high zero limbs
+/// included, and every column is carried before it returns.
+fn equal_karatsuba(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    let n = std::array::len(a);
+    if n < CUTOFF {
+        return padded(limb_school(a, b), 0, 2 * n);
+    }
+    let m = n / 2;
+    let h = n - m;
+    let a0 = padded(a, 0, m);
+    let a1 = padded(a, m, h);
+    let b0 = padded(b, 0, m);
+    let b1 = padded(b, m, h);
+    var sa = padded(a1, 0, h + 1);
+    accumulate(sa, a0, 0, 1);
+    carry_out(sa);
+    var sb = padded(b1, 0, h + 1);
+    accumulate(sb, b0, 0, 1);
+    carry_out(sb);
+    let z0 = equal_karatsuba(a0, b0);
+    let z2 = equal_karatsuba(a1, b1);
+    let mid = equal_karatsuba(sa, sb);
+    var acc = std::array::filled(2 * n + 2, 0);
+    accumulate(acc, z0, 0, 1);
+    accumulate(acc, z2, 2 * m, 1);
+    accumulate(acc, mid, m, 1);
+    accumulate(acc, z0, m, -1);
+    carry_out(acc);
+    padded(acc, 0, 2 * n)
+}
+
+/// Karatsuba multiplication of little-endian base-10^4 limb arrays of any
+/// lengths: both are padded to the longer length, multiplied by
+/// `equal_karatsuba`, and the top zero limbs stripped. Time O(n^1.585)
+/// for n limbs. Invariant: the padded operands stand for the same numbers
+/// as the inputs. An empty operand is zero, and zero is the empty array.
+fn limb_multiply(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    let n = std::core::max(std::array::len(a), std::array::len(b));
+    if n == 0 {
+        return [];
+    }
+    var product = equal_karatsuba(padded(a, 0, n), padded(b, 0, n));
+    strip(product);
+    product
+}
+
+/// Whether two stripped limb arrays are equal.
+fn limbs_equal(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec limb_multiply {
+    then limbs_value(limb_multiply(limbs_of(12345678), limbs_of(87654321))) == 12345678 * 87654321;
+    then limbs_value(limb_multiply(limbs_of(9999), limbs_of(9999))) == 99980001;
+    then limbs_value(limb_multiply(limbs_of(1000200030004), limbs_of(5))) == 5001000150020;
+    then limbs_value(limb_multiply(limbs_of(123456789012), limbs_of(98765))) == 123456789012 * 98765;
+}
+
+spec "limb_multiply at the boundaries" {
+    then std::array::len(limb_multiply(limbs_of(0), limbs_of(4444))) == 0;
+    then std::array::len(limb_multiply(limbs_of(4444), [])) == 0;
+    then std::array::len(limb_multiply([0, 0, 0, 0, 0], [7, 7, 7, 7, 7])) == 0;
+    then limbs_value(limb_multiply(limbs_of(1234567890123), [1])) == 1234567890123;
+    then limbs_value(limb_multiply([1], limbs_of(98))) == 98;
+    then limbs_value(limb_multiply(limbs_of(999999999), limbs_of(999999999))) == 999999999 * 999999999;
+}
+
+spec "limb_multiply agrees with schoolbook on unequal lengths" {
+    when let a: Array[Int] = [9999, 1, 0, 4321, 8765, 9999, 3, 2468, 1357, 42, 7];
+    when let b: Array[Int] = [5000, 9999, 12, 9];
+    when let p = limb_multiply(a, b);
+    then limbs_equal(p, limb_school(a, b));
+    then limbs_equal(limb_multiply(b, a), p);
+    then std::array::len(p) == 14;
+    when let c: Array[Int] = [9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999];
+    then limbs_equal(limb_multiply(c, c), limb_school(c, c));
+}
+
+spec equal_karatsuba {
+    when let p = equal_karatsuba([9999, 9999, 9999, 9999], [9999, 9999, 9999, 9999]);
+    then std::array::len(p) == 8;
+    then p[0] == 1;
+    then p[4] == 9998;
+    then p[7] == 9999;
+    then limbs_value(equal_karatsuba([3, 0], [5, 0])) == 15;
+}
+
+spec limbs_of {
+    then std::array::len(limbs_of(0)) == 0;
+    then std::array::len(limbs_of(123456789)) == 3;
+    then limbs_of(123456789)[0] == 6789;
+    then limbs_of(123456789)[2] == 1;
+}
+
+spec limbs_value {
+    then limbs_value([6789, 2345, 1]) == 123456789;
+    then limbs_value([]) == 0;
+}
+
+spec strip {
+    when var a: Array[Int] = [5, 0, 0];
+    when strip(a);
+    then std::array::len(a) == 1;
+}
+
+spec padded {
+    then std::array::len(padded([1, 2, 3], 1, 4)) == 4;
+    then padded([1, 2, 3], 1, 4)[1] == 3;
+    then padded([1, 2, 3], 1, 4)[2] == 0;
+}
+
+spec accumulate {
+    when var acc = std::array::filled(4, 10);
+    when accumulate(acc, [1, 2], 1, 1);
+    when accumulate(acc, [3], 3, -1);
+    then acc[0] == 10;
+    then acc[2] == 12;
+    then acc[3] == 7;
+}
+
+spec carry_out {
+    when var acc: Array[Int] = [12345, -1, 1];
+    when carry_out(acc);
+    then acc[0] == 2345;
+    then acc[1] == 0;
+    then acc[2] == 1;
+    when var neg: Array[Int] = [-5, 1];
+    when carry_out(neg);
+    then neg[0] == 9995;
+    then neg[1] == 0;
+}
+
+spec limb_school {
+    then limbs_value(limb_school(limbs_of(12345678), limbs_of(87654321))) == 12345678 * 87654321;
+    then std::array::len(limb_school([], [1])) == 0;
+}
+
+spec limbs_equal {
+    then limbs_equal([1, 2], [1, 2]);
+    then limbs_equal([1, 2], [1]) == false;
+    then limbs_equal([1, 2], [1, 3]) == false;
+}
+
+/// Builds 30! by multiplying limb arrays and exits with the sum of its
+/// nine limbs, 46332, modulo 256: 252.
+fn main() -> Int {
+    var f: Array[Int] = [1];
+    var k = 2;
+    while k <= 30 {
+        f = limb_multiply(f, limbs_of(k));
+        k = k + 1;
+    }
+    var sum = 0;
+    for limb in f {
+        sum = sum + limb;
+    }
+    sum % 256
+}

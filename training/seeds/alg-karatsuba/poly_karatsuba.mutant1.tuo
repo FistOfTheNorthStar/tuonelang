@@ -1,0 +1,176 @@
+/// Coefficients `lo` up to (not including) `hi` of `p`, exactly `hi - lo`
+/// of them, reading zero past the end of `p`.
+fn coeffs(in p: Array[Int], take lo: Int, take hi: Int) -> Array[Int] {
+    var out = std::array::filled(hi - lo, 0);
+    var i = lo;
+    while i < hi && i < std::array::len(p) {
+        out[i - lo] = p[i];
+        i = i + 1;
+    }
+    out
+}
+
+/// The coefficient-wise sum of two polynomials, as long as the longer.
+fn poly_add(in p: Array[Int], in q: Array[Int]) -> Array[Int] {
+    let n = std::core::max(std::array::len(p), std::array::len(q));
+    var out = coeffs(p, 0, n);
+    var i = 0;
+    while i < std::array::len(q) {
+        out[i] = out[i] + q[i];
+        i = i + 1;
+    }
+    out
+}
+
+/// Adds `sign` times the coefficients of `q` into `acc` from degree `at`
+/// up; `acc` must be long enough.
+fn place(mut acc: Array[Int], in q: Array[Int], take at: Int, take sign: Int) -> () {
+    var i = 0;
+    while i < std::array::len(q) {
+        acc[at + i] = acc[at + i] + sign * q[i];
+        i = i + 1;
+    }
+}
+
+/// The quadratic product of two polynomials, every pair of terms
+/// multiplied: the reference for the specs.
+fn naive_mul(in p: Array[Int], in q: Array[Int]) -> Array[Int] {
+    if std::array::len(p) == 0 || std::array::len(q) == 0 {
+        return [];
+    }
+    var out = std::array::filled(std::array::len(p) + std::array::len(q) - 1, 0);
+    var i = 0;
+    while i < std::array::len(p) {
+        var j = 0;
+        while j < std::array::len(q) {
+            out[i + j] = out[i + j] + p[i] * q[j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// Karatsuba multiplication of polynomials stored as little-endian
+/// coefficient arrays (`p[i]` multiplies x^i). Coefficients are any
+/// `Int`s and are never carried, so the middle product
+/// (p0 + p1)(q0 + q1) - p0 q0 - p1 q1 is exact and lengths never grow.
+/// With n the longer length and m = n / 2, the result is z0 + z1 x^m +
+/// z2 x^(2m). Time O(n^1.585). Recursion invariant: each call returns
+/// exactly `len(p) + len(q) - 1` coefficients, and every recursive call
+/// gets operands shorter than n. An empty polynomial gives `[]`.
+fn poly_karatsuba(in p: Array[Int], in q: Array[Int]) -> Array[Int] {
+    let lp = std::array::len(p);
+    let lq = std::array::len(q);
+    if lp == 0 || lq == 0 {
+        return [];
+    }
+    if lp == 1 && lq == 1 {
+        return [p[0] * q[0]];
+    }
+    let n = std::core::max(lp, lq);
+    let m = n / 2;
+    let p0 = coeffs(p, 0, m);
+    let p1 = coeffs(p, m, n);
+    let q0 = coeffs(q, 0, m);
+    let q1 = coeffs(q, m, n);
+    let z0 = poly_karatsuba(p0, q0);
+    let z2 = poly_karatsuba(p1, q1);
+    let mid = poly_karatsuba(poly_add(p0, p1), poly_add(q0, q1));
+    var acc = std::array::filled(2 * n - 1, 0);
+    place(acc, z0, 0, 1);
+    place(acc, z2, 2 * m, 1);
+    place(acc, mid, m, 1);
+    place(acc, z0, m, -1);
+    place(acc, z0, m, -1);
+    coeffs(acc, 0, lp + lq - 1)
+}
+
+/// The value of polynomial `p` at `x`, by Horner's rule.
+fn eval_at(in p: Array[Int], take x: Int) -> Int {
+    var total = 0;
+    var i = std::array::len(p);
+    while i > 0 {
+        i = i - 1;
+        total = total * x + p[i];
+    }
+    total
+}
+
+/// Whether two coefficient arrays are identical, length included.
+fn same_poly(in p: Array[Int], in q: Array[Int]) -> Bool {
+    if std::array::len(p) != std::array::len(q) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(p) {
+        if p[i] != q[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec poly_karatsuba {
+    when let sq = poly_karatsuba([1, 1], [1, 1]);
+    then same_poly(sq, [1, 2, 1]);
+    then same_poly(poly_karatsuba([9, 9], [9, 9]), [81, 162, 81]);
+    then same_poly(poly_karatsuba([1, -1], [1, 1]), [1, 0, -1]);
+    then same_poly(poly_karatsuba([2, 0, 3], [1, 4, 0, 5]), [2, 8, 3, 22, 0, 15]);
+    then eval_at(poly_karatsuba([5, -3, 2, 7, 1], [4, 0, -6, 2]), 3) == eval_at([5, -3, 2, 7, 1], 3) * eval_at([4, 0, -6, 2], 3);
+}
+
+spec "poly_karatsuba at the boundaries" {
+    then std::array::len(poly_karatsuba([], [1, 2, 3])) == 0;
+    then std::array::len(poly_karatsuba([1, 2, 3], [])) == 0;
+    then same_poly(poly_karatsuba([1], [4, -5, 6]), [4, -5, 6]);
+    then same_poly(poly_karatsuba([4, -5, 6], [1]), [4, -5, 6]);
+    then same_poly(poly_karatsuba([0], [4, -5, 6]), [0, 0, 0]);
+    then same_poly(poly_karatsuba([0, 0, 1], [0, 1]), [0, 0, 0, 1]);
+    then same_poly(poly_karatsuba([7], [-6]), [-42]);
+}
+
+spec "poly_karatsuba agrees with the quadratic product on unequal lengths" {
+    when let p: Array[Int] = [3, -1, 4, -1, 5, -9, 2, 6, -5, 3, 5];
+    when let q: Array[Int] = [2, 7, -1, 8];
+    then same_poly(poly_karatsuba(p, q), naive_mul(p, q));
+    then same_poly(poly_karatsuba(q, p), naive_mul(p, q));
+    then std::array::len(poly_karatsuba(p, q)) == 14;
+    then same_poly(poly_karatsuba(p, p), naive_mul(p, p));
+}
+
+spec coeffs {
+    then same_poly(coeffs([1, 2, 3], 1, 3), [2, 3]);
+    then same_poly(coeffs([1, 2, 3], 2, 5), [3, 0, 0]);
+    then std::array::len(coeffs([1], 0, 0)) == 0;
+}
+
+spec poly_add {
+    then same_poly(poly_add([1, 2], [3, 4, 5]), [4, 6, 5]);
+    then same_poly(poly_add([1, -2], []), [1, -2]);
+}
+
+spec place {
+    when var acc = std::array::filled(4, 1);
+    when place(acc, [2, 3], 1, 1);
+    when place(acc, [1], 3, -1);
+    then same_poly(acc, [1, 3, 4, 0]);
+}
+
+spec naive_mul {
+    then same_poly(naive_mul([1, 1], [1, -1]), [1, 0, -1]);
+    then std::array::len(naive_mul([], [1])) == 0;
+}
+
+spec eval_at {
+    then eval_at([1, 2, 3], 10) == 321;
+    then eval_at([5, 0, -1], 2) == 1;
+    then eval_at([], 7) == 0;
+}
+
+spec same_poly {
+    then same_poly([1, 0], [1, 0]);
+    then same_poly([1, 0], [1]) == false;
+    then same_poly([1, 0], [1, 2]) == false;
+}

@@ -1,0 +1,284 @@
+/// The modulus of the generator: 2^31.
+const MODULUS: Int = 2147483648;
+
+/// How many random multiplications `main` audits.
+const ROUNDS: Int = 12;
+
+/// One step of the linear congruential generator
+/// `(state * 1103515245 + 12345) % 2^31`.
+fn lcg_next(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % MODULUS
+}
+
+/// A random number of exactly `len` decimal digits, little-endian, drawn
+/// from the generator in `state`, which it advances once per digit. The
+/// top digit is never zero, so the number is trimmed; `len` 0 gives the
+/// empty array.
+fn random_digits(mut state: Int, take len: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < len {
+        state = lcg_next(state);
+        var d = (state / 65536) % 10;
+        if i == len - 1 && d == 0 {
+            d = 7;
+        }
+        std::array::push(out, d);
+        i = i + 1;
+    }
+    out
+}
+
+/// Schoolbook product of trimmed digit arrays, carried and trimmed.
+fn school(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var cols = std::array::filled(std::array::len(a) + std::array::len(b), 0);
+    var i = 0;
+    while i < std::array::len(a) {
+        var j = 0;
+        while j < std::array::len(b) {
+            cols[i + j] = cols[i + j] + a[i] * b[j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    var carry = 0;
+    var k = 0;
+    while k < std::array::len(cols) {
+        let t = cols[k] + carry;
+        cols[k] = t % 10;
+        carry = t / 10;
+        k = k + 1;
+    }
+    trimmed(cols, 0, std::array::len(cols))
+}
+
+/// Digits `lo` up to `hi` of `a`, with high zeros removed.
+fn trimmed(in a: Array[Int], take lo: Int, take hi: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = lo;
+    while i < hi && i < std::array::len(a) {
+        std::array::push(out, a[i]);
+        i = i + 1;
+    }
+    while std::array::len(out) > 0 && out[std::array::len(out) - 1] == 0 {
+        let _ = std::array::pop(out);
+    }
+    out
+}
+
+/// `a + sign * b * 10^at`, carried, borrowed and trimmed; the result must
+/// not be negative.
+fn add_scaled(in a: Array[Int], in b: Array[Int], take at: Int, take sign: Int) -> Array[Int] {
+    let n = std::core::max(std::array::len(a), std::array::len(b) + at) + 1;
+    var out = std::array::filled(n, 0);
+    var i = 0;
+    while i < std::array::len(a) {
+        out[i] = a[i];
+        i = i + 1;
+    }
+    i = 0;
+    while i < std::array::len(b) {
+        out[i + at] = out[i + at] + sign * b[i];
+        i = i + 1;
+    }
+    var carry = 0;
+    i = 0;
+    while i < n {
+        let t = out[i] + carry;
+        let r = t % 10;
+        out[i] = r;
+        carry = (t - r) / 10;
+        i = i + 1;
+    }
+    trimmed(out, 0, n)
+}
+
+/// Karatsuba multiplication of trimmed little-endian decimal digit
+/// arrays, handing operands shorter than `cutoff` digits to the function
+/// value `base`. Time O(n^1.585) above the cutoff. Recursion invariant:
+/// operands are trimmed and each recursive product is smaller than this
+/// call's, so with `cutoff >= 2` every branch reaches `base`. An empty
+/// operand gives the empty array.
+fn karatsuba_by(in a: Array[Int], in b: Array[Int], take cutoff: Int, take base: fn(in Array[Int], in Array[Int]) -> Array[Int]) -> Array[Int] {
+    if std::array::len(a) == 0 || std::array::len(b) == 0 {
+        return [];
+    }
+    if std::array::len(a) < cutoff || std::array::len(b) < cutoff {
+        return base(a, b);
+    }
+    let m = std::core::max(std::array::len(a), std::array::len(b)) / 2;
+    let a0 = trimmed(a, 0, m);
+    let a1 = trimmed(a, m, std::array::len(a));
+    let b0 = trimmed(b, 0, m);
+    let b1 = trimmed(b, m, std::array::len(b));
+    let z0 = karatsuba_by(a0, b0, cutoff, base);
+    let z2 = karatsuba_by(a1, b1, cutoff, base);
+    let mid = karatsuba_by(add_scaled(a0, a1, 0, 1), add_scaled(b0, b1, 0, 1), cutoff, base);
+    let z1 = add_scaled(add_scaled(mid, z0, 0, -1), z2, 0, -1);
+    add_scaled(add_scaled(z0, z1, m, 1), z2, 2 * m, 1)
+}
+
+/// Whether two digit arrays are identical.
+fn identical(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The number trimmed digits hold, when it fits in an `Int`.
+fn as_int(in d: Array[Int]) -> Int {
+    var total = 0;
+    var i = std::array::len(d);
+    while i > 0 {
+        i = i - 1;
+        total = total * 10 + d[i];
+    }
+    total
+}
+
+/// A position-weighted digit checksum, `sum (i + 1) * d[i]` mod 251.
+fn checksum(in d: Array[Int]) -> Int {
+    var total = 0;
+    var i = 0;
+    while i < std::array::len(d) {
+        total = (total + (i + 1) * d[i]) % 251;
+        i = i + 1;
+    }
+    total
+}
+
+/// One audited multiplication of random operands of `len_a` and `len_b`
+/// digits: the product's checksum when Karatsuba (cutoff 3) agrees with
+/// schoolbook, -1 when it does not.
+fn audit_round(mut state: Int, take len_a: Int, take len_b: Int) -> Int {
+    let a = random_digits(state, len_a);
+    let b = random_digits(state, len_b);
+    let fast = karatsuba_by(a, b, 3, school);
+    if !identical(fast, school(a, b)) {
+        return -1;
+    }
+    checksum(fast)
+}
+
+/// Runs `ROUNDS` audits from seed 2026 with operand lengths 1 + 7r mod 40
+/// and 1 + 11r mod 23 for round r, and returns the sum of their checksums
+/// mod 256, or 255 if any round disagreed.
+fn run_audit() -> Int {
+    var state = 2026;
+    var total = 0;
+    var r = 0;
+    while r < ROUNDS {
+        let c = audit_round(state, 1 + 7 * r % 40, 1 + 11 * r % 23);
+        if c < 0 {
+            return 255;
+        }
+        total = total + c;
+        r = r + 1;
+    }
+    total % 256
+}
+
+spec karatsuba_by {
+    then checksum(karatsuba_by([4, 3, 2, 1], [8, 7, 6, 5], 2, school)) == checksum([2, 5, 6, 6, 0, 0, 7]);
+    then identical(karatsuba_by([4, 3, 2, 1], [8, 7, 6, 5], 2, school), [2, 5, 6, 6, 0, 0, 7]);
+    then identical(karatsuba_by([9, 9, 9, 9, 9], [9, 9, 9, 9, 9], 3, school), [1, 0, 0, 0, 0, 8, 9, 9, 9, 9]);
+}
+
+spec "karatsuba_by at the boundaries" {
+    then std::array::len(karatsuba_by([], [1, 2], 2, school)) == 0;
+    then std::array::len(karatsuba_by([1, 2], [], 2, school)) == 0;
+    then identical(karatsuba_by([1], [5, 4, 3, 2, 1], 2, school), [5, 4, 3, 2, 1]);
+    then identical(karatsuba_by([5, 4, 3, 2, 1, 9, 8], [1], 2, school), [5, 4, 3, 2, 1, 9, 8]);
+    then identical(karatsuba_by([7], [6], 2, school), [2, 4]);
+}
+
+spec "karatsuba_by agrees with schoolbook on unequal lengths" {
+    when var s = 99;
+    when let a = random_digits(s, 31);
+    when let b = random_digits(s, 9);
+    then identical(karatsuba_by(a, b, 2, school), school(a, b));
+    then identical(karatsuba_by(b, a, 4, school), school(a, b));
+    when let x = random_digits(s, 9);
+    when let y = random_digits(s, 5);
+    then identical(karatsuba_by(x, y, 2, school), school(x, y));
+}
+
+spec "products that fit in an Int match `*`" {
+    then as_int(karatsuba_by([9, 9, 9, 9, 9, 9, 9, 9, 9], [9, 9, 9, 9, 9, 9, 9, 9, 9], 2, school)) == 999999999 * 999999999;
+    then as_int(karatsuba_by([0, 0, 0, 0, 1], [0, 0, 1], 2, school)) == 10000 * 100;
+    then as_int(karatsuba_by([1, 8, 2, 8, 1, 7, 2], [5, 6, 2, 9, 5, 1, 4, 1, 3], 2, school)) == 2718281 * 314159265;
+}
+
+spec run_audit {
+    then run_audit() == 58;
+}
+
+spec audit_round {
+    when var s = 5;
+    when let c = audit_round(s, 12, 4);
+    then c >= 0;
+    then c < 251;
+    then s == lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(lcg_next(5))))))))))))))));
+}
+
+spec lcg_next {
+    then lcg_next(0) == 12345;
+    then lcg_next(1) == 1103527590;
+    then lcg_next(2026) < MODULUS;
+}
+
+spec random_digits {
+    when var s = 7;
+    when let d = random_digits(s, 6);
+    then std::array::len(d) == 6;
+    then d[5] != 0;
+    then std::array::len(random_digits(s, 0)) == 0;
+}
+
+spec school {
+    then identical(school([9, 9], [9, 9]), [1, 0, 8, 9]);
+    then std::array::len(school([0], [3])) == 0;
+}
+
+spec trimmed {
+    then identical(trimmed([1, 2, 0, 0], 0, 4), [1, 2]);
+    then identical(trimmed([1, 2, 3], 1, 9), [2, 3]);
+}
+
+spec add_scaled {
+    then identical(add_scaled([9, 9, 9], [1], 0, 1), [0, 0, 0, 1]);
+    then identical(add_scaled([0, 0, 0, 1], [1], 0, -1), [9, 9, 9]);
+    then identical(add_scaled([5], [3], 2, 1), [5, 0, 3]);
+    then std::array::len(add_scaled([4, 2], [4, 2], 0, -1)) == 0;
+}
+
+spec identical {
+    then identical([1, 2], [1, 2]);
+    then identical([1, 2], [1]) == false;
+    then identical([1, 3], [1, 2]) == false;
+}
+
+spec as_int {
+    then as_int([3, 0, 1]) == 103;
+    then as_int([]) == 0;
+}
+
+spec checksum {
+    then checksum([1, 2, 3]) == 14;
+    then checksum([]) == 0;
+}
+
+/// Audits twelve random multiplications and exits with the documented
+/// byte: the sum of the product checksums mod 256, 58, or 255 if
+/// Karatsuba and schoolbook ever disagree.
+fn main() -> Int {
+    run_audit()
+}

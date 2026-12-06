@@ -1,0 +1,26 @@
+task = """
+Write a complete program that multiplies decimal numbers given as text, \
+converting between a `Str` and a little-endian digit array around a \
+Karatsuba core. Write `parse_decimal(in s: Str) -> Option[Array[Int]]` \
+(`None` for empty text or any non-digit byte, a sign included; high \
+zeros stripped, zero is `[0]`), `render(in d: Array[Int]) -> String` \
+(most significant digit first, \"0\" for an empty array), \
+`window(in a: Array[Int], take from: Int, take to: Int) -> Array[Int]`, \
+`fold_in(mut acc: Array[Int], in x: Array[Int], take at: Int, take sign: Int) -> ()` \
+(add or subtract a shifted number into a digit accumulator, carrying), \
+`kmul(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`multiply_text(in a: Str, in b: Str) -> String` (the empty string when \
+either input is not a decimal number) and \
+`oracle(in a: Str, in b: Str) -> String`, which wraps `std::bignum` for \
+the specs. `main` prints the square of the 20-digit number of all nines \
+and exits with the length of the text, 40."""
+notes = """
+A failed parse leaves the function early from inside a `match` arm: \
+`None => return std::string::empty()` has the type of any arm, so the \
+`Some` arm's digits bind with no unwrap helper. Digits come from bytes \
+through `std::str::byte_at` minus 48, and go back with \
+`std::string::push_byte` onto an owned `String`, which `main` hands to \
+`std::io::println` as a `Str` through `std::string::as_str`."""
+run_exit = 40
+tier = "effect"
+difficulty = 4

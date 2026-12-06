@@ -1,0 +1,31 @@
+task = """
+Write a complete, self-auditing program around Karatsuba multiplication: \
+it generates random operands, multiplies them with Karatsuba over a \
+pluggable base case, checks every product against schoolbook, and exits \
+with a documented byte. Numbers are trimmed little-endian decimal digit \
+arrays (zero is empty). Write `lcg_next(take state: Int) -> Int` \
+(`(state * 1103515245 + 12345) % 2147483648`), \
+`random_digits(mut state: Int, take len: Int) -> Array[Int]` (digit \
+`(state / 65536) % 10` per step, a zero top digit replaced by 7), \
+`school(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`trimmed(in a: Array[Int], take lo: Int, take hi: Int) -> Array[Int]`, \
+`add_scaled(in a: Array[Int], in b: Array[Int], take at: Int, take sign: Int) -> Array[Int]`, \
+`karatsuba_by(in a: Array[Int], in b: Array[Int], take cutoff: Int, take base: fn(in Array[Int], in Array[Int]) -> Array[Int]) -> Array[Int]` \
+(empty for an empty operand), \
+`identical(in a: Array[Int], in b: Array[Int]) -> Bool`, \
+`as_int(in d: Array[Int]) -> Int`, \
+`checksum(in d: Array[Int]) -> Int` (sum of (i + 1) * d[i] mod 251), \
+`audit_round(mut state: Int, take len_a: Int, take len_b: Int) -> Int` \
+(the checksum, or -1 on disagreement) and `run_audit() -> Int`: twelve \
+rounds from seed 2026 with lengths 1 + 7r mod 40 and 1 + 11r mod 23, the \
+checksum sum mod 256, or 255 on any disagreement. `main` returns \
+`run_audit()`, 58."""
+notes = """
+The base case is a function value: `school` is passed by name to a \
+parameter typed `fn(in Array[Int], in Array[Int]) -> Array[Int]`, \
+modes included, and called as `base(a, b)`. `%` truncates toward zero, \
+so a borrow leaves a negative remainder; `std::math::modulo` gives the \
+non-negative digit instead."""
+run_exit = 58
+tier = "executable"
+difficulty = 5
