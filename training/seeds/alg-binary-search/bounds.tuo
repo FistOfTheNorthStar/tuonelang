@@ -1,0 +1,125 @@
+module app;
+
+/// The first index of the ascending array `xs` whose value is at least
+/// `needle`, or `len(xs)` when every value is smaller. Time O(log n).
+/// Loop invariant: every slot before `lo` holds a value below `needle`, and
+/// every slot from `hi` on holds a value at least `needle`.
+fn lower_bound(in xs: Array[Int], take needle: Int) -> Int {
+    var lo = 0;
+    var hi = std::array::len(xs);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] < needle {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// The first index of the ascending array `xs` whose value is greater than
+/// `needle`, or `len(xs)` when none is. Time O(log n). Loop invariant:
+/// every slot before `lo` holds a value at most `needle`, and every slot
+/// from `hi` on a value above it.
+fn upper_bound(in xs: Array[Int], take needle: Int) -> Int {
+    var lo = 0;
+    var hi = std::array::len(xs);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] <= needle {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// How many values of `xs` lie in the closed interval `low..=high`, as the
+/// distance between two bounds; 0 when `low > high`.
+fn count_between(in xs: Array[Int], take low: Int, take high: Int) -> Int {
+    if low > high {
+        return 0;
+    }
+    upper_bound(xs, high) - lower_bound(xs, low)
+}
+
+spec lower_bound {
+    when let xs: Array[Int] = [1, 3, 3, 3, 8, 8, 12];
+    then lower_bound(xs, 0) == 0;
+    then lower_bound(xs, 1) == 0;
+    then lower_bound(xs, 2) == 1;
+    then lower_bound(xs, 3) == 1;
+    then lower_bound(xs, 4) == 4;
+    then lower_bound(xs, 8) == 4;
+    then lower_bound(xs, 9) == 6;
+    then lower_bound(xs, 12) == 6;
+    then lower_bound(xs, 13) == 7;
+}
+
+spec upper_bound {
+    when let xs: Array[Int] = [1, 3, 3, 3, 8, 8, 12];
+    then upper_bound(xs, 0) == 0;
+    then upper_bound(xs, 1) == 1;
+    then upper_bound(xs, 2) == 1;
+    then upper_bound(xs, 3) == 4;
+    then upper_bound(xs, 4) == 4;
+    then upper_bound(xs, 8) == 6;
+    then upper_bound(xs, 9) == 6;
+    then upper_bound(xs, 12) == 7;
+    then upper_bound(xs, 13) == 7;
+}
+
+spec "bounds on boundary lengths" {
+    when let none: Array[Int] = [];
+    then lower_bound(none, 5) == 0;
+    then upper_bound(none, 5) == 0;
+    when let one: Array[Int] = [5];
+    then lower_bound(one, 4) == 0;
+    then lower_bound(one, 5) == 0;
+    then lower_bound(one, 6) == 1;
+    then upper_bound(one, 4) == 0;
+    then upper_bound(one, 5) == 1;
+    then upper_bound(one, 6) == 1;
+    when let two: Array[Int] = [5, 7];
+    then lower_bound(two, 4) == 0;
+    then lower_bound(two, 5) == 0;
+    then lower_bound(two, 6) == 1;
+    then lower_bound(two, 7) == 1;
+    then lower_bound(two, 8) == 2;
+    then upper_bound(two, 5) == 1;
+    then upper_bound(two, 7) == 2;
+    when let three: Array[Int] = [5, 7, 9];
+    then lower_bound(three, 4) == 0;
+    then lower_bound(three, 5) == 0;
+    then lower_bound(three, 6) == 1;
+    then lower_bound(three, 7) == 1;
+    then lower_bound(three, 8) == 2;
+    then lower_bound(three, 9) == 2;
+    then lower_bound(three, 10) == 3;
+    then upper_bound(three, 4) == 0;
+    then upper_bound(three, 5) == 1;
+    then upper_bound(three, 7) == 2;
+    then upper_bound(three, 9) == 3;
+    when let flat: Array[Int] = [6, 6, 6];
+    then lower_bound(flat, 6) == 0;
+    then upper_bound(flat, 6) == 3;
+}
+
+spec count_between {
+    when let xs: Array[Int] = [1, 3, 3, 3, 8, 8, 12];
+    then count_between(xs, 3, 3) == 3;
+    then count_between(xs, 2, 8) == 5;
+    then count_between(xs, 0, 100) == 7;
+    then count_between(xs, 4, 7) == 0;
+    then count_between(xs, 9, 2) == 0;
+}
+
+/// Exits with the number of readings from 3 to 8 inclusive in a sorted
+/// log, 5, plus ten times the slot where a new reading of 8 would be
+/// appended after its equals, 6: 65.
+fn main() -> Int {
+    let log: Array[Int] = [1, 3, 3, 3, 8, 8, 12];
+    count_between(log, 3, 8) + 10 * upper_bound(log, 8)
+}

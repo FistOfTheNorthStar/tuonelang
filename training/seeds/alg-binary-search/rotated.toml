@@ -1,0 +1,21 @@
+task = """
+A sorted array of distinct integers has been rotated left by an \
+unknown amount, as in `[15, 18, 22, 3, 6, 9, 12]`. Write \
+`rotation_point(in xs: Array[Int]) -> Int`, the index of the smallest \
+value found by binary search comparing the midpoint with the window's \
+right end (0 when not rotated, -1 for an empty array); \
+`search_part(in xs: Array[Int], take needle: Int, take lo: Int, take hi: Int) -> Int`, \
+a lower-bound search of the ascending slice `lo..hi` returning the index \
+or -1; and `search_rotated(in xs: Array[Int], take needle: Int) -> Int`, \
+which picks the run that can hold `needle` and returns its index or -1 \
+(also -1 for an empty array). `main` takes the ring of hours \
+`[8, 11, 14, 17, 20, 23, 2, 5]` and exits with ten times its rotation \
+plus the index of 17, 63."""
+notes = """
+Comparing `xs[mid]` with `xs[hi]` rather than with `xs[0]` keeps the \
+unrotated array from being a special case. `search_part` checks \
+`a < hi` before reading `xs[a]`, because `&&` short-circuits and the read \
+past the slice would otherwise trap on the last slot of the array."""
+run_exit = 63
+tier = "executable"
+difficulty = 3

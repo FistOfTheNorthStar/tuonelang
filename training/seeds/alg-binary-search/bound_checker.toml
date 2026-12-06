@@ -1,0 +1,22 @@
+task = """
+Pair a lower-bound binary search with an independent checker of its \
+postcondition. `first_not_below(in xs: Array[Int], take needle: Int) -> Int` \
+returns the first index whose value is `>= needle` in an ascending array, \
+or `len(xs)` (0 for an empty array), using a `first` cursor and a \
+shrinking `count` instead of two bounds. \
+`is_ascending(in xs: Array[Int]) -> Bool` checks the input. \
+`is_lower_bound(in xs: Array[Int], take needle: Int, take at: Int) -> Bool` \
+checks a claimed answer in O(n): `at` is in `0..=len`, all values before \
+it are below `needle`, all from it on are not. \
+`audit(in xs: Array[Int]) -> Int` counts the needles from one below the \
+minimum to one above the maximum whose answer fails the check, returning \
+-1 for an unsorted array. `main` audits the multiples of 5 up to 100 and \
+exits with 100 plus the failures, 100."""
+notes = """
+The checker compares two `Bool`s with `!=` (`below != (i < at)`), which \
+says a slot is before the answer exactly when it is below the needle. \
+Specs cannot quantify over inputs, so `audit` does the quantifying and a \
+spec pins its count at 0."""
+run_exit = 100
+tier = "executable"
+difficulty = 3

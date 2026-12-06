@@ -1,0 +1,19 @@
+task = """
+Write exponential (galloping) search over an ascending `Array[Int]`, \
+suited to a needle near the front of a long array. \
+`gallop_bound(in xs: Array[Int], take needle: Int) -> Int` doubles `b` \
+from 1 while `b < len` and `xs[b] < needle`, and returns 0 for an empty \
+array. `window_search(in xs: Array[Int], take needle: Int, take lo: Int, take hi: Int) -> Option[Int]` \
+binary searches the half-open slice `lo..hi`. \
+`exponential_search(in xs: Array[Int], take needle: Int) -> Option[Int]` \
+gallops, then searches `b / 2..min(b + 1, len)`; it returns `None` for an \
+absent value or an empty array. `main` builds 1 to 200, finds 3 and 150, \
+and exits with the sum of their indices, 151."""
+notes = """
+`while b < n && xs[b] < needle` reads `xs[b]` only after the bound check \
+has passed, because `&&` short-circuits. The window's end is clamped \
+with `std::core::min(b + 1, n)`: the doubling can overshoot the array, \
+and an index past its end would trap rather than read garbage."""
+run_exit = 151
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,18 @@
+task = """
+Find a peak element with binary search: an index whose value is not \
+smaller than either neighbour, where positions outside the array count as \
+minus infinity. Adjacent values are distinct. \
+`find_peak(in xs: Array[Int]) -> Int` compares `xs[mid]` with \
+`xs[mid + 1]` and moves toward the larger one, returning the index it \
+settles on, or -1 for an empty array. \
+`is_peak(in xs: Array[Int], take i: Int) -> Bool` checks a claimed peak \
+directly and is false for an index outside the array. The input is not \
+sorted; only the uphill direction is used to halve it."""
+notes = """
+`let left_ok = i == 0 || xs[i - 1] <= xs[i];` relies on `||` \
+short-circuiting: when `i` is 0 the read of `xs[-1]`, which would trap, \
+never happens. The specs pin the exact index the search returns and also \
+feed it to `is_peak`, which is how a property is stated when specs can \
+only compare scalars."""
+tier = "executable"
+difficulty = 3

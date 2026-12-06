@@ -1,0 +1,98 @@
+module app;
+
+/// The index of the smallest value in the closed slice `lo..=hi` of `xs`,
+/// the first one on a tie, by a linear scan.
+fn scan_min(in xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    var best = lo;
+    var i = lo + 1;
+    while i <= hi {
+        if xs[i] < xs[best] {
+            best = i;
+        }
+        i = i + 1;
+    }
+    best
+}
+
+/// The index of the minimum of `xs`, which strictly decreases and then
+/// strictly increases (either run may be empty), by ternary search; -1 for
+/// an empty array. Time O(log n): each round drops a third of the window.
+/// Loop invariant: the minimum lies in the closed window `lo..=hi`; once
+/// at most three slots remain they are scanned.
+fn valley(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0 - 1;
+    }
+    var lo = 0;
+    var hi = n - 1;
+    while hi - lo > 2 {
+        let third = (hi - lo) / 3;
+        let m1 = lo + third;
+        let m2 = hi - third;
+        if xs[m1] > xs[m2] {
+            hi = m2 - 1;
+        } else {
+            lo = m1 + 1;
+        }
+    }
+    scan_min(xs, lo, hi)
+}
+
+/// `n` samples of the parabola `(i - vertex)^2 + floor` for `i` in `0..n`.
+fn parabola(take n: Int, take vertex: Int, take floor: Int) -> Array[Int] {
+    var out = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        out[i] = (i - vertex) * (i - vertex) + floor;
+        i = i + 1;
+    }
+    out
+}
+
+spec valley {
+    then valley([9, 6, 4, 1, 2, 5, 8]) == 3;
+    then valley([9, 6, 4, 2, 1]) == 4;
+    then valley([1, 2, 5, 8, 9]) == 0;
+    then valley([30, 20, 10, 11, 12, 13, 14, 15, 16, 17]) == 2;
+    then valley(parabola(40, 13, 7)) == 13;
+    then valley(parabola(41, 39, 0)) == 39;
+    then valley(parabola(25, 0, 3)) == 0;
+}
+
+spec "valley on boundary lengths" {
+    then valley([]) == 0 - 1;
+    then valley([5]) == 0;
+    then valley([5, 7]) == 0;
+    then valley([7, 5]) == 1;
+    then valley([5, 7, 9]) == 0;
+    then valley([7, 5, 9]) == 1;
+    then valley([9, 7, 5]) == 2;
+    then valley([9, 5, 7, 8]) == 1;
+    then valley([9, 8, 5, 7]) == 2;
+}
+
+spec scan_min {
+    then scan_min([4, 2, 3, 1], 0, 3) == 3;
+    then scan_min([4, 2, 3, 1], 0, 2) == 1;
+    then scan_min([4, 2, 2, 1], 1, 2) == 1;
+    then scan_min([4, 2, 3, 1], 2, 2) == 2;
+}
+
+spec parabola {
+    when let p = parabola(5, 2, 1);
+    then std::array::len(p) == 5;
+    then p[0] == 5;
+    then p[1] == 2;
+    then p[2] == 1;
+    then p[3] == 2;
+    then p[4] == 5;
+}
+
+/// Exits with the index of the lowest of 40 samples of a parabola whose
+/// vertex is at 13 and height 7, plus ten times that height: 83.
+fn main() -> Int {
+    let samples = parabola(40, 13, 7);
+    let at = valley(samples);
+    at + 10 * samples[at]
+}

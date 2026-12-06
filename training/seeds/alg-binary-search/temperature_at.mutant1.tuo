@@ -1,0 +1,104 @@
+module app;
+
+/// One temperature sample from a sensor log, keyed by the minute it was
+/// taken.
+struct Reading {
+    minute: Int,
+    celsius: Int,
+}
+
+/// The index of the last reading taken at or before `minute` in a log
+/// sorted by strictly increasing `minute`, or -1 when every reading is
+/// later or the log is empty. Binary search on the key field. Time
+/// O(log n). Loop invariant: readings before `lo` were taken at or before
+/// `minute`, readings from `hi` on after it.
+fn latest_index(in log: Array[Reading], take minute: Int) -> Int {
+    var lo = 0;
+    var hi = std::array::len(log);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if log[mid].minute <= minute {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// The temperature the sensor last reported at or before `minute`, or
+/// `None` when it had not reported yet.
+fn temperature_at(in log: Array[Reading], take minute: Int) -> Option[Int] {
+    let i = latest_index(log, minute);
+    if i < 0 {
+        None
+    } else {
+        Some { value: log[i].celsius }
+    }
+}
+
+/// A morning's log: readings at minutes 5, 20, 35, 50 and 65.
+fn morning() -> Array[Reading] {
+    [Reading { minute: 5, celsius: 11 }, Reading { minute: 20, celsius: 13 }, Reading { minute: 35, celsius: 14 }, Reading { minute: 50, celsius: 17 }, Reading { minute: 65, celsius: 19 }]
+}
+
+spec latest_index {
+    when let log = morning();
+    then latest_index(log, 5) == 0;
+    then latest_index(log, 20) == 1;
+    then latest_index(log, 35) == 2;
+    then latest_index(log, 50) == 3;
+    then latest_index(log, 65) == 4;
+    then latest_index(log, 4) == 0 - 1;
+    then latest_index(log, 6) == 0;
+    then latest_index(log, 49) == 2;
+    then latest_index(log, 1000) == 4;
+}
+
+spec "latest_index on boundary lengths" {
+    when let none: Array[Reading] = [];
+    then latest_index(none, 10) == 0 - 1;
+    when let one: Array[Reading] = [Reading { minute: 10, celsius: 1 }];
+    then latest_index(one, 9) == 0 - 1;
+    then latest_index(one, 10) == 0;
+    then latest_index(one, 11) == 0;
+    when let two: Array[Reading] = [Reading { minute: 10, celsius: 1 }, Reading { minute: 20, celsius: 2 }];
+    then latest_index(two, 9) == 0 - 1;
+    then latest_index(two, 10) == 0;
+    then latest_index(two, 15) == 0;
+    then latest_index(two, 20) == 1;
+    then latest_index(two, 21) == 1;
+    when let three: Array[Reading] = [Reading { minute: 10, celsius: 1 }, Reading { minute: 20, celsius: 2 }, Reading { minute: 30, celsius: 3 }];
+    then latest_index(three, 9) == 0 - 1;
+    then latest_index(three, 10) == 0;
+    then latest_index(three, 15) == 0;
+    then latest_index(three, 20) == 1;
+    then latest_index(three, 25) == 1;
+    then latest_index(three, 30) == 2;
+    then latest_index(three, 31) == 2;
+}
+
+spec temperature_at {
+    when let log = morning();
+    then std::core::unwrap_or(temperature_at(log, 47), 0) == 14;
+    then std::core::unwrap_or(temperature_at(log, 50), 0) == 17;
+    then std::core::unwrap_or(temperature_at(log, 90), 0) == 19;
+    then std::core::is_none(temperature_at(log, 0));
+}
+
+spec morning {
+    when let log = morning();
+    then std::array::len(log) == 5;
+    then log[0].minute == 5;
+    then log[4].celsius == 19;
+}
+
+/// Exits with the temperature last reported at or before minute 47, 14,
+/// or 255 when the sensor had not reported.
+fn main() -> Int {
+    let log = morning();
+    match temperature_at(log, 47) {
+        Some { value } => value,
+        None => 255,
+    }
+}

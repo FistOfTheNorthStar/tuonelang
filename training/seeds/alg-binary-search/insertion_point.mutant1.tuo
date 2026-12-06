@@ -1,0 +1,148 @@
+module app;
+
+/// Compares two strings byte by byte: -1 when `a` sorts before `b`, 1
+/// when after, 0 when equal; a proper prefix sorts first.
+fn compare_text(in a: Str, in b: Str) -> Int {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var i = 0;
+    while i < la && i < lb {
+        let x = std::str::byte_at(a, i);
+        let y = std::str::byte_at(b, i);
+        if x != y {
+            return if x < y {
+                0 - 1
+            } else {
+                1
+            };
+        }
+        i = i + 1;
+    }
+    if la < lb {
+        0 - 1
+    } else if la > lb {
+        1
+    } else {
+        0
+    }
+}
+
+/// The index at which `word` would be inserted into the ascending list
+/// `words` to keep it sorted, before any equal entry: the first index whose
+/// entry is not less than `word`, or `len(words)`. Time O(log n)
+/// comparisons. Loop invariant: entries before `lo` sort before `word`,
+/// entries from `hi` on do not.
+fn insertion_point(in words: Array[String], in word: Str) -> Int {
+    var lo = 0;
+    var hi = std::array::len(words);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if compare_text(std::string::as_str(words[mid]), word) <= 0 {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// Inserts `word` into the ascending list `words` at its insertion point,
+/// shifting later entries up, and returns that index.
+fn insert_word(mut words: Array[String], in word: Str) -> Int {
+    let at = insertion_point(words, word);
+    std::array::push(words, std::string::from_str(word));
+    var i = std::array::len(words) - 1;
+    while i > at {
+        std::array::set(words, i, std::array::get(words, i - 1));
+        i = i - 1;
+    }
+    std::array::set(words, at, std::string::from_str(word));
+    at
+}
+
+/// A short ascending word list used by the specs and `main`.
+fn birds() -> Array[String] {
+    var out: Array[String] = [];
+    std::array::push(out, std::string::from_str("crow"));
+    std::array::push(out, std::string::from_str("finch"));
+    std::array::push(out, std::string::from_str("heron"));
+    std::array::push(out, std::string::from_str("owl"));
+    std::array::push(out, std::string::from_str("wren"));
+    out
+}
+
+spec insertion_point {
+    when let b = birds();
+    then insertion_point(b, "crow") == 0;
+    then insertion_point(b, "finch") == 1;
+    then insertion_point(b, "heron") == 2;
+    then insertion_point(b, "owl") == 3;
+    then insertion_point(b, "wren") == 4;
+    then insertion_point(b, "auk") == 0;
+    then insertion_point(b, "eagle") == 1;
+    then insertion_point(b, "hawk") == 2;
+    then insertion_point(b, "ow") == 3;
+    then insertion_point(b, "owls") == 4;
+    then insertion_point(b, "zebra finch") == 5;
+}
+
+spec "insertion_point on boundary lengths" {
+    when let none: Array[String] = [];
+    then insertion_point(none, "kite") == 0;
+    when var one: Array[String] = [];
+    when std::array::push(one, std::string::from_str("kite"));
+    then insertion_point(one, "jay") == 0;
+    then insertion_point(one, "kite") == 0;
+    then insertion_point(one, "lark") == 1;
+    when var two: Array[String] = [];
+    when std::array::push(two, std::string::from_str("kite"));
+    when std::array::push(two, std::string::from_str("rook"));
+    then insertion_point(two, "jay") == 0;
+    then insertion_point(two, "kite") == 0;
+    then insertion_point(two, "lark") == 1;
+    then insertion_point(two, "rook") == 1;
+    then insertion_point(two, "swift") == 2;
+    when var three: Array[String] = [];
+    when std::array::push(three, std::string::from_str("kite"));
+    when std::array::push(three, std::string::from_str("rook"));
+    when std::array::push(three, std::string::from_str("tern"));
+    then insertion_point(three, "jay") == 0;
+    then insertion_point(three, "kite") == 0;
+    then insertion_point(three, "lark") == 1;
+    then insertion_point(three, "rook") == 1;
+    then insertion_point(three, "swift") == 2;
+    then insertion_point(three, "tern") == 2;
+    then insertion_point(three, "teal") == 2;
+    then insertion_point(three, "vireo") == 3;
+}
+
+spec compare_text {
+    then compare_text("ab", "ac") == 0 - 1;
+    then compare_text("b", "abc") == 1;
+    then compare_text("ab", "abc") == 0 - 1;
+    then compare_text("abc", "ab") == 1;
+    then compare_text("same", "same") == 0;
+    then compare_text("", "") == 0;
+}
+
+spec insert_word {
+    when var b = birds();
+    when let at = insert_word(b, "gull");
+    then at == 2;
+    then std::array::len(b) == 6;
+    then std::string::as_str(b[1]) == "finch";
+    then std::string::as_str(b[2]) == "gull";
+    then std::string::as_str(b[3]) == "heron";
+    then std::string::as_str(b[5]) == "wren";
+    when let first = insert_word(b, "auk");
+    then first == 0;
+    then std::string::as_str(b[0]) == "auk";
+}
+
+/// Exits with where "gull" lands in the bird list, 2, plus ten times the
+/// list's length afterwards, 6: 62.
+fn main() -> Int {
+    var b = birds();
+    let at = insert_word(b, "gull");
+    at + 10 * std::array::len(b)
+}

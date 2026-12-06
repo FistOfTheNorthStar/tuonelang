@@ -1,0 +1,128 @@
+module app;
+
+/// The index of the smallest value of `xs`, an ascending array of distinct
+/// values rotated left by some amount, which is that amount; 0 for an
+/// unrotated array and -1 for an empty one. Time O(log n). Loop invariant:
+/// the smallest value lies in the closed window `lo..=hi`, and `xs[hi]`
+/// belongs to the second ascending run.
+fn rotation_point(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0 - 1;
+    }
+    var lo = 0;
+    var hi = n - 1;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] > xs[hi] {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// The index of `needle` in the ascending slice `lo..hi` of `xs`, or -1.
+fn search_part(in xs: Array[Int], take needle: Int, take lo: Int, take hi: Int) -> Int {
+    var a = lo;
+    var b = hi;
+    while a < b {
+        let mid = a + (b - a) / 2;
+        if xs[mid] < needle {
+            a = mid + 1;
+        } else {
+            b = mid;
+        }
+    }
+    if a < hi && xs[a] == needle {
+        a
+    } else {
+        0 - 1
+    }
+}
+
+/// The index of `needle` in the rotated ascending array `xs` of distinct
+/// values, or -1 when it is absent or `xs` is empty. Time O(log n): one
+/// search finds the rotation point, a second searches the run that can
+/// hold `needle`.
+fn search_rotated(in xs: Array[Int], take needle: Int) -> Int {
+    let n = std::array::len(xs);
+    let pivot = rotation_point(xs);
+    if pivot < 0 {
+        return 0 - 1;
+    }
+    if pivot > 0 && needle >= xs[0] {
+        search_part(xs, needle, 0, pivot)
+    } else {
+        search_part(xs, needle, pivot, n)
+    }
+}
+
+spec rotation_point {
+    then rotation_point([15, 18, 22, 3, 6, 9, 12]) == 3;
+    then rotation_point([3, 6, 9, 12, 15, 18, 22]) == 0;
+    then rotation_point([22, 3, 6, 9, 12, 15, 18]) == 1;
+    then rotation_point([6, 9, 12, 15, 18, 22, 3]) == 6;
+}
+
+spec "rotation_point on boundary lengths" {
+    then rotation_point([]) == 0 - 1;
+    then rotation_point([5]) == 0;
+    then rotation_point([5, 7]) == 0;
+    then rotation_point([7, 5]) == 1;
+    then rotation_point([5, 7, 9]) == 0;
+    then rotation_point([9, 5, 7]) == 1;
+    then rotation_point([7, 9, 5]) == 2;
+}
+
+spec search_rotated {
+    when let xs: Array[Int] = [15, 18, 22, 3, 6, 9, 12];
+    then search_rotated(xs, 15) == 0;
+    then search_rotated(xs, 18) == 1;
+    then search_rotated(xs, 22) == 2;
+    then search_rotated(xs, 3) == 3;
+    then search_rotated(xs, 6) == 4;
+    then search_rotated(xs, 9) == 5;
+    then search_rotated(xs, 12) == 6;
+    then search_rotated(xs, 2) == 0 - 1;
+    then search_rotated(xs, 13) == 0 - 1;
+    then search_rotated(xs, 16) == 0 - 1;
+    then search_rotated(xs, 23) == 0 - 1;
+}
+
+spec "search_rotated on boundary lengths" {
+    then search_rotated([], 5) == 0 - 1;
+    then search_rotated([5], 5) == 0;
+    then search_rotated([5], 4) == 0 - 1;
+    then search_rotated([5], 6) == 0 - 1;
+    then search_rotated([7, 5], 5) == 1;
+    then search_rotated([7, 5], 7) == 0;
+    then search_rotated([7, 5], 6) == 0 - 1;
+    then search_rotated([5, 7], 7) == 1;
+    then search_rotated([5, 7], 8) == 0 - 1;
+    then search_rotated([7, 9, 5], 5) == 2;
+    then search_rotated([7, 9, 5], 7) == 0;
+    then search_rotated([7, 9, 5], 9) == 1;
+    then search_rotated([7, 9, 5], 4) == 0 - 1;
+    then search_rotated([7, 9, 5], 6) == 0 - 1;
+    then search_rotated([7, 9, 5], 8) == 0 - 1;
+    then search_rotated([7, 9, 5], 10) == 0 - 1;
+    then search_rotated([9, 5, 7], 9) == 0;
+    then search_rotated([9, 5, 7], 7) == 2;
+}
+
+spec search_part {
+    when let xs: Array[Int] = [15, 18, 22, 3, 6, 9, 12];
+    then search_part(xs, 18, 0, 3) == 1;
+    then search_part(xs, 9, 3, 7) == 5;
+    then search_part(xs, 9, 0, 3) == 0 - 1;
+    then search_part(xs, 22, 0, 2) == 0 - 1;
+}
+
+/// Exits with ten times the rotation of a sorted ring of hours, 6, plus
+/// the slot of hour 17 in it, 3: 63.
+fn main() -> Int {
+    let hours: Array[Int] = [8, 11, 14, 17, 20, 23, 2, 5];
+    10 * rotation_point(hours) + search_rotated(hours, 17)
+}

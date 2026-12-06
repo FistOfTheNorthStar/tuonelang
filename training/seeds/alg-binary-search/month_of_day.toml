@@ -1,0 +1,19 @@
+task = """
+Turn a day of the year into a calendar date without naming the search \
+in any function. Use binary search over a fixed table: \
+`month_ends() -> [Int; 13]` holds the days elapsed before each month of \
+a common year, `[0, 31, 59, ..., 334, 365]`. \
+`month_of_day(take day: Int) -> Int` returns the month 1 to 12 whose \
+range holds `day` (day 1 is January 1) by finding the first month end \
+that is at least `day`; it returns -1 for a day outside 1 to 365. \
+`day_in_month(take day: Int) -> Int` returns the day of that month, or \
+-1. `main` exits with twenty times the month of day 256 plus its day of \
+the month, 193."""
+notes = """
+The table is a fixed `[Int; 13]` returned by value from a function, \
+which lives on the stack and needs no allocation; `month_ends()[m - 1]` \
+indexes the returned array directly. Each table lookup is checked, so an \
+off-by-one month would trap rather than read a neighbour's memory."""
+run_exit = 193
+tier = "executable"
+difficulty = 2

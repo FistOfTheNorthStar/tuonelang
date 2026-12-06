@@ -1,0 +1,119 @@
+module app;
+
+/// The first power of two `b` (starting from 1) with `b >= len(xs)` or
+/// `xs[b] >= needle`, found by doubling; 0 for an empty array. The needle,
+/// if present, lies in `b / 2..min(b + 1, len)`.
+fn gallop_bound(in xs: Array[Int], take needle: Int) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0;
+    }
+    var b = 1;
+    while b < n && xs[b] < needle {
+        b = b * 2;
+    }
+    b
+}
+
+/// The index of `needle` in the ascending slice `lo..hi` of `xs`, or
+/// `None`, by halving.
+fn window_search(in xs: Array[Int], take needle: Int, take lo: Int, take hi: Int) -> Option[Int] {
+    var a = lo;
+    var z = hi;
+    while a < z {
+        let mid = a + (z - a) / 2;
+        let v = xs[mid];
+        if v == needle {
+            return Some { value: mid };
+        }
+        if v < needle {
+            a = mid + 1;
+        } else {
+            z = mid;
+        }
+    }
+    None
+}
+
+/// The index of `needle` in the ascending array `xs`, or `None`, by
+/// exponential (galloping) search: double a bound until it passes the
+/// needle, then binary search the last doubling. Time O(log i) for a match
+/// at index `i`, so values near the front are found fastest. Invariant of
+/// the doubling: every slot below `b / 2` is smaller than `needle`.
+fn exponential_search(in xs: Array[Int], take needle: Int) -> Option[Int] {
+    let n = std::array::len(xs);
+    let b = gallop_bound(xs, needle);
+    if b == 0 {
+        return None;
+    }
+    window_search(xs, needle, b / 2, std::core::min(b, n))
+}
+
+spec exponential_search {
+    when let xs: Array[Int] = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+    then std::core::unwrap_or(exponential_search(xs, 1), 0 - 1) == 0;
+    then std::core::unwrap_or(exponential_search(xs, 2), 0 - 1) == 1;
+    then std::core::unwrap_or(exponential_search(xs, 4), 0 - 1) == 2;
+    then std::core::unwrap_or(exponential_search(xs, 8), 0 - 1) == 3;
+    then std::core::unwrap_or(exponential_search(xs, 16), 0 - 1) == 4;
+    then std::core::unwrap_or(exponential_search(xs, 32), 0 - 1) == 5;
+    then std::core::unwrap_or(exponential_search(xs, 64), 0 - 1) == 6;
+    then std::core::unwrap_or(exponential_search(xs, 128), 0 - 1) == 7;
+    then std::core::unwrap_or(exponential_search(xs, 256), 0 - 1) == 8;
+    then std::core::unwrap_or(exponential_search(xs, 512), 0 - 1) == 9;
+    then std::core::unwrap_or(exponential_search(xs, 1024), 0 - 1) == 10;
+    then std::core::is_none(exponential_search(xs, 0));
+    then std::core::is_none(exponential_search(xs, 3));
+    then std::core::is_none(exponential_search(xs, 100));
+    then std::core::is_none(exponential_search(xs, 1025));
+}
+
+spec "exponential_search on boundary lengths" {
+    then std::core::is_none(exponential_search([], 5));
+    then std::core::unwrap_or(exponential_search([5], 5), 0 - 1) == 0;
+    then std::core::is_none(exponential_search([5], 4));
+    then std::core::is_none(exponential_search([5], 6));
+    then std::core::unwrap_or(exponential_search([5, 7], 5), 0 - 1) == 0;
+    then std::core::unwrap_or(exponential_search([5, 7], 7), 0 - 1) == 1;
+    then std::core::is_none(exponential_search([5, 7], 4));
+    then std::core::is_none(exponential_search([5, 7], 6));
+    then std::core::is_none(exponential_search([5, 7], 8));
+    then std::core::unwrap_or(exponential_search([5, 7, 9], 5), 0 - 1) == 0;
+    then std::core::unwrap_or(exponential_search([5, 7, 9], 7), 0 - 1) == 1;
+    then std::core::unwrap_or(exponential_search([5, 7, 9], 9), 0 - 1) == 2;
+    then std::core::is_none(exponential_search([5, 7, 9], 4));
+    then std::core::is_none(exponential_search([5, 7, 9], 6));
+    then std::core::is_none(exponential_search([5, 7, 9], 8));
+    then std::core::is_none(exponential_search([5, 7, 9], 10));
+}
+
+spec gallop_bound {
+    when let xs: Array[Int] = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+    then gallop_bound(xs, 1) == 1;
+    then gallop_bound(xs, 2) == 1;
+    then gallop_bound(xs, 3) == 2;
+    then gallop_bound(xs, 100) == 8;
+    then gallop_bound(xs, 2000) == 16;
+    then gallop_bound([], 7) == 0;
+}
+
+spec window_search {
+    when let xs: Array[Int] = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+    then std::core::unwrap_or(window_search(xs, 64, 4, 9), 0 - 1) == 6;
+    then std::core::is_none(window_search(xs, 64, 0, 6));
+    then std::core::is_none(window_search(xs, 64, 6, 6));
+}
+
+/// Exits with the index of 3 in the positive integers up to 200, 2, plus
+/// the index of 150 in them, 149: 151.
+fn main() -> Int {
+    var xs: Array[Int] = [];
+    var k = 1;
+    while k <= 200 {
+        std::array::push(xs, k);
+        k = k + 1;
+    }
+    let near = std::core::unwrap_or(exponential_search(xs, 3), 0);
+    let far = std::core::unwrap_or(exponential_search(xs, 150), 0);
+    near + far
+}
