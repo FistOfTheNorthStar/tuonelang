@@ -1,0 +1,18 @@
+task = """
+Use prefix maxima and suffix minima to find how finely an array can be \
+split so that sorting each piece separately sorts the whole. Write \
+`prefix_max(in xs: Array[Int]) -> Array[Int]` (element `i` is the maximum \
+of `xs[0..=i]`), `suffix_min(in xs: Array[Int]) -> Array[Int]` (element \
+`i` is the minimum of `xs[i..n]`), both empty for an empty input, and \
+`sortable_chunks(in xs: Array[Int]) -> Int`, the largest number of \
+consecutive chunks, found in O(n) by allowing a cut before `k` when \
+`prefix_max[k - 1] <= suffix_min[k]`. An empty array has 0 chunks and \
+any other has at least 1. `main` exits with the count for \
+`[2, 1, 3, 4, 4]`, 4."""
+notes = """
+`&&` and `||` short-circuit, so `i == 0 || xs[i] > out[i - 1]` never \
+evaluates `out[-1]`: the first element needs no separate branch before \
+the loop, and the negative index that would trap is never reached."""
+run_exit = 4
+tier = "executable"
+difficulty = 3

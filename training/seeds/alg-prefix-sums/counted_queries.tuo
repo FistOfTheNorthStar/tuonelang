@@ -1,0 +1,153 @@
+module app;
+
+/// Query answers together with the number of additions and subtractions
+/// spent computing them.
+struct Tally {
+    answers: Array[Int],
+    ops: Int,
+}
+
+/// Whether `[lo, hi)` is a valid range of an array of length `n`.
+fn valid_range(take n: Int, take lo: Int, take hi: Int) -> Bool {
+    lo >= 0 && lo <= hi && hi <= n
+}
+
+/// Answers each range-sum query `[los[q], his[q])` over `xs` with a prefix
+/// table, counting one operation per addition while building it and one
+/// subtraction per valid query: exactly `n + q_valid`, so O(n + q). An
+/// invalid query answers -1 and costs nothing. Loop invariant of the
+/// query loop: `ops` is `n` plus the number of valid queries so far.
+fn sums_counted(in xs: Array[Int], in los: Array[Int], in his: Array[Int]) -> Tally {
+    let n = std::array::len(xs);
+    var prefix = std::array::filled(n + 1, 0);
+    var ops = 0;
+    var i = 0;
+    while i < n {
+        prefix[i + 1] = prefix[i] + xs[i];
+        ops = ops + 1;
+        i = i + 1;
+    }
+    var answers: Array[Int] = [];
+    var q = 0;
+    while q < std::array::len(los) {
+        if valid_range(n, los[q], his[q]) {
+            std::array::push(answers, prefix[his[q]] - prefix[los[q]]);
+            ops = ops + 1;
+        } else {
+            std::array::push(answers, 0 - 1);
+        }
+        q = q + 1;
+    }
+    Tally { answers: answers, ops: ops }
+}
+
+/// The same answers by adding up each query's range from scratch,
+/// counting one operation per element added: the sum of the valid
+/// ranges' lengths, up to `n` per query, so O(n * q).
+fn sums_naive(in xs: Array[Int], in los: Array[Int], in his: Array[Int]) -> Tally {
+    let n = std::array::len(xs);
+    var answers: Array[Int] = [];
+    var ops = 0;
+    var q = 0;
+    while q < std::array::len(los) {
+        if valid_range(n, los[q], his[q]) {
+            var total = 0;
+            var k = los[q];
+            while k < his[q] {
+                total = total + xs[k];
+                ops = ops + 1;
+                k = k + 1;
+            }
+            std::array::push(answers, total);
+        } else {
+            std::array::push(answers, 0 - 1);
+        }
+        q = q + 1;
+    }
+    Tally { answers: answers, ops: ops }
+}
+
+/// Whether two tallies hold the same answers, ignoring their costs.
+fn same_answers(in a: Tally, in b: Tally) -> Bool {
+    if std::array::len(a.answers) != std::array::len(b.answers) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a.answers) {
+        if a.answers[i] != b.answers[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec sums_counted {
+    when let t = sums_counted([4, 8, 15, 16, 23, 42], [0, 2, 1, 5], [6, 4, 5, 6]);
+    then t.answers[0] == 108;
+    then t.answers[1] == 31;
+    then t.answers[2] == 62;
+    then t.answers[3] == 42;
+    then t.ops == 6 + 4;
+    when let naive = sums_naive([4, 8, 15, 16, 23, 42], [0, 2, 1, 5], [6, 4, 5, 6]);
+    then same_answers(t, naive);
+    then naive.ops == 6 + 2 + 4 + 1;
+    then naive.ops <= 6 * 4;
+}
+
+spec "sums_counted on empty, whole and invalid queries" {
+    when let t = sums_counted([4, 8, 15], [0, 3, 0, 2, 0 - 1, 0], [0, 3, 3, 1, 1, 4]);
+    then t.answers[0] == 0;
+    then t.answers[1] == 0;
+    then t.answers[2] == 27;
+    then t.answers[3] == 0 - 1;
+    then t.answers[4] == 0 - 1;
+    then t.answers[5] == 0 - 1;
+    then t.ops == 3 + 3;
+    when let none = sums_counted([], [0], [0]);
+    then none.answers[0] == 0;
+    then none.ops == 1;
+    when let quiet = sums_counted([1, 2], [], []);
+    then std::array::len(quiet.answers) == 0;
+    then quiet.ops == 2;
+}
+
+spec "the prefix table stays within n + q while the naive cost grows" {
+    when let xs: Array[Int] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+    when let los: Array[Int] = [0, 0, 0, 0, 0];
+    when let his: Array[Int] = [10, 10, 10, 10, 10];
+    when let fast = sums_counted(xs, los, his);
+    when let slow = sums_naive(xs, los, his);
+    then same_answers(fast, slow);
+    then fast.ops == 15;
+    then slow.ops == 50;
+}
+
+spec valid_range {
+    then valid_range(3, 0, 3);
+    then valid_range(3, 2, 2);
+    then !valid_range(3, 2, 1);
+    then !valid_range(3, 0 - 1, 1);
+    then !valid_range(3, 1, 4);
+}
+
+spec sums_naive {
+    when let t = sums_naive([5, 6, 7], [0, 1], [2, 3]);
+    then t.answers[0] == 11;
+    then t.answers[1] == 13;
+    then t.ops == 4;
+}
+
+spec same_answers {
+    then same_answers(Tally { answers: [1, 2], ops: 0 }, Tally { answers: [1, 2], ops: 9 });
+    then !same_answers(Tally { answers: [1, 2], ops: 0 }, Tally { answers: [1, 3], ops: 0 });
+    then !same_answers(Tally { answers: [1], ops: 0 }, Tally { answers: [], ops: 0 });
+}
+
+/// Exits with the operation count of five whole-array queries over ten
+/// elements through the prefix table, 10 + 5 = 15.
+fn main() -> Int {
+    let xs: Array[Int] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+    let t = sums_counted(xs, [0, 0, 0, 0, 0], [10, 10, 10, 10, 10]);
+    t.ops
+}

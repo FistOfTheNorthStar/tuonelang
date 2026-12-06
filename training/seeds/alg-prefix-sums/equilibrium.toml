@@ -1,0 +1,17 @@
+task = """
+Find an equilibrium index with a running prefix sum. \
+`equilibrium_index(in xs: Array[Int]) -> Int` returns the smallest index \
+`i` where the elements before `i` and the elements after `i` have equal \
+sums (an empty side sums to 0), using the total and one left-to-right \
+pass, so O(n) time and O(1) extra space. It returns -1 when no index \
+balances, which includes the empty array; a single element is index 0. \
+Also write `balances_at(in xs: Array[Int], take i: Int) -> Bool`, which \
+sums both sides of `i` directly and is false for an `i` outside `0..n`, and \
+`equilibrium_direct(in xs: Array[Int]) -> Int`, the O(n^2) oracle built \
+on it."""
+notes = """
+`for x in xs` reads an `in` parameter without consuming it, so the same \
+borrowed `xs` is walked once to find the total and then indexed again by \
+the `while` loop that looks for the balance point."""
+tier = "executable"
+difficulty = 2

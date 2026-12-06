@@ -1,0 +1,130 @@
+module app;
+
+/// One sale: the day it happened on and its amount (a refund is
+/// negative).
+struct Sale {
+    day: Int,
+    amount: Int,
+}
+
+/// The revenue table for days `0..days`: `days + 1` entries, entry `d`
+/// the total of every sale on a day before `d`. Sales on a day outside
+/// `0..days` are left out, and a negative `days` counts as 0. Time
+/// O(sales + days): one pass buckets the amounts, one pass accumulates.
+/// Loop invariant of the second pass: entries `0..=d` are final.
+fn revenue_prefix(in sales: Array[Sale], take days: Int) -> Array[Int] {
+    let width = std::core::max(days, 0);
+    var table = std::array::filled(width + 1, 0);
+    for s in sales {
+        if s.day >= 0 && s.day < width {
+            table[s.day + 1] = table[s.day + 1] + s.amount;
+        }
+    }
+    var d = 0;
+    while d < width {
+        table[d + 1] = table[d + 1] + table[d];
+        d = d + 1;
+    }
+    table
+}
+
+/// The revenue of days `[from, to)` in O(1), or `None` when `from > to`,
+/// `from` is negative or `to` is past the table.
+fn revenue_between(in table: Array[Int], take from: Int, take to: Int) -> Option[Int] {
+    if from < 0 || from > to || to >= std::array::len(table) {
+        return None;
+    }
+    Some { value: table[to] - table[from] }
+}
+
+/// The revenue of days `[from, to)` by checking every sale: the oracle.
+fn revenue_direct(in sales: Array[Sale], take from: Int, take to: Int) -> Int {
+    var total = 0;
+    for s in sales {
+        if s.day >= from && s.day < to {
+            total = total + s.amount;
+        }
+    }
+    total
+}
+
+/// Whether `revenue_between` matches `revenue_direct` for every day range
+/// `[from, to)` within `0..=days`.
+fn ledger_agrees(in sales: Array[Sale], take days: Int) -> Bool {
+    let table = revenue_prefix(sales, days);
+    var from = 0;
+    while from <= days {
+        var to = from;
+        while to <= days {
+            let fast = std::core::unwrap_or(revenue_between(table, from, to), 0 - 999999);
+            if fast != revenue_direct(sales, from, to) {
+                return false;
+            }
+            to = to + 1;
+        }
+        from = from + 1;
+    }
+    true
+}
+
+/// The six sales the specs and `main` share.
+fn sample() -> Array[Sale] {
+    [Sale { day: 0, amount: 40 }, Sale { day: 2, amount: 15 }, Sale { day: 2, amount: 25 }, Sale { day: 3, amount: 0 - 10 }, Sale { day: 5, amount: 30 }, Sale { day: 4, amount: 7 }]
+}
+
+spec revenue_between {
+    when let table = revenue_prefix(sample(), 6);
+    then std::core::unwrap_or(revenue_between(table, 2, 5), 0) == 37;
+    then std::core::unwrap_or(revenue_between(table, 0, 3), 0) == 80;
+    then std::core::unwrap_or(revenue_between(table, 3, 4), 0) == 0 - 10;
+    then std::core::unwrap_or(revenue_between(table, 1, 2), 9) == 0;
+}
+
+spec "revenue_between on empty, whole and invalid ranges" {
+    when let table = revenue_prefix(sample(), 6);
+    then std::core::unwrap_or(revenue_between(table, 0, 6), 0) == 107;
+    then std::core::unwrap_or(revenue_between(table, 4, 4), 9) == 0;
+    then std::core::is_none(revenue_between(table, 4, 2));
+    then std::core::is_none(revenue_between(table, 0 - 1, 2));
+    then std::core::is_none(revenue_between(table, 0, 7));
+    when let short = revenue_prefix(sample(), 3);
+    then std::core::unwrap_or(revenue_between(short, 0, 3), 0) == 80;
+    when let none = revenue_prefix(sample(), 0 - 4);
+    then std::array::len(none) == 1;
+    then std::core::unwrap_or(revenue_between(none, 0, 0), 9) == 0;
+    then ledger_agrees(sample(), 6);
+    then ledger_agrees(sample(), 4);
+}
+
+spec revenue_prefix {
+    when let table = revenue_prefix(sample(), 6);
+    then std::array::len(table) == 7;
+    then table[0] == 0;
+    then table[1] == 40;
+    then table[3] == 80;
+    then table[4] == 70;
+    then table[6] == 107;
+    then std::array::len(revenue_prefix([], 2)) == 3;
+}
+
+spec revenue_direct {
+    then revenue_direct(sample(), 2, 3) == 40;
+    then revenue_direct(sample(), 0, 99) == 107;
+    then revenue_direct([], 0, 5) == 0;
+}
+
+spec ledger_agrees {
+    then ledger_agrees([], 3);
+    then ledger_agrees([Sale { day: 1, amount: 5 }, Sale { day: 9, amount: 5 }], 3);
+}
+
+spec sample {
+    then std::array::len(sample()) == 6;
+}
+
+/// Exits with the revenue of days 2 to 4 of `sample()`,
+/// 15 + 25 - 10 + 7 = 37.
+fn main() -> Int {
+    let table = revenue_prefix(sample(), 6);
+    std::core::unwrap_or(revenue_between(table, 2, 5), 0)
+}

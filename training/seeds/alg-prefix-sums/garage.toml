@@ -1,0 +1,27 @@
+task = """
+A parking garage logs each car's arrival hour and departure hour; car \
+`c` is inside from hour `arrive[c]` up to, but not including, hour \
+`leave[c]`. Write \
+`occupancy(in arrive: Array[Int], in leave: Array[Int], take hours: Int) -> Array[Int]`, \
+the number of cars inside during each hour `0..hours`, in time \
+proportional to cars plus hours rather than their product: mark +1 on \
+arrival and -1 on departure, then keep a running total. Stays that are \
+empty, reversed or outside `0..=hours` are ignored, a negative `hours` \
+gives an empty array, and `leave` must be at least as long as `arrive` \
+or the call traps. Also write \
+`busiest_hour(in arrive: Array[Int], in leave: Array[Int], take hours: Int) -> Int` \
+(the earliest fullest hour, -1 when `hours` is below 1), \
+`cars_at(in arrive: Array[Int], in leave: Array[Int], take hours: Int, take hour: Int) -> Int`, \
+which counts the valid stays covering `hour` one car at a time, and \
+`matches_head_count(in arrive: Array[Int], in leave: Array[Int], take hours: Int) -> Bool`. \
+`main` exits with the peak count for arrivals `[0, 1, 1, 3, 5]` and \
+departures `[4, 3, 6, 5, 6]` over 6 hours, 3."""
+notes = """
+The day is clamped with `std::core::max(hours, 0)` before \
+`std::array::filled` sizes the buffers: `filled` traps on a negative \
+length, so the clamp is what turns a negative hour count into an empty \
+array, and \
+the guard on each stay keeps every index it writes inside `0..=hours`."""
+run_exit = 3
+tier = "executable"
+difficulty = 3

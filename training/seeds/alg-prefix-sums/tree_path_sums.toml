@@ -1,0 +1,30 @@
+task = """
+Extend prefix sums from an array to the root paths of a tree kept in an \
+index arena: `parent[v]` is node `v`'s parent (-1 for a root, otherwise \
+an earlier node) and `weight[v]` its weight. \
+`root_sums(in parent: Array[Int], in weight: Array[Int]) -> Array[Int]` \
+returns, in one O(n) pass, the weight total from each node's root down \
+to the node itself, or an empty array when the lengths differ or a \
+parent is not an earlier node (or below -1). \
+`reaches(in parent: Array[Int], take top: Int, take bottom: Int) -> Bool` \
+tells whether `top` lies on `bottom`'s root path (itself and -1 count), \
+and is false for a `bottom` that is not a node or a broken parent link. \
+`path_sum(in parent: Array[Int], in sums: Array[Int], take top: Int, take bottom: Int) -> Option[Int]` \
+is the weight strictly below `top` down to `bottom`, `sums[bottom] - sums[top]` \
+(0 when `top == bottom`, the whole root path when `top` is -1), and \
+`None` when a node is out of range or `top` is not on the path. The \
+oracles are `path_walk(in parent: Array[Int], in weight: Array[Int], take top: Int, take bottom: Int) -> Int` \
+(which traps when `top` is not on the path) and \
+`all_paths_agree(in parent: Array[Int], in weight: Array[Int]) -> Bool`, \
+meant for well-formed arenas. \
+`main` exits with the root-path weight of node 6 in the tree with parents \
+`[-1, 0, 0, 1, 1, 2, 5]` and weights `[5, 3, 8, 1, 4, 2, 6]`, 21."""
+notes = """
+A struct cannot hold itself without a `Box`, so the tree is an index \
+arena: parallel `Array[Int]` columns addressed by node number, with -1 \
+as the null link. Requiring parents to come before children makes a \
+single left-to-right loop a valid topological order, which is what lets \
+the tree's prefix table be filled like an array's."""
+run_exit = 21
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,34 @@
+task = """
+Write a complete, self-verifying rainfall report built on prefix sums and \
+a difference array, exiting with a checksum. Write \
+`lcg_next(take state: Int) -> Int` (`(state * 1103515245 + 12345) % 2147483648`), \
+`daily_changes(take n: Int, take seed: Int) -> Array[Int]` (`n` values \
+`(state / 65536) % 101 - 50` from successive states, empty for `n <= 0`), \
+`random_ranges(take q: Int, take n: Int, take seed: Int) -> Array[Int]` \
+(`q` flat `(lo, hi)` pairs, each the min and max of two draws \
+`(state / 65536) % (n + 1)`), \
+`prefix_of(in xs: Array[Int]) -> Array[Int]`, \
+`answer_ranges(in p: Array[Int], in ranges: Array[Int]) -> Array[Int]` \
+and its oracle `answer_directly(in xs: Array[Int], in ranges: Array[Int]) -> Array[Int]` \
+(both read whole pairs only, ignore a trailing odd entry, answer 0 for \
+an empty pair and trap on a pair outside `0..=n`; pairs are expected to \
+have `lo <= hi`, as `random_ranges` guarantees), \
+`adjust_ranges(in xs: Array[Int], in ranges: Array[Int], in deltas: Array[Int]) -> Array[Int]` \
+(adds `deltas[k]` over pair `k` with a difference array, trapping when \
+there are more deltas than pairs) and its oracle \
+`adjust_directly` with the same signature, \
+`same_values(in a: Array[Int], in b: Array[Int]) -> Bool`, \
+`checksum(in xs: Array[Int]) -> Int` (the sum taken into `0..251` by \
+`std::math::modulo`) and `report() -> Int`: 30 days from seed 2026, 12 \
+ranges from seed 7, both checks, the first 5 ranges raised by 3, and \
+the checksum of the adjusted answers. `main` returns `report()`, which \
+is 26, or 255 if a check fails."""
+notes = """
+Each stage is its own function over flat arrays, so the generator, the \
+two fast paths and their oracles are specced separately, and `main` only \
+composes them. Range pairs travel as one flat `Array[Int]` read two at a \
+time (`ranges[2 * k]`, `ranges[2 * k + 1]`), one plain format shared by \
+the generator, the query answerer and the range adjuster."""
+run_exit = 26
+tier = "executable"
+difficulty = 5

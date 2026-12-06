@@ -1,0 +1,23 @@
+task = """
+Compute a moving average over a fixed window from a prefix-sum array of \
+`Float` readings. Write `float_prefix(in xs: Array[Float]) -> Array[Float]` \
+(`n + 1` sums starting at 0.0), \
+`float_range_sum(in prefix: Array[Float], take lo: Int, take hi: Int) -> Float` \
+(the sum of `[lo, hi)`, 0.0 when empty) and \
+`window_averages(in xs: Array[Float], take k: Int) -> Array[Float]`, the \
+`n - k + 1` means of each run of `k` consecutive readings in O(n) total, \
+with floating-point division by `k`. It returns an empty array when `k` \
+is below 1 or larger than the number of readings. Add the oracles \
+`window_direct(in xs: Array[Float], take start: Int, take k: Int) -> Float` \
+and `windows_agree(in xs: Array[Float], take k: Int) -> Bool`. `main` \
+exits with the largest 2-reading mean of `[1.5, 2.5, 4.0, 6.0, 0.5]`, \
+5.0, converted to the `Int` 5."""
+notes = """
+There is no implicit conversion between `Int` and `Float`: the window \
+length is divided in as `k as Float`, the result leaves `main` as \
+`best as Int`, and every float literal keeps its decimal point. The specs \
+use binary fractions such as 3.25, whose sums are exact, so comparing \
+means with `==` is reliable."""
+run_exit = 5
+tier = "executable"
+difficulty = 3

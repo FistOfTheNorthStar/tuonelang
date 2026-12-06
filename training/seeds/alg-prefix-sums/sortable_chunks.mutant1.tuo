@@ -1,0 +1,103 @@
+module app;
+
+/// The running maxima of `xs`: element `i` is the largest of
+/// `xs[0..=i]`. Empty for an empty input.
+fn prefix_max(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var out = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        if i == 0 || xs[i] > out[i - 1] {
+            out[i] = xs[i];
+        } else {
+            out[i] = out[i - 1];
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// The running minima of `xs` taken from the right: element `i` is the
+/// smallest of `xs[i..n]`. Empty for an empty input.
+fn suffix_min(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var out = std::array::filled(n, 0);
+    var i = n - 1;
+    while i >= 0 {
+        if i == n - 1 || xs[i] < out[i + 1] {
+            out[i] = xs[i];
+        } else {
+            out[i] = out[i + 1];
+        }
+        i = i - 1;
+    }
+    out
+}
+
+/// The largest number of consecutive chunks `xs` can be cut into so that
+/// sorting each chunk alone sorts the whole array; 0 for an empty array.
+/// A cut before index `k` is allowed exactly when everything left of it is
+/// at most everything right of it, `prefix_max[k - 1] <= suffix_min[k]`.
+/// Time O(n). Loop invariant: before testing cut `k`, `cuts` counts the
+/// allowed cuts before indices 1 to `k - 1`.
+fn sortable_chunks(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0;
+    }
+    let left = prefix_max(xs);
+    let right = suffix_min(xs);
+    var cuts = 0;
+    var k = 1;
+    while k < n {
+        if left[k - 1] < right[k] {
+            cuts = cuts + 1;
+        }
+        k = k + 1;
+    }
+    cuts + 1
+}
+
+spec sortable_chunks {
+    then sortable_chunks([2, 1, 3, 4, 4]) == 4;
+    then sortable_chunks([5, 4, 3, 2, 1]) == 1;
+    then sortable_chunks([1, 0, 2, 3, 4]) == 4;
+    then sortable_chunks([1, 1, 0, 0, 1]) == 2;
+    then sortable_chunks([0 - 3, 5, 0 - 1, 8, 7, 9]) == 4;
+}
+
+spec "sortable_chunks on boundary inputs" {
+    then sortable_chunks([]) == 0;
+    then sortable_chunks([7]) == 1;
+    then sortable_chunks([1, 2, 3, 4]) == 4;
+    then sortable_chunks([3, 3, 3]) == 3;
+    then sortable_chunks([2, 1]) == 1;
+}
+
+spec prefix_max {
+    when let m = prefix_max([3, 1, 4, 1, 5, 2]);
+    then std::array::len(m) == 6;
+    then m[0] == 3;
+    then m[1] == 3;
+    then m[2] == 4;
+    then m[3] == 4;
+    then m[5] == 5;
+    then std::array::len(prefix_max([])) == 0;
+}
+
+spec suffix_min {
+    when let m = suffix_min([3, 1, 4, 1, 5, 2]);
+    then std::array::len(m) == 6;
+    then m[0] == 1;
+    then m[3] == 1;
+    then m[4] == 2;
+    then m[5] == 2;
+    then std::array::len(suffix_min([])) == 0;
+    then suffix_min([0 - 9])[0] == 0 - 9;
+}
+
+/// Exits with the chunk count of `[2, 1, 3, 4, 4]`: `[2, 1] [3] [4] [4]`,
+/// 4.
+fn main() -> Int {
+    sortable_chunks([2, 1, 3, 4, 4])
+}

@@ -1,0 +1,134 @@
+module app;
+
+/// `a + b`, the combining step of prefix sums.
+fn plus(take a: Int, take b: Int) -> Int {
+    a + b
+}
+
+/// `a - b`, which undoes `plus`: `plus(x, y) - x == y`.
+fn minus(take a: Int, take b: Int) -> Int {
+    a - b
+}
+
+/// `a ^ b`, which is its own undo.
+fn flip(take a: Int, take b: Int) -> Int {
+    a ^ b
+}
+
+/// The larger of `a` and `b`: associative, but with no undo.
+fn larger(take a: Int, take b: Int) -> Int {
+    std::core::max(a, b)
+}
+
+/// The exclusive scan of `xs` under `op` from `start`: `n + 1` entries,
+/// entry 0 is `start` and entry `i + 1` is `op(entry i, xs[i])`. With
+/// `plus` and 0 these are the prefix sums. Time O(n) calls of `op`. Loop
+/// invariant: before element `i`, `acc` is the last of the `i + 1`
+/// entries pushed so far.
+fn scan_with(in xs: Array[Int], take start: Int, take op: fn(take Int, take Int) -> Int) -> Array[Int] {
+    var table: Array[Int] = [start];
+    var acc = start;
+    for x in xs {
+        acc = op(acc, x);
+        std::array::push(table, acc);
+    }
+    table
+}
+
+/// The combination of `xs[lo..hi)` recovered from a scan in O(1) as
+/// `undo(table[hi], table[lo])`; only meaningful when `undo` inverts the
+/// scan's `op` (`minus` for `plus`, `flip` for `flip`).
+fn range_by(in table: Array[Int], take lo: Int, take hi: Int, take undo: fn(take Int, take Int) -> Int) -> Int {
+    undo(table[hi], table[lo])
+}
+
+/// Whether, for every range `[lo, hi)` of `xs`, `range_by` with `undo`
+/// equals folding `op` over the range directly from `identity`.
+fn ranges_agree(in xs: Array[Int], take op: fn(take Int, take Int) -> Int, take undo: fn(take Int, take Int) -> Int, take identity: Int) -> Bool {
+    let table = scan_with(xs, identity, op);
+    let n = std::array::len(xs);
+    var lo = 0;
+    while lo <= n {
+        var direct = identity;
+        var hi = lo;
+        loop {
+            if range_by(table, lo, hi, undo) != direct {
+                return false;
+            }
+            if hi == n {
+                break;
+            }
+            direct = op(direct, xs[hi]);
+            hi = hi + 1;
+        }
+        lo = lo + 1;
+    }
+    true
+}
+
+spec scan_with {
+    when let sums = scan_with([2, 7, 1, 8], 0, plus);
+    then std::array::len(sums) == 5;
+    then sums[0] == 0;
+    then sums[2] == 9;
+    then sums[4] == 18;
+    when let peaks = scan_with([2, 7, 1, 8], 0 - 100, larger);
+    then peaks[1] == 2;
+    then peaks[3] == 7;
+    then peaks[4] == 8;
+    when let bits = scan_with([6, 3, 5], 0, flip);
+    then bits[2] == 5;
+    then bits[3] == 0;
+}
+
+spec "scan_with and range_by on empty and whole ranges" {
+    when let only = scan_with([], 42, plus);
+    then std::array::len(only) == 1;
+    then only[0] == 42;
+    when let sums = scan_with([2, 7, 1, 8], 0, plus);
+    then range_by(sums, 2, 2, minus) == 0;
+    then range_by(sums, 0, 0, minus) == 0;
+    then range_by(sums, 0, 4, minus) == 18;
+    then range_by(sums, 1, 3, minus) == 8;
+    when let bits = scan_with([6, 3, 5], 0, flip);
+    then range_by(bits, 1, 1, flip) == 0;
+    then range_by(bits, 0, 3, flip) == 0;
+    then range_by(bits, 1, 3, flip) == 6;
+    then ranges_agree([2, 7, 1, 8, 0 - 4], plus, minus, 0);
+    then ranges_agree([6, 3, 5, 12, 9], flip, flip, 0);
+}
+
+spec plus {
+    then plus(3, 4) == 7;
+}
+
+spec minus {
+    then minus(plus(10, 5), 10) == 5;
+}
+
+spec flip {
+    then flip(12, 10) == 6;
+    then flip(flip(12, 10), 10) == 12;
+}
+
+spec larger {
+    then larger(3, 9) == 9;
+    then larger(0 - 1, 0 - 7) == 0 - 1;
+}
+
+spec range_by {
+    when let t = scan_with([5, 5, 5], 0, plus);
+    then range_by(t, 0, 2, minus) == 10;
+}
+
+spec ranges_agree {
+    then ranges_agree([], plus, minus, 0);
+    then ranges_agree([1], flip, flip, 0);
+}
+
+/// Exits with the sum of the middle two of `[2, 7, 1, 8]` read from a
+/// `plus` scan with `minus`, 7 + 1 = 8.
+fn main() -> Int {
+    let sums = scan_with([2, 7, 1, 8], 0, plus);
+    range_by(sums, 1, 3, minus)
+}

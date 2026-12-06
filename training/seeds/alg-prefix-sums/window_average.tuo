@@ -1,0 +1,150 @@
+module app;
+
+/// The `n + 1` prefix sums of the readings `xs`, starting from 0.0.
+fn float_prefix(in xs: Array[Float]) -> Array[Float] {
+    let n = std::array::len(xs);
+    var prefix = std::array::filled(n + 1, 0.0);
+    var i = 0;
+    while i < n {
+        prefix[i + 1] = prefix[i] + xs[i];
+        i = i + 1;
+    }
+    prefix
+}
+
+/// The sum of `xs[lo..hi)` from its prefix sums: 0.0 for an empty range.
+fn float_range_sum(in prefix: Array[Float], take lo: Int, take hi: Int) -> Float {
+    prefix[hi] - prefix[lo]
+}
+
+/// The mean of every window of `k` consecutive readings, in order: the
+/// `n - k + 1` values `sum(xs[i..i + k)) / k`. Empty when `k < 1` or
+/// `k > n`. Time O(n) whatever `k` is. Loop invariant: before window `i`,
+/// `out` holds the means of the windows starting at 0 to `i - 1`.
+fn window_averages(in xs: Array[Float], take k: Int) -> Array[Float] {
+    let n = std::array::len(xs);
+    var out: Array[Float] = [];
+    if k < 1 || k > n {
+        return out;
+    }
+    let prefix = float_prefix(xs);
+    let width = k as Float;
+    var i = 0;
+    while i + k <= n {
+        std::array::push(out, float_range_sum(prefix, i, i + k) / width);
+        i = i + 1;
+    }
+    out
+}
+
+/// The mean of `xs[start..start + k)` by adding the readings one at a
+/// time: the oracle for one window.
+fn window_direct(in xs: Array[Float], take start: Int, take k: Int) -> Float {
+    var total = 0.0;
+    var j = start;
+    while j < start + k {
+        total = total + xs[j];
+        j = j + 1;
+    }
+    total / (k as Float)
+}
+
+/// Whether every window mean from `window_averages` equals the direct
+/// mean, and every range sum `[lo, hi)` equals a direct sum.
+fn windows_agree(in xs: Array[Float], take k: Int) -> Bool {
+    let means = window_averages(xs, k);
+    var i = 0;
+    while i < std::array::len(means) {
+        if means[i] != window_direct(xs, i, k) {
+            return false;
+        }
+        i = i + 1;
+    }
+    let prefix = float_prefix(xs);
+    let n = std::array::len(xs);
+    var lo = 0;
+    while lo <= n {
+        var hi = lo;
+        var direct = 0.0;
+        while hi <= n {
+            if float_range_sum(prefix, lo, hi) != direct {
+                return false;
+            }
+            if hi < n {
+                direct = direct + xs[hi];
+            }
+            hi = hi + 1;
+        }
+        lo = lo + 1;
+    }
+    true
+}
+
+spec window_averages {
+    when let means = window_averages([1.5, 2.5, 4.0, 6.0, 0.5], 2);
+    then std::array::len(means) == 4;
+    then means[0] == 2.0;
+    then means[1] == 3.25;
+    then means[2] == 5.0;
+    then means[3] == 3.25;
+    when let fours = window_averages([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 4);
+    then std::array::len(fours) == 3;
+    then fours[0] == 2.5;
+    then fours[2] == 4.5;
+}
+
+spec "window_averages on boundary windows" {
+    then std::array::len(window_averages([1.0, 2.0], 0)) == 0;
+    then std::array::len(window_averages([1.0, 2.0], 0 - 3)) == 0;
+    then std::array::len(window_averages([1.0, 2.0], 3)) == 0;
+    then std::array::len(window_averages([], 1)) == 0;
+    when let whole = window_averages([1.0, 2.0, 4.5], 3);
+    then std::array::len(whole) == 1;
+    then whole[0] == 2.5;
+    when let ones = window_averages([0.25, 0.0 - 0.75], 1);
+    then ones[0] == 0.25;
+    then ones[1] == 0.0 - 0.75;
+}
+
+spec "window means and range sums agree with direct sums" {
+    then windows_agree([1.5, 2.5, 4.0, 6.0, 0.5], 2);
+    then windows_agree([0.5, 0.0 - 1.25, 3.0, 8.0], 3);
+    then windows_agree([2.0, 2.0, 2.0], 1);
+}
+
+spec float_prefix {
+    when let p = float_prefix([0.5, 1.5, 2.0]);
+    then std::array::len(p) == 4;
+    then p[0] == 0.0;
+    then p[2] == 2.0;
+    then p[3] == 4.0;
+    then std::array::len(float_prefix([])) == 1;
+}
+
+spec float_range_sum {
+    when let p = float_prefix([0.5, 1.5, 2.0, 0.25]);
+    then float_range_sum(p, 1, 3) == 3.5;
+    then float_range_sum(p, 2, 2) == 0.0;
+    then float_range_sum(p, 0, 4) == 4.25;
+}
+
+spec window_direct {
+    then window_direct([1.0, 3.0, 8.0], 1, 2) == 5.5;
+    then window_direct([1.0, 3.0, 8.0], 0, 3) == 4.0;
+}
+
+spec windows_agree {
+    then windows_agree([], 1);
+    then windows_agree([4.0], 1);
+}
+
+/// Exits with the best two-reading average of
+/// `[1.5, 2.5, 4.0, 6.0, 0.5]`, (4.0 + 6.0) / 2 = 5.0, as the integer 5.
+fn main() -> Int {
+    let means = window_averages([1.5, 2.5, 4.0, 6.0, 0.5], 2);
+    var best = means[0];
+    for m in means {
+        best = std::math::fmax(best, m);
+    }
+    best as Int
+}

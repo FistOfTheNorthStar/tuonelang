@@ -1,0 +1,24 @@
+task = """
+Answer rectangle-sum queries on a grid with two-dimensional prefix sums. \
+The grid is a flat row-major `Array[Int]` of `rows * cols` cells. \
+`prefix_2d(in grid: Array[Int], take rows: Int, take cols: Int) -> Array[Int]` \
+builds a `(rows + 1) * (cols + 1)` table whose zero first row and column \
+remove every edge case; a 0 x 0 grid gives `[0]`. \
+`rect_sum(in table: Array[Int], take cols: Int, take r0: Int, take c0: Int, take r1: Int, take c1: Int) -> Int` \
+returns the sum over rows `[r0, r1)` and columns `[c0, c1)` in O(1), 0 \
+for an empty rectangle (`r0 == r1` or `c0 == c1`). It does not validate \
+its corners: callers keep `r0 <= r1 <= rows` and `c0 <= c1 <= cols`. Also \
+write the brute-force \
+`rect_direct(in grid: Array[Int], take cols: Int, take r0: Int, take c0: Int, take r1: Int, take c1: Int) -> Int` \
+and `every_rectangle_agrees(in grid: Array[Int], take rows: Int, take cols: Int) -> Bool`. \
+`main` sums the centre 2 x 2 block of the grid \
+`3 0 1 4 / 5 6 3 2 / 1 2 0 1 / 4 1 0 1` and exits with 11."""
+notes = """
+The grid and its table are each one flat `Array[Int]` indexed by \
+`r * width + c`; an index may be any `Int` expression, with no cast. A \
+flat layout has no row bounds of its own, so a column past `cols` would \
+silently read the next row: `rect_sum` takes `cols` to know the stride \
+and its task makes the corner range the caller's contract."""
+run_exit = 11
+tier = "executable"
+difficulty = 3
