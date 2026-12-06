@@ -1,0 +1,116 @@
+module app;
+
+/// The eight values of `batch` in ascending order, by insertion sort on a
+/// local copy; the fixed length means there is no empty case to handle.
+///
+/// Running time: at most 28 comparisons and 28 moves (8 * 7 / 2), the
+/// reverse-ordered worst case; seven comparisons when already sorted. Loop
+/// invariant: when `pass` starts, `out[0..pass]` is sorted and holds the
+/// first `pass` values of `batch`.
+fn sort_eight(take batch: [Int; 8]) -> [Int; 8] {
+    var out = batch;
+    var pass = 1;
+    while pass < 8 {
+        let moving = out[pass];
+        var at = pass - 1;
+        while at >= 0 && out[at] > moving {
+            out[at + 1] = out[at];
+            at = at - 1;
+        }
+        out[at + 1] = moving;
+        pass = pass + 1;
+    }
+    out
+}
+
+/// The number of slots of `batch` holding `wanted`.
+fn tally(in batch: [Int; 8], take wanted: Int) -> Int {
+    var n = 0;
+    for v in batch {
+        if v == wanted {
+            n = n + 1;
+        }
+    }
+    n
+}
+
+/// The sum of the eight values.
+fn total(in batch: [Int; 8]) -> Int {
+    var acc = 0;
+    for v in batch {
+        acc = acc + v;
+    }
+    acc
+}
+
+/// How many adjacent pairs of `batch` are out of ascending order; zero
+/// exactly when the batch is sorted.
+fn descents(in batch: [Int; 8]) -> Int {
+    var count = 0;
+    var k = 0;
+    while k < 7 {
+        if batch[k] > batch[k + 1] {
+            count = count + 1;
+        }
+        k = k + 1;
+    }
+    count
+}
+
+spec sort_eight {
+    when let input: [Int; 8] = [31, 4, 15, 9, 26, 5, 3, 5];
+    when let out = sort_eight(input);
+    then descents(out) == 0;
+    then total(out) == total(input);
+    then tally(out, 5) == 2;
+    then tally(out, 31) == 1;
+    then tally(out, 3) == 1;
+    then out[0] == 3;
+    then out[1] == 4;
+    then out[7] == 31;
+    when let mixed = sort_eight([0, -2, 8, -2, 1, 0, 6, -9]);
+    then mixed[0] == -9;
+    then mixed[1] == -2;
+    then mixed[7] == 8;
+    then tally(mixed, 0) == 2;
+}
+
+spec "sort_eight boundaries" {
+    when let ready = sort_eight([1, 2, 3, 4, 5, 6, 7, 8]);
+    then ready[0] == 1;
+    then ready[7] == 8;
+    then descents(ready) == 0;
+    when let backwards = sort_eight([8, 7, 6, 5, 4, 3, 2, 1]);
+    then backwards[0] == 1;
+    then backwards[3] == 4;
+    then backwards[7] == 8;
+    then total(backwards) == 36;
+    when let flat = sort_eight([6, 6, 6, 6, 6, 6, 6, 6]);
+    then tally(flat, 6) == 8;
+    then descents(flat) == 0;
+}
+
+spec tally {
+    then tally([1, 1, 2, 3, 1, 0, 0, 9], 1) == 3;
+    then tally([1, 1, 2, 3, 1, 0, 0, 9], 4) == 0;
+}
+
+spec total {
+    then total([1, 2, 3, 4, 5, 6, 7, 8]) == 36;
+}
+
+spec descents {
+    then descents([1, 2, 3, 4, 5, 6, 7, 8]) == 0;
+    then descents([2, 1, 4, 3, 6, 5, 8, 7]) == 4;
+}
+
+/// Sorts a scrambled batch and exits with its median pair's sum,
+/// `out[3] + out[4]` = 5 + 9 = 14.
+fn main() -> Int {
+    let out = sort_eight([31, 4, 15, 9, 26, 5, 3, 5]);
+    out[3] + out[4]
+}
+
+spec main {
+    then main() == 14;
+}

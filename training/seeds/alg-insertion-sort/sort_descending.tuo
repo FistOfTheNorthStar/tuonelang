@@ -1,0 +1,101 @@
+module app;
+
+/// Rearranges `scores` in place so the largest comes first, by insertion
+/// sort with a moving hole: the hole starts where the new value was and
+/// walks left while the value to its left is smaller.
+///
+/// Running time: O(n^2) when the input is ascending, which is the worst
+/// case for this order, and O(n) when it is already descending. Loop
+/// invariant: when `next` is reached, `scores[0..next]` is non-increasing
+/// and is a rearrangement of the original first `next` scores.
+fn sort_descending(mut scores: Array[Int]) -> () {
+    let n = std::array::len(scores);
+    var next = 1;
+    while next < n {
+        let value = scores[next];
+        var hole = next;
+        while hole > 0 && scores[hole - 1] < value {
+            scores[hole] = scores[hole - 1];
+            hole = hole - 1;
+        }
+        scores[hole] = value;
+        next = next + 1;
+    }
+}
+
+/// Whether no element of `scores` is smaller than the element after it.
+fn non_increasing(in scores: Array[Int]) -> Bool {
+    var k = 0;
+    var ok = true;
+    while ok && k + 1 < std::array::len(scores) {
+        ok = scores[k] >= scores[k + 1];
+        k = k + 1;
+    }
+    ok
+}
+
+/// The number of times `target` appears in `scores`.
+fn frequency(in scores: Array[Int], take target: Int) -> Int {
+    var hits = 0;
+    var k = 0;
+    while k < std::array::len(scores) {
+        if scores[k] == target {
+            hits = hits + 1;
+        }
+        k = k + 1;
+    }
+    hits
+}
+
+spec sort_descending {
+    when var scores: Array[Int] = [70, 95, 70, 40, 88, 100];
+    when sort_descending(scores);
+    then non_increasing(scores);
+    then std::array::len(scores) == 6;
+    then std::collections::sum(scores) == 463;
+    then frequency(scores, 70) == 2;
+    then frequency(scores, 100) == 1;
+    then frequency(scores, 40) == 1;
+    then scores[0] == 100;
+    then scores[1] == 95;
+    then scores[5] == 40;
+    when let oracle = std::collections::sorted_descending([3, -8, 12, 0, 3]);
+    when var mixed: Array[Int] = [3, -8, 12, 0, 3];
+    when sort_descending(mixed);
+    then mixed[0] == oracle[0];
+    then mixed[2] == oracle[2];
+    then mixed[4] == oracle[4];
+}
+
+spec "sort_descending boundaries" {
+    when var nothing: Array[Int] = [];
+    when sort_descending(nothing);
+    then std::array::len(nothing) == 0;
+    when var lone: Array[Int] = [-4];
+    when sort_descending(lone);
+    then lone[0] == -4;
+    when var ascending: Array[Int] = [1, 2, 3, 4, 5];
+    when sort_descending(ascending);
+    then ascending[0] == 5;
+    then ascending[4] == 1;
+    then std::collections::sum(ascending) == 15;
+    when var already: Array[Int] = [9, 6, 3];
+    when sort_descending(already);
+    then already[0] == 9;
+    then already[2] == 3;
+    when var flat: Array[Int] = [2, 2, 2, 2];
+    when sort_descending(flat);
+    then frequency(flat, 2) == 4;
+    then non_increasing(flat);
+}
+
+spec non_increasing {
+    then non_increasing([5, 5, 1]);
+    then !non_increasing([1, 5]);
+    then non_increasing([]);
+}
+
+spec frequency {
+    then frequency([4, 1, 4], 4) == 2;
+    then frequency([4, 1, 4], 7) == 0;
+}

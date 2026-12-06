@@ -1,0 +1,127 @@
+module app;
+
+/// Whether `xs[0..k]` is in ascending order: the insertion sort loop
+/// invariant at the top of pass `k`. Any `k` past the end is clamped.
+fn prefix_sorted(in xs: Array[Int], take k: Int) -> Bool {
+    let end = std::core::min(k, std::array::len(xs));
+    var p = 1;
+    while p < end {
+        if xs[p - 1] > xs[p] {
+            return false;
+        }
+        p = p + 1;
+    }
+    true
+}
+
+/// How many times `v` appears in `xs`.
+fn appearances(in xs: Array[Int], take v: Int) -> Int {
+    var a = 0;
+    for x in xs {
+        if x == v {
+            a = a + 1;
+        }
+    }
+    a
+}
+
+/// Whether `a` and `b` hold the same values with the same multiplicities:
+/// equal lengths, and every value of `a` appears as often in `b`.
+fn same_multiset(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    for v in a {
+        if appearances(a, v) != appearances(b, v) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Insertion sort that checks itself: it sorts `xs` ascending in place,
+/// tests the loop invariant with `prefix_sorted` before every pass and the
+/// postcondition (sorted, and `same_multiset` with a copy of the input)
+/// at the end, and returns whether every check held.
+///
+/// Running time: O(n^2) for the sort, plus O(n^2) for the invariant checks
+/// and the multiset comparison. Loop invariant: at the top of pass `i`,
+/// `xs[0..i]` is ascending, which `prefix_sorted(xs, i)` confirms.
+fn checked_sort(mut xs: Array[Int]) -> Bool {
+    var original: Array[Int] = [];
+    for x in xs {
+        std::array::push(original, x);
+    }
+    var held = true;
+    var i = 1;
+    while i < std::array::len(xs) {
+        held = held && prefix_sorted(xs, i);
+        let key = xs[i];
+        var j = i - 1;
+        while j >= 0 && xs[j] > key {
+            xs[j + 1] = xs[j];
+            j = j - 1;
+        }
+        xs[j + 1] = key;
+        i = i + 1;
+    }
+    held && prefix_sorted(xs, std::array::len(xs)) && same_multiset(original, xs)
+}
+
+spec checked_sort {
+    when var xs: Array[Int] = [10, -4, 7, 10, 3, 0, 7];
+    when let held = checked_sort(xs);
+    then held;
+    then prefix_sorted(xs, 7);
+    then std::array::len(xs) == 7;
+    then std::collections::sum(xs) == 33;
+    then appearances(xs, 10) == 2;
+    then appearances(xs, 7) == 2;
+    then appearances(xs, -4) == 1;
+    then xs[0] == -4;
+    then xs[6] == 10;
+}
+
+spec "checked_sort boundaries" {
+    when var empty: Array[Int] = [];
+    when let e = checked_sort(empty);
+    then e;
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [1];
+    when let o = checked_sort(one);
+    then o;
+    then one[0] == 1;
+    when var up: Array[Int] = [1, 2, 3];
+    when let u = checked_sort(up);
+    then u;
+    then up[2] == 3;
+    when var down: Array[Int] = [3, 2, 1];
+    when let d = checked_sort(down);
+    then d;
+    then down[0] == 1;
+    then down[2] == 3;
+    when var same: Array[Int] = [2, 2, 2];
+    when let s = checked_sort(same);
+    then s;
+    then appearances(same, 2) == 3;
+}
+
+spec prefix_sorted {
+    then prefix_sorted([1, 3, 2], 2);
+    then !prefix_sorted([1, 3, 2], 3);
+    then prefix_sorted([1, 3, 2], 0);
+    then !prefix_sorted([1, 3, 2], 9);
+    then prefix_sorted([], 4);
+}
+
+spec appearances {
+    then appearances([5, 5, 1], 5) == 2;
+    then appearances([5, 5, 1], 2) == 0;
+}
+
+spec same_multiset {
+    then same_multiset([1, 2, 2], [2, 1, 2]);
+    then !same_multiset([1, 2, 2], [1, 1, 2]);
+    then !same_multiset([1, 2], [1, 2, 2]);
+    then same_multiset([], []);
+}

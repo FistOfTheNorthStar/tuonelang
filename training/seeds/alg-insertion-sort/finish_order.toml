@@ -1,0 +1,21 @@
+task = """
+A race organiser has two lists in registration order: each runner's \
+finishing time in seconds and their bib number, at the same position. \
+Write `finish_order(mut times: Array[Int], mut bibs: Array[Int]) -> Bool`, \
+which rearranges both lists together into finishing order, fastest \
+first, by letting each runner step back past every slower runner before \
+them, the way insertion sort works; runners with the same time stay in \
+registration order. If the lists have different lengths, return false \
+and leave them alone; otherwise return true (also for no runners). Then \
+`bib_in_place(in bibs: Array[Int], take place: Int) -> Int` gives the \
+bib in a 1-based place, or -1 if there is no such place, and \
+`finishers_at(in times: Array[Int], take time: Int) -> Int` counts \
+runners with a time. `main` exits with the third-place bib, 15."""
+notes = """
+There are no tuples, so a time and its bib travel in two parallel arrays, \
+each borrowed `mut`, and every shift writes both. A function may take \
+two `mut` parameters as long as the caller passes two different arrays; \
+passing the same array twice is O0005, two exclusive borrows of one place."""
+run_exit = 15
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,23 @@
+task = """
+Sort a linked list held in an index arena by relinking its nodes, \
+insertion-sort style. `struct Arena { values: Array[Int], links: \
+Array[Int], first: Int }` stores node `k`'s value in `values[k]` and its \
+successor in `links[k]`, with -1 for "none" in both `links` and `first`. \
+`arena_of(in xs: Array[Int]) -> Arena` chains the nodes in index order. \
+`relink_sorted(mut arena: Arena) -> ()` moves nodes one by one from the \
+input chain into an ascending chain, after the last node whose value is \
+not greater, and never changes `values`; an empty list stays empty. \
+`walk_nodes(in arena: Arena) -> Array[Int]` and \
+`walk_values(in arena: Arena) -> Array[Int]` read the chain in order, \
+and `tally_of(in xs: Array[Int], take v: Int) -> Int` counts. `main` \
+exits with the first node number times ten plus the last, 42, for \
+`[6, 2, 8, 2, -1, 6]`."""
+notes = """
+An index arena replaces pointers with `Int` slots, so the list lives in \
+two plain `Array[Int]` fields and `arena.links[node] = sorted` is an \
+ordinary indexed write through the `mut` parameter, a field path being \
+an assignable place. Node numbers double as the payload that makes \
+stability visible: equal values must come out in node order."""
+run_exit = 42
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,22 @@
+task = """
+Do insertion sort on a linked list of boxed cells instead of an array. \
+With `struct Link { value: Int, next: Option[Box[Link]] }`, write \
+`splice(take list: Option[Box[Link]], take value: Int) -> Option[Box[Link]]`, \
+which inserts `value` into an ascending list after every cell not greater \
+than it, and `sort_linked(in values: Array[Int]) -> Option[Box[Link]]`, \
+which splices each value into an initially empty list (no values gives \
+`None`). Read the list back with \
+`drain_into(in list: Option[Box[Link]], mut out: Array[Int]) -> ()` and \
+`to_array(in list: Option[Box[Link]]) -> Array[Int]`, and count with \
+`amount_of(in xs: Array[Int], take v: Int) -> Int`. `main` sorts \
+`[7, 3, 9, 3, -5, 0]` and exits with the last value times ten plus the \
+first, 85."""
+notes = """
+A recursive struct holds itself behind a `Box`, here inside an `Option`. \
+`splice` takes the list by value, so `std::boxed::into` moves the cell \
+out and a `let Link { value: head, next } = ...` pattern splits it \
+first: moving the whole cell on one branch and only its `next` on the \
+other is O0008, since tuonelang never inserts hidden drop flags."""
+run_exit = 85
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,17 @@
+task = """
+Write insertion sort with recursion in place of both loops. \
+`place(mut xs: Array[Int], take key: Int, take hole: Int) -> ()` puts \
+`key` into the ascending run `xs[0..hole]`, shifting larger values right \
+and recursing on `hole - 1`. `sort_first(mut xs: Array[Int], take n: Int) -> ()` \
+sorts only the first `n` elements: for `n <= 1` it does nothing, \
+otherwise it sorts the first `n - 1` and then places element `n - 1`. \
+`recursive_insertion_sort(mut xs: Array[Int]) -> ()` sorts the whole \
+array ascending; an empty array is left unchanged. Include \
+`count_in(in xs: Array[Int], take v: Int) -> Int` for the specs."""
+notes = """
+A `mut` parameter is passed on with no extra marker: `place(xs, key, hole - 1)` \
+lends the same array onward. `place(xs, xs[n - 1], n - 1)` is accepted \
+because `xs[n - 1]` is an `Int` copied out before the call takes the \
+array mutably. A bare `return;` leaves a `-> ()` function early."""
+tier = "executable"
+difficulty = 3

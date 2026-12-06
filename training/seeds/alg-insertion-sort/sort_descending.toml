@@ -1,0 +1,14 @@
+task = """
+Rank a list of scores from highest to lowest using insertion sort in \
+place: `sort_descending(mut scores: Array[Int]) -> ()`. Equal scores stay \
+together, and an empty or single-score list is unchanged. Provide \
+`non_increasing(in scores: Array[Int]) -> Bool` to test the order and \
+`frequency(in scores: Array[Int], take target: Int) -> Int` to count a \
+value, so the specs can show the output is a rearrangement of the input."""
+notes = """
+Here the shift loop tracks the hole rather than the element left of it: \
+`hole` stays an `Int` in `0..=next` and the guard `hole > 0` is checked \
+before `scores[hole - 1]` is read, because `&&` short-circuits. Only the \
+comparison flips for descending order: `<` instead of `>`."""
+tier = "executable"
+difficulty = 2

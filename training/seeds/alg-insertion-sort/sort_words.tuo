@@ -1,0 +1,140 @@
+module app;
+
+/// Whether `a` sorts strictly before `b` byte by byte: the first differing
+/// byte decides, and when one is a prefix of the other the shorter comes
+/// first.
+fn byte_less(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var k = 0;
+    while k < la && k < lb {
+        let x = std::str::byte_at(a, k);
+        let y = std::str::byte_at(b, k);
+        if x != y {
+            return x < y;
+        }
+        k = k + 1;
+    }
+    la < lb
+}
+
+/// Sorts `words` into byte-wise ascending order in place with insertion
+/// sort. The elements own their bytes, so they are read with
+/// `std::array::get` and written with `std::array::set`.
+///
+/// Running time: O(n^2) string comparisons, each O(length of the shorter
+/// word). Loop invariant: at the top of the outer loop, `words[0..i]` is in
+/// byte-wise order and holds the first `i` words of the input.
+fn sort_words(mut words: Array[String]) -> () {
+    var i = 1;
+    while i < std::array::len(words) {
+        let word = std::array::get(words, i);
+        var j = i - 1;
+        while j >= 0 && byte_less(std::string::as_str(word), std::string::as_str(std::array::get(words, j))) {
+            std::array::set(words, j + 1, std::array::get(words, j));
+            j = j - 1;
+        }
+        std::array::set(words, j + 1, word);
+        i = i + 1;
+    }
+}
+
+/// The number of entries of `words` equal to `w`.
+fn word_count(in words: Array[String], in w: Str) -> Int {
+    var n = 0;
+    for s in words {
+        if std::string::as_str(s) == w {
+            n = n + 1;
+        }
+    }
+    n
+}
+
+/// The total number of bytes across all of `words`.
+fn byte_total(in words: Array[String]) -> Int {
+    var total = 0;
+    for s in words {
+        total = total + std::string::len(s);
+    }
+    total
+}
+
+/// A copy of the word at position `k`.
+fn word_at(in words: Array[String], take k: Int) -> String {
+    std::array::get(words, k)
+}
+
+spec sort_words {
+    when var words: Array[String] = [std::string::from_str("pear"), std::string::from_str("apple"), std::string::from_str("Zebra"), std::string::from_str("app"), std::string::from_str("pear")];
+    when sort_words(words);
+    then std::array::len(words) == 5;
+    then byte_total(words) == 21;
+    then word_count(words, "pear") == 2;
+    then word_count(words, "apple") == 1;
+    then word_count(words, "Zebra") == 1;
+    then std::string::as_str(word_at(words, 0)) == "Zebra";
+    then std::string::as_str(word_at(words, 1)) == "app";
+    then std::string::as_str(word_at(words, 2)) == "apple";
+    then std::string::as_str(word_at(words, 3)) == "pear";
+    then std::string::as_str(word_at(words, 4)) == "pear";
+}
+
+spec "sort_words boundaries" {
+    when var empty: Array[String] = [];
+    when sort_words(empty);
+    then std::array::len(empty) == 0;
+    when var lone: Array[String] = [std::string::from_str("solo")];
+    when sort_words(lone);
+    then std::string::as_str(word_at(lone, 0)) == "solo";
+    when var sorted: Array[String] = [std::string::from_str("a"), std::string::from_str("b"), std::string::from_str("c")];
+    when sort_words(sorted);
+    then std::string::as_str(word_at(sorted, 0)) == "a";
+    then std::string::as_str(word_at(sorted, 2)) == "c";
+    when var backwards: Array[String] = [std::string::from_str("cc"), std::string::from_str("bb"), std::string::from_str("aa")];
+    when sort_words(backwards);
+    then std::string::as_str(word_at(backwards, 0)) == "aa";
+    then std::string::as_str(word_at(backwards, 1)) == "bb";
+    then std::string::as_str(word_at(backwards, 2)) == "cc";
+    when var same: Array[String] = [std::string::from_str("x"), std::string::from_str("x")];
+    when sort_words(same);
+    then word_count(same, "x") == 2;
+    then byte_total(same) == 2;
+}
+
+spec byte_less {
+    then byte_less("abc", "abd");
+    then !byte_less("abd", "abc");
+    then byte_less("ab", "abc");
+    then !byte_less("abc", "ab");
+    then !byte_less("same", "same");
+    then byte_less("Z", "a");
+    then byte_less("", "a");
+}
+
+spec word_count {
+    when let ws: Array[String] = [std::string::from_str("a"), std::string::from_str("b"), std::string::from_str("a")];
+    then word_count(ws, "a") == 2;
+    then word_count(ws, "c") == 0;
+}
+
+spec byte_total {
+    when let ws: Array[String] = [std::string::from_str("ab"), std::string::from_str("")];
+    then byte_total(ws) == 2;
+}
+
+spec word_at {
+    when let ws: Array[String] = [std::string::from_str("q"), std::string::from_str("r")];
+    then std::string::as_str(word_at(ws, 1)) == "r";
+}
+
+/// Sorts five words and exits with the first byte of the first word, 'Z',
+/// which is 90: capitals come before lower case byte-wise.
+fn main() -> Int {
+    var words: Array[String] = [std::string::from_str("pear"), std::string::from_str("apple"), std::string::from_str("Zebra"), std::string::from_str("app")];
+    sort_words(words);
+    std::string::byte_at(std::array::get(words, 0), 0)
+}
+
+spec main {
+    then main() == 90;
+}
