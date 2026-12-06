@@ -1,0 +1,20 @@
+task = """
+Write a complete program in which selection sort checks its own loop \
+invariant. Write `settled_prefix(in xs: Array[Int], take i: Int) -> Bool`, \
+true when `xs[0..i]` is ascending and none of its values exceeds any \
+value of `xs[i..]` (trivially true for `i` of 0), and \
+`audited_sort(mut xs: Array[Int]) -> Bool`, which sorts ascending in \
+place with the minimum scan written inline, calls `settled_prefix` \
+before every pass and once at the end with `i = n`, and returns whether \
+it held every time. An empty array sorts trivially and returns true. \
+`main` sorts the twelve values 12, 7, 3, 11, 1, 9, 4, 10, 2, 8, 6, 5 and \
+exits 1 when the audit passed and the ends are 1 and 12, else 0."""
+notes = """
+A spec binds the `Bool` with `when let held = audited_sort(xs);` before \
+asserting it: the sort has to happen in a `when` step for the later \
+`then` lines to see the sorted array. Because the prefix is ascending, \
+`settled_prefix` only compares its last value with the suffix, so the \
+check stays O(n)."""
+run_exit = 1
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,22 @@
+task = """
+Write a complete program that sorts a growable array of integers \
+ascending in place with selection sort. Write \
+`index_of_min_from(in xs: Array[Int], take start: Int) -> Int`, the \
+position of the smallest value at or after `start` (the earliest on a \
+tie, and `start` itself when nothing follows it), and \
+`selection_sort(mut xs: Array[Int]) -> ()`, which swaps that minimum to \
+the front of the unsorted suffix once per pass. An empty or one-element \
+array is left as it is. Add the spec helpers \
+`is_ascending(in xs: Array[Int]) -> Bool` and \
+`occurrences(in xs: Array[Int], take value: Int) -> Int`. `main` sorts \
+7, 3, 9, 1, 8, 2, 6, 4 and exits with the smallest value times ten plus \
+the largest, 19."""
+notes = """
+An indexed write `xs[i] = v` works on a `mut` array parameter because \
+`Int` is `Copy`, so the swap is three plain assignments through a `let` \
+temporary. A spec cannot compare two arrays with `==`, so sortedness and \
+the multiset are pinned through `Bool` and `Int` helpers and single \
+elements."""
+run_exit = 19
+tier = "executable"
+difficulty = 2

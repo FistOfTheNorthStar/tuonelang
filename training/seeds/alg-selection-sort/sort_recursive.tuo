@@ -1,0 +1,99 @@
+module app;
+
+/// The position of the smallest value among `xs[best]` and `xs[j..]`,
+/// keeping `best` on a tie; one recursive call per element scanned.
+fn min_index_rec(in xs: Array[Int], take best: Int, take j: Int) -> Int {
+    if j >= std::array::len(xs) {
+        return best;
+    }
+    if xs[j] < xs[best] {
+        return min_index_rec(xs, j, j + 1);
+    }
+    min_index_rec(xs, best, j + 1)
+}
+
+/// Sorts `xs[start..]` ascending in place: swaps the suffix's minimum to
+/// `start`, then sorts the shorter suffix after it.
+fn sort_from(mut xs: Array[Int], take start: Int) -> () {
+    if start + 1 >= std::array::len(xs) {
+        return;
+    }
+    let m = min_index_rec(xs, start, start + 1);
+    let held = xs[start];
+    xs[start] = xs[m];
+    xs[m] = held;
+    sort_from(xs, start + 1);
+}
+
+/// Sorts `xs` ascending in place with selection sort written as
+/// recursion instead of loops: both the minimum scan and the passes
+/// recurse, so the depth is O(n) and the time O(n^2). Invariant: when
+/// `sort_from(xs, start)` is called, `xs[0..start]` holds the `start`
+/// smallest values in order.
+fn sort_recursive(mut xs: Array[Int]) -> () {
+    sort_from(xs, 0);
+}
+
+/// True when `xs[i..]` never decreases, checked recursively.
+fn ordered_from(in xs: Array[Int], take i: Int) -> Bool {
+    if i + 1 >= std::array::len(xs) {
+        return true;
+    }
+    xs[i] <= xs[i + 1] && ordered_from(xs, i + 1)
+}
+
+spec sort_recursive {
+    when var xs: Array[Int] = [31, 4, 15, 9, 26, 5];
+    when sort_recursive(xs);
+    then ordered_from(xs, 0);
+    then xs[0] == 4;
+    then xs[1] == 5;
+    then xs[2] == 9;
+    then xs[3] == 15;
+    then xs[4] == 26;
+    then xs[5] == 31;
+}
+
+spec "sort_recursive on boundary inputs" {
+    when var empty: Array[Int] = [];
+    when sort_recursive(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [1];
+    when sort_recursive(one);
+    then one[0] == 1;
+    when var twice: Array[Int] = [8, 3, 8, 3];
+    when sort_recursive(twice);
+    then twice[0] == 3;
+    then twice[1] == 3;
+    then twice[2] == 8;
+    then twice[3] == 8;
+    when var down: Array[Int] = [5, 4, 3, 2, 1];
+    when sort_recursive(down);
+    then ordered_from(down, 0);
+    then down[0] == 1;
+    then down[1] == 2;
+    then down[2] == 3;
+    then down[3] == 4;
+    then down[4] == 5;
+}
+
+spec min_index_rec {
+    then min_index_rec([6, 2, 9, 2], 0, 1) == 1;
+    then min_index_rec([6, 2, 9, 0], 2, 3) == 3;
+    then min_index_rec([6], 0, 1) == 0;
+}
+
+spec sort_from {
+    when var xs: Array[Int] = [9, 3, 2, 1];
+    when sort_from(xs, 2);
+    then xs[0] == 9;
+    then xs[1] == 3;
+    then xs[2] == 1;
+    then xs[3] == 2;
+}
+
+spec ordered_from {
+    then ordered_from([], 0);
+    then ordered_from([3, 1, 2], 1);
+    then !ordered_from([3, 1, 2], 0);
+}

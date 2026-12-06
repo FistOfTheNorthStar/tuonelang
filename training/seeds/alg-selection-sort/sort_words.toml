@@ -1,0 +1,19 @@
+task = """
+Write a complete program that sorts an array of string literals with \
+selection sort under byte-wise comparison. Write \
+`bytes_before(in a: Str, in b: Str) -> Bool`, true when `a` orders \
+strictly before `b` (the first differing byte decides, and a proper \
+prefix comes first, so every uppercase ASCII letter precedes every \
+lowercase one), and `sort_words(mut words: Array[Str]) -> ()`. An empty \
+array, a single word and repeated words are all valid. Spec helper: \
+`words_in_order(in words: Array[Str]) -> Bool`. `main` sorts \"run\", \
+\"check\", \"spec\", \"fmt\", \"build\" and exits with the first byte of \
+the smallest word, 98."""
+notes = """
+There is no `<` on `Str`: `==` is the only string comparison, so \
+ordering is written out with `std::str::len` and `std::str::byte_at`, \
+which returns the byte as an `Int`. A `Str` is a `Copy` view, so words \
+swap through indexed writes exactly like integers."""
+run_exit = 98
+tier = "executable"
+difficulty = 3

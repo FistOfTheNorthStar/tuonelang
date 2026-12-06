@@ -1,0 +1,22 @@
+task = """
+Write a complete program with a hardened selection sort that sorts only \
+a window of an array and reports bad bounds as a `Result` instead of \
+trapping on an out-of-range index. Write \
+`sort_window(mut xs: Array[Int], take lo: Int, take hi: Int) -> Result[Int, Str]`, \
+which sorts `xs[lo..hi]` ascending in place and returns `Ok` with the \
+window's size, and `error_text(in r: Result[Int, Str]) -> Str` (empty for \
+`Ok`). The errors, checked in this order before anything changes, are \
+exactly \"start is negative\", \"end is past the array\" and \"start is \
+after end\". An empty window is `Ok` with 0. `main` sorts the window \
+1..5 of 9, 7, 4, 1, 3, 8, 2 and exits with the first five values as \
+decimal digits modulo 256, 211."""
+notes = """
+An out-of-range index traps and ends the process, so every bound is \
+validated up front and the error travels back as \
+`Err { error: \"...\" }`, a named field rather than a positional \
+payload. A spec reads the outcome as scalars: \
+`std::core::ok_or(r, 0 - 1)` for the count and `error_text(r)` for the \
+message, since `Result` values cannot be compared with `==`."""
+run_exit = 211
+tier = "executable"
+difficulty = 3

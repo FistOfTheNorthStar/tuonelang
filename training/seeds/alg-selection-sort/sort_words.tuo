@@ -1,0 +1,114 @@
+module app;
+
+/// True when `a` sorts strictly before `b` byte by byte: the first
+/// differing byte decides, and a proper prefix comes first.
+fn bytes_before(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var i = 0;
+    while i < la && i < lb {
+        let x = std::str::byte_at(a, i);
+        let y = std::str::byte_at(b, i);
+        if x != y {
+            return x < y;
+        }
+        i = i + 1;
+    }
+    la < lb
+}
+
+/// Sorts `words` into byte-wise ascending order in place with selection
+/// sort, comparing with `bytes_before`. Time O(n^2) comparisons, each up
+/// to the length of the shorter word, and at most n - 1 swaps. Loop
+/// invariant: `words[0..i]` holds the `i` byte-wise smallest words in
+/// order.
+fn sort_words(mut words: Array[Str]) -> () {
+    let n = std::array::len(words);
+    var i = 0;
+    while i + 1 < n {
+        var first = i;
+        var j = i + 1;
+        while j < n {
+            if bytes_before(words[j], words[first]) {
+                first = j;
+            }
+            j = j + 1;
+        }
+        let held = words[i];
+        words[i] = words[first];
+        words[first] = held;
+        i = i + 1;
+    }
+}
+
+/// True when no word sorts byte-wise after the word that follows it.
+fn words_in_order(in words: Array[Str]) -> Bool {
+    var i = 1;
+    while i < std::array::len(words) {
+        if bytes_before(words[i], words[i - 1]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec sort_words {
+    when var fruit: Array[Str] = ["pear", "apple", "fig", "banana"];
+    when sort_words(fruit);
+    then words_in_order(fruit);
+    then fruit[0] == "apple";
+    then fruit[1] == "banana";
+    then fruit[2] == "fig";
+    then fruit[3] == "pear";
+    when var cased: Array[Str] = ["beta", "Zeta", "alpha"];
+    when sort_words(cased);
+    then cased[0] == "Zeta";
+    then cased[1] == "alpha";
+    then cased[2] == "beta";
+}
+
+spec "sort_words on boundary inputs" {
+    when var none: Array[Str] = [];
+    when sort_words(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Str] = ["solo"];
+    when sort_words(one);
+    then one[0] == "solo";
+    when var prefixes: Array[Str] = ["apple", "app", "", "apple"];
+    when sort_words(prefixes);
+    then prefixes[0] == "";
+    then prefixes[1] == "app";
+    then prefixes[2] == "apple";
+    then prefixes[3] == "apple";
+    when var backwards: Array[Str] = ["d", "c", "b", "a"];
+    when sort_words(backwards);
+    then words_in_order(backwards);
+    then backwards[0] == "a";
+    then backwards[1] == "b";
+    then backwards[2] == "c";
+    then backwards[3] == "d";
+}
+
+spec bytes_before {
+    then bytes_before("abc", "abd");
+    then bytes_before("ab", "abc");
+    then !bytes_before("abc", "ab");
+    then !bytes_before("same", "same");
+    then bytes_before("Z", "a");
+    then bytes_before("", "a");
+}
+
+spec words_in_order {
+    then words_in_order([]);
+    then words_in_order(["a", "a", "b"]);
+    then !words_in_order(["b", "a"]);
+}
+
+/// Sorts five command names and exits with the first byte of the
+/// smallest, `b` of "build", 98.
+fn main() -> Int {
+    var commands: Array[Str] = ["run", "check", "spec", "fmt", "build"];
+    sort_words(commands);
+    std::str::byte_at(commands[0], 0)
+}

@@ -1,0 +1,115 @@
+module app;
+
+/// The position of the largest value among `xs[0..end]`, the last one on
+/// a tie, or 0 when `end` is 0.
+fn index_of_max_upto(in xs: Array[Int], take end: Int) -> Int {
+    var best = 0;
+    var j = 1;
+    while j < end {
+        if xs[j] >= xs[best] {
+            best = j;
+        }
+        j = j + 1;
+    }
+    best
+}
+
+/// Sorts `xs` ascending in place by selecting the maximum of the unsorted
+/// prefix and swapping it to that prefix's last slot, so the sorted run
+/// grows from the back. Time O(n^2) comparisons, at most n - 1 swaps.
+/// Loop invariant: `xs[end..n]` holds the `n - end` largest values in
+/// ascending order.
+fn max_to_back(mut xs: Array[Int]) -> () {
+    var end = std::array::len(xs);
+    while end > 1 {
+        let m = index_of_max_upto(xs, end);
+        let last = end - 1;
+        let held = xs[last];
+        xs[last] = xs[m];
+        xs[m] = held;
+        end = end - 1;
+    }
+}
+
+/// The sum of the values, which no reordering changes.
+fn sum_of(in xs: Array[Int]) -> Int {
+    var sum = 0;
+    for x in xs {
+        sum = sum + x;
+    }
+    sum
+}
+
+/// The number of adjacent pairs that are out of ascending order.
+fn descents(in xs: Array[Int]) -> Int {
+    var count = 0;
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i - 1] > xs[i] {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec max_to_back {
+    when var xs: Array[Int] = [12, 4, 30, 8, 19];
+    when max_to_back(xs);
+    then descents(xs) == 0;
+    then sum_of(xs) == 73;
+    then xs[0] == 4;
+    then xs[2] == 12;
+    then xs[4] == 30;
+    when var ys: Array[Int] = [1, 3, 2];
+    when max_to_back(ys);
+    then ys[1] == 2;
+    then ys[2] == 3;
+}
+
+spec "max_to_back on boundary inputs" {
+    when var none: Array[Int] = [];
+    when max_to_back(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Int] = [0 - 5];
+    when max_to_back(one);
+    then one[0] == 0 - 5;
+    when var repeats: Array[Int] = [4, 4, 1, 4, 1];
+    when max_to_back(repeats);
+    then descents(repeats) == 0;
+    then sum_of(repeats) == 14;
+    then repeats[0] == 1;
+    then repeats[1] == 1;
+    then repeats[2] == 4;
+    then repeats[3] == 4;
+    then repeats[4] == 4;
+    when var backwards: Array[Int] = [5, 4, 3, 2, 1, 0];
+    when max_to_back(backwards);
+    then descents(backwards) == 0;
+    then backwards[0] == 0;
+    then backwards[1] == 1;
+    then backwards[2] == 2;
+    then backwards[3] == 3;
+    then backwards[4] == 4;
+    then backwards[5] == 5;
+    then sum_of(backwards) == 15;
+}
+
+spec index_of_max_upto {
+    then index_of_max_upto([3, 9, 2, 9], 4) == 3;
+    then index_of_max_upto([3, 9, 2, 9], 3) == 1;
+    then index_of_max_upto([3, 9, 2, 9], 1) == 0;
+    then index_of_max_upto([1, 2, 8], 3) == 2;
+    then index_of_max_upto([], 0) == 0;
+}
+
+spec sum_of {
+    then sum_of([]) == 0;
+    then sum_of([2, 0 - 2, 5]) == 5;
+}
+
+spec descents {
+    then descents([1, 2, 3]) == 0;
+    then descents([3, 2, 1]) == 2;
+    then descents([]) == 0;
+}

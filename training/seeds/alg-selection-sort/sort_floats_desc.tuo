@@ -1,0 +1,113 @@
+module app;
+
+/// The position of the largest reading in `xs[from..]`, the first on a
+/// tie, or `from` when the range is empty.
+fn largest_from(in xs: Array[Float], take from: Int) -> Int {
+    var top = from;
+    var j = from + 1;
+    while j < std::array::len(xs) {
+        if xs[j] > xs[top] {
+            top = j;
+        }
+        j = j + 1;
+    }
+    top
+}
+
+/// Sorts the readings in `xs` into descending order in place with
+/// selection sort, choosing the largest remaining reading each pass.
+/// Time O(n^2) comparisons, at most n - 1 swaps. Loop invariant:
+/// `xs[0..i]` holds the `i` largest readings from largest down.
+fn sort_floats_desc(mut xs: Array[Float]) -> () {
+    var i = 0;
+    while i + 1 < std::array::len(xs) {
+        let top = largest_from(xs, i);
+        let held = xs[i];
+        xs[i] = xs[top];
+        xs[top] = held;
+        i = i + 1;
+    }
+}
+
+/// True when no reading is smaller than the one after it.
+fn non_increasing(in xs: Array[Float]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i - 1] < xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The sum of the readings, rounded toward zero to an `Int`.
+fn whole_sum(in xs: Array[Float]) -> Int {
+    var sum = 0.0;
+    for x in xs {
+        sum = sum + x;
+    }
+    sum as Int
+}
+
+spec sort_floats_desc {
+    when var temps: Array[Float] = [18.5, 21.25, 0.0 - 3.5, 30.0, 21.0];
+    when sort_floats_desc(temps);
+    then non_increasing(temps);
+    then temps[0] == 30.0;
+    then temps[1] == 21.25;
+    then temps[2] == 21.0;
+    then temps[3] == 18.5;
+    then temps[4] == 0.0 - 3.5;
+    then whole_sum(temps) == 87;
+}
+
+spec "sort_floats_desc on boundary inputs" {
+    when var empty: Array[Float] = [];
+    when sort_floats_desc(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Float] = [0.5];
+    when sort_floats_desc(one);
+    then one[0] == 0.5;
+    when var dup: Array[Float] = [1.5, 2.5, 1.5, 2.5];
+    when sort_floats_desc(dup);
+    then non_increasing(dup);
+    then dup[0] == 2.5;
+    then dup[1] == 2.5;
+    then dup[2] == 1.5;
+    then dup[3] == 1.5;
+    when var rising: Array[Float] = [0.1, 0.2, 0.3, 0.4];
+    when sort_floats_desc(rising);
+    then rising[0] == 0.4;
+    then rising[1] == 0.3;
+    then rising[2] == 0.2;
+    then rising[3] == 0.1;
+    then non_increasing(rising);
+}
+
+spec largest_from {
+    then largest_from([1.0, 4.0, 4.0, 2.0], 0) == 1;
+    then largest_from([1.0, 4.0, 4.0, 2.0], 3) == 3;
+    then largest_from([0.0 - 1.0, 0.0 - 0.5], 0) == 1;
+}
+
+spec non_increasing {
+    then non_increasing([]);
+    then non_increasing([3.0, 3.0, 1.0]);
+    then !non_increasing([1.0, 1.5]);
+}
+
+spec whole_sum {
+    then whole_sum([]) == 0;
+    then whole_sum([1.5, 2.75]) == 4;
+}
+
+/// Ranks six lap times from slowest to fastest and exits with the
+/// slowest in tenths of a second: 61.3 s gives 613 tenths, and the exit
+/// is that modulo 256, 101.
+fn main() -> Int {
+    var laps: Array[Float] = [58.2, 61.3, 57.9, 60.0, 59.4, 58.8];
+    sort_floats_desc(laps);
+    let tenths = (laps[0] * 10.0 + 0.5) as Int;
+    tenths % 256
+}

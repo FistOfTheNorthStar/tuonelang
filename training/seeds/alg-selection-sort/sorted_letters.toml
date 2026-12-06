@@ -1,0 +1,20 @@
+task = """
+Write a complete program that returns the letters of a word in \
+ascending byte order as a new `String`, using an out-of-place selection \
+sort: instead of swapping, mark each chosen position in an \
+`Array[Bool]` and append the smallest unmarked byte. Write \
+`smallest_unused(in s: Str, in used: Array[Bool]) -> Option[Int]` \
+(`None` when every byte is used), \
+`sorted_letters(in word: Str) -> String` and, for the specs, \
+`letters_ascending(in s: String) -> Bool`. The empty word gives the \
+empty `String`. `main` sorts \"listen\" and \"silent\", and when they \
+match exits with the first byte of the result, 101."""
+notes = """
+A `Str` is read-only, so the sorted copy is an owned `String` grown with \
+`std::string::push_byte`, and a spec compares it as text through \
+`std::string::as_str`, a zero-copy view. The search returns \
+`Option[Int]` rather than a -1 sentinel, and the outer `loop` ends on \
+the `None` arm with `break`."""
+run_exit = 101
+tier = "executable"
+difficulty = 3
