@@ -103,6 +103,7 @@ spec multiply_dc {
     then c[1] == 9;
     then c[2] == -6;
     then c[3] == 3;
+    then agree(multiply_dc([2, -1, 0, 3], [4, 5, -2, 1], 2), schoolbook([2, -1, 0, 3], [4, 5, -2, 1], 2));
     then agree(multiply_dc(wave(4, 2), wave(4, 5), 4), schoolbook(wave(4, 2), wave(4, 5), 4));
     then agree(multiply_dc(wave(8, 3), wave(8, 4), 8), schoolbook(wave(8, 3), wave(8, 4), 8));
     then agree(multiply_dc(wave(8, 6), wave(8, 1), 8), schoolbook(wave(8, 6), wave(8, 1), 8));

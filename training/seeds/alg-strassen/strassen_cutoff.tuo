@@ -161,6 +161,7 @@ spec hybrid {
     then small.vals[1] == 15;
     then small.vals[2] == -6;
     then small.vals[3] == 10;
+    then fingerprint(hybrid(filled_with(2, 3), filled_with(2, 8), 1)) == fingerprint(triple_loop(filled_with(2, 3), filled_with(2, 8)));
     when let a4 = filled_with(4, 2);
     when let b4 = filled_with(4, 7);
     then fingerprint(hybrid(a4, b4, 1)) == fingerprint(triple_loop(a4, b4));

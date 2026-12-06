@@ -197,6 +197,7 @@ spec padded_product {
     then c.cells[1] == -8;
     then c.cells[2] == -9;
     then c.cells[3] == 3;
+    then grids_equal(padded_product(grid_of(2, 2, 1), grid_of(2, 2, 5)), direct(grid_of(2, 2, 1), grid_of(2, 2, 5)));
     then grids_equal(padded_product(grid_of(3, 3, 1), grid_of(3, 3, 2)), direct(grid_of(3, 3, 1), grid_of(3, 3, 2)));
     then grids_equal(padded_product(grid_of(5, 7, 3), grid_of(7, 6, 5)), direct(grid_of(5, 7, 3), grid_of(7, 6, 5)));
     then grids_equal(padded_product(grid_of(4, 4, 0), grid_of(4, 4, 6)), direct(grid_of(4, 4, 0), grid_of(4, 4, 6)));

@@ -209,6 +209,7 @@ spec safe_strassen {
     then entry_or(r, 1, 99) == -13;
     then entry_or(r, 2, 99) == -8;
     then entry_or(r, 3, 99) == 12;
+    then misses(safe_strassen(tagged(2, 7), tagged(2, 2)), loops(tagged(2, 7), tagged(2, 2))) == 0;
     then misses(safe_strassen(tagged(4, 1), tagged(4, 5)), loops(tagged(4, 1), tagged(4, 5))) == 0;
     then misses(safe_strassen(tagged(8, 3), tagged(8, 11)), loops(tagged(8, 3), tagged(8, 11))) == 0;
     then misses(safe_strassen(tagged(8, 0), tagged(8, 16)), loops(tagged(8, 0), tagged(8, 16))) == 0;

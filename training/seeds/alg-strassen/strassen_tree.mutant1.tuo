@@ -171,6 +171,7 @@ spec strassen_tree {
     then c[1] == 20;
     then c[2] == -1;
     then c[3] == 10;
+    then distance(strassen_tree(zigzag(4, 2), zigzag(4, 9), 2), plain_product(zigzag(4, 2), zigzag(4, 9), 2)) == 0;
     then distance(strassen_tree(zigzag(16, 1), zigzag(16, 4), 4), plain_product(zigzag(16, 1), zigzag(16, 4), 4)) == 0;
     then distance(strassen_tree(zigzag(64, 3), zigzag(64, 8), 8), plain_product(zigzag(64, 3), zigzag(64, 8), 8)) == 0;
     then std::array::len(strassen_tree(zigzag(64, 3), zigzag(64, 8), 8)) == 64;

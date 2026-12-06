@@ -158,6 +158,7 @@ spec strassen_mod {
     then m[1] == 3;
     then m[2] == 4;
     then m[3] == 5;
+    then differing(strassen_mod(spread(2, 4), spread(2, 10), 2, keep), direct_mod(spread(2, 4), spread(2, 10), 2, keep)) == 0;
     then differing(strassen_mod(spread(4, 1), spread(4, 9), 4, keep), direct_mod(spread(4, 1), spread(4, 9), 4, keep)) == 0;
     then differing(strassen_mod(spread(8, 2), spread(8, 3), 8, keep), direct_mod(spread(8, 2), spread(8, 3), 8, keep)) == 0;
     then differing(strassen_mod(spread(8, 2), spread(8, 3), 8, mod_seven), direct_mod(spread(8, 2), spread(8, 3), 8, mod_seven)) == 0;

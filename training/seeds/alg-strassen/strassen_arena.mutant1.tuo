@@ -183,6 +183,7 @@ spec strassen_arena {
     then c[2] == 12;
     then c[3] == -6;
     then std::array::len(c) == 4;
+    then equal_arrays(strassen_arena(stripes(2, 3), stripes(2, 6), 2), slow_product(stripes(2, 3), stripes(2, 6), 2));
     then equal_arrays(strassen_arena(stripes(4, 1), stripes(4, 6), 4), slow_product(stripes(4, 1), stripes(4, 6), 4));
     then equal_arrays(strassen_arena(stripes(8, 2), stripes(8, 5), 8), slow_product(stripes(8, 2), stripes(8, 5), 8));
     then equal_arrays(strassen_arena(stripes(8, 7), stripes(8, 0), 8), slow_product(stripes(8, 7), stripes(8, 0), 8));

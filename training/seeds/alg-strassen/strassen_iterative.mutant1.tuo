@@ -152,6 +152,7 @@ spec strassen_iterative {
     then c[1] == -18;
     then c[2] == 1;
     then c[3] == 24;
+    then mismatches(strassen_iterative(ladder(2, 3), ladder(2, 5), 2), by_rows(ladder(2, 3), ladder(2, 5), 2)) == 0;
     then mismatches(strassen_iterative(ladder(4, 2), ladder(4, 5), 4), by_rows(ladder(4, 2), ladder(4, 5), 4)) == 0;
     then mismatches(strassen_iterative(ladder(8, 4), ladder(8, 7), 8), by_rows(ladder(8, 4), ladder(8, 7), 8)) == 0;
     then mismatches(strassen_iterative(ladder(8, 1), ladder(8, 3), 8), by_rows(ladder(8, 1), ladder(8, 3), 8)) == 0;

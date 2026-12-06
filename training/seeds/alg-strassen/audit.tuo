@@ -166,6 +166,7 @@ spec strassen_flat {
     then c[1] == -1;
     then c[2] == -4;
     then c[3] == 11;
+    then audit([1, -5, 2, 3], [-2, 4, 0, 1], strassen_flat([1, -5, 2, 3], [-2, 4, 0, 1], 2), 2) == 0;
     then trial(7, 2) == 0;
     then trial(11, 4) == 0;
     then trial(23, 8) == 0;
