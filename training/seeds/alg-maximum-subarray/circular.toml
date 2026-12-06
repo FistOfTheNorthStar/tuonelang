@@ -1,0 +1,21 @@
+task = """
+Treat the array as a ring and find the maximum circular subarray sum: a \
+run may run off the end and continue at index 0, but may not use an \
+element twice. `max_circular_sum(in xs: Array[Int]) -> Int` returns the \
+best non-empty circular run total, and 0 when the array is empty. Build \
+it from two Kadane passes, `max_linear(in xs: Array[Int]) -> Int` and \
+`min_linear(in xs: Array[Int]) -> Int` (both for non-empty arrays): \
+the answer is the larger of the best straight run and the total minus \
+the worst straight run, except that an all-negative ring answers with \
+its largest element. Check it against \
+`circular_by_rotation(in xs: Array[Int]) -> Int`, which tries every \
+start and length. `main` returns the answer for the ring \
+6, -10, -2, 3, -12, 5, 4, which is 15."""
+notes = """
+The oracle wraps with `%` on a non-negative index, which never traps; a \
+`(i - 1) % n` written for the other direction could go negative, and a \
+negative index traps rather than counting from the end."""
+run_exit = 15
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 3

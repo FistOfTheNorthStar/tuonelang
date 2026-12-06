@@ -1,0 +1,26 @@
+task = """
+Extend the maximum subarray problem to two dimensions: find the maximum \
+sum rectangle in a grid of integers stored row-major in one array. \
+`cell(in grid: Array[Int], take cols: Int, take r: Int, take c: Int) -> Int` \
+reads one element. \
+`max_rectangle_sum(in grid: Array[Int], take rows: Int, take cols: Int) -> Int` \
+fixes each pair of top and bottom rows, adds the rows between them into \
+one array of column totals, and runs Kadane's algorithm over it with \
+`best_strip(in sums: Array[Int]) -> Int` (non-empty input only); it \
+returns the best non-empty rectangle total, or 0 when `rows` or `cols` \
+is 0. \
+`rectangle_total(in grid: Array[Int], take cols: Int, take top: Int, take left: Int, take bottom: Int, take right: Int) -> Int` \
+sums one rectangle with inclusive corners, and \
+`rectangle_brute(in grid: Array[Int], take rows: Int, take cols: Int) -> Int` \
+uses it to try every rectangle, with the same contract, as an oracle. \
+`main` returns the answer for the 4 by 5 grid \
+1, 2, -1, -4, -20 / -8, -3, 4, 2, 1 / 3, 8, 10, 1, 3 / -4, -1, 1, 7, -6, \
+which is 29, when the oracle agrees, and 0 otherwise."""
+notes = """
+The grid is one flat `Array[Int]` with its shape passed alongside as \
+`take` scalars, borrowed `in` by every function, and one `cell` function \
+owns the `r * cols + c` arithmetic so no caller repeats it."""
+run_exit = 29
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 5

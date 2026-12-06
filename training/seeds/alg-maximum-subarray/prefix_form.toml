@@ -1,0 +1,16 @@
+task = """
+Express the maximum subarray sum through prefix sums instead of a \
+running total. `prefix_sums(in xs: Array[Int]) -> Array[Int]` returns \
+`n + 1` running totals starting with 0, and \
+`max_subarray_by_prefix(in xs: Array[Int]) -> Int` returns the largest \
+difference `p[j] - p[i]` with `i < j`, which is the best non-empty run \
+total, by keeping the smallest prefix seen so far; an empty array gives \
+0. `main` returns the answer for -4, 9, -2, 8, -6, 3, 7, 5, -1, which \
+is 24."""
+notes = """
+`std::array::filled(n + 1, 0)` allocates the whole prefix table at once \
+and `sums[k + 1] = ...` writes into it, which an indexed write allows \
+because the table is a `var` of `Copy` elements."""
+run_exit = 24
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,17 @@
+task = """
+A quiz show logs each round's score change for a team as text: a sign \
+and then digits, such as \"+12\" or \"-3\". Write \
+`round_points(in entry: Str) -> Int` to read one well-formed entry, and \
+`best_stretch(in rounds: Array[Str]) -> Int` to report the team's best \
+total over one or more consecutive rounds, which is the maximum subarray \
+problem solved with Kadane's algorithm on the parsed values. A game \
+where every round lost points answers with its smallest loss, and a game \
+with no rounds answers 0. `main` returns the best stretch of the game \
++4, -6, +10, +3, -5, +8, +5, -25, +12, -1, which is 21."""
+notes = """
+The `std::str` builtins work on bytes, so the entry is read with \
+`std::str::byte_at` and compared with the ASCII codes 45 for `-` and 48 \
+for `0`, and the digits are folded into an `Int` by hand."""
+run_exit = 21
+tier = "executable"
+difficulty = 3

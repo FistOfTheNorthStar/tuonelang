@@ -1,0 +1,19 @@
+task = """
+Write a checker for the postcondition of the maximum subarray problem \
+and use it on Kadane's answers. \
+`largest_total(in xs: Array[Int]) -> Int` is Kadane's algorithm (best \
+non-empty run total, 0 for an empty array). \
+`no_run_exceeds(in xs: Array[Int], take bound: Int) -> Bool` says every \
+non-empty run sums to at most `bound`, \
+`some_run_equals(in xs: Array[Int], take target: Int) -> Bool` says one \
+sums to exactly `target`, and \
+`is_max_subarray_sum(in xs: Array[Int], take claimed: Int) -> Bool` \
+accepts `claimed` only when both hold, or, for an empty array, only when \
+it is 0. There is no `main`."""
+notes = """
+A `then` line can assert a `Bool` call directly, and `!` negates it, so \
+the checker's rejections are written `then !is_max_subarray_sum(...)` \
+with no `== false`."""
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 3

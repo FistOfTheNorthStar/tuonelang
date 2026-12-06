@@ -1,0 +1,16 @@
+task = """
+Run Kadane's maximum subarray algorithm over floating-point readings. \
+`max_subarray_float(in xs: Array[Float]) -> Float` returns the largest \
+sum of a non-empty run of consecutive readings (the largest reading when \
+all are negative) and 0.0 for an empty array, using a helper \
+`larger(take a: Float, take b: Float) -> Float`. The specs use values \
+that are exact in binary so that equality is safe. `main` returns twice \
+the answer for 2.5, -4.0, 3.0, 1.5, -1.0, 3.0, -7.5 converted to `Int`, \
+which is 13."""
+notes = """
+`std::core::max` takes `Int` only and there is no overloading, so the \
+`Float` version needs its own `larger`; the exit status is an `Int`, so \
+`main` converts with an explicit `as Int` after scaling."""
+run_exit = 13
+tier = "executable"
+difficulty = 2

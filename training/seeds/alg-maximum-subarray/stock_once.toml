@@ -1,0 +1,19 @@
+task = """
+Given a list of daily prices, report the largest profit from one \
+purchase followed by one later sale, or 0 when every sale would lose or \
+there are fewer than two days. Solve it twice: \
+`max_profit_direct(in prices: Array[Int]) -> Int` remembers the lowest \
+price seen so far, and `max_profit_by_changes(in prices: Array[Int]) -> Int` \
+turns the prices into day-to-day differences with \
+`daily_changes(in prices: Array[Int]) -> Array[Int]` and runs Kadane's \
+maximum subarray (empty run allowed) over them. The specs show the two \
+always agree. `main` returns the direct answer for \
+50, 42, 61, 38, 55, 20, 33, 67, 59, 64, which is 47."""
+notes = """
+`daily_changes` builds its result in a local `var` array and returns it \
+by value, so ownership moves to the caller; the caller then walks it \
+with `for`, which reads the array without consuming it."""
+run_exit = 47
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 2
