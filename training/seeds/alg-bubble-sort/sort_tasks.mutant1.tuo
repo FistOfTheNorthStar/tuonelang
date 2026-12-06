@@ -1,0 +1,111 @@
+module app;
+
+/// A to-do item: a lower `priority` is more urgent, and `id` records the
+/// order the items were entered in.
+struct Task {
+    priority: Int,
+    id: Int,
+}
+
+/// Orders `tasks` by ascending `priority` in place with early-exit bubble
+/// sort over the records. Only a strictly greater priority is swapped
+/// past its neighbour, so tasks of equal priority keep their input order:
+/// the sort is stable. Time O(n^2), O(n) on sorted input. Loop invariant:
+/// after `pass` passes the last `pass` slots hold the least urgent tasks in
+/// final order.
+fn sort_tasks(mut tasks: Array[Task]) -> () {
+    let n = std::array::len(tasks);
+    var pass = 0;
+    var moved = true;
+    while moved && pass < n - 1 {
+        moved = false;
+        var j = 0;
+        while j < n - 1 - pass {
+            if tasks[j].priority >= tasks[j + 1].priority {
+                let later = tasks[j];
+                tasks[j] = tasks[j + 1];
+                tasks[j + 1] = later;
+                moved = true;
+            }
+            j = j + 1;
+        }
+        pass = pass + 1;
+    }
+}
+
+/// The ids of `tasks` front to back as the decimal digits of one number,
+/// so a spec compares a whole order at once: ids 3, 1, 2 give 312. Ids
+/// must be single digits.
+fn id_digits(in tasks: Array[Task]) -> Int {
+    var digits = 0;
+    for t in tasks {
+        digits = digits * 10 + t.id;
+    }
+    digits
+}
+
+/// Whether `tasks` is ordered by priority and, among equal priorities, by
+/// increasing id: what a stable sort leaves when ids were entered in
+/// increasing order.
+fn stable_order(in tasks: Array[Task]) -> Bool {
+    var i = 1;
+    while i < std::array::len(tasks) {
+        let a = tasks[i - 1];
+        let b = tasks[i];
+        if a.priority > b.priority || a.priority == b.priority && a.id > b.id {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec sort_tasks {
+    when var todo: Array[Task] = [Task { priority: 2, id: 1 }, Task { priority: 1, id: 2 }, Task { priority: 2, id: 3 }, Task { priority: 1, id: 4 }, Task { priority: 0, id: 5 }];
+    when sort_tasks(todo);
+    then id_digits(todo) == 52413;
+    then stable_order(todo);
+    then todo[0].priority == 0;
+    then todo[4].priority == 2;
+    when var ties: Array[Task] = [Task { priority: 7, id: 1 }, Task { priority: 7, id: 2 }, Task { priority: 3, id: 3 }, Task { priority: 7, id: 4 }];
+    when sort_tasks(ties);
+    then id_digits(ties) == 3124;
+}
+
+spec "sort_tasks on boundary inputs" {
+    when var empty: Array[Task] = [];
+    when sort_tasks(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Task] = [Task { priority: 4, id: 9 }];
+    when sort_tasks(one);
+    then id_digits(one) == 9;
+    when var ready: Array[Task] = [Task { priority: 1, id: 1 }, Task { priority: 2, id: 2 }, Task { priority: 3, id: 3 }];
+    when sort_tasks(ready);
+    then id_digits(ready) == 123;
+    when var flipped: Array[Task] = [Task { priority: 3, id: 1 }, Task { priority: 2, id: 2 }, Task { priority: 1, id: 3 }];
+    when sort_tasks(flipped);
+    then id_digits(flipped) == 321;
+    when var level: Array[Task] = [Task { priority: 5, id: 1 }, Task { priority: 5, id: 2 }, Task { priority: 5, id: 3 }];
+    when sort_tasks(level);
+    then id_digits(level) == 123;
+}
+
+spec id_digits {
+    then id_digits([]) == 0;
+    then id_digits([Task { priority: 0, id: 4 }, Task { priority: 0, id: 0 }, Task { priority: 0, id: 7 }]) == 407;
+}
+
+spec stable_order {
+    then stable_order([Task { priority: 1, id: 2 }, Task { priority: 1, id: 3 }, Task { priority: 2, id: 1 }]);
+    then stable_order([Task { priority: 1, id: 3 }, Task { priority: 1, id: 2 }]) == false;
+    then stable_order([Task { priority: 2, id: 1 }, Task { priority: 1, id: 2 }]) == false;
+    then stable_order([]);
+}
+
+/// Sorts five tasks by priority and exits with their ids in the resulting
+/// order read as a number modulo 256: 52413 % 256 = 189.
+fn main() -> Int {
+    var todo: Array[Task] = [Task { priority: 2, id: 1 }, Task { priority: 1, id: 2 }, Task { priority: 2, id: 3 }, Task { priority: 1, id: 4 }, Task { priority: 0, id: 5 }];
+    sort_tasks(todo);
+    id_digits(todo) % 256
+}

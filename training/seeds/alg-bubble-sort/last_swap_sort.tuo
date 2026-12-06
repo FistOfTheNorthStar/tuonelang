@@ -1,0 +1,96 @@
+module app;
+
+/// One bubble pass over the pairs `(j, j + 1)` with `j + 1 <= bound`:
+/// swaps each pair out of ascending order and returns the left index of
+/// the last pair it swapped, or 0 when it swapped none.
+fn last_swap_pass(mut xs: Array[Int], take bound: Int) -> Int {
+    var last = 0;
+    var j = 0;
+    while j < bound {
+        if xs[j] > xs[j + 1] {
+            let hold = xs[j + 1];
+            xs[j + 1] = xs[j];
+            xs[j] = hold;
+            last = j;
+        }
+        j = j + 1;
+    }
+    last
+}
+
+/// Sorts `xs` ascending with the bubble sort that remembers where the last
+/// swap happened: nothing above that position moved, so it is already in
+/// place, and the next pass stops there instead of one slot lower. Returns
+/// the number of element comparisons made. Time O(n^2) in the worst case,
+/// n - 1 comparisons on sorted input, and fewer passes than the plain
+/// early-exit sort whenever a sorted tail forms early. Loop invariant:
+/// `xs[bound + 1..n]` is sorted and holds the largest elements.
+fn last_swap_sort(mut xs: Array[Int]) -> Int {
+    var bound = std::array::len(xs) - 1;
+    var compared = 0;
+    while bound > 0 {
+        compared = compared + bound;
+        bound = last_swap_pass(xs, bound);
+    }
+    compared
+}
+
+spec last_swap_sort {
+    when var front: Array[Int] = [2, 1, 3, 4, 5];
+    when let front_count = last_swap_sort(front);
+    then front_count == 4;
+    then front[0] == 1;
+    then front[1] == 2;
+    then front[4] == 5;
+    when var mixed: Array[Int] = [5, 2, 8, 1, 9, 3];
+    when let mixed_count = last_swap_sort(mixed);
+    then mixed[0] == 1;
+    then mixed[1] == 2;
+    then mixed[2] == 3;
+    then mixed[3] == 5;
+    then mixed[4] == 8;
+    then mixed[5] == 9;
+    then mixed_count == 14;
+}
+
+spec "last_swap_sort on boundary inputs" {
+    when var empty: Array[Int] = [];
+    when let empty_count = last_swap_sort(empty);
+    then empty_count == 0;
+    when var lone: Array[Int] = [3];
+    when let lone_count = last_swap_sort(lone);
+    then lone_count == 0;
+    when var sorted: Array[Int] = [1, 2, 3];
+    when let sorted_count = last_swap_sort(sorted);
+    then sorted_count == 2;
+    when var reversed: Array[Int] = [4, 3, 2, 1];
+    when let reversed_count = last_swap_sort(reversed);
+    then reversed_count == 6;
+    then reversed[0] == 1;
+    then reversed[3] == 4;
+    when var twins: Array[Int] = [7, 7, 1];
+    when let twins_count = last_swap_sort(twins);
+    then twins[0] == 1;
+    then twins[2] == 7;
+    then twins_count == 3;
+}
+
+spec last_swap_pass {
+    when var xs: Array[Int] = [3, 1, 2, 5, 4, 6];
+    when let last = last_swap_pass(xs, 5);
+    then last == 3;
+    then xs[0] == 1;
+    then xs[1] == 2;
+    then xs[2] == 3;
+    then xs[3] == 4;
+    when var calm: Array[Int] = [1, 2];
+    when let calm_last = last_swap_pass(calm, 1);
+    then calm_last == 0;
+}
+
+/// Exits with the comparisons spent on an eight-element array whose only
+/// disorder is at the front, 7: the plain early-exit sort would spend 13.
+fn main() -> Int {
+    var xs: Array[Int] = [2, 1, 3, 4, 5, 6, 7, 8];
+    last_swap_sort(xs)
+}
