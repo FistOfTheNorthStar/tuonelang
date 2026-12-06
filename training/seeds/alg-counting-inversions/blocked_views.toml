@@ -1,0 +1,23 @@
+task = """
+People stand in a line facing a camera, the first person nearest to it, \
+and each person's view is blocked by every person in front of them who \
+is strictly taller. Write `blocked_views(in heights: Array[Int]) -> Int`, \
+the total number of blocked (front, back) pairs, which is the inversion \
+count of the heights; equal heights block nothing and an empty line has \
+0. Heights are whole centimetres; return -1 if any is outside 1..=300 \
+(`TALLEST`), checked by `line_is_valid(in heights: Array[Int]) -> Bool`. \
+Walk the line from the back, keeping a tally with one bucket per \
+centimetre, and ask `shorter_behind(in behind: Array[Int], take h: Int) -> \
+Int` how many tallied people are strictly shorter than `h`. \
+`look_at_everyone(in heights: Array[Int]) -> Int` checks every pair \
+directly. `main` lines up a class of nine, 162 148 175 155 170 148 181 \
+150 166, and returns 16."""
+notes = """
+The heights are bounded, so the tally is a plain `Array[Int]` of 301 \
+buckets made once by `std::array::filled` and indexed by the height \
+itself, with no sorting. `TALLEST` is a `const` with its type written \
+out, which a const requires, and it is used both in the range check and \
+in the buffer size, so the two cannot disagree."""
+run_exit = 16
+tier = "executable"
+difficulty = 2

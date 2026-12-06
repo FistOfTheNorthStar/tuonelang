@@ -1,0 +1,123 @@
+module app;
+
+/// Whether `p` is a permutation of `0..n`, where `n` is its length: every
+/// value in range and none repeated.
+fn is_permutation(in p: Array[Int]) -> Bool {
+    let n = std::array::len(p);
+    var seen = std::array::filled(n, false);
+    for v in p {
+        if v < 0 || v >= n || seen[v] {
+            return false;
+        }
+        seen[v] = true;
+    }
+    true
+}
+
+/// The parity of the inversion count of `xs`: 0 when it is even, 1 when it
+/// is odd. Equal values are not inversions.
+fn inversion_parity(in xs: Array[Int]) -> Int {
+    var parity = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        var j = i + 1;
+        while j < std::array::len(xs) {
+            if xs[i] >= xs[j] {
+                parity = parity ^ 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    parity
+}
+
+/// The sign of the permutation `p` of `0..n`: +1 when its inversion count
+/// is even and -1 when it is odd. Returns 0 when `p` is not a permutation.
+/// The empty permutation is even.
+///
+/// Running time: O(n^2) pair checks after an O(n) validity scan. Loop
+/// invariant: when the outer loop of the parity scan reaches `i`, `parity`
+/// is the parity of the inversions whose first index is below `i`.
+fn permutation_sign(in p: Array[Int]) -> Int {
+    if !is_permutation(p) {
+        return 0;
+    }
+    if inversion_parity(p) == 0 {
+        1
+    } else {
+        -1
+    }
+}
+
+/// The sign computed another way, from the cycle decomposition: a
+/// permutation of `n` elements with `c` cycles has sign (-1)^(n - c).
+/// Assumes `p` is a permutation.
+fn sign_by_cycles(in p: Array[Int]) -> Int {
+    let n = std::array::len(p);
+    var visited = std::array::filled(n, false);
+    var cycles = 0;
+    var start = 0;
+    while start < n {
+        if !visited[start] {
+            cycles = cycles + 1;
+            var v = start;
+            while !visited[v] {
+                visited[v] = true;
+                v = p[v];
+            }
+        }
+        start = start + 1;
+    }
+    if (n - cycles) % 2 == 0 {
+        1
+    } else {
+        -1
+    }
+}
+
+spec permutation_sign {
+    then permutation_sign([1, 0, 2]) == -1;
+    then permutation_sign([1, 2, 0]) == 1;
+    then permutation_sign([2, 0, 1, 4, 3]) == -1;
+    then permutation_sign([3, 0, 1, 2]) == -1;
+}
+
+spec "permutation_sign boundaries" {
+    then permutation_sign([]) == 1;
+    then permutation_sign([0]) == 1;
+    then permutation_sign([0, 1, 2, 3, 4]) == 1;
+    then permutation_sign([2, 1, 0]) == -1;
+    then permutation_sign([3, 2, 1, 0]) == 1;
+    then permutation_sign([5, 4, 3, 2, 1, 0]) == -1;
+    then permutation_sign([0, 0]) == 0;
+    then permutation_sign([1, 2]) == 0;
+    then permutation_sign([-1, 0]) == 0;
+}
+
+spec "permutation_sign agrees with the cycle count" {
+    then permutation_sign([4, 2, 0, 1, 3, 5]) == sign_by_cycles([4, 2, 0, 1, 3, 5]);
+    then permutation_sign([1, 0, 3, 2, 5, 4, 6]) == sign_by_cycles([1, 0, 3, 2, 5, 4, 6]);
+    then permutation_sign([6, 0, 5, 1, 4, 2, 3]) == sign_by_cycles([6, 0, 5, 1, 4, 2, 3]);
+}
+
+spec is_permutation {
+    then is_permutation([]);
+    then is_permutation([2, 0, 1]);
+    then !is_permutation([0, 2, 2]);
+    then !is_permutation([0, 3, 1]);
+}
+
+spec inversion_parity {
+    then inversion_parity([3, 2, 1]) == 1;
+    then inversion_parity([4, 3, 2, 1]) == 0;
+    then inversion_parity([2, 2, 1]) == 0;
+    then inversion_parity([5, 5, 5]) == 0;
+    then inversion_parity([]) == 0;
+}
+
+spec sign_by_cycles {
+    then sign_by_cycles([0, 1, 2]) == 1;
+    then sign_by_cycles([1, 0, 2]) == -1;
+    then sign_by_cycles([1, 2, 0]) == 1;
+}

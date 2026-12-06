@@ -1,0 +1,121 @@
+module app;
+
+/// The tallest height, in centimetres, a line may contain.
+const TALLEST: Int = 300;
+
+/// Whether every height in the line is between 1 and `TALLEST` cm.
+fn line_is_valid(in heights: Array[Int]) -> Bool {
+    for h in heights {
+        if h < 1 || h > TALLEST {
+            return false;
+        }
+    }
+    true
+}
+
+/// How many of the people tallied in `behind` (one bucket per centimetre)
+/// are strictly shorter than `h`.
+fn shorter_behind(in behind: Array[Int], take h: Int) -> Int {
+    var total = 0;
+    var cm = 1;
+    while cm < h {
+        total = total + behind[cm];
+        cm = cm + 1;
+    }
+    total
+}
+
+/// A line of people faces a camera, the first person nearest to it. A
+/// person's view is blocked by everyone in front who is strictly taller,
+/// so the number of blocked views is the number of pairs where someone
+/// nearer the camera is taller than someone further back: the inversion
+/// count of the heights. Equal heights block nothing. Returns -1 when a
+/// height is outside 1..=300 cm; an empty line has 0.
+///
+/// Running time: O(n * TALLEST), walking the line from the back with a
+/// per-centimetre tally. Loop invariant: when person `i` is reached,
+/// `behind` tallies exactly the heights of people `i + 1..n`, and `blocked`
+/// counts the blocked pairs among them.
+fn blocked_views(in heights: Array[Int]) -> Int {
+    if !line_is_valid(heights) {
+        return -1;
+    }
+    var behind = std::array::filled(TALLEST + 1, 0);
+    var blocked = 0;
+    var i = std::array::len(heights);
+    while i > 0 {
+        i = i - 1;
+        let h = heights[i];
+        blocked = blocked + shorter_behind(behind, h);
+        behind[h] = behind[h] + 1;
+    }
+    blocked
+}
+
+/// Every person looks at everyone in front: the direct pair count.
+fn look_at_everyone(in heights: Array[Int]) -> Int {
+    var blocked = 0;
+    var back = 0;
+    while back < std::array::len(heights) {
+        var front = 0;
+        while front < back {
+            if heights[front] > heights[back] {
+                blocked = blocked + 1;
+            }
+            front = front + 1;
+        }
+        back = back + 1;
+    }
+    blocked
+}
+
+spec blocked_views {
+    then blocked_views([150, 170, 140, 160, 180]) == 3;
+    then blocked_views([175, 160, 165]) == 2;
+    then blocked_views([120, 200, 120, 200]) == 1;
+}
+
+spec "blocked_views boundaries" {
+    then blocked_views([]) == 0;
+    then blocked_views([182]) == 0;
+    then blocked_views([110, 125, 140, 155, 170]) == 0;
+    then blocked_views([190, 180, 170, 160, 150, 140]) == 15;
+    then blocked_views([168, 168, 168]) == 0;
+    then blocked_views([1, 300, 1]) == 1;
+    then blocked_views([150, 0]) == -1;
+    then blocked_views([301, 150]) == -1;
+}
+
+spec "blocked_views agrees with looking at everyone" {
+    then blocked_views([160, 155, 171, 160, 149, 171, 158]) == look_at_everyone([160, 155, 171, 160, 149, 171, 158]);
+    then blocked_views([95, 130, 95, 88, 130, 101]) == look_at_everyone([95, 130, 95, 88, 130, 101]);
+}
+
+spec line_is_valid {
+    then line_is_valid([]);
+    then line_is_valid([1, 300]);
+    then !line_is_valid([0]);
+    then !line_is_valid([150, 301]);
+}
+
+spec shorter_behind {
+    then shorter_behind(std::array::filled(301, 0), 150) == 0;
+    then shorter_behind([0, 1, 2, 1, 4], 3) == 3;
+    then shorter_behind([0, 1, 2, 1, 4], 1) == 0;
+}
+
+spec look_at_everyone {
+    then look_at_everyone([180, 170]) == 1;
+    then look_at_everyone([170, 170]) == 0;
+}
+
+/// A class of nine lines up for a photo; the exit status is how many views
+/// are blocked, 16.
+fn main() -> Int {
+    let class: Array[Int] = [162, 148, 175, 155, 170, 148, 181, 150, 166];
+    blocked_views(class)
+}
+
+spec main {
+    then main() == 16;
+}

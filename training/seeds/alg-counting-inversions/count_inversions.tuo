@@ -1,0 +1,153 @@
+module app;
+
+/// Merges the sorted runs `xs[lo..mid]` and `xs[mid..hi]` back into
+/// `xs[lo..hi]` and returns the number of inversions between them: the
+/// pairs with one element in the left run, one in the right, and the left
+/// one strictly larger.
+fn merge_and_count(mut xs: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> Int {
+    var merged: Array[Int] = [];
+    var i = lo;
+    var j = mid;
+    var count = 0;
+    while i < mid && j < hi {
+        if xs[i] <= xs[j] {
+            std::array::push(merged, xs[i]);
+            i = i + 1;
+        } else {
+            std::array::push(merged, xs[j]);
+            count = count + (mid - i);
+            j = j + 1;
+        }
+    }
+    while i < mid {
+        std::array::push(merged, xs[i]);
+        i = i + 1;
+    }
+    while j < hi {
+        std::array::push(merged, xs[j]);
+        j = j + 1;
+    }
+    var k = 0;
+    while k < std::array::len(merged) {
+        xs[lo + k] = merged[k];
+        k = k + 1;
+    }
+    count
+}
+
+/// Sorts `xs[lo..hi]` in place by top-down merge sort and returns the
+/// number of inversions the range held before it was sorted.
+fn sort_and_count(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if hi - lo < 2 {
+        return 0;
+    }
+    let mid = lo + (hi - lo) / 2;
+    let left = sort_and_count(xs, lo, mid);
+    let right = sort_and_count(xs, mid, hi);
+    left + right + merge_and_count(xs, lo, mid, hi)
+}
+
+/// The number of inversions in `xs`: pairs `i < j` with `xs[i] > xs[j]`.
+/// Equal elements are not an inversion, and an empty or one-element array
+/// has none.
+///
+/// Running time: O(n log n), merge sort on a private copy. Loop invariant
+/// of each merge: `count` holds exactly the cross inversions whose right
+/// element has already been emitted, and every element still waiting in the
+/// left run is larger than each of those right elements.
+fn count_inversions(in xs: Array[Int]) -> Int {
+    var work: Array[Int] = [];
+    for x in xs {
+        std::array::push(work, x);
+    }
+    let n = std::array::len(work);
+    sort_and_count(work, 0, n)
+}
+
+/// The quadratic reference count, checking every pair: the oracle the
+/// specs hold the merge sort to.
+fn brute_count(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    var count = 0;
+    var i = 0;
+    while i < n {
+        var j = i + 1;
+        while j < n {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec count_inversions {
+    then count_inversions([2, 4, 1, 3, 5]) == 3;
+    then count_inversions([3, 1, 2]) == 2;
+    then count_inversions([1, 3, 2, 4]) == 1;
+    then count_inversions([2, 1, 2, 1]) == 3;
+    then count_inversions([-1, -5, 0, -3]) == 3;
+}
+
+spec "count_inversions boundaries" {
+    then count_inversions([]) == 0;
+    then count_inversions([7]) == 0;
+    then count_inversions([1, 2, 3, 4, 5, 6]) == 0;
+    then count_inversions([6, 5, 4, 3, 2, 1]) == 15;
+    then count_inversions([4, 4, 4, 4]) == 0;
+    then count_inversions([1, 1, 2, 2]) == 0;
+}
+
+spec "count_inversions agrees with the brute force" {
+    then count_inversions([3, 1, 4, 1, 5, 9, 2, 6]) == brute_count([3, 1, 4, 1, 5, 9, 2, 6]);
+    then count_inversions([5, 5, 1, 1, 3, 3]) == brute_count([5, 5, 1, 1, 3, 3]);
+    then count_inversions([9, 7, 7, 2, 8, 0, 2]) == brute_count([9, 7, 7, 2, 8, 0, 2]);
+}
+
+spec merge_and_count {
+    when var a: Array[Int] = [2, 5, 1, 3];
+    when let crossed = merge_and_count(a, 0, 2, 4);
+    then crossed == 3;
+    then a[0] == 1;
+    then a[3] == 5;
+    when var b: Array[Int] = [1, 2, 2, 3];
+    when let none = merge_and_count(b, 0, 2, 4);
+    then none == 0;
+    when var c: Array[Int] = [9, 6, 4, 8];
+    when let inner = merge_and_count(c, 1, 2, 4);
+    then inner == 1;
+    then c[0] == 9;
+    then c[1] == 4;
+}
+
+spec sort_and_count {
+    when var a: Array[Int] = [4, 3, 2, 1];
+    when let all = sort_and_count(a, 0, 4);
+    then all == 6;
+    then a[0] == 1;
+    then a[3] == 4;
+    when var b: Array[Int] = [9, 3, 1, 2];
+    when let tail = sort_and_count(b, 1, 4);
+    then tail == 2;
+    then b[0] == 9;
+}
+
+spec brute_count {
+    then brute_count([]) == 0;
+    then brute_count([3, 2, 1]) == 3;
+    then brute_count([2, 2]) == 0;
+    then brute_count([1, 3, 2]) == 1;
+}
+
+/// Counts the inversions of the first fifteen digits of pi; the exit
+/// status is that count, 21.
+fn main() -> Int {
+    let digits: Array[Int] = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9];
+    count_inversions(digits)
+}
+
+spec main {
+    then main() == 21;
+}

@@ -1,0 +1,286 @@
+module app;
+
+/// The next state of a linear congruential generator modulo 2^31.
+fn next_state(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// `n` pseudo-random values in `0..range` from the generator seeded with
+/// `seed`. Equal seeds give equal arrays; `n <= 0` gives an empty array.
+fn generate(take n: Int, take seed: Int, take range: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var state = seed;
+    var i = 0;
+    while i < n {
+        state = next_state(state);
+        std::array::push(out, (state / 65536) % range);
+        i = i + 1;
+    }
+    out
+}
+
+/// Sorts `a[lo..hi]` by recursive merge sort through the buffer `buf` and
+/// returns the inversions the range held.
+fn merge_count(mut a: Array[Int], mut buf: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if hi - lo < 2 {
+        return 0;
+    }
+    let mid = lo + (hi - lo) / 2;
+    var count = merge_count(a, buf, lo, mid) + merge_count(a, buf, mid, hi);
+    var i = lo;
+    var j = mid;
+    var k = lo;
+    while k < hi {
+        if j == hi || i < mid && a[i] <= a[j] {
+            buf[k] = a[i];
+            i = i + 1;
+        } else {
+            buf[k] = a[j];
+            count = count + (mid - i);
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    k = lo;
+    while k < hi {
+        a[k] = buf[k];
+        k = k + 1;
+    }
+    count
+}
+
+/// A sorted copy of `xs`, made by `merge_count`.
+fn sorted_copy(in xs: Array[Int]) -> Array[Int] {
+    var a: Array[Int] = [];
+    for x in xs {
+        std::array::push(a, x);
+    }
+    var buf = std::array::filled(std::array::len(a), 0);
+    let n = std::array::len(a);
+    merge_count(a, buf, 0, n);
+    a
+}
+
+/// The inversion count of `xs` by merge sort: pairs `i < j` with
+/// `xs[i] > xs[j]`, ties excluded.
+///
+/// Running time: O(n log n). Loop invariant of each merge: `buf[lo..k]`
+/// is the smallest `k - lo` elements of both runs in order, and `count`
+/// includes every cross pair whose right element is already in `buf`.
+fn merge_inversions(in xs: Array[Int]) -> Int {
+    var a: Array[Int] = [];
+    for x in xs {
+        std::array::push(a, x);
+    }
+    var buf = std::array::filled(std::array::len(a), 0);
+    let n = std::array::len(a);
+    merge_count(a, buf, 0, n)
+}
+
+/// The number of values in ascending `sorted` that are at most `v`,
+/// found by binary search.
+fn count_at_most(in sorted: Array[Int], take v: Int) -> Int {
+    var lo = 0;
+    var hi = std::array::len(sorted);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if sorted[mid] <= v {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// The inversion count of `xs` by a Fenwick tree over ranks, a second,
+/// independent method. The rank of `v` is `count_at_most(sorted, v)`, so
+/// equal values share a rank and are never counted.
+fn tree_inversions(in xs: Array[Int]) -> Int {
+    let sorted = sorted_copy(xs);
+    let n = std::array::len(xs);
+    var tree = std::array::filled(n + 1, 0);
+    var count = 0;
+    var seen = 0;
+    for x in xs {
+        let r = count_at_most(sorted, x);
+        var below = 0;
+        var p = r;
+        while p > 0 {
+            below = below + tree[p];
+            p = p - (p & (0 - p));
+        }
+        count = count + (seen - below);
+        p = r;
+        while p < n {
+            tree[p] = tree[p] + 1;
+            p = p + (p & (0 - p));
+        }
+        seen = seen + 1;
+    }
+    count
+}
+
+/// The inversion count by checking every pair: the oracle.
+fn brute_inversions(in xs: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        var j = i + 1;
+        while j < std::array::len(xs) {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+/// The number of index pairs holding equal values, from the run lengths
+/// of a sorted copy: a run of length r contributes r(r-1)/2.
+fn equal_pairs(in xs: Array[Int]) -> Int {
+    let sorted = sorted_copy(xs);
+    var pairs = 0;
+    var run = 0;
+    var i = 0;
+    while i < std::array::len(sorted) {
+        if i > 0 && sorted[i] == sorted[i - 1] {
+            run = run + 1;
+        } else {
+            run = 1;
+        }
+        pairs = pairs + (run - 1);
+        i = i + 1;
+    }
+    pairs
+}
+
+/// `xs` in reverse order.
+fn reversed_copy(in xs: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = std::array::len(xs);
+    while i > 0 {
+        i = i - 1;
+        std::array::push(out, xs[i]);
+    }
+    out
+}
+
+/// Counts the inversions of `xs` and verifies the count three ways. Returns
+/// the count when the merge sort agrees with the Fenwick tree (else -1)
+/// and with the brute force (else -2), and when the count, the count of
+/// the reversed array and the equal pairs add up to n(n-1)/2 (else -3).
+fn audit(in xs: Array[Int]) -> Int {
+    let count = merge_inversions(xs);
+    if count != tree_inversions(xs) {
+        return -1;
+    }
+    if count != brute_inversions(xs) {
+        return -2;
+    }
+    let n = std::array::len(xs);
+    if count + merge_inversions(reversed_copy(xs)) + equal_pairs(xs) != n * (n - 1) / 2 {
+        return -3;
+    }
+    count
+}
+
+spec merge_inversions {
+    then merge_inversions([2, 4, 1, 3, 5]) == 3;
+    then merge_inversions([7, 7, 1, 9, 0]) == 6;
+}
+
+spec "merge_inversions boundaries" {
+    then merge_inversions([]) == 0;
+    then merge_inversions([5]) == 0;
+    then merge_inversions([1, 2, 3, 4, 5, 6]) == 0;
+    then merge_inversions([6, 5, 4, 3, 2, 1]) == 15;
+    then merge_inversions([3, 3, 3, 3]) == 0;
+}
+
+spec "merge_inversions agrees with the brute force" {
+    then merge_inversions(generate(40, 7, 10)) == brute_inversions(generate(40, 7, 10));
+    then merge_inversions(generate(25, 99, 1000)) == brute_inversions(generate(25, 99, 1000));
+}
+
+spec next_state {
+    then next_state(0) == 12345;
+    then next_state(1) == 1103527590;
+}
+
+spec generate {
+    then std::array::len(generate(5, 1, 10)) == 5;
+    then std::array::len(generate(0, 1, 10)) == 0;
+    then generate(3, 42, 100)[0] == 81;
+    then generate(3, 42, 100)[2] == 69;
+    then generate(6, 3, 4)[2] == 1;
+}
+
+spec merge_count {
+    when var a: Array[Int] = [4, 1, 3, 2];
+    when var buf: Array[Int] = [0, 0, 0, 0];
+    when let inverted = merge_count(a, buf, 0, 4);
+    then inverted == 4;
+    then a[0] == 1;
+    then a[3] == 4;
+}
+
+spec sorted_copy {
+    then sorted_copy([3, 1, 2])[0] == 1;
+    then sorted_copy([3, 1, 2])[2] == 3;
+    then std::array::len(sorted_copy([])) == 0;
+}
+
+spec count_at_most {
+    then count_at_most([1, 3, 3, 7], 3) == 3;
+    then count_at_most([1, 3, 3, 7], 0) == 0;
+    then count_at_most([1, 3, 3, 7], 9) == 4;
+}
+
+spec tree_inversions {
+    then tree_inversions([2, 4, 1, 3, 5]) == 3;
+    then tree_inversions([5, 5, 1]) == 2;
+    then tree_inversions([]) == 0;
+}
+
+spec brute_inversions {
+    then brute_inversions([3, 2, 1]) == 3;
+    then brute_inversions([2, 2]) == 0;
+}
+
+spec equal_pairs {
+    then equal_pairs([4, 1, 4, 4, 1]) == 4;
+    then equal_pairs([1, 2, 3]) == 0;
+    then equal_pairs([]) == 0;
+}
+
+spec reversed_copy {
+    then reversed_copy([1, 2, 3])[0] == 3;
+    then std::array::len(reversed_copy([])) == 0;
+}
+
+spec audit {
+    then audit([2, 4, 1, 3, 5]) == 3;
+    then audit([9, 9, 9]) == 0;
+    then audit([]) == 0;
+    then audit(generate(30, 5, 6)) == brute_inversions(generate(30, 5, 6));
+}
+
+/// Generates 120 values in `0..50` from seed 2024, audits their inversion
+/// count, 3459, and exits with that count modulo 200, 59, when every check
+/// passes, or with 200 minus the audit's failure code (201, 202, 203).
+fn main() -> Int {
+    let data = generate(120, 2024, 50);
+    let result = audit(data);
+    if result < 0 {
+        200 - result
+    } else {
+        result % 200
+    }
+}
+
+spec main {
+    then main() == 59;
+}

@@ -1,0 +1,25 @@
+task = """
+Count inversions in an array of `Float` values with a recursive merge \
+sort. `float_inversions(in xs: Array[Float]) -> Int` returns the number of \
+pairs `i < j` with `xs[i] > xs[j]`; equal values are not inversions, and \
+that includes `0.0` against `-0.0`. Return -1 when any element is NaN \
+(test with `has_nan(in xs: Array[Float]) -> Bool`); an empty array gives \
+0. Sort a copy with `sort_floats(mut a: Array[Float], mut scratch: \
+Array[Float], take lo: Int, take hi: Int) -> Int` over `merge_floats(mut \
+a: Array[Float], mut scratch: Array[Float], take lo: Int, take mid: Int, \
+take hi: Int) -> Int`, which merges `a[lo..mid]` and `a[mid..hi]` through \
+the scratch buffer and returns the cross inversions. `float_pairs(in xs: \
+Array[Float]) -> Int` compares every pair directly. `main` counts the \
+inversions of the temperatures 18.5 21.0 17.25 19.0 16.5 22.75 15.0 and \
+returns 13."""
+notes = """
+NaN compares false with everything, itself included, so `x != x` detects \
+it with no library call; left in, it would make `<=` false in both \
+directions and the count would depend on where the merge happened to meet \
+it. The array and its scratch buffer are two separate `mut` borrows in one \
+call, which is allowed because they are different arrays. The scratch \
+buffer is filled with `0.0`, not `0`: there is no implicit conversion \
+from `Int` to `Float`."""
+run_exit = 13
+tier = "executable"
+difficulty = 3

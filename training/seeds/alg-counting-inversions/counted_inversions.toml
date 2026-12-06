@@ -1,0 +1,23 @@
+task = """
+Instrument a merge-sort inversion counter so its specs can check its cost \
+against the textbook bound. `counted_inversions(in xs: Array[Int]) -> \
+Tally` returns `struct Tally { inversions: Int, comparisons: Int }`: the \
+number of pairs `i < j` with `xs[i] > xs[j]` (equal elements excluded) and \
+the number of element comparisons made, one per step of a merge while \
+both runs are non-empty and none while copying a leftover run. An empty \
+array gives a zero tally. Use `sort_tallied(mut a: Array[Int], take lo: \
+Int, take hi: Int, mut t: Tally) -> ()` (recursive) and \
+`merge_tallied(mut a: Array[Int], take lo: Int, take mid: Int, take hi: \
+Int, mut t: Tally) -> ()`. Write `ceil_log2(take n: Int) -> Int` (0 for \
+`n <= 1`) and `within_bound(in t: Tally, take n: Int) -> Bool`, true when \
+the comparisons are at most `n * ceil_log2(n)` and the inversions at most \
+n(n-1)/2. `naive_inversions(in xs: Array[Int]) -> Int` counts pairs \
+directly."""
+notes = """
+The counters live in one struct lent as `mut t: Tally` through every \
+level of the recursion, and its fields are updated in place with \
+`t.comparisons = t.comparisons + 1`. A spec compares scalars, so it never \
+compares two `Tally` values: it reads `.inversions` or `.comparisons` off \
+the result, or asks `within_bound` for a `Bool`."""
+tier = "executable"
+difficulty = 3
