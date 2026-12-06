@@ -1,0 +1,26 @@
+task = """
+Write a complete program doing Karatsuba multiplication on little-endian \
+limbs in base 10^4 (each limb holds four decimal digits), with a \
+schoolbook cutoff below 4 limbs. Write `limbs_of(take n: Int) -> Array[Int]`, \
+`limbs_value(in a: Array[Int]) -> Int`, `strip(mut a: Array[Int]) -> ()`, \
+`padded(in a: Array[Int], take lo: Int, take len: Int) -> Array[Int]`, \
+`accumulate(mut acc: Array[Int], in x: Array[Int], take offset: Int, take sign: Int) -> ()` \
+(signed column add, no carry), `carry_out(mut acc: Array[Int]) -> ()` \
+(carries and borrows so every column is in 0..10^4), \
+`limb_school(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`limbs_equal(in a: Array[Int], in b: Array[Int]) -> Bool`, \
+`equal_karatsuba(in a: Array[Int], in b: Array[Int]) -> Array[Int]` (two \
+operands of equal length n, exactly 2n limbs back) and \
+`limb_multiply(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, which \
+pads to the longer length and strips the result. Zero is the empty \
+array, which is also what an empty operand gives. `main` builds 30! \
+with `limb_multiply` and exits with its limb sum modulo 256, 252."""
+notes = """
+`%` and `/` truncate toward zero, so a negative column left by \
+subtracting z0 and z2 gives a negative remainder; `carry_out` adds \
+`BASE` back and borrows one from the next column by hand. The cutoff is \
+a typed `const`, since below four limbs a half plus its carry limb is as \
+long as the whole and the recursion would not shrink."""
+run_exit = 252
+tier = "executable"
+difficulty = 4

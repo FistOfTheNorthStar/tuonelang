@@ -1,0 +1,24 @@
+task = """
+Write a postcondition checker for big-number multiplication and use it \
+on a Karatsuba implementation. Numbers are little-endian decimal digit \
+arrays with no high zeros (zero is empty). Write \
+`residue(in d: Array[Int], take p: Int) -> Int`, \
+`well_formed(in d: Array[Int]) -> Bool`, \
+`check_product(in a: Array[Int], in b: Array[Int], in c: Array[Int]) -> Bool`, \
+which accepts `c` only if it is well formed, has len(a) + len(b) - 1 or \
+len(a) + len(b) digits (exactly none when either factor is empty), and \
+matches a * b modulo 9, 11, 999999937 and 1000000007 (so a transposed \
+digit, which casting out nines alone misses, is caught); then \
+`cut(in a: Array[Int], take lo: Int, take hi: Int) -> Array[Int]`, \
+`combine(in a: Array[Int], in b: Array[Int], take at: Int, take sign: Int) -> Array[Int]` \
+(a + sign * b * 10^at, non-negative), \
+`kara(in a: Array[Int], in b: Array[Int]) -> Array[Int]` (empty for an \
+empty operand) and `digits_of(take n: Int) -> Array[Int]`."""
+notes = """
+The moduli are a fixed `[Int; 4]` literal walked with `for`, and every \
+residue is below 1000000007, so the product of two residues fits in an \
+`Int` instead of trapping on overflow. A spec can corrupt a result in \
+place: `when var p = ...;` followed by `when p[5] = ...;` and the \
+checker must then refuse it."""
+tier = "executable"
+difficulty = 3

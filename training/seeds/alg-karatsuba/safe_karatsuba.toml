@@ -1,0 +1,29 @@
+task = """
+Write a complete program with a hardened Karatsuba multiplication that \
+reports every bad input as a `Result` error and never traps. Operands \
+are little-endian decimal digit arrays. Write \
+`error_text(in r: Result[Array[Int], Str]) -> Str` (empty for `Ok`), \
+`digits_or_empty(take r: Result[Array[Int], Str]) -> Array[Int]`, \
+`validate(in d: Array[Int]) -> Result[Int, Str]` (`Ok` with the length), \
+`slice_digits(in d: Array[Int], take from: Int, take to: Int) -> Array[Int]`, \
+`plus(in a: Array[Int], in b: Array[Int], take at: Int) -> Array[Int]` \
+(a + b * 10^at), `minus(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`small_product(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`guarded(in a: Array[Int], in b: Array[Int]) -> Array[Int]` (direct \
+product below 4 digits), \
+`safe_multiply(in a: Array[Int], in b: Array[Int]) -> Result[Array[Int], Str]`, \
+`as_number(in d: Array[Int]) -> Int` and \
+`split_digits(take n: Int) -> Array[Int]`. The errors, checked on `a` \
+then `b`, are exactly \"empty operand\", \"operand too long\" (over 4096 \
+digits) and \"digit out of range\"; a valid product has no high zeros \
+and zero is `[0]`. `main` first feeds the digit 12 and, only if that is \
+refused, squares 2^32 and exits with the digit sum of 2^64, 88."""
+notes = """
+`Result` payloads are named fields, so an early exit on a bad operand \
+is a `match` whose `Err { error }` arm returns `Err { error: error }` \
+and whose `Ok` arm is an empty block. Specs compare the error as a \
+`Str` with `==`, and read an `Ok` product through `digits_or_empty`, \
+which takes the result by value to move its array out."""
+run_exit = 88
+tier = "executable"
+difficulty = 4

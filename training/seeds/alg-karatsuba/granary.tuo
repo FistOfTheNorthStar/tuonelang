@@ -1,0 +1,265 @@
+/// A ledger entry: a grain count as little-endian decimal digits with no
+/// high zeros, so an empty ledger records nothing.
+fn ledger_of(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var rest = n;
+    while rest > 0 {
+        std::array::push(out, rest % 10);
+        rest = rest / 10;
+    }
+    out
+}
+
+/// The count a ledger entry records, when it fits in an `Int`.
+fn ledger_value(in l: Array[Int]) -> Int {
+    var total = 0;
+    var i = std::array::len(l);
+    while i > 0 {
+        i = i - 1;
+        total = total * 10 + l[i];
+    }
+    total
+}
+
+/// Crosses out high zeros so the entry has no leading blanks.
+fn tidy(mut l: Array[Int]) -> () {
+    while std::array::len(l) > 0 && l[std::array::len(l) - 1] == 0 {
+        let _ = std::array::pop(l);
+    }
+}
+
+/// Two entries added column by column with carries.
+fn merge(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var carry = 0;
+    var i = 0;
+    while i < std::array::len(a) || i < std::array::len(b) || carry > 0 {
+        var t = carry;
+        if i < std::array::len(a) {
+            t = t + a[i];
+        }
+        if i < std::array::len(b) {
+            t = t + b[i];
+        }
+        std::array::push(out, t % 10);
+        carry = t / 10;
+        i = i + 1;
+    }
+    out
+}
+
+/// Entry `b` deducted from the larger entry `a`, with borrows.
+fn deduct(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var borrow = 0;
+    var i = 0;
+    while i < std::array::len(a) {
+        var t = a[i] - borrow;
+        if i < std::array::len(b) {
+            t = t - b[i];
+        }
+        borrow = if t < 0 {
+            1
+        } else {
+            0
+        };
+        std::array::push(out, t + 10 * borrow);
+        i = i + 1;
+    }
+    tidy(out);
+    out
+}
+
+/// An entry written `places` columns further left: times 10^places.
+fn raise(in a: Array[Int], take places: Int) -> Array[Int] {
+    if std::array::len(a) == 0 {
+        return [];
+    }
+    var out = std::array::filled(places, 0);
+    for d in a {
+        std::array::push(out, d);
+    }
+    out
+}
+
+/// Columns `lo` up to `hi` of an entry, as an entry of their own.
+fn columns_of(in a: Array[Int], take lo: Int, take hi: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = lo;
+    while i < hi && i < std::array::len(a) {
+        std::array::push(out, a[i]);
+        i = i + 1;
+    }
+    tidy(out);
+    out
+}
+
+/// The clerk's long multiplication, every column pair by hand.
+fn count_by_hand(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var out = std::array::filled(std::array::len(a) + std::array::len(b), 0);
+    var i = 0;
+    while i < std::array::len(a) {
+        var carry = 0;
+        var j = 0;
+        while j < std::array::len(b) {
+            let t = out[i + j] + a[i] * b[j] + carry;
+            out[i + j] = t % 10;
+            carry = t / 10;
+            j = j + 1;
+        }
+        out[i + std::array::len(b)] = out[i + std::array::len(b)] + carry;
+        i = i + 1;
+    }
+    tidy(out);
+    out
+}
+
+/// How many grains `amount` measures of `factor` grains each come to,
+/// worked the fast way: each entry is split at half the longer length
+/// into a low and a high part, and three part products (low by low,
+/// high by high, and the sums of parts by each other, less the first
+/// two) stand in for four. Short entries go to `count_by_hand`. Time
+/// O(n^1.585) for n-digit entries. Recursion invariant: every call gets
+/// tidy entries and returns their tidy product, and each part product is
+/// smaller than the whole. An empty entry gives an empty result.
+fn scale_ledger(in amount: Array[Int], in factor: Array[Int]) -> Array[Int] {
+    if std::array::len(amount) <= 2 || std::array::len(factor) <= 2 {
+        return count_by_hand(amount, factor);
+    }
+    let half = std::core::max(std::array::len(amount), std::array::len(factor)) / 2;
+    let a_low = columns_of(amount, 0, half);
+    let a_high = columns_of(amount, half, std::array::len(amount));
+    let f_low = columns_of(factor, 0, half);
+    let f_high = columns_of(factor, half, std::array::len(factor));
+    let lows = scale_ledger(a_low, f_low);
+    let highs = scale_ledger(a_high, f_high);
+    let crossed = scale_ledger(merge(a_low, a_high), merge(f_low, f_high));
+    let middle = deduct(deduct(crossed, lows), highs);
+    merge(merge(lows, raise(middle, half)), raise(highs, 2 * half))
+}
+
+/// The legend's chessboard: one grain on the first square, doubling on
+/// each of the 64, so the board holds 2^64 - 1 grains in all.
+fn chessboard_total() -> Array[Int] {
+    var square: Array[Int] = [1];
+    var total: Array[Int] = [];
+    var k = 0;
+    while k < 64 {
+        total = merge(total, square);
+        square = merge(square, square);
+        k = k + 1;
+    }
+    total
+}
+
+/// Whether two tidy entries record the same count.
+fn same_ledger(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec scale_ledger {
+    then ledger_value(scale_ledger(ledger_of(1234), ledger_of(5678))) == 7006652;
+    then ledger_value(scale_ledger(ledger_of(365), ledger_of(24))) == 8760;
+    then ledger_value(scale_ledger(ledger_of(86400), ledger_of(36525))) == 86400 * 36525;
+    then ledger_value(scale_ledger(ledger_of(123456789), ledger_of(987654321))) == 123456789 * 987654321;
+}
+
+spec "scale_ledger at the boundaries" {
+    then std::array::len(scale_ledger([], ledger_of(500))) == 0;
+    then std::array::len(scale_ledger(ledger_of(500), ledger_of(0))) == 0;
+    then ledger_value(scale_ledger(ledger_of(1), ledger_of(9081726354))) == 9081726354;
+    then ledger_value(scale_ledger(ledger_of(9081726354), ledger_of(1))) == 9081726354;
+    then ledger_value(scale_ledger(ledger_of(999999999), ledger_of(999999999))) == 999999999 * 999999999;
+}
+
+spec "scale_ledger agrees with the clerk on unequal lengths" {
+    when let board = chessboard_total();
+    when let year = ledger_of(365);
+    then same_ledger(scale_ledger(board, year), count_by_hand(board, year));
+    then same_ledger(scale_ledger(year, board), count_by_hand(board, year));
+    then std::array::len(scale_ledger(board, year)) == 22;
+    when let long = merge(raise(board, 7), ledger_of(4321));
+    then same_ledger(scale_ledger(long, ledger_of(86400)), count_by_hand(long, ledger_of(86400)));
+}
+
+spec chessboard_total {
+    when let board = chessboard_total();
+    then std::array::len(board) == 20;
+    then ledger_value(columns_of(board, 0, 18)) == 446744073709551615;
+    then ledger_value(columns_of(board, 18, 20)) == 18;
+}
+
+spec ledger_of {
+    then std::array::len(ledger_of(0)) == 0;
+    then ledger_of(907)[1] == 0;
+}
+
+spec ledger_value {
+    then ledger_value([7, 0, 9]) == 907;
+    then ledger_value([]) == 0;
+}
+
+spec tidy {
+    when var l: Array[Int] = [4, 0, 0];
+    when tidy(l);
+    then std::array::len(l) == 1;
+}
+
+spec merge {
+    then ledger_value(merge(ledger_of(999), ledger_of(1))) == 1000;
+    then ledger_value(merge([], ledger_of(5))) == 5;
+}
+
+spec deduct {
+    then ledger_value(deduct(ledger_of(1000), ledger_of(1))) == 999;
+    then std::array::len(deduct(ledger_of(64), ledger_of(64))) == 0;
+}
+
+spec raise {
+    then ledger_value(raise(ledger_of(12), 3)) == 12000;
+    then std::array::len(raise([], 3)) == 0;
+}
+
+spec columns_of {
+    then ledger_value(columns_of(ledger_of(908070), 1, 4)) == 807;
+    then std::array::len(columns_of(ledger_of(5000), 0, 3)) == 0;
+}
+
+spec count_by_hand {
+    then ledger_value(count_by_hand(ledger_of(99), ledger_of(99))) == 9801;
+    then std::array::len(count_by_hand([], ledger_of(4))) == 0;
+}
+
+spec same_ledger {
+    then same_ledger(ledger_of(12), ledger_of(12));
+    then same_ledger(ledger_of(12), ledger_of(13)) == false;
+    then same_ledger(ledger_of(12), ledger_of(120)) == false;
+}
+
+/// A granary releases the whole chessboard, 18446744073709551615 grains,
+/// every day of a 365-day year. Exits with the digit sum of the yearly
+/// total 6733061586903986339475, which is 111, or 255 if the fast count
+/// and the clerk's count disagree.
+fn main() -> Int {
+    let board = chessboard_total();
+    let year = ledger_of(365);
+    let total = scale_ledger(board, year);
+    if !same_ledger(total, count_by_hand(board, year)) {
+        return 255;
+    }
+    var sum = 0;
+    for d in total {
+        sum = sum + d;
+    }
+    sum
+}

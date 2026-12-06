@@ -1,0 +1,288 @@
+/// The longest operand accepted, which bounds the recursion depth and
+/// the size of every intermediate.
+const MAX_DIGITS: Int = 4096;
+
+/// Below this many digits the product is formed directly.
+const SMALL: Int = 4;
+
+/// The error text of a result, or the empty string for `Ok`.
+fn error_text(in r: Result[Array[Int], Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// The digits of an `Ok` result, or the empty array for an `Err`.
+fn digits_or_empty(take r: Result[Array[Int], Str]) -> Array[Int] {
+    match r {
+        Ok { value } => value,
+        Err { error } => [],
+    }
+}
+
+/// Checks one operand: `Ok` with its digit count, or the reason it is
+/// refused.
+fn validate(in d: Array[Int]) -> Result[Int, Str] {
+    let n = std::array::len(d);
+    if n == 0 {
+        return Err { error: "empty operand" };
+    }
+    if n > MAX_DIGITS {
+        return Err { error: "operand too long" };
+    }
+    for x in d {
+        if x < 0 || x > 9 {
+            return Err { error: "digit out of range" };
+        }
+    }
+    Ok { value: n }
+}
+
+/// Digits `from` up to `to` of `d`, with high zeros removed (zero is
+/// empty); positions past the end are ignored.
+fn slice_digits(in d: Array[Int], take from: Int, take to: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = from;
+    while i < to && i < std::array::len(d) {
+        std::array::push(out, d[i]);
+        i = i + 1;
+    }
+    while std::array::len(out) > 0 && out[std::array::len(out) - 1] == 0 {
+        let _ = std::array::pop(out);
+    }
+    out
+}
+
+/// `a + b * 10^at`, carried and with high zeros removed.
+fn plus(in a: Array[Int], in b: Array[Int], take at: Int) -> Array[Int] {
+    let n = std::core::max(std::array::len(a), std::array::len(b) + at) + 1;
+    var out = std::array::filled(n, 0);
+    var i = 0;
+    var carry = 0;
+    while i < n {
+        var t = carry;
+        if i < std::array::len(a) {
+            t = t + a[i];
+        }
+        if i >= at && i - at < std::array::len(b) {
+            t = t + b[i - at];
+        }
+        out[i] = t % 10;
+        carry = t / 10;
+        i = i + 1;
+    }
+    slice_digits(out, 0, n)
+}
+
+/// `a - b` for `a >= b`, borrowed and with high zeros removed.
+fn minus(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var out = std::array::filled(std::array::len(a), 0);
+    var borrow = 0;
+    var i = 0;
+    while i < std::array::len(a) {
+        var t = a[i] - borrow;
+        if i < std::array::len(b) {
+            t = t - b[i];
+        }
+        borrow = 0;
+        if t < 0 {
+            t = t + 10;
+            borrow = 1;
+        }
+        out[i] = t;
+        i = i + 1;
+    }
+    slice_digits(out, 0, std::array::len(a))
+}
+
+/// The direct product of short digit arrays, carried, high zeros removed.
+fn small_product(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var out = std::array::filled(std::array::len(a) + std::array::len(b) + 1, 0);
+    var i = 0;
+    while i < std::array::len(a) {
+        var carry = 0;
+        var j = 0;
+        while j < std::array::len(b) || carry > 0 {
+            var t = out[i + j] + carry;
+            if j < std::array::len(b) {
+                t = t + a[i] * b[j];
+            }
+            out[i + j] = t % 10;
+            carry = t / 10;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    slice_digits(out, 0, std::array::len(out))
+}
+
+/// Karatsuba on validated, trimmed operands, switching to
+/// `small_product` when either has fewer than `SMALL` digits. Recursion
+/// invariant: operands are trimmed digit arrays and each recursive
+/// product is smaller than this call's, so the depth stays below
+/// log2(MAX_DIGITS) + 2 levels of halving.
+fn guarded(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    if std::array::len(a) < SMALL || std::array::len(b) < SMALL {
+        return small_product(a, b);
+    }
+    let m = std::core::max(std::array::len(a), std::array::len(b)) / 2;
+    let a0 = slice_digits(a, 0, m);
+    let a1 = slice_digits(a, m, std::array::len(a));
+    let b0 = slice_digits(b, 0, m);
+    let b1 = slice_digits(b, m, std::array::len(b));
+    let z0 = guarded(a0, b0);
+    let z2 = guarded(a1, b1);
+    let z1 = minus(minus(guarded(plus(a0, a1, 0), plus(b0, b1, 0)), z0), z2);
+    plus(plus(z0, z1, m), z2, 2 * m)
+}
+
+/// Hardened Karatsuba multiplication of little-endian decimal digit
+/// arrays that never traps on bad input: `Err` with "empty operand",
+/// "operand too long" (over `MAX_DIGITS`) or "digit out of range",
+/// checked on `a` before `b`; otherwise `Ok` with the product, high zeros
+/// removed and zero written `[0]`. Time O(n^1.585). Invariant: only
+/// validated operands reach `guarded`, so no index, digit or length in
+/// the recursion can go out of range.
+fn safe_multiply(in a: Array[Int], in b: Array[Int]) -> Result[Array[Int], Str] {
+    match validate(a) {
+        Ok { value } => {},
+        Err { error } => return Err { error: error },
+    }
+    match validate(b) {
+        Ok { value } => {},
+        Err { error } => return Err { error: error },
+    }
+    var product = guarded(slice_digits(a, 0, std::array::len(a)), slice_digits(b, 0, std::array::len(b)));
+    if std::array::len(product) == 0 {
+        std::array::push(product, 0);
+    }
+    Ok { value: product }
+}
+
+/// The value of digits that fit in an `Int`.
+fn as_number(in d: Array[Int]) -> Int {
+    var total = 0;
+    var i = std::array::len(d);
+    while i > 0 {
+        i = i - 1;
+        total = total * 10 + d[i];
+    }
+    total
+}
+
+/// The little-endian digits of a positive `n`.
+fn split_digits(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var rest = n;
+    while rest > 0 {
+        std::array::push(out, rest % 10);
+        rest = rest / 10;
+    }
+    out
+}
+
+spec safe_multiply {
+    then as_number(digits_or_empty(safe_multiply(split_digits(1234), split_digits(5678)))) == 7006652;
+    then as_number(digits_or_empty(safe_multiply(split_digits(98765), split_digits(43210)))) == 98765 * 43210;
+    then as_number(digits_or_empty(safe_multiply([5, 0, 0, 0], [0, 0, 2]))) == 1000;
+    then error_text(safe_multiply(split_digits(12), split_digits(34))) == "";
+}
+
+spec "safe_multiply refuses bad input and handles the edges" {
+    then error_text(safe_multiply([], [1])) == "empty operand";
+    then error_text(safe_multiply([1], [])) == "empty operand";
+    then error_text(safe_multiply([1, 10], [1])) == "digit out of range";
+    then error_text(safe_multiply([1], [-3])) == "digit out of range";
+    then error_text(safe_multiply([], [-3])) == "empty operand";
+    then error_text(safe_multiply(std::array::filled(4097, 1), [2])) == "operand too long";
+    then std::array::len(digits_or_empty(safe_multiply([1], [-3]))) == 0;
+    when let zero = digits_or_empty(safe_multiply([0, 0, 0], split_digits(424242)));
+    then std::array::len(zero) == 1;
+    then zero[0] == 0;
+    then as_number(digits_or_empty(safe_multiply([1], split_digits(424242)))) == 424242;
+    then as_number(digits_or_empty(safe_multiply(split_digits(424242), [1]))) == 424242;
+    then as_number(digits_or_empty(safe_multiply(split_digits(999999999), split_digits(999999999)))) == 999999999 * 999999999;
+}
+
+spec "safe_multiply agrees with schoolbook on unequal lengths" {
+    when let a: Array[Int] = [6, 1, 6, 1, 5, 5, 9, 0, 7, 3, 7, 0, 4, 4, 7, 6, 4, 4, 8, 1];
+    when let b: Array[Int] = [6, 9, 2, 7, 6, 9, 4, 9, 2, 4];
+    when let p = digits_or_empty(safe_multiply(a, b));
+    when let q = small_product(a, b);
+    then std::array::len(p) == std::array::len(q);
+    then as_number(slice_digits(p, 0, 18)) == as_number(slice_digits(q, 0, 18));
+    then as_number(slice_digits(p, 18, 30)) == as_number(slice_digits(q, 18, 30));
+    then as_number(slice_digits(p, 0, 18)) == 264337593543950336;
+    then as_number(slice_digits(p, 18, 30)) == 79228162514;
+}
+
+spec validate {
+    then std::core::ok_or(validate([1, 2, 3]), -1) == 3;
+    then std::core::ok_or(validate([]), -1) == -1;
+    then std::core::is_err(validate([4, 11]));
+}
+
+spec guarded {
+    then as_number(guarded(split_digits(12345678), split_digits(87654321))) == 12345678 * 87654321;
+    then as_number(guarded(split_digits(7), split_digits(6))) == 42;
+}
+
+spec small_product {
+    then as_number(small_product(split_digits(999), split_digits(999))) == 998001;
+    then std::array::len(small_product([0], [5])) == 0;
+}
+
+spec plus {
+    then as_number(plus(split_digits(999), split_digits(1), 0)) == 1000;
+    then as_number(plus(split_digits(5), split_digits(3), 2)) == 305;
+    then as_number(plus([], split_digits(7), 1)) == 70;
+}
+
+spec minus {
+    then as_number(minus(split_digits(1000), split_digits(1))) == 999;
+    then std::array::len(minus(split_digits(77), split_digits(77))) == 0;
+}
+
+spec slice_digits {
+    then as_number(slice_digits(split_digits(908070), 1, 4)) == 807;
+    then std::array::len(slice_digits([0, 0], 0, 2)) == 0;
+}
+
+spec error_text {
+    then error_text(Ok { value: [1] }) == "";
+    then error_text(Err { error: "x" }) == "x";
+}
+
+spec digits_or_empty {
+    then std::array::len(digits_or_empty(Ok { value: [1, 2] })) == 2;
+    then std::array::len(digits_or_empty(Err { error: "x" })) == 0;
+}
+
+spec as_number {
+    then as_number([3, 2, 1]) == 123;
+    then as_number([]) == 0;
+}
+
+spec split_digits {
+    then std::array::len(split_digits(4096)) == 4;
+    then split_digits(4096)[3] == 4;
+}
+
+/// Feeds an operand with the digit 12 first, and only if that is refused
+/// squares 2^32 and exits with the digit sum of 18446744073709551616,
+/// 88; 255 if bad input got through or the multiplication failed.
+fn main() -> Int {
+    if error_text(safe_multiply([1, 12], [3])) != "digit out of range" {
+        return 255;
+    }
+    let p = safe_multiply(split_digits(4294967296), split_digits(4294967296));
+    if error_text(p) != "" {
+        return 255;
+    }
+    var sum = 0;
+    for d in digits_or_empty(p) {
+        sum = sum + d;
+    }
+    sum
+}

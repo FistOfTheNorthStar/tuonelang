@@ -1,0 +1,30 @@
+task = """
+Write Karatsuba multiplication of little-endian decimal digit arrays \
+without recursion: lay out every subproblem first, then solve them from \
+the leaves up. Declare `struct Plan { a_at: Array[Int], b_at: Array[Int], size: Array[Int], child: Array[Int], pool: Array[Int] }` \
+(operand offsets into one shared `pool`, sizes, and the index of the \
+first of three consecutive children, -1 for a leaf). Write \
+`pow2_at_least(take n: Int) -> Int`, \
+`append_from(mut pool: Array[Int], in x: Array[Int], take from: Int, take len: Int) -> Int`, \
+`append_sum(mut pool: Array[Int], take i: Int, take j: Int, take len: Int) -> Int`, \
+`expand(in a: Array[Int], in b: Array[Int], take n: Int) -> Plan` \
+(breadth first; children after their parent), \
+`evaluate(in plan: Plan) -> Array[Int]` (the root's 2n - 1 uncarried \
+columns), `settle(in cols: Array[Int]) -> Array[Int]`, \
+`karatsuba_iter(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, a \
+schoolbook `long_product(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`to_digits(take n: Int) -> Array[Int]`, \
+`from_digits(in d: Array[Int]) -> Int` and \
+`digits_match(in a: Array[Int], in b: Array[Int]) -> Bool`. Results \
+have no high zeros, so zero and any product with an empty operand are \
+the empty array."""
+notes = """
+An `Array[Array[Int]]` is refused (T0001: nested owned containers are \
+outside the v0 element set), so the tree of subproblems is flattened \
+into parallel `Array[Int]` fields of one struct, with offsets into a \
+single `pool`. `append_sum` reads \
+`pool` and pushes onto it within one `mut` borrow, which is fine \
+because it indexes by position instead of walking the array with \
+`for`."""
+tier = "executable"
+difficulty = 5

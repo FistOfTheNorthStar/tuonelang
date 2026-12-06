@@ -1,0 +1,220 @@
+/// Parses decimal text into little-endian digits with high zeros removed
+/// (zero is `[0]`). `None` for empty text or any byte that is not an
+/// ASCII digit.
+fn parse_decimal(in s: Str) -> Option[Array[Int]] {
+    let n = std::str::len(s);
+    if n == 0 {
+        return None;
+    }
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        let b = std::str::byte_at(s, i);
+        i = i + 1;
+        if b < 48 || b > 57 {
+            return None;
+        }
+        std::array::push(out, b - 48);
+    }
+    while std::array::len(out) > 1 && out[std::array::len(out) - 1] == 0 {
+        let _ = std::array::pop(out);
+    }
+    Some { value: out }
+}
+
+/// Renders little-endian digits as decimal text, most significant first;
+/// an empty array renders as "0".
+fn render(in d: Array[Int]) -> String {
+    var out = std::string::empty();
+    if std::array::len(d) == 0 {
+        std::string::push_byte(out, 48);
+        return out;
+    }
+    var i = std::array::len(d);
+    while i > 0 {
+        i = i - 1;
+        std::string::push_byte(out, 48 + d[i]);
+    }
+    out
+}
+
+/// The digits of `a` from position `from` up to `to`, with high zeros
+/// removed; positions past the end read as zero.
+fn window(in a: Array[Int], take from: Int, take to: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = from;
+    while i < to && i < std::array::len(a) {
+        std::array::push(out, a[i]);
+        i = i + 1;
+    }
+    while std::array::len(out) > 0 && out[std::array::len(out) - 1] == 0 {
+        let _ = std::array::pop(out);
+    }
+    out
+}
+
+/// Adds `sign` times `x`, moved up `at` places, into the digits of `acc`
+/// and carries, so `acc` stays a proper digit array; the total must be
+/// non-negative and fit in `acc`.
+fn fold_in(mut acc: Array[Int], in x: Array[Int], take at: Int, take sign: Int) -> () {
+    var carry = 0;
+    var i = 0;
+    while i < std::array::len(x) || carry != 0 {
+        var t = acc[at + i] + carry;
+        if i < std::array::len(x) {
+            t = t + sign * x[i];
+        }
+        carry = 0;
+        while t < 0 {
+            t = t + 10;
+            carry = carry - 1;
+        }
+        carry = carry + t / 10;
+        acc[at + i] = t % 10;
+        i = i + 1;
+    }
+}
+
+/// Karatsuba product of little-endian digit arrays, with the three partial
+/// products folded into one accumulator. Time O(n^1.585). Recursion
+/// invariant: each call returns the product with high zeros removed, and
+/// the product asked of each recursive call is smaller than its own, so
+/// it ends at a one-digit pair or a zero operand (giving `[]`).
+fn kmul(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    let x = window(a, 0, std::array::len(a));
+    let y = window(b, 0, std::array::len(b));
+    if std::array::len(x) == 0 || std::array::len(y) == 0 {
+        return [];
+    }
+    if std::array::len(x) == 1 && std::array::len(y) == 1 {
+        return window([x[0] * y[0] % 10, x[0] * y[0] / 10], 0, 2);
+    }
+    let n = std::core::max(std::array::len(x), std::array::len(y));
+    let m = n / 2;
+    let lo_x = window(x, 0, m);
+    let hi_x = window(x, m, n);
+    let lo_y = window(y, 0, m);
+    let hi_y = window(y, m, n);
+    var sum_x = std::array::filled(n + 1, 0);
+    fold_in(sum_x, lo_x, 0, 1);
+    fold_in(sum_x, hi_x, 0, 1);
+    var sum_y = std::array::filled(n + 1, 0);
+    fold_in(sum_y, lo_y, 0, 1);
+    fold_in(sum_y, hi_y, 0, 1);
+    let z0 = kmul(lo_x, lo_y);
+    let z2 = kmul(hi_x, hi_y);
+    let z1 = kmul(sum_x, sum_y);
+    var acc = std::array::filled(2 * n + 2, 0);
+    fold_in(acc, z0, 0, 1);
+    fold_in(acc, z2, 2 * m, 1);
+    fold_in(acc, z1, m, 1);
+    fold_in(acc, z0, m, -1);
+    fold_in(acc, z2, m, -1);
+    window(acc, 0, 2 * n + 2)
+}
+
+/// Multiplies two non-negative decimal numbers given as text, through
+/// `parse_decimal`, `kmul` and `render`; the empty string when either is
+/// not a decimal number. Time O(n^1.585) for n-digit inputs, dominated by
+/// `kmul`. Invariant: the digits handed to `kmul` are exactly the parsed
+/// numbers, so the rendered text is their product.
+fn multiply_text(in a: Str, in b: Str) -> String {
+    let x = match parse_decimal(a) {
+        Some { value } => value,
+        None => return std::string::empty(),
+    };
+    let y = match parse_decimal(b) {
+        Some { value } => value,
+        None => return std::string::empty(),
+    };
+    render(kmul(x, y))
+}
+
+spec multiply_text {
+    then std::string::as_str(multiply_text("1234", "5678")) == "7006652";
+    then std::string::as_str(multiply_text("99", "99")) == "9801";
+    then std::string::as_str(multiply_text("0012", "034")) == "408";
+    then std::core::ok_or(std::str::parse_int(std::string::as_str(multiply_text("3037000499", "3037000499"))), -1) == 3037000499 * 3037000499;
+}
+
+spec "multiply_text at the boundaries" {
+    then std::string::as_str(multiply_text("0", "123456789123456789")) == "0";
+    then std::string::as_str(multiply_text("123456789123456789", "000")) == "0";
+    then std::string::as_str(multiply_text("1", "123456789123456789")) == "123456789123456789";
+    then std::string::as_str(multiply_text("123456789123456789", "1")) == "123456789123456789";
+    then std::string::as_str(multiply_text("", "5")) == "";
+    then std::string::as_str(multiply_text("12a", "5")) == "";
+    then std::string::as_str(multiply_text("5", "-5")) == "";
+}
+
+spec "multiply_text agrees with std::bignum on unequal lengths" {
+    when let x = std::bignum::num_or_zero(std::bignum::from_decimal("314159265358979323846264338327950288"));
+    when let y = std::bignum::num_or_zero(std::bignum::from_decimal("2718281828"));
+    when let expected = std::bignum::to_decimal(std::bignum::mul(x, y));
+    then std::string::as_str(multiply_text("314159265358979323846264338327950288", "2718281828")) == std::string::as_str(expected);
+    when let seven = std::bignum::from_int(7);
+    when let nines = std::bignum::num_or_zero(std::bignum::from_decimal("99999999999999999999999"));
+    when let small = std::bignum::to_decimal(std::bignum::mul(seven, nines));
+    then std::string::as_str(multiply_text("7", "99999999999999999999999")) == std::string::as_str(small);
+    then std::string::as_str(multiply_text("99999999999999999999", "99999999999999999999")) == "9999999999999999999800000000000000000001";
+}
+
+spec parse_decimal {
+    when let zeros = match parse_decimal("000") {
+        Some { value } => std::array::len(value),
+        None => -1,
+    };
+    then zeros == 1;
+    when let d: Array[Int] = match parse_decimal("0450") {
+        Some { value } => value,
+        None => [],
+    };
+    then std::array::len(d) == 3;
+    then d[0] == 0;
+    then d[2] == 4;
+    when let empty = match parse_decimal("") {
+        Some { value } => std::array::len(value),
+        None => -1,
+    };
+    then empty == -1;
+    when let letter = match parse_decimal("1x") {
+        Some { value } => std::array::len(value),
+        None => -1,
+    };
+    then letter == -1;
+}
+
+spec render {
+    then std::string::as_str(render([0, 5, 4])) == "450";
+    then std::string::as_str(render([])) == "0";
+    then std::string::as_str(render([0])) == "0";
+}
+
+spec window {
+    then std::string::as_str(render(window([1, 2, 3, 4], 1, 3))) == "32";
+    then std::array::len(window([0, 0, 7], 0, 2)) == 0;
+    then std::string::as_str(render(window([1, 2], 1, 6))) == "2";
+}
+
+spec fold_in {
+    when var acc = std::array::filled(4, 0);
+    when fold_in(acc, [9, 9], 0, 1);
+    when fold_in(acc, [2], 1, 1);
+    then std::string::as_str(render(acc)) == "0119";
+    when fold_in(acc, [9, 1], 0, -1);
+    then std::string::as_str(render(acc)) == "0100";
+}
+
+spec kmul {
+    then std::string::as_str(render(kmul([4, 3, 2, 1], [8, 7, 6, 5]))) == "7006652";
+    then std::array::len(kmul([], [3])) == 0;
+    then std::string::as_str(render(kmul([9], [9]))) == "81";
+}
+
+/// Prints the square of the 20-digit number of all nines and exits with
+/// the length of its decimal text, 40.
+fn main() -> Int {
+    let product = multiply_text("99999999999999999999", "99999999999999999999");
+    let _ = std::io::println(std::string::as_str(product));
+    std::string::len(product)
+}
