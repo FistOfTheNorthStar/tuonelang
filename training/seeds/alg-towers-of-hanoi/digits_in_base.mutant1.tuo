@@ -1,0 +1,114 @@
+module app;
+
+/// Whether `n` and `base` are arguments the digit functions accept: a
+/// non-negative number and a base of at least 2.
+fn valid(take n: Int, take base: Int) -> Bool {
+    n >= 0 && base >= 2
+}
+
+/// The sum of the digits of `n` written in `base`, by recursion on the
+/// last digit: S(n) = n % base + S(n / base), S(0) = 0. Returns -1 for a
+/// negative `n` or a base below 2. Time O(log n).
+fn sum_of_digits(take n: Int, take base: Int) -> Int {
+    if !valid(n, base) {
+        return 0 - 1;
+    }
+    if n == 0 {
+        0
+    } else {
+        n % base + sum_of_digits(n / base, base)
+    }
+}
+
+/// How many digits `n` has in `base`, by recursion: one digit below
+/// `base`, else 1 + count(n / base); 0 itself has one digit. Returns -1
+/// for a negative `n` or a base below 2. Time O(log n).
+fn count_digits(take n: Int, take base: Int) -> Int {
+    if !valid(n, base) {
+        return 0 - 1;
+    }
+    if n < base {
+        0
+    } else {
+        1 + count_digits(n / base, base)
+    }
+}
+
+/// Moves the digits of `rest` onto the end of `built`, last digit first:
+/// R(0, b) = b and R(r, b) = R(r / base, b * base + r % base).
+fn reverse_onto(take rest: Int, take built: Int, take base: Int) -> Int {
+    if rest == 0 {
+        built
+    } else {
+        reverse_onto(rest / base, built * base + rest % base, base)
+    }
+}
+
+/// `n` with its digits in `base` written in reverse order, dropping the
+/// zeros that become leading (1200 reverses to 21). Returns -1 for a
+/// negative `n` or a base below 2. Time O(log n), by the accumulator
+/// recursion in `reverse_onto`.
+fn reverse_digits(take n: Int, take base: Int) -> Int {
+    if !valid(n, base) {
+        return 0 - 1;
+    }
+    reverse_onto(n, 0, base)
+}
+
+spec sum_of_digits {
+    then sum_of_digits(2026, 10) == 10;
+    then sum_of_digits(99999, 10) == 45;
+    then sum_of_digits(11, 2) == 3;
+    then sum_of_digits(255, 2) == 8;
+    then sum_of_digits(256, 2) == 1;
+    then sum_of_digits(255, 16) == 30;
+}
+
+spec "sum_of_digits at the edges" {
+    then sum_of_digits(0, 10) == 0;
+    then sum_of_digits(1, 10) == 1;
+    then sum_of_digits(0, 2) == 0;
+    then sum_of_digits(1, 2) == 1;
+    then sum_of_digits(0 - 7, 10) == 0 - 1;
+    then sum_of_digits(7, 1) == 0 - 1;
+}
+
+spec count_digits {
+    then count_digits(0, 10) == 1;
+    then count_digits(1, 10) == 1;
+    then count_digits(9, 10) == 1;
+    then count_digits(10, 10) == 2;
+    then count_digits(1000000, 10) == 7;
+    then count_digits(0, 2) == 1;
+    then count_digits(1, 2) == 1;
+    then count_digits(8, 2) == 4;
+    then count_digits(0 - 1, 2) == 0 - 1;
+}
+
+spec reverse_digits {
+    then reverse_digits(0, 10) == 0;
+    then reverse_digits(1, 10) == 1;
+    then reverse_digits(1234, 10) == 4321;
+    then reverse_digits(1200, 10) == 21;
+    then reverse_digits(6, 2) == 3;
+    then reverse_digits(13, 2) == 11;
+    then reverse_digits(0, 2) == 0;
+    then reverse_digits(5, 0) == 0 - 1;
+}
+
+spec reverse_onto {
+    then reverse_onto(0, 7, 10) == 7;
+    then reverse_onto(12, 3, 10) == 321;
+    then reverse_onto(1, 1, 2) == 3;
+}
+
+spec valid {
+    then valid(0, 2);
+    then !valid(0 - 1, 10);
+    then !valid(5, 1);
+}
+
+/// Exits with the decimal digit sum of 2026, 10.
+fn main() -> Int {
+    sum_of_digits(2026, 10)
+}

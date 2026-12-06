@@ -1,0 +1,19 @@
+task = """
+Implement Euclid's algorithm for the greatest common divisor as a \
+recursion on remainders, for integers of either sign. \
+`euclid(take a: Int, take b: Int) -> Int` returns the absolute value of \
+`a` when `b` is 0 and otherwise recurses on `(b, a % b)`, so the result \
+is never negative and gcd(0, 0) is 0 (arguments equal to the `Int` \
+minimum are out of scope). `coprime(take a: Int, take b: Int) -> Bool` \
+holds when the gcd is exactly 1, and \
+`euclid_depth(take a: Int, take b: Int) -> Int` counts the remainder \
+steps the recursion takes, 0 when `b` is 0 (two consecutive Fibonacci \
+numbers are the slowest case). `main` exits with gcd(1071, 462), 21."""
+notes = """
+`%` keeps the sign of its left operand, so with a negative argument the \
+remainders stay negative and the last non-zero one may be negative too; \
+the base case returns `std::core::abs(a)` so the result is never below 0."""
+run_exit = 21
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core", "math"]

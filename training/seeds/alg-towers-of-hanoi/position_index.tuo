@@ -1,0 +1,99 @@
+module app;
+
+/// The number of moves into the optimal solution that carries the `n`
+/// smallest disks from `from` to `to` over `via` at which disk `i + 1`
+/// sits on peg `pegs[i]` for every i below n, or -1 if that position
+/// never occurs. Recurrence: with h = 2^(n - 1), the largest disk on
+/// `from` means the first half-tower is under way (from `from` to `via`);
+/// on `to`, h moves are done and the second half-tower (from `via` to
+/// `to`) accounts for the rest; on `via`, never.
+fn steps(in pegs: Array[Int], take n: Int, take from: Int, take to: Int, take via: Int) -> Int {
+    if n == 0 {
+        return 0;
+    }
+    let largest = pegs[n - 1];
+    if largest == from {
+        return steps(pegs, n - 1, from, via, to);
+    }
+    if largest != to {
+        return 0 - 1;
+    }
+    let rest = steps(pegs, n - 1, via, to, from);
+    if rest < 0 {
+        0 - 1
+    } else {
+        (1 << (n - 1)) + rest
+    }
+}
+
+/// Whether every entry of `pegs` names a peg 1, 2 or 3, and there are at
+/// most 62 disks.
+fn well_formed(in pegs: Array[Int]) -> Bool {
+    if std::array::len(pegs) > 62 {
+        return false;
+    }
+    for p in pegs {
+        if p < 1 || p > 3 {
+            return false;
+        }
+    }
+    true
+}
+
+/// How many moves into the optimal solution from peg 1 to peg 3 the
+/// position `pegs` occurs, where `pegs[i]` is the peg of disk `i + 1`
+/// (disk 1 the smallest): this checks the invariant that the optimal
+/// solution never parks a disk on its sub-tower's spare peg. Returns -1
+/// for a position the solution never passes through or a malformed one,
+/// and 0 for no disks. Time O(n).
+fn moves_to_reach(in pegs: Array[Int]) -> Int {
+    if !well_formed(pegs) {
+        return 0 - 1;
+    }
+    steps(pegs, std::array::len(pegs), 1, 3, 2)
+}
+
+spec moves_to_reach {
+    then moves_to_reach([1, 1, 1]) == 0;
+    then moves_to_reach([3, 1, 1]) == 1;
+    then moves_to_reach([3, 2, 1]) == 2;
+    then moves_to_reach([2, 2, 1]) == 3;
+    then moves_to_reach([2, 2, 3]) == 4;
+    then moves_to_reach([1, 2, 3]) == 5;
+    then moves_to_reach([1, 3, 3]) == 6;
+    then moves_to_reach([3, 3, 3]) == 7;
+    then moves_to_reach([2, 1, 1]) == 0 - 1;
+    then moves_to_reach([1, 1, 2]) == 0 - 1;
+}
+
+spec "moves_to_reach on tiny and bad positions" {
+    then moves_to_reach([]) == 0;
+    then moves_to_reach([1]) == 0;
+    then moves_to_reach([3]) == 1;
+    then moves_to_reach([2]) == 0 - 1;
+    then moves_to_reach([3, 3, 3, 3, 3, 3, 3, 3, 3, 3]) == 1023;
+    then moves_to_reach([1, 4]) == 0 - 1;
+    then moves_to_reach([0]) == 0 - 1;
+}
+
+spec steps {
+    then steps([], 0, 1, 3, 2) == 0;
+    then steps([1, 1], 2, 1, 2, 3) == 0;
+    then steps([3, 1], 2, 1, 2, 3) == 1;
+    then steps([2, 2], 2, 1, 2, 3) == 3;
+    then steps([2, 1], 1, 2, 1, 3) == 0;
+}
+
+spec well_formed {
+    then well_formed([]);
+    then well_formed([1, 2, 3]);
+    then !well_formed([1, 2, 0]);
+    then !well_formed([4]);
+}
+
+/// Exits with the move count at which disks 1 and 2 sit on peg 2 and
+/// disk 3 is still on peg 1, 3.
+fn main() -> Int {
+    let position: Array[Int] = [2, 2, 1];
+    moves_to_reach(position)
+}

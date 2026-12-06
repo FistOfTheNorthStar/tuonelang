@@ -1,0 +1,20 @@
+task = """
+Instrument the Towers of Hanoi recursion and check its cost against the \
+analysis. `tally(take disks: Int, take level: Int) -> Tally` runs the \
+recursion for `disks` disks starting at call level `level`, without \
+recording moves, and returns `struct Tally { moves: Int, calls: Int, depth: Int }`: \
+the moves made, every call entered including the base calls with no \
+disks, and the deepest call level reached. A call with zero or fewer \
+disks counts one call, no moves, and its own level as depth. \
+`counted_moves(take disks: Int) -> Int` is the move count from level 1, \
+and `meets_bounds(take disks: Int) -> Bool` checks the exact analysis \
+for n in 0..=20: 2^n - 1 moves, 2^(n + 1) - 1 calls and depth n + 1. \
+`main` exits with the calls for six disks, 127."""
+notes = """
+The counters come back together as one `Tally` struct returned by value, \
+so the recursion needs no `mut` parameter threaded through every call and \
+stays a pure function that a spec can measure."""
+run_exit = 127
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

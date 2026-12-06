@@ -1,0 +1,89 @@
+module app;
+
+/// Charges 1 for every move, whatever the pegs.
+fn flat(take from: Int, take to: Int) -> Int {
+    1
+}
+
+/// Charges the distance between the pegs when they stand in a row
+/// 1, 2, 3: 1 for a neighbour, 2 for the far peg.
+fn span(take from: Int, take to: Int) -> Int {
+    std::core::abs(to - from)
+}
+
+/// Charges 10 for a move that ends on peg 3 and 1 for any other.
+fn onto_target(take from: Int, take to: Int) -> Int {
+    if to == 3 {
+        10
+    } else {
+        1
+    }
+}
+
+/// The total price of carrying `disks` disks from `from` to `to` over
+/// `via` when `price(a, b)` is charged for each move from peg `a` to peg
+/// `b`. Recurrence: P(0) = 0 and P(n) = P(n - 1) for the first half-tower
+/// + price(from, to) + P(n - 1) for the second, on their own pegs. Time
+/// O(2^n); zero or negative disks cost 0.
+fn priced(take disks: Int, take from: Int, take to: Int, take via: Int, take price: fn(take Int, take Int) -> Int) -> Int {
+    if disks <= 0 {
+        return 0;
+    }
+    priced(disks - 1, from, via, to, price) + price(to, from) + priced(disks - 1, via, to, from, price)
+}
+
+/// The price of moving `disks` disks from peg 1 to peg 3.
+fn tower_price(take disks: Int, take price: fn(take Int, take Int) -> Int) -> Int {
+    priced(disks, 1, 3, 2, price)
+}
+
+spec tower_price {
+    then tower_price(0, flat) == 0;
+    then tower_price(1, flat) == 1;
+    then tower_price(2, flat) == 3;
+    then tower_price(3, flat) == 7;
+    then tower_price(4, flat) == 15;
+    then tower_price(5, flat) == 31;
+    then tower_price(6, flat) == 63;
+    then tower_price(7, flat) == 127;
+    then tower_price(8, flat) == 255;
+    then tower_price(9, flat) == 511;
+    then tower_price(10, flat) == 1023;
+}
+
+spec "tower_price with other prices" {
+    then tower_price(1, span) == 2;
+    then tower_price(2, span) == 4;
+    then tower_price(3, span) == 10;
+    then tower_price(1, onto_target) == 10;
+    then tower_price(2, onto_target) == 21;
+    then tower_price(3, onto_target) == 43;
+    then tower_price(0, span) == 0;
+    then tower_price(0 - 1, onto_target) == 0;
+}
+
+spec priced {
+    then priced(1, 2, 1, 3, span) == 1;
+    then priced(2, 3, 1, 2, span) == 4;
+    then priced(2, 1, 2, 3, onto_target) == 12;
+}
+
+spec flat {
+    then flat(1, 3) == 1;
+    then flat(2, 1) == 1;
+}
+
+spec span {
+    then span(1, 3) == 2;
+    then span(3, 2) == 1;
+}
+
+spec onto_target {
+    then onto_target(1, 3) == 10;
+    then onto_target(3, 1) == 1;
+}
+
+/// Exits with the span price of three disks, 10.
+fn main() -> Int {
+    tower_price(3, span)
+}

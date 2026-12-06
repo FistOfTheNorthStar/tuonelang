@@ -1,0 +1,24 @@
+task = """
+An office backs up its server once a day onto one of `tapes` reusable \
+tapes, numbered from 1, and wants the newest backups kept often and a \
+few older ones kept longer. On day `d` (counting from 1) it writes tape \
+k + 1, where k is the number of times `d` can be halved before it \
+becomes odd, except that every count beyond the last tape uses the last \
+tape: with 3 tapes the days run 1, 2, 1, 3, 1, 2, 1, 3. Write \
+`halvings(take day: Int) -> Int` recursively (0 for an odd day and for a \
+day of 0 or less), `tape_for_day(take day: Int, take tapes: Int) -> Int` \
+(0 for a day before 1 or fewer than one tape), \
+`reuse_gap(take tape: Int, take tapes: Int) -> Int`, the days between two \
+uses of a tape (2^tape, or 2^(tapes - 1) for the last tape; 0 for a tape \
+outside 1..=tapes or `tapes` outside 1..=62), and \
+`tapes_written(take day: Int, take tapes: Int) -> Int`, how many \
+different tapes are in use after `day` days (0 when either is below 1). \
+`main` exits with the tape for day 12 with four tapes, 3."""
+notes = """
+`std::array::filled(tapes + 1, false)` allocates the whole `Array[Bool]` \
+of flags in one call, sized at run time; a fixed `[Bool; N]` needs a \
+literal length, which `tapes` is not."""
+run_exit = 3
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

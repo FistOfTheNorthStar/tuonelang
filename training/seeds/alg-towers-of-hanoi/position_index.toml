@@ -1,0 +1,25 @@
+task = """
+Write an invariant checker for Towers of Hanoi positions: given where \
+every disk is, decide whether the optimal solution ever passes through \
+that position, and after how many moves. A position is an \
+`Array[Int]` whose entry `i` is the peg (1, 2 or 3) of disk `i + 1`, \
+disk 1 being the smallest. \
+`moves_to_reach(in pegs: Array[Int]) -> Int` returns the number of moves \
+into the optimal solution from peg 1 to peg 3 at which the position \
+occurs, -1 if it never does or if the array is malformed, and 0 for no \
+disks. Use the recursive \
+`steps(in pegs: Array[Int], take n: Int, take from: Int, take to: Int, take via: Int) -> Int` \
+on the `n` smallest disks: the largest of them on `from` means the first \
+half-tower is still moving, on `to` means 2^(n - 1) moves are done, and \
+on the spare peg `via` means the position is impossible. \
+`well_formed(in pegs: Array[Int]) -> Bool` requires every entry in 1..=3 \
+and at most 62 disks. `main` exits with the count for disks 1 and 2 on \
+peg 2 and disk 3 on peg 1, 3."""
+notes = """
+The position is passed as `in pegs: Array[Int]`, a shared read-only \
+borrow, so every level of the recursion reads the one array the caller \
+owns, and `well_formed` can walk that borrowed array with `for`, which \
+reads a named array rather than consuming it."""
+run_exit = 3
+tier = "executable"
+difficulty = 4

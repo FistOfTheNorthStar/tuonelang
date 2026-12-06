@@ -1,0 +1,115 @@
+module app;
+
+/// How many times `day` can be halved before it is odd, by recursion:
+/// H(d) = 0 for odd d and H(d) = 1 + H(d / 2) for even d. Returns 0 for
+/// a day of 0 or less, which has no such count. Time O(log d).
+fn halvings(take day: Int) -> Int {
+    if day <= 0 || day % 2 == 1 {
+        0
+    } else {
+        1 + halvings(day / 2)
+    }
+}
+
+/// The tape (1 to `tapes`) written on day `day` (counting from 1) of the
+/// rotation: tape k + 1 when the day halves k times, capped at the last
+/// tape, so tape 1 is used every second day, tape 2 every fourth, and so
+/// on. Returns 0 for a day before 1 or fewer than one tape. Time
+/// O(log day), by the recurrence in `halvings`.
+fn tape_for_day(take day: Int, take tapes: Int) -> Int {
+    if day < 1 || tapes < 1 {
+        return 0;
+    }
+    std::core::min(halvings(day) + 1, tapes)
+}
+
+/// The number of days between two uses of `tape` in a rotation of
+/// `tapes` tapes: 2^tape, except that the last tape shares its slot and
+/// comes round every 2^(tapes - 1) days. Returns 0 for a tape outside
+/// 1..=tapes or `tapes` outside 1..=62.
+fn reuse_gap(take tape: Int, take tapes: Int) -> Int {
+    if tapes < 1 || tapes > 62 || tape < 1 || tape > tapes {
+        return 0;
+    }
+    if tape == tapes {
+        1 << (tapes - 1)
+    } else {
+        1 << tape
+    }
+}
+
+/// How many different tapes have been written by the end of day `day`,
+/// found by replaying the rotation day by day; 0 when no day has passed
+/// or there are no tapes. Loop invariant: `used[t]` is true exactly for
+/// the tapes written on days 1 to `d - 1`.
+fn tapes_written(take day: Int, take tapes: Int) -> Int {
+    if day < 1 || tapes < 1 {
+        return 0;
+    }
+    var used = std::array::filled(tapes + 1, false);
+    var count = 0;
+    var d = 1;
+    while d <= day {
+        let t = tape_for_day(d, tapes);
+        if !used[t] {
+            used[t] = true;
+            count = count + 1;
+        }
+        d = d + 1;
+    }
+    count
+}
+
+spec tape_for_day {
+    then tape_for_day(1, 3) == 1;
+    then tape_for_day(2, 3) == 2;
+    then tape_for_day(3, 3) == 1;
+    then tape_for_day(4, 3) == 3;
+    then tape_for_day(6, 3) == 2;
+    then tape_for_day(8, 3) == 3;
+    then tape_for_day(12, 4) == 3;
+    then tape_for_day(16, 4) == 4;
+    then tape_for_day(64, 4) == 4;
+}
+
+spec "tape_for_day at the edges" {
+    then tape_for_day(0, 3) == 0;
+    then tape_for_day(1, 0) == 0;
+    then tape_for_day(5, 1) == 1;
+    then tape_for_day(8, 1) == 1;
+    then tape_for_day(0 - 4, 3) == 0;
+}
+
+spec halvings {
+    then halvings(0) == 0;
+    then halvings(1) == 0;
+    then halvings(2) == 1;
+    then halvings(12) == 2;
+    then halvings(1024) == 10;
+    then halvings(0 - 8) == 0;
+}
+
+spec reuse_gap {
+    then reuse_gap(1, 4) == 2;
+    then reuse_gap(2, 4) == 4;
+    then reuse_gap(3, 4) == 8;
+    then reuse_gap(4, 4) == 8;
+    then reuse_gap(1, 1) == 1;
+    then reuse_gap(0, 4) == 0;
+    then reuse_gap(5, 4) == 0;
+}
+
+spec tapes_written {
+    then tapes_written(0, 3) == 0;
+    then tapes_written(1, 3) == 1;
+    then tapes_written(3, 3) == 2;
+    then tapes_written(4, 3) == 3;
+    then tapes_written(100, 3) == 3;
+    then tapes_written(7, 5) == 3;
+    then tapes_written(16, 5) == 5;
+}
+
+/// Exits with the tape written on day 12 of a four-tape rotation, 3.
+fn main() -> Int {
+    tape_for_day(12, 4)
+}

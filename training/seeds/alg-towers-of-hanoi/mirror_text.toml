@@ -1,0 +1,18 @@
+task = """
+Decide recursively whether a string is a palindrome, comparing raw \
+bytes. `mirrored(in s: Str, take lo: Int, take hi: Int) -> Bool` holds \
+when bytes `lo` through `hi` (inclusive) of `s` read the same in both \
+directions: a range of zero or one byte (lo >= hi) is mirrored, and a \
+longer range is when its end bytes match and the inside is mirrored. \
+`reads_same_backwards(in s: Str) -> Bool` applies it to the whole \
+string, so the empty string and every single byte count, and spaces and \
+case are not ignored. `longest_mirrored_prefix(in s: Str) -> Int` gives \
+the length of the longest prefix that is a palindrome, 0 only for the \
+empty string. `main` exits with that length for \"racecars\", 7."""
+notes = """
+A `Str` cannot be indexed like an array (`s[i]` is refused with T0006), \
+so the ends of the range are read with `std::str::byte_at(s, i)`, which \
+returns the byte as an `Int` and traps on an index out of range."""
+run_exit = 7
+tier = "executable"
+difficulty = 2

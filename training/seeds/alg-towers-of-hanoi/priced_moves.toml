@@ -1,0 +1,22 @@
+task = """
+Price a Towers of Hanoi solution with a cost rule passed in as a \
+function value. `priced(take disks: Int, take from: Int, take to: Int, take via: Int, take price: fn(take Int, take Int) -> Int) -> Int` \
+follows the Hanoi recursion and adds `price(a, b)` for each move from peg \
+`a` to peg `b`, with no list of moves built; \
+`tower_price(take disks: Int, take price: fn(take Int, take Int) -> Int) -> Int` \
+prices the whole tower from peg 1 to peg 3. Zero or negative disks cost \
+0. Supply three rules: `flat(take from: Int, take to: Int) -> Int` (1 per \
+move, so the price is the move count 2^n - 1), \
+`span(take from: Int, take to: Int) -> Int` (the distance between pegs \
+standing in a row) and `onto_target(take from: Int, take to: Int) -> Int` \
+(10 for a move onto peg 3, else 1). `main` exits with the span price of \
+three disks, 10."""
+notes = """
+A top-level function is a value of type `fn(take Int, take Int) -> Int` \
+when named without a call, so `tower_price(3, span)` passes `span` \
+itself. Function values must not capture anything, which is why each \
+rule is its own named function rather than a closure."""
+run_exit = 10
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

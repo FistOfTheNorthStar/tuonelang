@@ -1,0 +1,20 @@
+task = """
+Write the Fibonacci numbers both as the textbook double recursion and as \
+a pair-stepping loop, with F(0) = 0 and F(1) = 1. \
+`fib_recursive(take n: Int) -> Int` follows F(n) = F(n - 1) + F(n - 2) \
+directly; `fib_iterative(take n: Int) -> Int` keeps the previous and \
+current values in two variables. The largest index whose value fits in an \
+`Int` is 92 (F(92) = 7540113804746346429; F(93) overflows), so both \
+return -1 for n > 92 and for negative n. The loop must stop at F(n) \
+without computing F(n + 1), or F(92) itself would overflow. \
+`largest_exact_fib() -> Int` confirms the bound, 92, by stepping with \
+`std::int::checked_add` until it returns `None`. `main` exits with F(12) \
+from the loop, 144."""
+notes = """
+`+` traps on overflow, so the usual loop that computes one value ahead \
+would abort on the last valid input, n = 92: this loop runs `n - 1` \
+steps and returns `current` instead of running `n` steps and returning \
+`previous`."""
+run_exit = 144
+tier = "executable"
+difficulty = 2

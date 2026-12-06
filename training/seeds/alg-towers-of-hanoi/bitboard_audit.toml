@@ -1,0 +1,28 @@
+task = """
+Write a complete program that audits Towers of Hanoi solutions on a \
+bitboard. The board is an `Array[Int]` of three masks, one per peg, in \
+which bit k - 1 is set when disk k is on that peg (disk 1 is the \
+smallest). Write `smallest(take mask: Int) -> Int`, recursively, the \
+smallest disk in a mask or 0 for an empty one; \
+`fresh_board(take disks: Int) -> Array[Int]` with every disk on peg 1; \
+`play_masked(mut board: Array[Int], take code: Int) -> Bool`, which makes \
+the move `from * 10 + to` only if the pegs exist and differ, the source \
+is not empty, and no smaller disk is on the destination; \
+`plan(take disks: Int, take from: Int, take to: Int, take via: Int, mut out: Array[Int]) -> ()`, \
+the recursive solution; and \
+`moves_per_disk(take disks: Int, in moves: Array[Int]) -> Array[Int]`, \
+how often each disk moves when `moves` is played, skipping illegal \
+moves. Then `audit(take disks: Int) -> Int` plans and plays the solution \
+for 1..=20 disks and returns its length, 2^n - 1, when every move is \
+legal, each disk is on exactly one peg after every move, the tower ends \
+on peg 3 and disk k moved 2^(n - k) times; otherwise -1. It returns 0 for \
+0 disks and -1 for a negative count or more than 20. `main` audits 1 to 7 \
+disks and exits with the seven-disk length, 127, or with 200 + n for the \
+first size n that fails."""
+notes = """
+v0 has no arrays of arrays (`Array[Array[Int]]` is refused with T0001), \
+so instead of three stacks each peg is one `Int` bitmask and the board \
+is a plain `Array[Int]` of three masks indexed by `peg - 1`."""
+run_exit = 127
+tier = "executable"
+difficulty = 5

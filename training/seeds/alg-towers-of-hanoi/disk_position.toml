@@ -1,0 +1,23 @@
+task = """
+Find where a disk sits partway through the Towers of Hanoi without \
+playing the moves out. `peg_of_disk(take disks: Int, take disk: Int, take k: Int) -> Int` \
+returns the peg (1, 2 or 3) of disk `disk` (1 is the smallest) after the \
+first `k` moves of the optimal solution that carries `disks` disks from \
+peg 1 to peg 3. It delegates to the recursive \
+`locate(take n: Int, take disk: Int, take k: Int, take from: Int, take to: Int, take via: Int) -> Int`, \
+which halves the move range at each level: with h = 2^(n - 1), the \
+largest disk is on `from` while k < h and on `to` from then on, and a \
+smaller disk is found in the first sub-tower (`from` to `via`) or, at \
+k - h, in the second (`via` to `to`). `peg_of_disk` returns 0 when \
+`disks` is outside 1..=62, `disk` is outside 1..=disks or `k` is outside \
+0..=2^disks - 1. Also write `position_code(take disks: Int, take k: Int) -> Int`, \
+the pegs of all disks as decimal digits, largest disk first (`111` at the \
+start of three disks), or 0 when the arguments are refused. `main` exits \
+with `position_code(2, 2)`, 32."""
+notes = """
+`peg_of_disk` checks its arguments and returns early before `locate` \
+runs, because a bad one would not give a quiet wrong answer: with \
+`disks` of 0, `1 << (n - 1)` is a shift by -1, which traps."""
+run_exit = 32
+tier = "executable"
+difficulty = 3

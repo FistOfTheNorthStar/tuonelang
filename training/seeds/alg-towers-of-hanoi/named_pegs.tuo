@@ -1,0 +1,90 @@
+module app;
+
+/// The moves that carry `disks` disks from the peg named `from` to the
+/// peg named `to` over `via`, each written `<from>><to>;`, as a new
+/// string. Recurrence: the log of the first half-tower onto `via`, then
+/// the largest disk's move, then the log of the second half-tower onto
+/// `to`. Zero or negative disks give the empty string. Time O(n 2^n) for
+/// the copying of the half logs.
+fn log_moves(take disks: Int, in from: Str, in to: Str, in via: Str) -> String {
+    if disks <= 0 {
+        return std::string::empty();
+    }
+    var log = log_moves(disks - 1, from, via, to);
+    std::string::append(log, from);
+    std::string::append(log, ">");
+    std::string::append(log, to);
+    std::string::append(log, ";");
+    let second = log_moves(disks - 1, via, to, from);
+    std::string::append(log, std::string::as_str(second));
+    log
+}
+
+/// The log of the full solution for `disks` disks from "left" to "right"
+/// over "middle".
+fn transcript(take disks: Int) -> String {
+    log_moves(disks, "left", "right", "middle")
+}
+
+/// The number of moves in a log: one per `;`.
+fn count_moves(in log: Str) -> Int {
+    std::str::count(log, ";")
+}
+
+/// The number of moves in the transcript for `disks` disks.
+fn logged_moves(take disks: Int) -> Int {
+    let log = transcript(disks);
+    count_moves(std::string::as_str(log))
+}
+
+spec log_moves {
+    when let two = log_moves(2, "A", "C", "B");
+    then std::string::as_str(two) == "A>B;A>C;B>C;";
+    when let three = log_moves(3, "A", "C", "B");
+    then std::string::as_str(three) == "A>C;A>B;C>B;A>C;B>A;B>C;A>C;";
+}
+
+spec "log_moves on the smallest towers" {
+    when let none = log_moves(0, "A", "C", "B");
+    then std::string::len(none) == 0;
+    when let negative = log_moves(0 - 1, "A", "C", "B");
+    then std::string::len(negative) == 0;
+    when let one = log_moves(1, "north", "south", "east");
+    then std::string::as_str(one) == "north>south;";
+}
+
+spec transcript {
+    when let empty = transcript(0);
+    then std::string::len(empty) == 0;
+    when let t = transcript(1);
+    then std::string::as_str(t) == "left>right;";
+    when let two = transcript(2);
+    then std::string::as_str(two) == "left>middle;left>right;middle>right;";
+}
+
+spec count_moves {
+    then count_moves("") == 0;
+    then count_moves("a>b;") == 1;
+    then count_moves("a>b;b>c;c>a;") == 3;
+}
+
+spec logged_moves {
+    then logged_moves(0) == 0;
+    then logged_moves(1) == 1;
+    then logged_moves(2) == 3;
+    then logged_moves(3) == 7;
+    then logged_moves(4) == 15;
+    then logged_moves(5) == 31;
+    then logged_moves(6) == 63;
+    then logged_moves(7) == 127;
+    then logged_moves(8) == 255;
+    then logged_moves(9) == 511;
+    then logged_moves(10) == 1023;
+}
+
+/// Exits with the length in bytes of the one-disk transcript,
+/// "left>right;", 11.
+fn main() -> Int {
+    let t = transcript(1);
+    std::string::len(t)
+}

@@ -1,0 +1,23 @@
+task = """
+Write out a Towers of Hanoi solution as text, with pegs that have names \
+instead of numbers. \
+`log_moves(take disks: Int, in from: Str, in to: Str, in via: Str) -> String` \
+returns, as a new string, every move that carries `disks` disks from the \
+peg named `from` to the peg named `to` with `via` as the spare, each \
+written `<from>><to>;` with no spaces (two disks from \"A\" to \"C\" over \
+\"B\" give \"A>B;A>C;B>C;\"); it builds the string from the two half-tower \
+logs and the middle move, and returns \"\" for zero or negative disks. \
+`transcript(take disks: Int) -> String` logs a whole tower from \
+\"left\" to \"right\" over \"middle\", `count_moves(in log: Str) -> Int` \
+counts the moves in a log by its `;` separators, and \
+`logged_moves(take disks: Int) -> Int` is the move count of a \
+transcript. `main` exits with the byte length of the one-disk \
+transcript, 11."""
+notes = """
+`std::string::append` takes the piece to add as a borrowed `Str`, so the \
+peg names (`in from: Str`) go straight in, while the second half-tower's \
+log, an owned `String`, is passed as `std::string::as_str(second)`; \
+passing the `String` itself is a type mismatch (T0001)."""
+run_exit = 11
+tier = "executable"
+difficulty = 3
