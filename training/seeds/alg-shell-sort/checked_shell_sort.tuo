@@ -1,0 +1,153 @@
+module app;
+
+/// `Ok` with the number of gaps when `gaps` is a usable Shell sort
+/// sequence, otherwise `Err` naming the first problem: "no gaps", "gap
+/// not positive", "gaps not decreasing" or "last gap is not 1".
+fn validate_gaps(in gaps: Array[Int]) -> Result[Int, Str] {
+    let count = std::array::len(gaps);
+    if count == 0 {
+        return Err { error: "no gaps" };
+    }
+    var k = 0;
+    while k < count {
+        if gaps[k] < 1 {
+            return Err { error: "gap not positive" };
+        }
+        if k > 0 && gaps[k] >= gaps[k - 1] {
+            return Err { error: "gaps not decreasing" };
+        }
+        k = k + 1;
+    }
+    if gaps[count - 1] != 1 {
+        return Err { error: "last gap is not 1" };
+    }
+    Ok { value: count }
+}
+
+/// A sorted copy of `xs`, made by Shell sort with the caller's `gaps`, or
+/// the `validate_gaps` error when the gaps could leave it unsorted; `xs`
+/// is never changed. Time O(g + n^2) worst case for `g` gaps, since every
+/// shift removes an inversion. Loop invariant: once the pass for
+/// `gaps[p]` finishes, the copy is sorted at that gap and at every
+/// earlier one.
+fn checked_shell_sort(in xs: Array[Int], in gaps: Array[Int]) -> Result[Array[Int], Str] {
+    match validate_gaps(gaps) {
+        Err { error } => {
+            return Err { error: error };
+        },
+        Ok { value } => {},
+    }
+    var out: Array[Int] = [];
+    for x in xs {
+        std::array::push(out, x);
+    }
+    let n = std::array::len(out);
+    for gap in gaps {
+        var i = gap;
+        while i < n {
+            let v = out[i];
+            var j = i;
+            while j >= gap && out[j - gap] > v {
+                out[j] = out[j - gap];
+                j = j - gap;
+            }
+            out[j] = v;
+            i = i + 1;
+        }
+    }
+    Ok { value: out }
+}
+
+/// The error text of `r`, or "" when it is `Ok`.
+fn error_of(in r: Result[Array[Int], Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Element `i` of the sorted copy in `r`, or `fallback` when `r` is an
+/// error or `i` is out of range.
+fn element_or(in r: Result[Array[Int], Str], take i: Int, take fallback: Int) -> Int {
+    match r {
+        Ok { value } => {
+            if i < 0 || i >= std::array::len(value) {
+                fallback
+            } else {
+                value[i]
+            }
+        },
+        Err { error } => fallback,
+    }
+}
+
+spec validate_gaps {
+    then std::core::ok_or(validate_gaps([4, 2, 1]), 0) == 3;
+    then std::core::ok_or(validate_gaps([1]), 0) == 1;
+    then std::core::is_err(validate_gaps([]));
+    then std::core::is_err(validate_gaps([3, 0]));
+    then std::core::is_err(validate_gaps([2, 3, 1]));
+    then std::core::is_err(validate_gaps([5, 2]));
+}
+
+spec error_of {
+    then error_of(checked_shell_sort([3, 1], [])) == "no gaps";
+    then error_of(checked_shell_sort([3, 1], [2, 0 - 1])) == "gap not positive";
+    then error_of(checked_shell_sort([3, 1], [1, 1])) == "gaps not decreasing";
+    then error_of(checked_shell_sort([3, 1], [4, 2])) == "last gap is not 1";
+    then error_of(checked_shell_sort([3, 1], [1])) == "";
+}
+
+spec element_or {
+    when let r = checked_shell_sort([2, 1], [1]);
+    then element_or(r, 0, 99) == 1;
+    then element_or(r, 2, 99) == 99;
+    then element_or(r, 0 - 1, 99) == 99;
+    then element_or(checked_shell_sort([2, 1], [2]), 0, 99) == 99;
+}
+
+spec checked_shell_sort {
+    when let xs: Array[Int] = [8, 3, 6, 1, 7, 2, 5, 4];
+    when let r = checked_shell_sort(xs, [4, 2, 1]);
+    then error_of(r) == "";
+    then element_or(r, 0, 0) == 1;
+    then element_or(r, 1, 0) == 2;
+    then element_or(r, 2, 0) == 3;
+    then element_or(r, 3, 0) == 4;
+    then element_or(r, 4, 0) == 5;
+    then element_or(r, 5, 0) == 6;
+    then element_or(r, 6, 0) == 7;
+    then element_or(r, 7, 0) == 8;
+    then xs[0] == 8;
+    when let odd = checked_shell_sort([0 - 2, 9, 0, 9, 0 - 5], [3, 1]);
+    then element_or(odd, 0, 0) == 0 - 5;
+    then element_or(odd, 1, 0) == 0 - 2;
+    then element_or(odd, 2, 0) == 0;
+    then element_or(odd, 3, 0) == 9;
+    then element_or(odd, 4, 0) == 9;
+}
+
+spec "checked_shell_sort on boundary inputs" {
+    when let empty = checked_shell_sort([], [1]);
+    then error_of(empty) == "";
+    then element_or(empty, 0, 7) == 7;
+    when let one = checked_shell_sort([4], [1]);
+    then element_or(one, 0, 0) == 4;
+    when let two = checked_shell_sort([4, 3], [1]);
+    then element_or(two, 0, 0) == 3;
+    then element_or(two, 1, 0) == 4;
+    when let no_gaps = checked_shell_sort([4, 3], []);
+    then error_of(no_gaps) == "no gaps";
+}
+
+/// Refuses the gaps 5, 2, which never reach 1, then sorts with 5, 2, 1
+/// and exits with the smallest element, 3, only if the refusal happened.
+fn main() -> Int {
+    let data: Array[Int] = [21, 8, 13, 3, 34, 5, 55];
+    let refused = checked_shell_sort(data, [5, 2]);
+    if error_of(refused) != "last gap is not 1" {
+        return 0;
+    }
+    let sorted = checked_shell_sort(data, [5, 2, 1]);
+    element_or(sorted, 0, 0)
+}

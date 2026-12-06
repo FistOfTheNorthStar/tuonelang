@@ -1,0 +1,18 @@
+task = """
+Write Shell sort without a single loop: every repetition is a recursive \
+call. `sink(mut xs: Array[Int], take j: Int, take gap: Int, take v: Int) -> ()` \
+places `v` at slot `j` or, while the element `gap` places back is larger, \
+shifts that element up and recurses from there. \
+`pass_from(mut xs: Array[Int], take i: Int, take gap: Int) -> ()` sinks \
+each element from position `i` to the end. \
+`shell_rec(mut xs: Array[Int], take gap: Int) -> ()` runs the pass for \
+`gap` and recurses with `gap / 2`, doing nothing for a gap below 1, and \
+`shell_sort_rec(mut xs: Array[Int]) -> ()` starts it at half the length. \
+Arrays shorter than two elements are left as they are."""
+notes = """
+A `mut` parameter can be passed on as `mut` to the next recursive call, \
+so one exclusive borrow of the caller's array threads through every \
+level. `sink(xs, i, gap, xs[i])` reads `xs[i]` into the `take v` argument \
+before the call takes the borrow, since an `Int` element is copied out."""
+tier = "executable"
+difficulty = 3

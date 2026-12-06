@@ -1,0 +1,17 @@
+task = """
+Shell sort with Hibbard's increments 2^k - 1. Provide \
+`hibbard_gaps(take n: Int) -> Array[Int]`, every number of the form \
+2^k - 1 (1, 3, 7, 15, ...) smaller than `n`, ascending, and empty for `n` \
+of 0 or 1. Then `hibbard_sort(mut xs: Array[Int]) -> ()` walks those gaps \
+from the largest down and, for each, swaps elements backwards while the \
+one `gap` places earlier is larger. Empty arrays stay empty. `main` sorts \
+512, 381, 907, 104, 233, 870, 655, 419, 148 and exits with the first \
+element, 104."""
+notes = """
+The gap list is built as a growable `Array[Int]` with `std::array::push`, \
+and `[]` needs the `Array[Int]` annotation because nothing else gives the \
+empty literal its type. The swap goes through a `let` temporary: there is \
+no tuple assignment."""
+run_exit = 104
+tier = "executable"
+difficulty = 3

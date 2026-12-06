@@ -1,0 +1,19 @@
+task = """
+Make Shell sort take its ordering as a function value. Write \
+`tokuda_gap(take k: Int) -> Int`, Tokuda's gap ceil((9^k - 4^k) / \
+(5 * 4^(k-1))) for k >= 1 (1, 4, 9, 20, 46, ...), and \
+`shell_sort_by(mut xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> ()`, \
+which sorts in place so that no element is preceded by one it should go \
+`before`, with gaps from the largest Tokuda gap below the length down to \
+1. Supply three orders, `ascending`, `descending` and `by_last_digit`, \
+each `(take a: Int, take b: Int) -> Bool`. Empty and one-element arrays \
+come back unchanged. `main` ranks eight scores highest first and exits \
+with the third, 77."""
+notes = """
+The order is a first-class function value: a bare top-level `fn` name \
+such as `descending` is passed as `take before: fn(take Int, take Int) -> Bool` \
+and called like any function. Function values cannot capture, so an \
+order that needs data (a pivot digit, say) must be its own named `fn`."""
+run_exit = 77
+tier = "executable"
+difficulty = 3

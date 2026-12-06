@@ -1,0 +1,129 @@
+module app;
+
+/// Tokuda's `k`-th gap, the ceiling of (9^k - 4^k) / (5 * 4^(k-1)) for
+/// `k >= 1`: 1, 4, 9, 20, 46, 103, ...
+fn tokuda_gap(take k: Int) -> Int {
+    let num = std::math::pow(9, k) - std::math::pow(4, k);
+    let den = 5 * std::math::pow(4, k - 1);
+    (num + den - 1) / den
+}
+
+/// True when `a` goes before `b` in ascending order.
+fn ascending(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// True when `a` goes before `b` in descending order.
+fn descending(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// True when `a`'s last decimal digit is smaller than `b`'s.
+fn by_last_digit(take a: Int, take b: Int) -> Bool {
+    a % 10 < b % 10
+}
+
+/// Sorts `xs` in place into the order `before` defines, `before(a, b)`
+/// meaning `a` belongs earlier, with Shell sort over Tokuda's gaps
+/// largest first. Time about O(n^(5/4)) comparisons measured, O(n^2)
+/// worst case. Loop invariant: after the pass with gap `gap`, no element
+/// goes before the one `gap` positions earlier, and later passes keep it.
+fn shell_sort_by(mut xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> () {
+    let n = std::array::len(xs);
+    var k = 1;
+    while tokuda_gap(k + 1) < n {
+        k = k + 1;
+    }
+    while k >= 1 {
+        let gap = tokuda_gap(k);
+        var i = gap;
+        while i < n {
+            let v = xs[i];
+            var j = i;
+            while j >= gap && before(v, xs[j - gap]) {
+                xs[j] = xs[j - gap];
+                j = j - gap;
+            }
+            xs[j] = v;
+            i = i + 1;
+        }
+        k = k - 1;
+    }
+}
+
+spec tokuda_gap {
+    then tokuda_gap(1) == 1;
+    then tokuda_gap(2) == 4;
+    then tokuda_gap(3) == 9;
+    then tokuda_gap(4) == 20;
+    then tokuda_gap(5) == 46;
+}
+
+spec ascending {
+    then ascending(1, 2);
+    then !ascending(2, 2);
+}
+
+spec descending {
+    then descending(3, 2);
+    then !descending(2, 3);
+}
+
+spec by_last_digit {
+    then by_last_digit(91, 18);
+    then !by_last_digit(18, 91);
+}
+
+spec shell_sort_by {
+    when var up: Array[Int] = [14, 3, 27, 8, 19, 1, 22, 5, 11, 30, 6];
+    when shell_sort_by(up, ascending);
+    then up[0] == 1;
+    then up[1] == 3;
+    then up[2] == 5;
+    then up[3] == 6;
+    then up[4] == 8;
+    then up[5] == 11;
+    then up[6] == 14;
+    then up[7] == 19;
+    then up[8] == 22;
+    then up[9] == 27;
+    then up[10] == 30;
+    when var down: Array[Int] = [4, 16, 8, 2, 32, 1, 64, 128];
+    when shell_sort_by(down, descending);
+    then down[0] == 128;
+    then down[1] == 64;
+    then down[2] == 32;
+    then down[3] == 16;
+    then down[4] == 8;
+    then down[5] == 4;
+    then down[6] == 2;
+    then down[7] == 1;
+    when var digits: Array[Int] = [47, 91, 13, 85, 22, 70];
+    when shell_sort_by(digits, by_last_digit);
+    then digits[0] == 70;
+    then digits[1] == 91;
+    then digits[2] == 22;
+    then digits[3] == 13;
+    then digits[4] == 85;
+    then digits[5] == 47;
+}
+
+spec "shell_sort_by on boundary arrays" {
+    when var empty: Array[Int] = [];
+    when shell_sort_by(empty, descending);
+    then std::array::len(empty) == 0;
+    when var single: Array[Int] = [5];
+    when shell_sort_by(single, ascending);
+    then single[0] == 5;
+    when var pair: Array[Int] = [5, 9];
+    when shell_sort_by(pair, descending);
+    then pair[0] == 9;
+    then pair[1] == 5;
+}
+
+/// Sorts eight scores best first and exits with the third best, 77.
+fn main() -> Int {
+    var scores: Array[Int] = [64, 91, 58, 77, 83, 45, 70, 66];
+    shell_sort_by(scores, descending);
+    scores[2]
+}

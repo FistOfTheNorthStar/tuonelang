@@ -1,0 +1,21 @@
+task = """
+Compute a sorting permutation with Shell sort instead of moving the \
+data. `next_odd_gap(take g: Int) -> Int` halves `g` and, when the half is \
+even and positive, adds 1, so the gaps stay odd and finish 1 then 0. \
+`order_of(in keys: Array[Int]) -> Array[Int]` starts from the positions \
+0, 1, ..., n - 1 and Shell-sorts them with gaps from `next_odd_gap(n)` \
+down to 1, comparing the keys the positions name, so the result lists \
+positions in ascending key order; `keys` is not modified and an empty \
+input gives an empty order. \
+`nth_smallest(in keys: Array[Int], take k: Int, take fallback: Int) -> Int` \
+reads the `k`-th smallest key through that order, or returns `fallback` \
+when `k` is not a valid position. `main` exits with the position of the \
+fastest of six lap times, 4."""
+notes = """
+The keys arrive as an `in` borrow, so they cannot be rearranged; the \
+sort moves `Int` positions in a second array from `std::array::filled` \
+and reaches the keys through them, `keys[order[j - gap]]`, the index \
+arena pattern used where values cannot or should not move."""
+run_exit = 4
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,14 @@
+task = """
+Write Shell sort driven by Knuth's gap sequence 1, 4, 13, 40, 121, ..., \
+where each gap is three times the previous plus one. Compute the sequence \
+in the program: `knuth_start_gap(take n: Int) -> Int` returns the first \
+term that is at least `n / 3` (so 1 for `n` below 6), and \
+`knuth_shell_sort(mut xs: Array[Int]) -> ()` sorts ascending in place, \
+dividing the gap by 3 after every pass. Arrays of length 0 or 1 are left \
+as they are."""
+notes = """
+The insertion cursor starts at `i - h` and may go negative before the \
+loop stops. Indexing with a negative `Int` traps, so the `j >= 0` test \
+comes first in the `&&`, which short-circuits before `xs[j]` is read."""
+tier = "executable"
+difficulty = 3

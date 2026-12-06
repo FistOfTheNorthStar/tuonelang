@@ -1,0 +1,185 @@
+module app;
+
+/// One step of the C library's linear congruential generator, modulo
+/// 2^31.
+fn next_random(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// `n` pseudo-random values in 0..999 drawn from `seed`, each taken from
+/// bits 16 and up of the generator's state.
+fn build_input(take n: Int, take seed: Int) -> Array[Int] {
+    var values: Array[Int] = [];
+    var state = seed;
+    var i = 0;
+    while i < n {
+        state = next_random(state);
+        std::array::push(values, state / 65536 % 1000);
+        i = i + 1;
+    }
+    values
+}
+
+/// The `k`-th gap of Sedgewick's 1986 sequence 1, 5, 19, 41, 109, 209,
+/// 505, ...: 9 * 4^i - 9 * 2^i + 1 with i = k / 2 for even `k`, and
+/// 4^i - 3 * 2^i + 1 with i = (k + 3) / 2 for odd `k`.
+fn sedgewick_gap(take k: Int) -> Int {
+    if k % 2 == 0 {
+        let i = k / 2;
+        return 9 * std::math::pow(4, i) - 9 * std::math::pow(2, i) + 1;
+    }
+    let i = (k + 3) / 2;
+    std::math::pow(4, i) - 3 * std::math::pow(2, i) + 1
+}
+
+/// Sorts `xs` ascending in place with Shell sort over Sedgewick's 1986
+/// gaps, from the largest below the length down to 1. Time O(n^(4/3))
+/// worst case. Loop invariant: after the pass for `sedgewick_gap(k)` the
+/// array is sorted at that gap and at every larger one used before.
+fn sort_numbers(mut xs: Array[Int]) -> () {
+    let n = std::array::len(xs);
+    var k = 0;
+    while sedgewick_gap(k + 1) < n {
+        k = k + 1;
+    }
+    while k >= 0 {
+        let gap = sedgewick_gap(k);
+        var i = gap;
+        while i < n {
+            let v = xs[i];
+            var j = i;
+            while j >= gap && xs[j - gap] > v {
+                xs[j] = xs[j - gap];
+                j = j - gap;
+            }
+            xs[j] = v;
+            i = i + 1;
+        }
+        k = k - 1;
+    }
+}
+
+/// True when no element is larger than the one after it.
+fn is_ascending(in xs: Array[Int]) -> Bool {
+    var i = 2;
+    while i < std::array::len(xs) {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// A sum over the elements of x * x + 7 * x. It ignores order, so a sort
+/// that loses, duplicates or alters a value almost surely changes it.
+fn fingerprint(in xs: Array[Int]) -> Int {
+    var total = 0;
+    for x in xs {
+        total = total + x * x + 7 * x;
+    }
+    total
+}
+
+/// Builds `n` values from `seed`, sorts them and verifies the result:
+/// 1 when it is not ascending, 2 when the fingerprint changed, otherwise
+/// the median (element `n / 2`) divided by 4, which fits in an exit byte.
+/// An `n` below 1 has no median and gives 3.
+fn run_check(take n: Int, take seed: Int) -> Int {
+    if n < 1 {
+        return 3;
+    }
+    var values = build_input(n, seed);
+    let before = fingerprint(values);
+    sort_numbers(values);
+    if !is_ascending(values) {
+        return 1;
+    }
+    if fingerprint(values) != before {
+        return 2;
+    }
+    values[n / 2] / 4
+}
+
+spec next_random {
+    then next_random(0) == 12345;
+    then next_random(1) == 1103527590;
+}
+
+spec build_input {
+    when let five = build_input(5, 1);
+    then std::array::len(five) == 5;
+    then five[0] == 838;
+    then five[1] == 758;
+    then five[4] == 51;
+    then std::array::len(build_input(0, 1)) == 0;
+}
+
+spec sedgewick_gap {
+    then sedgewick_gap(0) == 1;
+    then sedgewick_gap(1) == 5;
+    then sedgewick_gap(2) == 19;
+    then sedgewick_gap(3) == 41;
+    then sedgewick_gap(4) == 109;
+    then sedgewick_gap(5) == 209;
+    then sedgewick_gap(6) == 505;
+}
+
+spec sort_numbers {
+    when var eight = build_input(8, 42);
+    when sort_numbers(eight);
+    then eight[0] == 33;
+    then eight[1] == 81;
+    then eight[2] == 93;
+    then eight[3] == 269;
+    then eight[4] == 461;
+    then eight[5] == 500;
+    then eight[6] == 677;
+    then eight[7] == 856;
+    when var five = build_input(5, 1);
+    when sort_numbers(five);
+    then five[0] == 51;
+    then five[1] == 113;
+    then five[2] == 515;
+    then five[3] == 758;
+    then five[4] == 838;
+}
+
+spec "sort_numbers on boundary arrays" {
+    when var none: Array[Int] = [];
+    when sort_numbers(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Int] = [3];
+    when sort_numbers(one);
+    then one[0] == 3;
+    when var two: Array[Int] = [3, 2];
+    when sort_numbers(two);
+    then two[0] == 2;
+    then two[1] == 3;
+}
+
+spec is_ascending {
+    then is_ascending([1, 1, 2]);
+    then !is_ascending([2, 1]);
+    then is_ascending([]);
+}
+
+spec fingerprint {
+    then fingerprint([]) == 0;
+    then fingerprint([1, 2]) == 26;
+    then fingerprint([2, 1]) == 26;
+    then fingerprint(build_input(8, 42)) == 1763036;
+}
+
+spec run_check {
+    then run_check(8, 42) == 461 / 4;
+    then run_check(5, 1) == 515 / 4;
+    then run_check(1, 7) == build_input(1, 7)[0] / 4;
+    then run_check(0, 7) == 3;
+}
+
+/// Sorts 500 generated values from seed 2026 and exits with the verified
+/// median divided by 4: the median is 471, so 117.
+fn main() -> Int {
+    run_check(500, 2026)
+}

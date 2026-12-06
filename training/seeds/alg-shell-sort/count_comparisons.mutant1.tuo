@@ -1,0 +1,118 @@
+module app;
+
+/// The comparisons Shell sort with gaps n/2, ..., 1 makes on an already
+/// sorted array of length `n`: one per element per pass, the sum of
+/// `n - gap` over the gaps. No input needs fewer.
+fn sorted_case(take n: Int) -> Int {
+    var total = 0;
+    var gap = n / 2;
+    while gap > 0 {
+        total = total + (n - gap);
+        gap = gap / 2;
+    }
+    total
+}
+
+/// An upper bound on the comparisons for any input of length `n`: every
+/// comparison either ends an insertion, at most `sorted_case(n)` of
+/// those, or moves an element `gap` places and so removes at least one
+/// inversion, at most n(n-1)/2 of those.
+fn comparison_bound(take n: Int) -> Int {
+    sorted_case(n) + n * (n - 1) / 2
+}
+
+/// Sorts `xs` ascending in place with Shell's halving gaps and returns
+/// how many times two elements were compared. Time O(n^2) worst case,
+/// which is also the count's order. Loop invariant: `comparisons` counts
+/// every key comparison so far, and after the pass with gap `gap` the
+/// array is gap-sorted.
+fn count_comparisons(mut xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    var comparisons = 0;
+    var gap = n / 2;
+    while gap > 0 {
+        var i = gap;
+        while i < n {
+            let v = xs[i];
+            var j = i;
+            while j >= gap {
+                if xs[j - gap] <= v {
+                    break;
+                }
+                comparisons = comparisons + 1;
+                xs[j] = xs[j - gap];
+                j = j - gap;
+            }
+            xs[j] = v;
+            i = i + 1;
+        }
+        gap = gap / 2;
+    }
+    comparisons
+}
+
+spec sorted_case {
+    then sorted_case(0) == 0;
+    then sorted_case(1) == 0;
+    then sorted_case(2) == 1;
+    then sorted_case(8) == 17;
+    then sorted_case(10) == 22;
+}
+
+spec comparison_bound {
+    then comparison_bound(0) == 0;
+    then comparison_bound(2) == 2;
+    then comparison_bound(10) == 67;
+}
+
+spec count_comparisons {
+    when var falling: Array[Int] = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+    when let falling_count = count_comparisons(falling);
+    then falling_count == 27;
+    then falling_count <= comparison_bound(10);
+    then falling[0] == 1;
+    then falling[4] == 5;
+    then falling[9] == 10;
+    when var rising: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    when let rising_count = count_comparisons(rising);
+    then rising_count == sorted_case(10);
+    when var eight: Array[Int] = [5, 1, 4, 2, 8, 7, 3, 6];
+    when let eight_count = count_comparisons(eight);
+    then eight_count == 23;
+    then eight_count >= sorted_case(8);
+    then eight_count <= comparison_bound(8);
+    then eight[0] == 1;
+    then eight[1] == 2;
+    then eight[2] == 3;
+    then eight[3] == 4;
+    then eight[4] == 5;
+    then eight[5] == 6;
+    then eight[6] == 7;
+    then eight[7] == 8;
+    when var nine: Array[Int] = [9, 4, 7, 1, 8, 2, 6, 3, 5];
+    when let nine_count = count_comparisons(nine);
+    then nine_count == 32;
+    then nine[0] == 1;
+    then nine[8] == 9;
+}
+
+spec "count_comparisons on boundary arrays" {
+    when var empty: Array[Int] = [];
+    when let empty_count = count_comparisons(empty);
+    then empty_count == 0;
+    when var one: Array[Int] = [4];
+    when let one_count = count_comparisons(one);
+    then one_count == 0;
+    when var two: Array[Int] = [2, 1];
+    when let two_count = count_comparisons(two);
+    then two_count == 1;
+    then two[0] == 1;
+    then two[1] == 2;
+}
+
+/// Exits with the comparisons needed to sort 10 down to 1, 27: above the
+/// sorted-input 22 and far below the bound 67.
+fn main() -> Int {
+    var falling: Array[Int] = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+    count_comparisons(falling)
+}
