@@ -1,0 +1,95 @@
+module app;
+
+/// Searches `xs` for the first element equal to `needle` and, on a hit,
+/// moves it to index 0, shifting the elements before it one place right.
+/// Returns the index where it was found, or `None` (leaving `xs` alone).
+///
+/// Running time: O(n) for the scan plus O(i) for the shift when found at
+/// index i. Loop invariants: during the scan, no element before `i`
+/// equals `needle`; during the shift, `xs[j + 1..i + 1]` holds the old
+/// `xs[j..i]`.
+fn move_to_front(mut xs: Array[Int], take needle: Int) -> Option[Int] {
+    var i = 0;
+    while i < std::array::len(xs) {
+        if xs[i] == needle {
+            var j = i;
+            while j > 0 {
+                xs[j] = xs[j - 1];
+                j = j - 1;
+            }
+            xs[0] = needle;
+            return Some { value: i };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// The elements of `xs` read as the digits of a base-10 number, first
+/// element most significant, so a spec can pin the whole order at once.
+fn digits(in xs: Array[Int]) -> Int {
+    var n = 0;
+    for x in xs {
+        n = n * 10 + x;
+    }
+    n
+}
+
+/// The index inside `found`, or -1 for `None`.
+fn hit_index(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+spec move_to_front {
+    when var a: Array[Int] = [5, 3, 8, 1, 6];
+    when let first = hit_index(move_to_front(a, 5));
+    when let after_first = digits(a);
+    when let middle = hit_index(move_to_front(a, 8));
+    when let after_middle = digits(a);
+    when let last = hit_index(move_to_front(a, 6));
+    then first == 0;
+    then after_first == 53816;
+    then middle == 2;
+    then after_middle == 85316;
+    then last == 4;
+    then digits(a) == 68531;
+}
+
+spec "move_to_front on misses, empty input and duplicates" {
+    when var a: Array[Int] = [2, 7, 4, 7];
+    when var none: Array[Int] = [];
+    when let miss = hit_index(move_to_front(a, 9));
+    when let after_miss = digits(a);
+    when let dup = hit_index(move_to_front(a, 7));
+    when let empty = hit_index(move_to_front(none, 1));
+    then miss == -1;
+    then after_miss == 2747;
+    then dup == 1;
+    then digits(a) == 7247;
+    then empty == -1;
+    then std::array::len(none) == 0;
+}
+
+spec digits {
+    then digits([]) == 0;
+    then digits([4, 0, 2]) == 402;
+}
+
+spec hit_index {
+    then hit_index(Some { value: 3 }) == 3;
+    then hit_index(None) == -1;
+}
+
+/// Looks up 9, 9 and 4 in turn in a five-key list and exits with the sum
+/// of the indices they were found at: 3 + 0 + 4 = 7, since the second
+/// lookup finds 9 already at the front.
+fn main() -> Int {
+    var keys: Array[Int] = [1, 2, 3, 9, 4];
+    let a = hit_index(move_to_front(keys, 9));
+    let b = hit_index(move_to_front(keys, 9));
+    let c = hit_index(move_to_front(keys, 4));
+    a + b + c
+}

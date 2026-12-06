@@ -1,0 +1,54 @@
+module app;
+
+/// The index of the first element of `xs` equal to `needle`, or `None`
+/// when no element is.
+///
+/// Running time: O(n) comparisons for n elements. Loop invariant: no
+/// element of `xs[0..i]` equals `needle`.
+fn linear_search(in xs: Array[Int], take needle: Int) -> Option[Int] {
+    var i = 0;
+    while i < std::array::len(xs) {
+        if xs[i] == needle {
+            return Some { value: i };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// The index inside `found`, or -1 when it is `None`, so a spec can
+/// compare it as a scalar.
+fn index_or_minus_one(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+spec linear_search {
+    when let xs: Array[Int] = [12, 7, 30, 41, 5];
+    then index_or_minus_one(linear_search(xs, 12)) == 0;
+    then index_or_minus_one(linear_search(xs, 30)) == 2;
+    then index_or_minus_one(linear_search(xs, 5)) == 4;
+    then index_or_minus_one(linear_search(xs, 41)) == 3;
+}
+
+spec "linear_search on absent needles, empty input and duplicates" {
+    then std::core::is_none(linear_search([12, 7, 30], 8));
+    then std::core::is_none(linear_search([], 8));
+    then index_or_minus_one(linear_search([4], 4)) == 0;
+    then index_or_minus_one(linear_search([9, 3, 9, 3, 9], 9)) == 0;
+    then index_or_minus_one(linear_search([9, 3, 9, 3, 9], 3)) == 1;
+    then index_or_minus_one(linear_search([2, 2, 2], 2)) == 0;
+}
+
+spec index_or_minus_one {
+    then index_or_minus_one(Some { value: 6 }) == 6;
+    then index_or_minus_one(None) == -1;
+}
+
+/// Exits with the index of 41 in a five-element list, 3.
+fn main() -> Int {
+    let xs: Array[Int] = [12, 7, 30, 41, 5];
+    index_or_minus_one(linear_search(xs, 41))
+}

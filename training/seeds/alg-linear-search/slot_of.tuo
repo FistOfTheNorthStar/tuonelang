@@ -1,0 +1,70 @@
+module app;
+
+/// The first slot of the fixed eight-slot table `slots` holding `id`, or
+/// `None` when no slot does. A free slot holds 0.
+///
+/// Running time: O(8), one comparison per slot, since the length is fixed
+/// by the type. Loop invariant: `slot` is the index of `id` in the walk,
+/// and no slot before it holds `id`.
+fn slot_of(in slots: [Int; 8], take id: Int) -> Option[Int] {
+    var slot = 0;
+    for held in slots {
+        if held == id {
+            return Some { value: slot };
+        }
+        slot = slot + 1;
+    }
+    None
+}
+
+/// The number of free slots (holding 0) in `slots`.
+fn free_slots(in slots: [Int; 8]) -> Int {
+    var free = 0;
+    for held in slots {
+        if held == 0 {
+            free = free + 1;
+        }
+    }
+    free
+}
+
+/// The slot inside `found`, or 8, one past the last slot, for `None`.
+fn slot_or_end(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => 8,
+    }
+}
+
+spec slot_of {
+    when let table: [Int; 8] = [501, 0, 733, 0, 920, 418, 0, 377];
+    then slot_or_end(slot_of(table, 501)) == 0;
+    then slot_or_end(slot_of(table, 920)) == 4;
+    then slot_or_end(slot_of(table, 377)) == 7;
+    then slot_or_end(slot_of(table, 418)) == 5;
+}
+
+spec "slot_of on absent ids, repeats and a full table of one id" {
+    when let table: [Int; 8] = [501, 0, 733, 0, 920, 418, 0, 377];
+    then std::core::is_none(slot_of(table, 999));
+    then slot_or_end(slot_of(table, 0)) == 1;
+    then slot_or_end(slot_of([6, 6, 6, 6, 6, 6, 6, 6], 6)) == 0;
+    then std::core::is_none(slot_of([6, 6, 6, 6, 6, 6, 6, 6], 7));
+}
+
+spec free_slots {
+    then free_slots([501, 0, 733, 0, 920, 418, 0, 377]) == 3;
+    then free_slots([1, 2, 3, 4, 5, 6, 7, 8]) == 0;
+}
+
+spec slot_or_end {
+    then slot_or_end(Some { value: 2 }) == 2;
+    then slot_or_end(None) == 8;
+}
+
+/// Exits with 10 times the slot of id 733 plus the free slots: 2 and 3
+/// give 23.
+fn main() -> Int {
+    let table: [Int; 8] = [501, 0, 733, 0, 920, 418, 0, 377];
+    10 * slot_or_end(slot_of(table, 733)) + free_slots(table)
+}

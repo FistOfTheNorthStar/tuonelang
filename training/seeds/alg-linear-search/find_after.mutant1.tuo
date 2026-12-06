@@ -1,0 +1,71 @@
+module app;
+
+/// The first index at or after `start` whose element of `xs` equals
+/// `needle`, hardened so that no input can trap: a negative `start`, a
+/// `start` beyond the end, and a needle that is not there each come back
+/// as an `Err` naming the problem.
+///
+/// Running time: O(n - start). Loop invariant: `start <= i <= n`, and no
+/// element of `xs[start..i]` equals `needle`.
+fn find_after(in xs: Array[Int], take needle: Int, take start: Int) -> Result[Int, Str] {
+    let n = std::array::len(xs);
+    if start < 0 {
+        return Err { error: "negative start" };
+    }
+    if start > n {
+        return Err { error: "start past end" };
+    }
+    var i = 0;
+    while i < n {
+        if xs[i] == needle {
+            return Ok { value: i };
+        }
+        i = i + 1;
+    }
+    Err { error: "not found" }
+}
+
+/// The error message of `r`, or the empty string when `r` is `Ok`.
+fn error_of(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+spec find_after {
+    when let xs: Array[Int] = [10, 20, 30, 20, 50];
+    then std::core::ok_or(find_after(xs, 10, 0), -1) == 0;
+    then std::core::ok_or(find_after(xs, 30, 0), -1) == 2;
+    then std::core::ok_or(find_after(xs, 50, 0), -1) == 4;
+    then std::core::ok_or(find_after(xs, 50, 4), -1) == 4;
+}
+
+spec "find_after on repeats, misses, empty input and bad starts" {
+    when let xs: Array[Int] = [10, 20, 30, 20, 50];
+    then std::core::ok_or(find_after(xs, 20, 0), -1) == 1;
+    then std::core::ok_or(find_after(xs, 20, 2), -1) == 3;
+    then error_of(find_after(xs, 10, 1)) == "not found";
+    then error_of(find_after(xs, 60, 0)) == "not found";
+    then error_of(find_after(xs, 10, 5)) == "not found";
+    then error_of(find_after([], 10, 0)) == "not found";
+    then error_of(find_after(xs, 10, -1)) == "negative start";
+    then error_of(find_after(xs, 10, 6)) == "start past end";
+    then error_of(find_after([], 10, 1)) == "start past end";
+}
+
+spec error_of {
+    then error_of(Ok { value: 4 }) == "";
+    then error_of(Err { error: "boom" }) == "boom";
+}
+
+/// Exits with the index of the second 20 in the sample, 3, found by
+/// searching from just past the first; or 0 if a bad start was accepted.
+fn main() -> Int {
+    let xs: Array[Int] = [10, 20, 30, 20, 50];
+    if std::core::is_ok(find_after(xs, 20, -4)) {
+        return 0;
+    }
+    let first = std::core::ok_or(find_after(xs, 20, 0), 0);
+    std::core::ok_or(find_after(xs, 20, first + 1), 0)
+}

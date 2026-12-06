@@ -1,0 +1,17 @@
+task = """
+Express linear search as recursion over an index, with no loop. \
+`find_from(in xs: Array[Int], take needle: Int, take from: Int) -> \
+Option[Int]` returns `None` once `from` reaches the length, `Some` of \
+`from` if that element matches, and otherwise recurses on `from + 1`. \
+`find_recursive(in xs: Array[Int], take needle: Int) -> Option[Int]` \
+starts it at 0, so it reports the first occurrence and `None` for an \
+empty array or an absent value. Add `or_minus_one(in found: Option[Int]) \
+-> Int` for comparing results in specs."""
+notes = """
+`if` is an expression, so the three cases are one `if` / `else if` / \
+`else` chain whose arms are all `Option[Int]`, with no `return`. The \
+array is passed `in` at every level, so the recursion borrows the same \
+array rather than copying it."""
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

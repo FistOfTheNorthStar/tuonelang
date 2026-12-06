@@ -1,0 +1,96 @@
+module app;
+
+/// The outcome of an instrumented search: where the needle was found, and
+/// how many element comparisons it took.
+struct Probe {
+    found: Option[Int],
+    comparisons: Int,
+}
+
+/// A linear search for the first `needle` in `xs` that also counts its
+/// element comparisons: exactly i + 1 for a hit at index i, and n for a
+/// miss over n elements.
+///
+/// Running time: O(n). Loop invariant: `comparisons == i`, and no element
+/// before index `i` equals `needle`.
+fn counted_search(in xs: Array[Int], take needle: Int) -> Probe {
+    var comparisons = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        if xs[i] == needle {
+            return Probe { found: Some { value: i }, comparisons };
+        }
+        comparisons = comparisons + 1;
+        i = i + 1;
+    }
+    Probe { found: None, comparisons }
+}
+
+/// Whether `p` meets the comparison bound for a search over `n`
+/// elements: i + 1 when found at i, and n when absent.
+fn within_bound(in p: Probe, take n: Int) -> Bool {
+    match p.found {
+        Some { value } => p.comparisons == value + 1,
+        None => p.comparisons == n,
+    }
+}
+
+/// The index `p` found, or -1 when it found nothing.
+fn found_at(in p: Probe) -> Int {
+    std::core::unwrap_or(p.found, -1)
+}
+
+spec counted_search {
+    when let xs: Array[Int] = [17, 2, 95, 40, 63, 8];
+    when let first = counted_search(xs, 17);
+    when let middle = counted_search(xs, 95);
+    when let last = counted_search(xs, 8);
+    then found_at(first) == 0;
+    then first.comparisons == 1;
+    then found_at(middle) == 2;
+    then middle.comparisons == 3;
+    then found_at(last) == 5;
+    then last.comparisons == 6;
+}
+
+spec "counted_search on misses, empty input and repeats" {
+    when let miss = counted_search([17, 2, 95, 40], 3);
+    when let empty = counted_search([], 3);
+    when let repeat = counted_search([5, 1, 5, 1], 1);
+    then found_at(miss) == -1;
+    then miss.comparisons == 4;
+    then found_at(empty) == -1;
+    then empty.comparisons == 0;
+    then found_at(repeat) == 1;
+    then repeat.comparisons == 2;
+    then within_bound(repeat, 4);
+}
+
+spec within_bound {
+    then within_bound(Probe { found: Some { value: 3 }, comparisons: 4 }, 9);
+    then !within_bound(Probe { found: Some { value: 3 }, comparisons: 3 }, 9);
+    then within_bound(Probe { found: None, comparisons: 9 }, 9);
+    then !within_bound(Probe { found: None, comparisons: 8 }, 9);
+}
+
+spec found_at {
+    then found_at(Probe { found: Some { value: 2 }, comparisons: 3 }) == 2;
+    then found_at(Probe { found: None, comparisons: 0 }) == -1;
+}
+
+/// Searches a six-element list for each of its values and for one absent
+/// value, and exits with the total comparisons, 1 + 2 + ... + 6 + 6 = 27,
+/// or with 1 if any search breaks the bound.
+fn main() -> Int {
+    let xs: Array[Int] = [17, 2, 95, 40, 63, 8];
+    let needles: Array[Int] = [17, 2, 95, 40, 63, 8, 50];
+    var total = 0;
+    for needle in needles {
+        let p = counted_search(xs, needle);
+        if !within_bound(p, std::array::len(xs)) {
+            return 1;
+        }
+        total = total + p.comparisons;
+    }
+    total
+}

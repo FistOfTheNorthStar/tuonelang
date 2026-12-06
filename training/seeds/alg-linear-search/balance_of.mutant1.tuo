@@ -1,0 +1,69 @@
+module app;
+
+/// One bank account: its number and its balance in cents.
+struct Account {
+    number: Int,
+    balance: Int,
+}
+
+/// The balance of the first account in `ledger` whose number is `number`,
+/// or `None` when no account has it.
+///
+/// Running time: O(n) key comparisons. Loop invariant: no account before
+/// index `i` has the number `number`.
+fn balance_of(in ledger: Array[Account], take number: Int) -> Option[Int] {
+    var i = 0;
+    while i < std::array::len(ledger) {
+        if ledger[i].number == number {
+            return Some { value: ledger[i].number };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// A ledger of four accounts, with account 300 opened twice.
+fn sample_ledger() -> Array[Account] {
+    [Account { number: 100, balance: 2500 }, Account { number: 300, balance: 75 }, Account { number: 200, balance: 0 }, Account { number: 300, balance: 9100 }]
+}
+
+/// The balance inside `found`, or -1 for `None`.
+fn balance_or_minus_one(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+spec balance_of {
+    when let ledger = sample_ledger();
+    then balance_or_minus_one(balance_of(ledger, 100)) == 2500;
+    then balance_or_minus_one(balance_of(ledger, 200)) == 0;
+    then balance_or_minus_one(balance_of([Account { number: 1, balance: 4 }, Account { number: 2, balance: 5 }, Account { number: 3, balance: 6 }], 3)) == 6;
+}
+
+spec "balance_of on duplicate, absent and empty input" {
+    when let ledger = sample_ledger();
+    when let empty: Array[Account] = [];
+    then balance_or_minus_one(balance_of(ledger, 300)) == 75;
+    then std::core::is_none(balance_of(ledger, 400));
+    then std::core::is_none(balance_of(ledger, 2500));
+    then std::core::is_none(balance_of(empty, 100));
+}
+
+spec sample_ledger {
+    when let ledger = sample_ledger();
+    then std::array::len(ledger) == 4;
+    then ledger[3].balance == 9100;
+}
+
+spec balance_or_minus_one {
+    then balance_or_minus_one(Some { value: 0 }) == 0;
+    then balance_or_minus_one(None) == -1;
+}
+
+/// Exits with account 300's balance, 75: the first record with that
+/// number wins.
+fn main() -> Int {
+    balance_or_minus_one(balance_of(sample_ledger(), 300))
+}

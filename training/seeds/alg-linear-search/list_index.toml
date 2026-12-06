@@ -1,0 +1,19 @@
+task = """
+Search a boxed singly linked list for a value, recursively. Declare \
+`struct Cell { value: Int, rest: Option[Box[Cell]] }` and write \
+`cons(take value: Int, take rest: Option[Box[Cell]]) -> \
+Option[Box[Cell]]`, `cell_index(in cell: Cell, take needle: Int) -> \
+Option[Int]` and `list_index(in list: Option[Box[Cell]], take needle: \
+Int) -> Option[Int]`. This is a linear search by structure: the head \
+matches at position 0, otherwise the answer is the tail's answer plus \
+one, so the first occurrence wins. An empty list or a value that never \
+appears gives `None`."""
+notes = """
+Walking the list never moves a cell: `list_index` borrows it, and \
+`std::boxed::get(value)` passed straight to an `in` parameter lends the \
+pointee. Adding one to a position that may be absent is \
+`std::core::map_add`, which leaves `None` alone, so no `match` is \
+needed on the way back up."""
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

@@ -1,0 +1,188 @@
+module app;
+
+/// A shelf catalog as two parallel arrays: shelf `k` holds `stock[k]`
+/// units of the product numbered `skus[k]`. A product may sit on more
+/// than one shelf; orders draw from the first.
+struct Catalog {
+    skus: Array[Int],
+    stock: Array[Int],
+}
+
+/// What happened to a batch of orders: units shipped, orders for an
+/// unknown product, and orders the first shelf could not cover.
+struct Tally {
+    shipped: Int,
+    missing: Int,
+    short: Int,
+}
+
+/// A catalog of `n` shelves: shelf `k` holds product `100 + 7 * k` with
+/// `k % 4 + 1` units.
+fn stocked(take n: Int) -> Catalog {
+    var skus: Array[Int] = [];
+    var stock: Array[Int] = [];
+    var k = 0;
+    while k < n {
+        std::array::push(skus, 100 + 7 * k);
+        std::array::push(stock, k % 4 + 1);
+        k = k + 1;
+    }
+    Catalog { skus, stock }
+}
+
+/// The first shelf of `c` holding product `sku`, or `None`.
+///
+/// Running time: O(n) for n shelves. Loop invariant: no shelf before
+/// `shelf` holds `sku`.
+fn locate(in c: Catalog, take sku: Int) -> Option[Int] {
+    var shelf = 0;
+    while shelf < std::array::len(c.skus) {
+        if c.skus[shelf] == sku {
+            return Some { value: shelf };
+        }
+        shelf = shelf + 1;
+    }
+    None
+}
+
+/// Whether `at` is the right answer for a first-shelf lookup of `sku` in
+/// `c`: the shelf holds it and no earlier shelf does, or, for `None`, no
+/// shelf does.
+fn confirms(in c: Catalog, take sku: Int, in at: Option[Int]) -> Bool {
+    let n = std::array::len(c.skus);
+    let end = std::core::unwrap_or(at, n);
+    if end < 0 || end > n || (end == n) != std::core::is_none(at) {
+        return false;
+    }
+    if end < n && c.skus[end] != sku {
+        return false;
+    }
+    var k = 0;
+    while k < end {
+        if c.skus[k] == sku {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// Fills the orders `skus[i]` for `quantities[i]` units in turn, taking
+/// stock from the first shelf holding each product. An order the shelf
+/// cannot cover in full ships nothing. Returns the tally, or an `Err` when
+/// the two arrays differ in length or a quantity is not positive.
+fn fulfil(mut c: Catalog, in skus: Array[Int], in quantities: Array[Int]) -> Result[Tally, Str] {
+    let n = std::array::len(skus);
+    if std::array::len(quantities) != n {
+        return Err { error: "mismatched orders" };
+    }
+    var tally = Tally { shipped: 0, missing: 0, short: 0 };
+    var i = 0;
+    while i < n {
+        let want = quantities[i];
+        if want <= 0 {
+            return Err { error: "bad quantity" };
+        }
+        match locate(c, skus[i]) {
+            Some { value } => {
+                if c.stock[value] >= want {
+                    tally.shipped = tally.shipped + want;
+                } else {
+                    tally.short = tally.short + 1;
+                }
+            },
+            None => {
+                tally.missing = tally.missing + 1;
+            },
+        }
+        i = i + 1;
+    }
+    Ok { value: tally }
+}
+
+/// The tally as one number, `shipped + 10 * missing + 100 * short`, or -1
+/// for an error.
+fn tally_code(in r: Result[Tally, Str]) -> Int {
+    match r {
+        Ok { value } => value.shipped + 10 * value.missing + 100 * value.short,
+        Err { error } => -1,
+    }
+}
+
+spec locate {
+    when let c = stocked(6);
+    then std::core::unwrap_or(locate(c, 100), -1) == 0;
+    then std::core::unwrap_or(locate(c, 114), -1) == 2;
+    then std::core::unwrap_or(locate(c, 135), -1) == 5;
+    then confirms(c, 121, locate(c, 121));
+}
+
+spec "locate on unknown products, an empty catalog and repeats" {
+    when let c = stocked(6);
+    when let twice = Catalog { skus: [5, 8, 5, 8], stock: [1, 1, 1, 1] };
+    then std::core::is_none(locate(c, 101));
+    then std::core::is_none(locate(stocked(0), 100));
+    then std::core::unwrap_or(locate(twice, 5), -1) == 0;
+    then std::core::unwrap_or(locate(twice, 8), -1) == 1;
+    then confirms(twice, 9, locate(twice, 9));
+}
+
+spec stocked {
+    when let c = stocked(5);
+    then std::array::len(c.skus) == 5;
+    then c.skus[4] == 128;
+    then c.stock[3] == 4;
+    then c.stock[4] == 1;
+}
+
+spec confirms {
+    when let twice = Catalog { skus: [5, 8, 5, 8], stock: [1, 1, 1, 1] };
+    then confirms(twice, 5, Some { value: 0 });
+    then confirms(twice, 7, None);
+    then !confirms(twice, 5, Some { value: 2 });
+    then !confirms(twice, 8, Some { value: 0 });
+    then !confirms(twice, 5, None);
+    then !confirms(twice, 5, Some { value: 4 });
+    then !confirms(twice, 5, Some { value: -1 });
+}
+
+spec fulfil {
+    when var c = stocked(4);
+    when let first = tally_code(fulfil(c, [100, 121, 114], [1, 4, 2]));
+    when let again = tally_code(fulfil(c, [100, 107, 999], [1, 2, 3]));
+    then first == 7;
+    then again == 112;
+    then c.stock[0] == 0;
+    then c.stock[1] == 0;
+    then c.stock[2] == 1;
+    then c.stock[3] == 0;
+}
+
+spec "fulfil on bad batches" {
+    when var c = stocked(2);
+    then tally_code(fulfil(c, [100], [1, 2])) == -1;
+    then tally_code(fulfil(c, [100], [0])) == -1;
+    then tally_code(fulfil(c, [], [])) == 0;
+}
+
+spec tally_code {
+    then tally_code(Ok { value: Tally { shipped: 3, missing: 2, short: 1 } }) == 123;
+    then tally_code(Err { error: "x" }) == -1;
+}
+
+/// Stocks twelve shelves, confirms every lookup of an order batch against
+/// the postcondition (exiting 1 if one fails), then fills the batch.
+/// 100, 135, 177 and 121 ship 1 + 2 + 4 + 3 = 10 units, 999 is unknown,
+/// and the second order for 135 finds its shelf empty, so it exits with
+/// 10 + 10 + 100 = 120.
+fn main() -> Int {
+    var c = stocked(12);
+    let skus: Array[Int] = [100, 135, 177, 999, 135, 121];
+    let quantities: Array[Int] = [1, 2, 4, 1, 1, 3];
+    for sku in skus {
+        if !confirms(c, sku, locate(c, sku)) {
+            return 1;
+        }
+    }
+    tally_code(fulfil(c, skus, quantities))
+}
