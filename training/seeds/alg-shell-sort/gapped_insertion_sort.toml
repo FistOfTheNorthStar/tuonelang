@@ -1,0 +1,16 @@
+task = """
+Split Shell sort into its pass and its driver. \
+`gapped_insertion_sort(mut xs: Array[Int], take gap: Int) -> ()` \
+insertion-sorts every chain of elements `gap` positions apart, so that \
+afterwards each element is at most the one `gap` places later; a gap below \
+1 is ignored and changes nothing. \
+`sort_with_gaps(mut xs: Array[Int], in gaps: Array[Int]) -> ()` applies one \
+pass per gap, in the order given; with an empty gap list the array is \
+unchanged, and the array ends sorted ascending when the last gap is 1."""
+notes = """
+`sort_with_gaps` holds `xs` as a `mut` borrow and hands it on to \
+`gapped_insertion_sort` as `mut` again, while walking `gaps`, a separate \
+`in` borrow, with `for`. Writing into the array a `for` walks would be \
+O0013; here the loop walks the gaps, not the elements."""
+tier = "executable"
+difficulty = 2

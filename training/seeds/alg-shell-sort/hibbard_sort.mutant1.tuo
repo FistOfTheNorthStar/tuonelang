@@ -1,0 +1,102 @@
+module app;
+
+/// Hibbard's gaps 1, 3, 7, 15, ..., 2^k - 1 that are smaller than `n`,
+/// in increasing order; none when `n` is 0 or 1.
+fn hibbard_gaps(take n: Int) -> Array[Int] {
+    var gaps: Array[Int] = [];
+    var g = 3;
+    while g < n {
+        std::array::push(gaps, g);
+        g = 2 * g + 1;
+    }
+    gaps
+}
+
+/// Sorts `xs` ascending in place with Shell sort over Hibbard's gaps,
+/// largest first, swapping each element down past larger neighbours `gap`
+/// apart. Time O(n^(3/2)) in the worst case. Loop invariant: after the
+/// pass for a gap, the array is sorted along every chain of elements that
+/// gap apart, and each later, smaller gap keeps that order.
+fn hibbard_sort(mut xs: Array[Int]) -> () {
+    let gaps = hibbard_gaps(std::array::len(xs));
+    var k = std::array::len(gaps) - 1;
+    while k >= 0 {
+        let gap = gaps[k];
+        var i = gap;
+        while i < std::array::len(xs) {
+            var j = i;
+            while j >= gap && xs[j - gap] > xs[j] {
+                let held = xs[j];
+                xs[j] = xs[j - gap];
+                xs[j - gap] = held;
+                j = j - gap;
+            }
+            i = i + 1;
+        }
+        k = k - 1;
+    }
+}
+
+spec hibbard_gaps {
+    then std::array::len(hibbard_gaps(0)) == 0;
+    then std::array::len(hibbard_gaps(1)) == 0;
+    when let two = hibbard_gaps(2);
+    then std::array::len(two) == 1;
+    then two[0] == 1;
+    when let hundred = hibbard_gaps(100);
+    then std::array::len(hundred) == 6;
+    then hundred[0] == 1;
+    then hundred[1] == 3;
+    then hundred[2] == 7;
+    then hundred[5] == 63;
+    then std::array::len(hibbard_gaps(64)) == 6;
+    then std::array::len(hibbard_gaps(63)) == 5;
+}
+
+spec hibbard_sort {
+    when var nine: Array[Int] = [31, 41, 59, 26, 53, 58, 97, 93, 23];
+    when hibbard_sort(nine);
+    then nine[0] == 23;
+    then nine[1] == 26;
+    then nine[2] == 31;
+    then nine[3] == 41;
+    then nine[4] == 53;
+    then nine[5] == 58;
+    then nine[6] == 59;
+    then nine[7] == 93;
+    then nine[8] == 97;
+    when var four: Array[Int] = [0, 0 - 1, 0, 0 - 1];
+    when hibbard_sort(four);
+    then four[0] == 0 - 1;
+    then four[1] == 0 - 1;
+    then four[2] == 0;
+    then four[3] == 0;
+}
+
+spec "hibbard_sort on boundary arrays" {
+    when var none: Array[Int] = [];
+    when hibbard_sort(none);
+    then std::array::len(none) == 0;
+    when var lone: Array[Int] = [77];
+    when hibbard_sort(lone);
+    then lone[0] == 77;
+    when var duo: Array[Int] = [5, 3];
+    when hibbard_sort(duo);
+    then duo[0] == 3;
+    then duo[1] == 5;
+    when var eight: Array[Int] = [1, 3, 5, 7, 2, 4, 6, 8];
+    when hibbard_sort(eight);
+    then eight[0] == 1;
+    then eight[1] == 2;
+    then eight[4] == 5;
+    then eight[6] == 7;
+    then eight[7] == 8;
+    then std::collections::sum(eight) == 36;
+}
+
+/// Sorts nine three-digit codes and exits with the smallest, 104.
+fn main() -> Int {
+    var codes: Array[Int] = [512, 381, 907, 104, 233, 870, 655, 419, 148];
+    hibbard_sort(codes);
+    codes[0]
+}

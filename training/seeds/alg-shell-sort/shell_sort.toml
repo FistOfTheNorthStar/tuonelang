@@ -1,0 +1,14 @@
+task = """
+Implement Shell sort with Shell's original gap sequence. Write \
+`shell_sort(mut xs: Array[Int]) -> ()`, which sorts `xs` ascending in place: \
+start with gap `n / 2`, run an insertion sort over the elements `gap` apart, \
+halve the gap and repeat until a pass with gap 1 has run. An empty or \
+one-element array is left unchanged. `main` sorts the eight digits \
+3, 1, 4, 1, 5, 9, 2, 6 and exits with the last element, 9."""
+notes = """
+The array is passed `mut`, an exclusive borrow for the call, so the caller \
+sees the sorted elements in its own `var` afterwards and nothing is returned. \
+Indexed writes `xs[j] = ...` work because `Int` elements are `Copy`."""
+run_exit = 9
+tier = "executable"
+difficulty = 2

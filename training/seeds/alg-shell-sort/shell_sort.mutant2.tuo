@@ -1,0 +1,86 @@
+module app;
+
+/// Sorts `xs` ascending in place with Shell's original gaps n/2, n/4, ...,
+/// 1: each pass is an insertion sort over elements `gap` apart. Time
+/// O(n^2) in the worst case for these gaps, O(n log n) on sorted input.
+/// Loop invariant: when a pass with gap `gap` finishes, every element is
+/// no larger than the one `gap` places after it, and later passes with
+/// smaller gaps keep that true.
+fn shell_sort(mut xs: Array[Int]) -> () {
+    let n = std::array::len(xs);
+    var gap = n / 2;
+    while gap > 0 {
+        var i = gap;
+        while i < n {
+            let value = xs[i];
+            var j = i;
+            while j >= gap && xs[j - gap] > value {
+                xs[j] = xs[j - gap];
+                j = j - 1;
+            }
+            xs[j] = value;
+            i = i + 1;
+        }
+        gap = gap / 2;
+    }
+}
+
+spec shell_sort {
+    when var odd: Array[Int] = [23, 5, 17, 5, 42, 0 - 8, 11];
+    when shell_sort(odd);
+    then odd[0] == 0 - 8;
+    then odd[1] == 5;
+    then odd[2] == 5;
+    then odd[3] == 11;
+    then odd[4] == 17;
+    then odd[5] == 23;
+    then odd[6] == 42;
+    when var eight: Array[Int] = [8, 7, 6, 5, 4, 3, 2, 1];
+    when shell_sort(eight);
+    then eight[0] == 1;
+    then eight[1] == 2;
+    then eight[2] == 3;
+    then eight[3] == 4;
+    then eight[4] == 5;
+    then eight[5] == 6;
+    then eight[6] == 7;
+    then eight[7] == 8;
+}
+
+spec "shell_sort on boundary arrays" {
+    when var empty: Array[Int] = [];
+    when shell_sort(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [9];
+    when shell_sort(one);
+    then std::array::len(one) == 1;
+    then one[0] == 9;
+    when var pair: Array[Int] = [2, 1];
+    when shell_sort(pair);
+    then pair[0] == 1;
+    then pair[1] == 2;
+    when var same: Array[Int] = [4, 4, 4];
+    when shell_sort(same);
+    then same[0] == 4;
+    then same[2] == 4;
+}
+
+spec "shell_sort leaves every gap sorted" {
+    when var xs: Array[Int] = [3, 14, 1, 5, 9, 2, 6, 5, 3, 5];
+    when shell_sort(xs);
+    then std::array::len(xs) == 10;
+    then std::collections::sum(xs) == 53;
+    then std::collections::is_sorted(xs);
+    then xs[0] <= xs[5];
+    then xs[2] <= xs[4];
+    then xs[0] == 1;
+    then xs[3] == 3;
+    then xs[9] == 14;
+}
+
+/// Sorts the digits of pi and exits with the largest, 9.
+fn main() -> Int {
+    var digits: Array[Int] = [3, 1, 4, 1, 5, 9, 2, 6];
+    shell_sort(digits);
+    digits[7]
+}

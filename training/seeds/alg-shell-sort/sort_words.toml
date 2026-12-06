@@ -1,0 +1,15 @@
+task = """
+Put an array of `Str` words into byte order using Shell sort with the \
+Frank-Lazarus gap sequence 2 * floor(n / 2^(k+1)) + 1 for k = 1, 2, ... \
+until the gap is 1. Write `byte_less(in a: Str, in b: Str) -> Bool`, true \
+when `a` sorts strictly before `b` (the first differing byte decides and a \
+proper prefix sorts first), and `sort_words(mut words: Array[Str]) -> ()`, \
+which rearranges the array in place; zero or one word is left as it is."""
+notes = """
+There is no `<` on `Str`, so the order is spelled out byte by byte with \
+`std::str::len` and `std::str::byte_at`, and `byte_less` takes both words \
+`in`. A `Str` is a `Copy` view, so `words[j] = words[j - gap]` and \
+`let w = words[i]` copy the view, not the bytes, and need no \
+`std::array::set`."""
+tier = "executable"
+difficulty = 3

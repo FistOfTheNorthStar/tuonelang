@@ -1,0 +1,24 @@
+task = """
+Write a complete program that generates data, Shell-sorts it with \
+Sedgewick's 1986 gaps (1, 5, 19, 41, 109, 209, 505, ...) and checks the \
+result before reporting. `next_random(take state: Int) -> Int` is \
+`(state * 1103515245 + 12345) % 2147483648`; \
+`build_input(take n: Int, take seed: Int) -> Array[Int]` draws `n` values, \
+each `state / 65536 % 1000` of the next state. \
+`sedgewick_gap(take k: Int) -> Int` gives 9 * 4^i - 9 * 2^i + 1 (i = k / 2) \
+for even `k` and 4^i - 3 * 2^i + 1 (i = (k + 3) / 2) for odd `k`. \
+`sort_numbers(mut xs: Array[Int]) -> ()` sorts ascending in place. \
+`is_ascending(in xs: Array[Int]) -> Bool` and \
+`fingerprint(in xs: Array[Int]) -> Int` (the sum of x * x + 7 * x) verify \
+it, and `run_check(take n: Int, take seed: Int) -> Int` returns 1 when the \
+output is not ascending, 2 when the fingerprint changed, 3 for an `n` \
+below 1, and otherwise the median `values[n / 2]` divided by 4. `main` \
+runs it for 500 values from seed 2026 and exits with 117."""
+notes = """
+Integer overflow traps, so the generator keeps its state below 2^31: \
+the product with 1103515245 then stays under 2^62 and `%` brings it \
+back. `std::math::pow` builds the gap terms, and each formula branch is \
+an early `return` so both arms bind their own `let i`."""
+run_exit = 117
+tier = "executable"
+difficulty = 5

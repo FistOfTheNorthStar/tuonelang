@@ -1,0 +1,21 @@
+task = """
+Harden Shell sort so a caller-supplied gap sequence is checked rather \
+than trusted. `validate_gaps(in gaps: Array[Int]) -> Result[Int, Str]` \
+returns `Ok` with the number of gaps, or the first of these errors: \
+\"no gaps\" (empty list), \"gap not positive\", \"gaps not decreasing\", \
+\"last gap is not 1\". \
+`checked_shell_sort(in xs: Array[Int], in gaps: Array[Int]) -> Result[Array[Int], Str]` \
+returns that error, or `Ok` with an ascending copy of `xs` (an empty \
+array sorts to an empty array). Add the readers \
+`error_of(in r: Result[Array[Int], Str]) -> Str` (\"\" for `Ok`) and \
+`element_or(in r: Result[Array[Int], Str], take i: Int, take fallback: Int) -> Int`. \
+`main` checks that the gaps 5, 2 are refused, sorts with 5, 2, 1 and \
+exits with the smallest element, 3."""
+notes = """
+`Result` payloads are named fields, `Ok { value }` and `Err { error }`, \
+and a spec compares only scalars, so the sorted array is read back \
+through `element_or` and the error through `error_of`, each a `match` on \
+an `in` borrow that lends the payload without moving it out."""
+run_exit = 3
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,104 @@
+module app;
+
+/// Drops `v` into the hole at `j` of its gap chain: while the element
+/// `gap` places back is larger it moves up one step, recursively, and `v`
+/// lands where that stops.
+fn sink(mut xs: Array[Int], take j: Int, take gap: Int, take v: Int) -> () {
+    if j <= gap || xs[j - gap] <= v {
+        xs[j] = v;
+        return;
+    }
+    xs[j] = xs[j - gap];
+    sink(xs, j - gap, gap, v);
+}
+
+/// One gapped insertion pass over positions `i` to the end, one position
+/// per recursive call.
+fn pass_from(mut xs: Array[Int], take i: Int, take gap: Int) -> () {
+    if i >= std::array::len(xs) {
+        return;
+    }
+    sink(xs, i, gap, xs[i]);
+    pass_from(xs, i + 1, gap);
+}
+
+/// Runs the pass for `gap` and then recurses on `gap / 2`, stopping after
+/// the pass with gap 1; a gap below 1 does nothing.
+fn shell_rec(mut xs: Array[Int], take gap: Int) -> () {
+    if gap < 1 {
+        return;
+    }
+    pass_from(xs, gap, gap);
+    shell_rec(xs, gap / 2);
+}
+
+/// Sorts `xs` ascending in place with Shell sort over the gaps n/2, n/4,
+/// ..., 1, all three loops written as recursion. Time O(n^2) worst case;
+/// recursion depth is up to n, from `pass_from` and `sink`. Invariant:
+/// when `shell_rec(xs, gap)` is entered the array is sorted at every
+/// larger gap already used, and it returns with it sorted at `gap` too.
+fn shell_sort_rec(mut xs: Array[Int]) -> () {
+    shell_rec(xs, std::array::len(xs) / 2);
+}
+
+spec sink {
+    when var xs: Array[Int] = [1, 4, 6, 9, 0];
+    when sink(xs, 4, 1, 5);
+    then xs[2] == 5;
+    then xs[3] == 6;
+    then xs[4] == 9;
+    when var ys: Array[Int] = [2, 7, 8, 0];
+    when sink(ys, 3, 2, 1);
+    then ys[1] == 1;
+    then ys[3] == 7;
+}
+
+spec pass_from {
+    when var xs: Array[Int] = [6, 5, 4, 3, 2, 1];
+    when pass_from(xs, 3, 3);
+    then xs[0] == 3;
+    then xs[1] == 2;
+    then xs[2] == 1;
+    then xs[3] == 6;
+    then xs[5] == 4;
+}
+
+spec shell_rec {
+    when var xs: Array[Int] = [6, 5, 4, 3, 2, 1];
+    when shell_rec(xs, 0);
+    then xs[0] == 6;
+    when shell_rec(xs, 3);
+    then xs[0] == 1;
+    then xs[5] == 6;
+}
+
+spec shell_sort_rec {
+    when var seven: Array[Int] = [12, 0 - 7, 33, 4, 4, 18, 0];
+    when shell_sort_rec(seven);
+    then seven[0] == 0 - 7;
+    then seven[1] == 0;
+    then seven[2] == 4;
+    then seven[3] == 4;
+    then seven[4] == 12;
+    then seven[5] == 18;
+    then seven[6] == 33;
+    when var four: Array[Int] = [40, 10, 30, 20];
+    when shell_sort_rec(four);
+    then four[0] == 10;
+    then four[1] == 20;
+    then four[2] == 30;
+    then four[3] == 40;
+}
+
+spec "shell_sort_rec on boundary arrays" {
+    when var zero: Array[Int] = [];
+    when shell_sort_rec(zero);
+    then std::array::len(zero) == 0;
+    when var one: Array[Int] = [1];
+    when shell_sort_rec(one);
+    then one[0] == 1;
+    when var two: Array[Int] = [1, 0];
+    when shell_sort_rec(two);
+    then two[0] == 0;
+    then two[1] == 1;
+}

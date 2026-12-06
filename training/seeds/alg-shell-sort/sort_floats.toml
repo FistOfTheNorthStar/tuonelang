@@ -1,0 +1,16 @@
+task = """
+Order `Float` temperature readings with Shell sort using Sedgewick's 1982 \
+increments. `sedgewick_gap(take k: Int) -> Int` is 1 for `k` of 0 (or \
+less) and 4^k + 3 * 2^(k-1) + 1 otherwise, giving 1, 8, 23, 77, 281. \
+`sort_floats(mut xs: Array[Float]) -> ()` sorts ascending in place, \
+beginning with the largest such gap below the array's length and ending \
+with 1. Empty and single-reading arrays are returned untouched. `main` \
+sorts nine readings and exits with the highest, 31.5, cast to `Int` (31)."""
+notes = """
+`Float` elements are `Copy`, so the same indexed reads and writes work as \
+for `Int`, and `>` compares them directly. A float literal needs a digit after the \
+point (`1.` does not parse), and `main` turns the result into its exit \
+status with an `as Int` cast, which truncates toward zero."""
+run_exit = 31
+tier = "executable"
+difficulty = 3

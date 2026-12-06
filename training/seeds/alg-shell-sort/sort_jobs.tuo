@@ -1,0 +1,118 @@
+module app;
+
+/// A queued job: its identifier and its priority, higher runs first.
+struct Job {
+    id: Int,
+    priority: Int,
+}
+
+/// True when `m` is of the form 2^p * 3^q (1 included).
+fn is_three_smooth(take m: Int) -> Bool {
+    if m < 1 {
+        return false;
+    }
+    var rest = m;
+    while rest % 2 == 0 {
+        rest = rest / 2;
+    }
+    while rest % 3 == 0 {
+        rest = rest / 3;
+    }
+    rest == 1
+}
+
+/// Pratt's gaps, the 3-smooth numbers 1, 2, 3, 4, 6, 8, 9, 12, ...
+/// below `n`, ascending; empty when `n` is 0 or 1.
+fn pratt_gaps(take n: Int) -> Array[Int] {
+    var gaps: Array[Int] = [];
+    var m = 1;
+    while m < n {
+        if is_three_smooth(m) {
+            std::array::push(gaps, m);
+        }
+        m = m + 1;
+    }
+    gaps
+}
+
+/// Orders `jobs` by priority, highest first, in place with Shell sort over
+/// Pratt's gaps, largest first. Time O(n log^2 n) for these gaps, the best
+/// worst case any gap sequence is known to reach. Loop invariant: after
+/// the pass for a gap, no job has a higher priority than the job that gap
+/// positions before it, and the smaller gaps keep that true.
+fn sort_jobs(mut jobs: Array[Job]) -> () {
+    let gaps = pratt_gaps(std::array::len(jobs));
+    var g = std::array::len(gaps) - 1;
+    while g >= 0 {
+        let gap = gaps[g];
+        var i = gap;
+        while i < std::array::len(jobs) {
+            let moving = jobs[i];
+            var j = i;
+            while j >= gap && jobs[j - gap].priority < moving.priority {
+                jobs[j] = jobs[j - gap];
+                j = j - gap;
+            }
+            jobs[j] = moving;
+            i = i + 1;
+        }
+        g = g - 1;
+    }
+}
+
+spec is_three_smooth {
+    then is_three_smooth(1);
+    then is_three_smooth(12);
+    then is_three_smooth(27);
+    then !is_three_smooth(10);
+    then !is_three_smooth(0);
+}
+
+spec pratt_gaps {
+    then std::array::len(pratt_gaps(1)) == 0;
+    when let gaps = pratt_gaps(13);
+    then std::array::len(gaps) == 8;
+    then gaps[0] == 1;
+    then gaps[4] == 6;
+    then gaps[6] == 9;
+    then gaps[7] == 12;
+}
+
+spec sort_jobs {
+    when var five: Array[Job] = [Job { id: 1, priority: 3 }, Job { id: 2, priority: 9 }, Job { id: 3, priority: 1 }, Job { id: 4, priority: 7 }, Job { id: 5, priority: 5 }];
+    when sort_jobs(five);
+    then five[0].id == 2;
+    then five[1].id == 4;
+    then five[2].id == 5;
+    then five[3].id == 1;
+    then five[4].id == 3;
+    then five[4].priority == 1;
+    when var eight: Array[Job] = [Job { id: 10, priority: 0 }, Job { id: 11, priority: 1 }, Job { id: 12, priority: 2 }, Job { id: 13, priority: 3 }, Job { id: 14, priority: 4 }, Job { id: 15, priority: 5 }, Job { id: 16, priority: 6 }, Job { id: 17, priority: 7 }];
+    when sort_jobs(eight);
+    then eight[0].id == 17;
+    then eight[1].id == 16;
+    then eight[3].id == 14;
+    then eight[6].id == 11;
+    then eight[7].id == 10;
+}
+
+spec "sort_jobs on boundary arrays" {
+    when var none: Array[Job] = [];
+    when sort_jobs(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Job] = [Job { id: 7, priority: 2 }];
+    when sort_jobs(one);
+    then one[0].id == 7;
+    when var two: Array[Job] = [Job { id: 1, priority: 2 }, Job { id: 2, priority: 4 }];
+    when sort_jobs(two);
+    then two[0].id == 2;
+    then two[1].id == 1;
+}
+
+/// Queues six jobs and exits with the identifier of the one to run first,
+/// job 42 at priority 8.
+fn main() -> Int {
+    var queue: Array[Job] = [Job { id: 17, priority: 2 }, Job { id: 23, priority: 5 }, Job { id: 42, priority: 8 }, Job { id: 8, priority: 1 }, Job { id: 31, priority: 6 }, Job { id: 5, priority: 3 }];
+    sort_jobs(queue);
+    queue[0].id
+}

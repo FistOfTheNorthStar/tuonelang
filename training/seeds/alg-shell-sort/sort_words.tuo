@@ -1,0 +1,93 @@
+module app;
+
+/// True when `a` comes strictly before `b` in byte order: the first
+/// differing byte decides, and a proper prefix comes first.
+fn byte_less(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var i = 0;
+    while i < la && i < lb {
+        let x = std::str::byte_at(a, i);
+        let y = std::str::byte_at(b, i);
+        if x != y {
+            return x < y;
+        }
+        i = i + 1;
+    }
+    la < lb
+}
+
+/// Sorts `words` into byte order in place with Shell sort over Frank and
+/// Lazarus' gaps 2 * (n / 4) + 1, 2 * (n / 8) + 1, ..., ending at 1.
+/// Time O(n^(3/2)) word comparisons worst case. Loop invariant: after the
+/// pass with gap `gap`, no word sorts before the one `gap` positions
+/// earlier, and later passes keep that true.
+fn sort_words(mut words: Array[Str]) -> () {
+    let n = std::array::len(words);
+    var divisor = 4;
+    loop {
+        let gap = 2 * (n / divisor) + 1;
+        var i = gap;
+        while i < n {
+            let w = words[i];
+            var j = i;
+            while j >= gap && byte_less(w, words[j - gap]) {
+                words[j] = words[j - gap];
+                j = j - gap;
+            }
+            words[j] = w;
+            i = i + 1;
+        }
+        if gap == 1 {
+            break;
+        }
+        divisor = divisor * 2;
+    }
+}
+
+spec byte_less {
+    then byte_less("apple", "banana");
+    then !byte_less("banana", "apple");
+    then byte_less("car", "cart");
+    then !byte_less("cart", "car");
+    then !byte_less("same", "same");
+    then byte_less("", "a");
+    then byte_less("Zebra", "apple");
+}
+
+spec sort_words {
+    when var nine: Array[Str] = ["pear", "fig", "apple", "kiwi", "date", "banana", "cherry", "grape", "lime"];
+    when sort_words(nine);
+    then nine[0] == "apple";
+    then nine[1] == "banana";
+    then nine[2] == "cherry";
+    then nine[3] == "date";
+    then nine[4] == "fig";
+    then nine[5] == "grape";
+    then nine[6] == "kiwi";
+    then nine[7] == "lime";
+    then nine[8] == "pear";
+    when var four: Array[Str] = ["cart", "car", "ca", "c"];
+    when sort_words(four);
+    then four[0] == "c";
+    then four[1] == "ca";
+    then four[2] == "car";
+    then four[3] == "cart";
+}
+
+spec "sort_words on boundary arrays" {
+    when var none: Array[Str] = [];
+    when sort_words(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Str] = ["solo"];
+    when sort_words(one);
+    then one[0] == "solo";
+    when var two: Array[Str] = ["b", "a"];
+    when sort_words(two);
+    then two[0] == "a";
+    then two[1] == "b";
+    when var repeats: Array[Str] = ["x", "", "x"];
+    when sort_words(repeats);
+    then repeats[0] == "";
+    then repeats[2] == "x";
+}
