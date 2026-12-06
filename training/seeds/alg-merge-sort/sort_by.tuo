@@ -1,0 +1,184 @@
+module app;
+
+/// The usual order: `a` comes before `b` when it is smaller.
+fn ascending(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// The reverse order: `a` comes before `b` when it is larger.
+fn descending(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Orders by the last decimal digit only, so 21 and 1 are equal.
+fn by_last_digit(take a: Int, take b: Int) -> Bool {
+    a % 10 < b % 10
+}
+
+/// The merge of `left` and `right`, both already ordered by `before`. An
+/// element of `right` goes first only when it strictly precedes the head of
+/// `left`, so elements `before` calls equal keep their left-to-right order.
+fn merge_by(in left: Array[Int], in right: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    var j = 0;
+    loop {
+        if i == std::array::len(left) {
+            while j < std::array::len(right) {
+                std::array::push(out, right[j]);
+                j = j + 1;
+            }
+            break;
+        }
+        if j == std::array::len(right) {
+            while i < std::array::len(left) {
+                std::array::push(out, left[i]);
+                i = i + 1;
+            }
+            break;
+        }
+        if before(right[j], left[i]) {
+            std::array::push(out, right[j]);
+            j = j + 1;
+        } else {
+            std::array::push(out, left[i]);
+            i = i + 1;
+        }
+    }
+    out
+}
+
+/// `xs[lo..hi]` sorted by `before`, as a new array.
+fn sort_span(in xs: Array[Int], take lo: Int, take hi: Int, take before: fn(take Int, take Int) -> Bool) -> Array[Int] {
+    if hi - lo <= 1 {
+        var out: Array[Int] = [];
+        if hi > lo {
+            std::array::push(out, xs[lo]);
+        }
+        return out;
+    }
+    let mid = (lo + hi) / 2;
+    merge_by(sort_span(xs, lo, mid, before), sort_span(xs, mid, hi, before), before)
+}
+
+/// A new array with the elements of `xs` ordered by the strict order
+/// `before`, which is passed in as a function value: a stable top-down
+/// merge sort, so elements neither precedes keep their input order.
+///
+/// Running time: O(n log n) calls of `before`. Invariant: each
+/// `sort_span` returns its range ordered by `before` with ties in input
+/// order, and `merge_by` keeps both properties.
+fn merge_sort_by(in xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Array[Int] {
+    sort_span(xs, 0, std::array::len(xs), before)
+}
+
+/// Whether `out` is `0, 7, 14, ..., 7 * (n - 1)` stably sorted by last
+/// digit: every multiple appears once, last digits never fall, and equal
+/// last digits appear in increasing (input) order.
+fn digit_stable(in out: Array[Int], take n: Int) -> Bool {
+    if std::array::len(out) != n {
+        return false;
+    }
+    var used = std::array::filled(n, false);
+    var i = 0;
+    while i < n {
+        let v = out[i];
+        if v % 7 != 0 || v / 7 >= n || used[v / 7] {
+            return false;
+        }
+        used[v / 7] = true;
+        if i > 0 && (by_last_digit(v, out[i - 1]) || (v % 10 == out[i - 1] % 10 && v < out[i - 1])) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The multiples `0, 7, ..., 7 * (n - 1)`, in increasing order.
+fn sevens(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    while std::array::len(out) < n {
+        std::array::push(out, std::array::len(out) * 7);
+    }
+    out
+}
+
+spec merge_sort_by {
+    when let up = merge_sort_by([30, 4, 17, 4, 9], ascending);
+    then up[0] == 4;
+    then up[2] == 9;
+    then up[4] == 30;
+    when let down = merge_sort_by([30, 4, 17, 4, 9], descending);
+    then down[0] == 30;
+    then down[1] == 17;
+    then down[4] == 4;
+    when let digits = merge_sort_by([21, 13, 1, 40, 11, 3], by_last_digit);
+    then digits[0] == 40;
+    then digits[1] == 21;
+    then digits[2] == 1;
+    then digits[3] == 11;
+    then digits[4] == 13;
+    then digits[5] == 3;
+}
+
+spec "merge_sort_by on boundary inputs" {
+    then std::array::len(merge_sort_by([], ascending)) == 0;
+    then merge_sort_by([8], descending)[0] == 8;
+    then merge_sort_by([5, 15], by_last_digit)[0] == 5;
+    then merge_sort_by([15, 5], by_last_digit)[0] == 15;
+}
+
+spec "merge_sort_by is stable for lengths 0 to 9" {
+    then digit_stable(merge_sort_by(sevens(0), by_last_digit), 0);
+    then digit_stable(merge_sort_by(sevens(1), by_last_digit), 1);
+    then digit_stable(merge_sort_by(sevens(2), by_last_digit), 2);
+    then digit_stable(merge_sort_by(sevens(3), by_last_digit), 3);
+    then digit_stable(merge_sort_by(sevens(4), by_last_digit), 4);
+    then digit_stable(merge_sort_by(sevens(5), by_last_digit), 5);
+    then digit_stable(merge_sort_by(sevens(6), by_last_digit), 6);
+    then digit_stable(merge_sort_by(sevens(7), by_last_digit), 7);
+    then digit_stable(merge_sort_by(sevens(8), by_last_digit), 8);
+    then digit_stable(merge_sort_by(sevens(9), by_last_digit), 9);
+}
+
+spec merge_by {
+    when let out = merge_by([1, 31], [11, 2], by_last_digit);
+    then out[0] == 1;
+    then out[1] == 31;
+    then out[2] == 11;
+    then out[3] == 2;
+    then merge_by([], [6, 7], ascending)[1] == 7;
+    then merge_by([6, 7], [], ascending)[0] == 6;
+    then std::array::len(merge_by([], [], ascending)) == 0;
+}
+
+spec sort_span {
+    then std::array::len(sort_span([5, 4, 3, 2], 1, 3, ascending)) == 2;
+    then sort_span([5, 4, 3, 2], 1, 3, ascending)[0] == 3;
+}
+
+spec ascending {
+    then ascending(1, 2);
+    then !ascending(2, 2);
+}
+
+spec descending {
+    then descending(3, 2);
+    then !descending(2, 2);
+}
+
+spec by_last_digit {
+    then by_last_digit(31, 12);
+    then !by_last_digit(21, 1);
+}
+
+spec digit_stable {
+    then digit_stable([0, 21, 42, 14, 35, 7, 28], 7);
+    then !digit_stable([0, 21, 42, 14, 35, 28, 7], 7);
+}
+
+spec sevens {
+    then std::array::len(sevens(3)) == 3;
+    then sevens(3)[2] == 14;
+}

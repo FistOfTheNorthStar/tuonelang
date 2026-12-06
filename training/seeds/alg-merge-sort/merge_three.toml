@@ -1,0 +1,21 @@
+task = """
+Write a three-way merge for merge sort. \
+`merge_three(in a: Array[Int], in b: Array[Int], in c: Array[Int]) -> Array[Int]` \
+merges three ascending arrays into one ascending array holding all \
+`len(a) + len(b) + len(c)` elements, by repeatedly taking the smallest head \
+still available; on equal heads `a` wins over `b` and `b` over `c`, and \
+empty inputs contribute nothing (three empty inputs give an empty array). \
+Read heads with `head_or(in xs: Array[Int], take i: Int, take fallback: Int) -> Int`. \
+Then use it in `sort_by_thirds(in xs: Array[Int]) -> Array[Int]`, a merge \
+sort that cuts at `n / 3` and halfway through the remainder, copying pieces \
+with `piece(in xs: Array[Int], take lo: Int, take hi: Int) -> Array[Int]`, \
+and returns inputs shorter than two as copies. Check results with \
+`never_falls(in xs: Array[Int]) -> Bool` and \
+`same_bag(in xs: Array[Int], in ys: Array[Int]) -> Bool`, which compares \
+value counts. No `main` is needed."""
+notes = """
+`std::map::get` returns an `Option[Int]`, and `==` on two Options passes \
+`tuo check` but cannot run, so each count is unwrapped with \
+`std::core::unwrap_or` and the comparison is made between plain Ints."""
+tier = "executable"
+difficulty = 3

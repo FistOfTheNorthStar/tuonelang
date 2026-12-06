@@ -1,0 +1,179 @@
+module app;
+
+/// One bottom-up pass over `xs[0..count]`: each pair of neighbouring runs
+/// of length `width` is merged into `spare`, and the whole prefix is then
+/// copied back.
+fn fixed_pass(mut xs: [Int; 8], mut spare: [Int; 8], take count: Int, take width: Int) -> () {
+    var start = 0;
+    while start < count {
+        let mid = std::core::min(start + width, count);
+        let end = std::core::min(start + 2 * width, count);
+        var p = start;
+        var q = mid;
+        var out = start;
+        while out < end {
+            let from_left = q >= end || (p < mid && xs[p] <= xs[q]);
+            if from_left {
+                spare[out] = xs[p];
+                p = p + 1;
+            } else {
+                spare[out] = xs[q];
+                q = q + 1;
+            }
+            out = out + 1;
+        }
+        start = end;
+    }
+    var k = 1;
+    while k < count {
+        xs[k] = spare[k];
+        k = k + 1;
+    }
+}
+
+/// Sorts the first `count` slots of the fixed eight-slot array `xs` in
+/// place by bottom-up merge sort, leaving the other slots alone, and
+/// returns true. Returns false and changes nothing when `count` is
+/// negative or above 8.
+///
+/// Running time: at most three passes of eight steps, since runs double
+/// from 1 to 8. Invariant: before the pass of width `w`, `xs[0..count]`
+/// is made of ascending runs of length `w`.
+fn sort_prefix(mut xs: [Int; 8], take count: Int) -> Bool {
+    if count < 0 || count > 8 {
+        return false;
+    }
+    var spare: [Int; 8] = [0; 8];
+    var width = 1;
+    while width < count {
+        fixed_pass(xs, spare, count, width);
+        width = width * 2;
+    }
+    true
+}
+
+/// Whether the first `count` slots of `sorted` ascend and hold the same
+/// values as those of `original`, and the remaining slots are untouched.
+fn prefix_sorted_from(in original: [Int; 8], in sorted: [Int; 8], take count: Int) -> Bool {
+    var i = 0;
+    while i < 8 {
+        if i >= count && sorted[i] != original[i] {
+            return false;
+        }
+        if i > 0 && i < count && sorted[i - 1] > sorted[i] {
+            return false;
+        }
+        var in_original = 0;
+        var in_sorted = 0;
+        var j = 0;
+        while j < count {
+            if original[j] == sorted[i] {
+                in_original = in_original + 1;
+            }
+            if sorted[j] == sorted[i] {
+                in_sorted = in_sorted + 1;
+            }
+            j = j + 1;
+        }
+        if i < count && in_original != in_sorted {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Sorts the first `count` slots of a fixed test array and reports whether
+/// the call succeeded with the right result; for a `count` outside `0..=8`
+/// it reports whether the call refused and left the array alone.
+fn prefix_case(take count: Int) -> Bool {
+    let original: [Int; 8] = [6, 2, 7, 2, 0, 9, 4, 1];
+    var xs: [Int; 8] = [6, 2, 7, 2, 0, 9, 4, 1];
+    let done = sort_prefix(xs, count);
+    if count > 8 {
+        return !done && prefix_sorted_from(original, xs, 0);
+    }
+    done && prefix_sorted_from(original, xs, count)
+}
+
+spec sort_prefix {
+    when var xs: [Int; 8] = [5, 3, 8, 1, 9, 2, 7, 3];
+    when let done = sort_prefix(xs, 8);
+    then done;
+    then xs[0] == 1;
+    then xs[1] == 2;
+    then xs[2] == 3;
+    then xs[3] == 3;
+    then xs[4] == 5;
+    then xs[5] == 7;
+    then xs[6] == 8;
+    then xs[7] == 9;
+}
+
+spec "sort_prefix on boundary counts" {
+    when var xs: [Int; 8] = [4, 3, 2, 1, 8, 7, 6, 5];
+    when let none = sort_prefix(xs, 0);
+    then none;
+    then xs[0] == 4;
+    when let one = sort_prefix(xs, 1);
+    then one;
+    then xs[0] == 4;
+    when let too_many = sort_prefix(xs, 9);
+    when let negative = sort_prefix(xs, -1);
+    then !too_many;
+    then !negative;
+    then xs[1] == 3;
+    when let three = sort_prefix(xs, 3);
+    then three;
+    then xs[0] == 2;
+    then xs[2] == 4;
+    then xs[3] == 1;
+}
+
+spec "sort_prefix handles every count from 0 to 9" {
+    then prefix_case(0);
+    then prefix_case(1);
+    then prefix_case(2);
+    then prefix_case(3);
+    then prefix_case(4);
+    then prefix_case(5);
+    then prefix_case(6);
+    then prefix_case(7);
+    then prefix_case(8);
+    then prefix_case(9);
+}
+
+spec fixed_pass {
+    when var xs: [Int; 8] = [3, 1, 4, 2, 9, 0, 0, 0];
+    when var spare: [Int; 8] = [0; 8];
+    when fixed_pass(xs, spare, 5, 1);
+    then xs[0] == 1;
+    then xs[1] == 3;
+    then xs[2] == 2;
+    then xs[3] == 4;
+    then xs[4] == 9;
+}
+
+spec prefix_sorted_from {
+    then prefix_sorted_from([3, 1, 2, 0, 0, 0, 0, 0], [1, 3, 2, 0, 0, 0, 0, 0], 2);
+    then !prefix_sorted_from([3, 1, 2, 0, 0, 0, 0, 0], [1, 2, 3, 0, 0, 0, 0, 0], 2);
+    then !prefix_sorted_from([3, 1, 2, 0, 0, 0, 0, 0], [3, 1, 2, 0, 0, 0, 0, 0], 2);
+}
+
+spec prefix_case {
+    then prefix_case(6);
+}
+
+/// Sorts a full fixed batch and exits with its spread, largest minus
+/// smallest, 97 - 4 = 93.
+fn main() -> Int {
+    var batch: [Int; 8] = [40, 97, 13, 4, 56, 21, 88, 35];
+    if !sort_prefix(batch, 8) {
+        return 0;
+    }
+    batch[7] - batch[0]
+}
+
+spec main {
+    then main() == 93;
+}

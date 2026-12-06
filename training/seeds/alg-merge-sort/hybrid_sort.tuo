@@ -1,0 +1,178 @@
+module app;
+
+/// Ranges this short are sorted by insertion instead of being split.
+const CUTOFF: Int = 4;
+
+/// Sorts `xs[lo..hi]` in place by insertion: each element is shifted left
+/// past every larger one before it, so equal elements keep their order.
+fn insertion_range(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    var i = lo + 1;
+    while i < hi {
+        let v = xs[i];
+        var j = i;
+        while j > lo && xs[j - 1] > v {
+            xs[j] = xs[j - 1];
+            j = j - 1;
+        }
+        xs[j] = v;
+        i = i + 1;
+    }
+}
+
+/// Merges the ascending runs `xs[lo..mid]` and `xs[mid..hi]` in place.
+/// Only the left run is copied out, into `buf[0..mid - lo]`; the right
+/// run is read where it lies, since the write position never overtakes it.
+fn merge_left_copy(mut xs: Array[Int], mut buf: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> () {
+    let width = mid - lo;
+    var t = 0;
+    while t < width {
+        buf[t] = xs[lo + t];
+        t = t + 1;
+    }
+    var a = 0;
+    var b = mid;
+    var k = lo;
+    while a < width {
+        if b < hi && xs[b] < buf[a] {
+            xs[k] = xs[b];
+            b = b + 1;
+        } else {
+            xs[k] = buf[a];
+            a = a + 1;
+        }
+        k = k + 1;
+    }
+}
+
+/// Sorts `xs[lo..hi]` in place: insertion sort at or below `CUTOFF`
+/// elements, otherwise sort both halves recursively and merge them.
+fn hybrid_range(mut xs: Array[Int], mut buf: Array[Int], take lo: Int, take hi: Int) -> () {
+    if hi - lo <= CUTOFF {
+        insertion_range(xs, lo, hi);
+        return;
+    }
+    let mid = lo + (hi - lo) / 2;
+    hybrid_range(xs, buf, lo, mid);
+    hybrid_range(xs, buf, mid, hi);
+    if xs[mid - 1] > xs[mid] {
+        merge_left_copy(xs, buf, lo, mid, hi);
+    }
+}
+
+/// A sorted copy of `xs` by a merge sort that hands ranges of at most
+/// `CUTOFF` elements to insertion sort, where its lower overhead wins, and
+/// skips a merge when the two halves are already in order.
+///
+/// Running time: O(n log n), with O(CUTOFF^2) work at each of the
+/// O(n / CUTOFF) leaves. Invariant: after both recursive calls of a range,
+/// each half is ascending, and `buf` only ever holds a copy of a left half.
+fn hybrid_sort(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var out = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        out[i] = xs[i];
+        i = i + 1;
+    }
+    var buf = std::array::filled(n / 2 + 1, 0);
+    hybrid_range(out, buf, 0, n);
+    out
+}
+
+/// Whether `a` and `b` are the same sequence.
+fn identical(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = std::array::len(a);
+    while i > 0 {
+        i = i - 1;
+        if a[i] != b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+/// A test input of length `n`: `(i * i * 3 + 1) % 10`.
+fn quadratic(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, (i * i * 3 + 1) % 10);
+        i = i + 1;
+    }
+    out
+}
+
+spec hybrid_sort {
+    then identical(hybrid_sort([10, 3, 8, 3, 1, 9, 0, 7, 2, 6, 5]), [0, 1, 2, 3, 3, 5, 6, 7, 8, 9, 10]);
+    then identical(hybrid_sort([1, 2, 3, 4, 5, 6, 7, 8]), [1, 2, 3, 4, 5, 6, 7, 8]);
+    then identical(hybrid_sort([8, 7, 6, 5, 4, 3, 2, 1]), [1, 2, 3, 4, 5, 6, 7, 8]);
+}
+
+spec "hybrid_sort on boundary inputs" {
+    then std::array::len(hybrid_sort([])) == 0;
+    then identical(hybrid_sort([5]), [5]);
+    then identical(hybrid_sort([4, 3, 2, 1]), [1, 2, 3, 4]);
+    then identical(hybrid_sort([5, 4, 3, 2, 1]), [1, 2, 3, 4, 5]);
+}
+
+spec "hybrid_sort agrees with the library sort for lengths 0 to 9" {
+    then identical(hybrid_sort(quadratic(0)), std::collections::sorted_ascending(quadratic(0)));
+    then identical(hybrid_sort(quadratic(1)), std::collections::sorted_ascending(quadratic(1)));
+    then identical(hybrid_sort(quadratic(2)), std::collections::sorted_ascending(quadratic(2)));
+    then identical(hybrid_sort(quadratic(3)), std::collections::sorted_ascending(quadratic(3)));
+    then identical(hybrid_sort(quadratic(4)), std::collections::sorted_ascending(quadratic(4)));
+    then identical(hybrid_sort(quadratic(5)), std::collections::sorted_ascending(quadratic(5)));
+    then identical(hybrid_sort(quadratic(6)), std::collections::sorted_ascending(quadratic(6)));
+    then identical(hybrid_sort(quadratic(7)), std::collections::sorted_ascending(quadratic(7)));
+    then identical(hybrid_sort(quadratic(8)), std::collections::sorted_ascending(quadratic(8)));
+    then identical(hybrid_sort(quadratic(9)), std::collections::sorted_ascending(quadratic(9)));
+}
+
+spec insertion_range {
+    when var xs: Array[Int] = [9, 4, 1, 3, 0];
+    when insertion_range(xs, 1, 4);
+    then identical(xs, [9, 1, 3, 4, 0]);
+    when insertion_range(xs, 0, 5);
+    then identical(xs, [0, 1, 3, 4, 9]);
+}
+
+spec merge_left_copy {
+    when var xs: Array[Int] = [2, 5, 8, 1, 5, 9];
+    when var buf = std::array::filled(4, 0);
+    when merge_left_copy(xs, buf, 0, 3, 6);
+    then identical(xs, [1, 2, 5, 5, 8, 9]);
+    when var one_side: Array[Int] = [3, 4];
+    when merge_left_copy(one_side, buf, 0, 2, 2);
+    then identical(one_side, [3, 4]);
+}
+
+spec hybrid_range {
+    when var xs: Array[Int] = [7, 6, 5, 4, 3, 2, 1, 0];
+    when var buf = std::array::filled(8, 0);
+    when hybrid_range(xs, buf, 1, 7);
+    then identical(xs, [7, 1, 2, 3, 4, 5, 6, 0]);
+}
+
+spec identical {
+    then identical([], []);
+    then !identical([1, 2], [1, 3]);
+    then !identical([1], []);
+}
+
+spec quadratic {
+    then identical(quadratic(4), [1, 4, 3, 8]);
+}
+
+/// Sorts twelve readings and exits with the sum of the three smallest,
+/// 1 + 2 + 3 = 6, plus ten times the largest, 120: 126.
+fn main() -> Int {
+    let sorted = hybrid_sort([12, 7, 3, 9, 1, 11, 4, 8, 2, 10, 6, 5]);
+    sorted[0] + sorted[1] + sorted[2] + 10 * sorted[11]
+}
+
+spec main {
+    then main() == 126;
+}

@@ -1,0 +1,25 @@
+task = """
+Write a hardened merge sort that reports bad input instead of trusting it. \
+`merge_checked(in left: Array[Int], in right: Array[Int]) -> Result[Array[Int], Str]` \
+returns `Err { error: "left is not sorted" }` or \
+`Err { error: "right is not sorted" }` (left checked first, found with \
+`first_descent(in xs: Array[Int]) -> Int`, -1 when ascending), and \
+otherwise `Ok` with the merge, left first on ties. \
+`sort_checked(in xs: Array[Int], take lo: Int, take hi: Int) -> Option[Array[Int]]` \
+sorts `xs[lo..hi]` recursively through `merge_checked`, giving `None` if a \
+merge ever fails. `sort_capped(in xs: Array[Int], take limit: Int) -> Option[Array[Int]]` \
+returns `None` when `limit` is negative or `xs` is longer than `limit`, and \
+the sorted copy otherwise. For the specs write \
+`error_text(in r: Result[Array[Int], Str]) -> Str` (\"\" for `Ok`), \
+`ok_element(in r: Result[Array[Int], Str], take i: Int) -> Int`, \
+`element_or(in o: Option[Array[Int]], take i: Int) -> Int`, \
+`size_or(in o: Option[Array[Int]]) -> Int` (both -1 when absent), \
+`holds_all(in haystack: Array[Int], in needles: Array[Int]) -> Bool` and \
+`capped_sorts(take n: Int) -> Bool`. No `main` is needed."""
+notes = """
+Payloads are named fields, so a result is built as `Ok { value: out }` and \
+matched as `Err { error }`. A spec cannot compare an `Option` or `Result`, \
+so small helpers match the value and return a scalar: the error text, a \
+length, or one element, with -1 standing for absent."""
+tier = "executable"
+difficulty = 3

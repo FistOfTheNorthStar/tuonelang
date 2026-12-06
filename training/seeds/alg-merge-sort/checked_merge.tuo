@@ -1,0 +1,220 @@
+module app;
+
+/// The first index `i` with `xs[i] > xs[i + 1]`, or -1 when `xs` is
+/// ascending.
+fn first_descent(in xs: Array[Int]) -> Int {
+    var i = 0;
+    while i + 1 < std::array::len(xs) {
+        if xs[i] > xs[i + 1] {
+            return i;
+        }
+        i = i + 1;
+    }
+    -1
+}
+
+/// The merge of two ascending arrays, or an error naming the input that
+/// is not ascending: `Err { error: "left is not sorted" }` or
+/// `Err { error: "right is not sorted" }`, the left checked first. Ties
+/// take the left element first.
+fn merge_checked(in left: Array[Int], in right: Array[Int]) -> Result[Array[Int], Str] {
+    if first_descent(left) >= 0 {
+        return Err { error: "left is not sorted" };
+    }
+    if first_descent(right) >= 0 {
+        return Err { error: "right is not sorted" };
+    }
+    var out: Array[Int] = [];
+    var i = 0;
+    var j = 0;
+    while i < std::array::len(left) || j < std::array::len(right) {
+        if j >= std::array::len(right) || (i < std::array::len(left) && left[i] <= right[j]) {
+            std::array::push(out, left[i]);
+            i = i + 1;
+        } else {
+            std::array::push(out, right[j]);
+            j = j + 1;
+        }
+    }
+    Ok { value: out }
+}
+
+/// `xs[lo..hi]` sorted, or `None` if a merge reports an error, which a
+/// correct recursion never causes.
+fn sort_checked(in xs: Array[Int], take lo: Int, take hi: Int) -> Option[Array[Int]] {
+    if hi - lo <= 1 {
+        var base: Array[Int] = [];
+        if hi > lo {
+            std::array::push(base, xs[lo]);
+        }
+        return Some { value: base };
+    }
+    let mid = (lo + hi) / 2;
+    match sort_checked(xs, lo, mid) {
+        None => None,
+        Some { value: left } => match sort_checked(xs, mid, hi) {
+            None => None,
+            Some { value: right } => match merge_checked(left, right) {
+                Ok { value } => Some { value },
+                Err { error } => None,
+            },
+        },
+    }
+}
+
+/// A sorted copy of `xs` when it has at most `limit` elements, and `None`
+/// when `limit` is negative or `xs` is longer: a merge sort that refuses
+/// work over budget and checks each merge's inputs instead of trusting
+/// them.
+///
+/// Running time: O(n log n), the per-merge check adding O(n) per level.
+/// Invariant: every `Some` that `sort_checked` returns is ascending, so
+/// `merge_checked` never returns `Err` on its way up.
+fn sort_capped(in xs: Array[Int], take limit: Int) -> Option[Array[Int]] {
+    if limit < 0 || std::array::len(xs) > limit {
+        return None;
+    }
+    sort_checked(xs, 0, std::array::len(xs))
+}
+
+/// The error text of `r`, or "" when it is `Ok`.
+fn error_text(in r: Result[Array[Int], Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Whether every element of `needles` occurs in `haystack`.
+fn holds_all(in haystack: Array[Int], in needles: Array[Int]) -> Bool {
+    for x in needles {
+        if !std::collections::contains(haystack, x) {
+            return false;
+        }
+    }
+    true
+}
+
+/// The element at `i` of the array inside `r`, or -1 for an error.
+fn ok_element(in r: Result[Array[Int], Str], take i: Int) -> Int {
+    match r {
+        Ok { value } => value[i],
+        Err { error } => -1,
+    }
+}
+
+/// The element at `i` of the array inside `o`, or -1 for `None`.
+fn element_or(in o: Option[Array[Int]], take i: Int) -> Int {
+    match o {
+        Some { value } => value[i],
+        None => -1,
+    }
+}
+
+/// The length of the array inside `o`, or -1 for `None`.
+fn size_or(in o: Option[Array[Int]]) -> Int {
+    match o {
+        Some { value } => std::array::len(value),
+        None => -1,
+    }
+}
+
+/// Whether `sort_capped` with limit 9 returns, for the distinct values
+/// `(i * 6) % 11` over `0..n`, an ascending array of the same length that
+/// contains every one of them, which makes it a sorted permutation.
+fn capped_sorts(take n: Int) -> Bool {
+    var input: Array[Int] = [];
+    while std::array::len(input) < n {
+        std::array::push(input, std::array::len(input) * 6 % 11);
+    }
+    match sort_capped(input, 9) {
+        None => false,
+        Some { value } => holds_all(value, input) && std::array::len(value) == n && first_descent(value) == -1,
+    }
+}
+
+spec sort_capped {
+    when let out = sort_capped([40, 10, 30, 20, 10], 5);
+    then size_or(out) == 5;
+    then element_or(out, 0) == 10;
+    then element_or(out, 1) == 10;
+    then element_or(out, 2) == 20;
+    then element_or(out, 4) == 40;
+    then size_or(sort_capped([3, 2, 1], 100)) == 3;
+}
+
+spec "sort_capped on boundary inputs" {
+    then size_or(sort_capped([], 0)) == 0;
+    then element_or(sort_capped([6], 1), 0) == 6;
+    then size_or(sort_capped([6, 5], 1)) == -1;
+    then size_or(sort_capped([], -1)) == -1;
+}
+
+spec "sort_capped sorts every length from 0 to 9" {
+    then capped_sorts(0);
+    then capped_sorts(1);
+    then capped_sorts(2);
+    then capped_sorts(3);
+    then capped_sorts(4);
+    then capped_sorts(5);
+    then capped_sorts(6);
+    then capped_sorts(7);
+    then capped_sorts(8);
+    then capped_sorts(9);
+}
+
+spec merge_checked {
+    then error_text(merge_checked([1, 4], [2, 3])) == "";
+    then error_text(merge_checked([4, 1], [2, 3])) == "left is not sorted";
+    then error_text(merge_checked([1, 4], [3, 2])) == "right is not sorted";
+    then error_text(merge_checked([4, 1], [3, 2])) == "left is not sorted";
+    when let merged = merge_checked([1, 4, 4], [2, 4]);
+    then error_text(merged) == "";
+    then ok_element(merged, 0) == 1;
+    then ok_element(merged, 1) == 2;
+    then ok_element(merged, 4) == 4;
+    then ok_element(merge_checked([], [5, 6]), 1) == 6;
+    then ok_element(merge_checked([5, 6], []), 0) == 5;
+}
+
+spec sort_checked {
+    then element_or(sort_checked([9, 2, 7, 1], 1, 4), 0) == 1;
+    then size_or(sort_checked([9, 2, 7, 1], 1, 4)) == 3;
+    then size_or(sort_checked([9], 0, 0)) == 0;
+}
+
+spec first_descent {
+    then first_descent([1, 2, 2, 5]) == -1;
+    then first_descent([1, 3, 2]) == 1;
+    then first_descent([]) == -1;
+}
+
+spec error_text {
+    then error_text(Err { error: "boom" }) == "boom";
+    then error_text(Ok { value: [1] }) == "";
+}
+
+spec ok_element {
+    then ok_element(Ok { value: [4, 5] }, 1) == 5;
+    then ok_element(Err { error: "x" }, 0) == -1;
+}
+
+spec element_or {
+    then element_or(Some { value: [4, 5] }, 0) == 4;
+    then element_or(None, 0) == -1;
+}
+
+spec size_or {
+    then size_or(Some { value: [4, 5] }) == 2;
+    then size_or(None) == -1;
+}
+
+spec holds_all {
+    then holds_all([3, 1, 2], [2, 3]);
+    then !holds_all([3, 1], [2]);
+    then holds_all([], []);
+}
+
+spec capped_sorts {
+    then capped_sorts(7);
+}

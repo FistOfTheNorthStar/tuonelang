@@ -1,0 +1,21 @@
+task = """
+Write a merge sort for words. \
+`str_less(in a: Str, in b: Str) -> Bool` compares byte by byte and treats a \
+proper prefix as smaller (`"app"` before `"apple"`, the empty string \
+first). `merge_words(in left: Array[Str], in right: Array[Str]) -> Array[Str]` \
+merges two sorted lists, taking from `right` only when its word is strictly \
+smaller. `sort_words(in words: Array[Str]) -> Array[Str]` returns the words \
+in that order as a new array, splitting into the first `n / 2` words and the \
+rest; empty and one-word lists come back as copies. Test with \
+`word_list(take n: Int) -> Array[Str]`, \
+`word_count(in words: Array[Str], in w: Str) -> Int` and \
+`sorts_words(in input: Array[Str], in out: Array[Str]) -> Bool`. `main` sorts \
+`["kiwi", "fig", "banana"]` and returns the length of the first word, 6."""
+notes = """
+`Str` is a borrowed, `Copy` string view, so words can be indexed out of an \
+`Array[Str]` and pushed into new arrays freely. There is no string \
+ordering operator: `<` is for numbers, so the order is spelled out with \
+`std::str::byte_at`, while `==` on two `Str` values is built in."""
+run_exit = 6
+tier = "executable"
+difficulty = 3

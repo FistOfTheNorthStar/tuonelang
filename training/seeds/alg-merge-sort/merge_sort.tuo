@@ -1,0 +1,209 @@
+module app;
+
+/// The elements of `xs` at positions `lo..hi`, as a new array.
+fn take_range(in xs: Array[Int], take lo: Int, take hi: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = lo;
+    while i < hi {
+        std::array::push(out, xs[i]);
+        i = i + 1;
+    }
+    out
+}
+
+/// The sorted union of two ascending arrays, of length
+/// `len(left) + len(right)`. On equal values the left element goes first,
+/// which is what makes the sort stable.
+fn merge(in left: Array[Int], in right: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    var j = 0;
+    while i < std::array::len(left) && j < std::array::len(right) {
+        if left[i] <= right[j] {
+            std::array::push(out, left[i]);
+            i = i + 1;
+        } else {
+            std::array::push(out, right[j]);
+            j = j + 1;
+        }
+    }
+    while i < std::array::len(left) {
+        std::array::push(out, left[i]);
+        i = i + 1;
+    }
+    while j < std::array::len(right) {
+        std::array::push(out, right[j]);
+        j = j + 1;
+    }
+    out
+}
+
+/// A new array holding the elements of `xs` in ascending order; `xs` is
+/// left unchanged. Top-down merge sort: split at the midpoint, sort each
+/// half recursively, merge the two sorted halves.
+///
+/// Running time: O(n log n), with O(n) extra space per level of recursion.
+/// Invariant: each recursive call returns a sorted permutation of its
+/// input, so `merge` always receives two sorted arrays.
+fn merge_sort(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    if n <= 1 {
+        return take_range(xs, 0, n);
+    }
+    let mid = n / 2;
+    let left = merge_sort(take_range(xs, 0, mid));
+    let right = merge_sort(take_range(xs, mid, n));
+    merge(left, right)
+}
+
+/// Whether every element of `xs` is at most the one after it.
+fn is_ascending(in xs: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// How many times `value` occurs in `xs`.
+fn occurrences(in xs: Array[Int], take value: Int) -> Int {
+    var count = 0;
+    for x in xs {
+        if x == value {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+/// Whether `a` and `b` hold the same values with the same multiplicities.
+fn same_elements(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    for x in a {
+        if occurrences(a, x) != occurrences(b, x) {
+            return false;
+        }
+    }
+    true
+}
+
+/// A scrambled test input of length `n` with repeated values: element `i`
+/// is `(i * 7 + 3) % 5`.
+fn scrambled(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, (i * 7 + 3) % 5);
+        i = i + 1;
+    }
+    out
+}
+
+/// Whether `merge_sort` returns a sorted permutation of `scrambled(n)`.
+fn sorts_length(take n: Int) -> Bool {
+    let input = scrambled(n);
+    let output = merge_sort(input);
+    is_ascending(output) && same_elements(input, output)
+}
+
+spec merge_sort {
+    when let sorted = merge_sort([5, 2, 9, 1, 5, 6]);
+    then std::array::len(sorted) == 6;
+    then sorted[0] == 1;
+    then sorted[1] == 2;
+    then sorted[2] == 5;
+    then sorted[3] == 5;
+    then sorted[4] == 6;
+    then sorted[5] == 9;
+    when let descending = merge_sort([4, 3, 2, 1, 0, -1]);
+    then descending[0] == -1;
+    then descending[5] == 4;
+}
+
+spec "merge_sort on boundary inputs" {
+    then std::array::len(merge_sort([])) == 0;
+    then std::array::len(merge_sort([7])) == 1;
+    then merge_sort([7])[0] == 7;
+    then merge_sort([2, 1])[0] == 1;
+    then merge_sort([2, 1])[1] == 2;
+    then merge_sort([3, 3, 3])[2] == 3;
+}
+
+spec "merge_sort sorts and permutes every length from 0 to 9" {
+    then sorts_length(0);
+    then sorts_length(1);
+    then sorts_length(2);
+    then sorts_length(3);
+    then sorts_length(4);
+    then sorts_length(5);
+    then sorts_length(6);
+    then sorts_length(7);
+    then sorts_length(8);
+    then sorts_length(9);
+}
+
+spec merge {
+    when let both = merge([1, 4, 4, 8], [2, 4, 9]);
+    then std::array::len(both) == 7;
+    then is_ascending(both);
+    then both[0] == 1;
+    then both[1] == 2;
+    then both[5] == 8;
+    then both[6] == 9;
+    when let long_left = merge([1, 5, 6, 7], [2]);
+    then std::array::len(long_left) == 5;
+    then long_left[4] == 7;
+    then std::array::len(merge([], [3, 4])) == 2;
+    then merge([], [3, 4])[1] == 4;
+    then std::array::len(merge([3, 4], [])) == 2;
+    then merge([3, 4], [])[0] == 3;
+    then std::array::len(merge([], [])) == 0;
+}
+
+spec take_range {
+    then std::array::len(take_range([1, 2, 3, 4], 1, 3)) == 2;
+    then take_range([1, 2, 3, 4], 1, 3)[0] == 2;
+    then std::array::len(take_range([1, 2], 1, 1)) == 0;
+}
+
+spec is_ascending {
+    then is_ascending([]);
+    then is_ascending([1, 1, 2]);
+    then !is_ascending([2, 1]);
+}
+
+spec occurrences {
+    then occurrences([1, 2, 1, 1], 1) == 3;
+    then occurrences([1, 2], 5) == 0;
+}
+
+spec same_elements {
+    then same_elements([1, 2, 2], [2, 1, 2]);
+    then !same_elements([1, 2, 2], [1, 1, 2]);
+    then !same_elements([1], [1, 1]);
+}
+
+spec scrambled {
+    then std::array::len(scrambled(4)) == 4;
+    then scrambled(4)[0] == 3;
+    then scrambled(4)[1] == 0;
+}
+
+spec sorts_length {
+    then sorts_length(5);
+}
+
+/// Sorts a small batch and exits with its middle element, 5.
+fn main() -> Int {
+    let sorted = merge_sort([9, 1, 5, 7, 2]);
+    sorted[2]
+}
+
+spec main {
+    then main() == 5;
+}

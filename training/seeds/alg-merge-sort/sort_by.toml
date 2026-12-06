@@ -1,0 +1,21 @@
+task = """
+Write a stable merge sort whose order is passed in as a function value. \
+`merge_sort_by(in xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Array[Int]` \
+returns a new array ordered by the strict order `before`, keeping elements \
+that neither precedes in input order; an empty input gives an empty array. \
+It calls \
+`sort_span(in xs: Array[Int], take lo: Int, take hi: Int, take before: fn(take Int, take Int) -> Bool) -> Array[Int]`, \
+which sorts `xs[lo..hi]` recursively, and \
+`merge_by(in left: Array[Int], in right: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Array[Int]`, \
+which lets a right element go first only when `before(right, left)` holds. \
+Provide the orders `ascending`, `descending` and `by_last_digit` (compares \
+`a % 10` with `b % 10`), each `(take a: Int, take b: Int) -> Bool`. Pin \
+stability with `sevens(take n: Int) -> Array[Int]` and \
+`digit_stable(in out: Array[Int], take n: Int) -> Bool`. No `main` is needed."""
+notes = """
+A bare top-level function name is a value of type \
+`fn(take Int, take Int) -> Bool`, and such a value is `Copy`, so the \
+recursion passes `before` to both halves and to the merge without cloning. \
+Closures cannot capture, so each order is its own named function."""
+tier = "executable"
+difficulty = 3

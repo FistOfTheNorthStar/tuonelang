@@ -1,0 +1,202 @@
+module app;
+
+/// The merge of two ascending arrays, adding to `comparisons` one for
+/// every element-to-element comparison it makes. Once either side runs
+/// out, the rest is copied without comparing.
+fn merge_counting(in left: Array[Int], in right: Array[Int], mut comparisons: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    var j = 0;
+    while i < std::array::len(left) && j < std::array::len(right) {
+        comparisons = comparisons + 1;
+        if right[j] < left[i] {
+            std::array::push(out, right[j]);
+            j = j + 1;
+        } else {
+            std::array::push(out, left[i]);
+            i = i + 1;
+        }
+    }
+    while i < std::array::len(left) {
+        comparisons = comparisons + 1;
+        std::array::push(out, left[i]);
+        i = i + 1;
+    }
+    while j < std::array::len(right) {
+        std::array::push(out, right[j]);
+        j = j + 1;
+    }
+    out
+}
+
+/// `xs[lo..hi]` sorted by top-down merge sort, adding every comparison
+/// made to `comparisons`.
+fn sort_counting(in xs: Array[Int], take lo: Int, take hi: Int, mut comparisons: Int) -> Array[Int] {
+    if hi - lo < 2 {
+        var single: Array[Int] = [];
+        if hi > lo {
+            std::array::push(single, xs[lo]);
+        }
+        return single;
+    }
+    let mid = lo + (hi - lo) / 2;
+    let left = sort_counting(xs, lo, mid, comparisons);
+    let right = sort_counting(xs, mid, hi, comparisons);
+    merge_counting(left, right, comparisons)
+}
+
+/// How many element comparisons top-down merge sort makes to sort `xs`;
+/// 0 for fewer than two elements.
+///
+/// Running time: O(n log n), and the count itself is at most
+/// `n * ceil(log2 n) - 2^ceil(log2 n) + 1`. Invariant: each merge of runs
+/// of lengths a and b adds between `min(a, b)` and `a + b - 1`.
+fn comparisons_for(in xs: Array[Int]) -> Int {
+    var comparisons = 0;
+    let sorted = sort_counting(xs, 0, std::array::len(xs), comparisons);
+    comparisons
+}
+
+/// The smallest k with `2^k >= n`; 0 for `n <= 1`.
+fn ceil_log2(take n: Int) -> Int {
+    var k = 0;
+    var power = 1;
+    while power < n {
+        power = power * 2;
+        k = k + 1;
+    }
+    k
+}
+
+/// The worst-case number of comparisons top-down merge sort makes on `n`
+/// elements, `n * ceil(log2 n) - 2^ceil(log2 n) + 1`, and 0 for `n <= 1`.
+fn worst_case_bound(take n: Int) -> Int {
+    if n <= 1 {
+        return 0;
+    }
+    let k = ceil_log2(n);
+    n * k - std::math::pow(2, k) + 1
+}
+
+/// The sorted result of `xs` from the counting sort, for checking it still
+/// sorts.
+fn sorted_counting(in xs: Array[Int]) -> Array[Int] {
+    var unused = 0;
+    sort_counting(xs, 0, std::array::len(xs), unused)
+}
+
+/// A test input of length `n`: `(i * 7) % 10`.
+fn sevenths(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, i * 7 % 10);
+        i = i + 1;
+    }
+    out
+}
+
+/// Whether sorting `sevenths(n)` gives an ascending result and costs at
+/// least `n / 2` comparisons (the merges of the bottom level alone need
+/// that many) and at most `worst_case_bound(n)`.
+fn within_bounds(take n: Int) -> Bool {
+    let input = sevenths(n);
+    let count = comparisons_for(input);
+    let sorted = sorted_counting(input);
+    var i = 1;
+    while i < n {
+        if sorted[i - 1] > sorted[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    count >= n / 2 && count <= worst_case_bound(n)
+}
+
+spec comparisons_for {
+    then comparisons_for([1, 2, 3, 4, 5, 6, 7, 8]) == 12;
+    then comparisons_for([8, 7, 6, 5, 4, 3, 2, 1]) == 12;
+    then comparisons_for([1, 5, 3, 7, 2, 6, 4, 8]) == 17;
+    then comparisons_for([2, 1, 3]) == 3;
+}
+
+spec "comparisons_for on boundary inputs" {
+    then comparisons_for([]) == 0;
+    then comparisons_for([4]) == 0;
+    then comparisons_for([4, 4]) == 1;
+    then comparisons_for([9, 1]) == 1;
+}
+
+spec "comparisons stay within the bounds for lengths 0 to 9" {
+    then within_bounds(0);
+    then within_bounds(1);
+    then within_bounds(2);
+    then within_bounds(3);
+    then within_bounds(4);
+    then within_bounds(5);
+    then within_bounds(6);
+    then within_bounds(7);
+    then within_bounds(8);
+    then within_bounds(9);
+}
+
+spec merge_counting {
+    when var count = 0;
+    when let out = merge_counting([1, 3, 5], [2, 4, 6], count);
+    then count == 5;
+    then out[0] == 1;
+    then out[5] == 6;
+    when var short = 0;
+    when let quick = merge_counting([1, 2, 3], [7], short);
+    then short == 3;
+    then quick[3] == 7;
+    when var none = 0;
+    when let empty_side = merge_counting([], [4, 5], none);
+    then none == 0;
+    then empty_side[1] == 5;
+}
+
+spec sort_counting {
+    when var count = 0;
+    when let out = sort_counting([5, 1, 4, 2], 0, 4, count);
+    then out[0] == 1;
+    then out[3] == 5;
+    then count == 5;
+}
+
+spec ceil_log2 {
+    then ceil_log2(1) == 0;
+    then ceil_log2(2) == 1;
+    then ceil_log2(5) == 3;
+    then ceil_log2(8) == 3;
+}
+
+spec worst_case_bound {
+    then worst_case_bound(1) == 0;
+    then worst_case_bound(2) == 1;
+    then worst_case_bound(8) == 17;
+    then worst_case_bound(9) == 21;
+}
+
+spec sorted_counting {
+    then sorted_counting([3, 1, 2])[0] == 1;
+}
+
+spec sevenths {
+    then sevenths(3)[1] == 7;
+    then sevenths(3)[2] == 4;
+}
+
+spec within_bounds {
+    then within_bounds(9);
+}
+
+/// Exits with the comparisons spent on the worst-case order of eight
+/// elements, 17, which meets the bound exactly.
+fn main() -> Int {
+    comparisons_for([1, 5, 3, 7, 2, 6, 4, 8])
+}
+
+spec main {
+    then main() == 17;
+}
