@@ -1,0 +1,19 @@
+task = """
+Compute powers too large for `Int` by squaring big integers. Represent \
+them as `struct Big { negative: Bool, limbs: Array[Int] }`, base-10000 \
+limbs least significant first, zero as `[0]`. Write \
+`big_mul(in a: Array[Int], in b: Array[Int]) -> Array[Int]` (schoolbook, \
+trimmed), `big_power(take base: Int, take exponent: Int) -> Big` using \
+exponentiation by squaring for |base| < 10000, with an empty `limbs` for \
+a negative exponent or a base out of that range, \
+`digit_sum(in b: Big) -> Int` and `small_value(in b: Big) -> Int` (the \
+`Int` value of a small `Big`). `main` exits with the digit sum of \
+2^100, 115."""
+notes = """
+`big_mul` borrows both operands with `in` and returns a fresh array, so \
+`acc = big_mul(acc, sq)` reads the old `acc` and then replaces it; no \
+copy is made by hand. Arrays do not nest, so a big number is one flat \
+`Array[Int]` of limbs inside a struct."""
+run_exit = 115
+tier = "executable"
+difficulty = 4

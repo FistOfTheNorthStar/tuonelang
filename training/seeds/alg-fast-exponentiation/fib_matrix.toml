@@ -1,0 +1,20 @@
+task = """
+Use exponentiation by squaring on 2x2 integer matrices, held row-major \
+in a fixed `[Int; 4]`, to compute Fibonacci numbers in O(log n) steps. \
+Write `mat_mul(in x: [Int; 4], in y: [Int; 4]) -> [Int; 4]`, \
+`mat_naive(in m: [Int; 4], take exponent: Int) -> [Int; 4]` (repeated \
+multiplication; identity for exponents below 1), \
+`mat_power(in m: [Int; 4], take exponent: Int) -> [Int; 4]` (identity for \
+exponent 0, all zeros for a negative one) and \
+`fibonacci(take n: Int) -> Int`, the n-th Fibonacci number with F(0) = 0, \
+or -1 when n is negative. `main` returns F(12) = 144 after checking the \
+fast and naive powers agree."""
+notes = """
+A fixed `[Int; 4]` is a value: `var sq = m` copies the borrowed matrix \
+into a local the loop may overwrite, and `mat_mul` returns a fresh array \
+literal. A list literal becomes a growable `Array[T]` only where one is \
+expected, so the annotation in `var acc: [Int; 4] = [1, 0, 0, 1]` keeps \
+the identity a fixed array, matching `mat_mul`'s parameters."""
+run_exit = 144
+tier = "executable"
+difficulty = 4

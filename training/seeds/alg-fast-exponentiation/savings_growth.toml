@@ -1,0 +1,21 @@
+task = """
+A savings account pays a fixed yearly interest rate, compounded once a \
+year. Write `compound(take factor: Float, take years: Int) -> Float`, the \
+yearly factor multiplied over `years` years in O(log years) steps by \
+binary exponentiation (1.0 for zero or negative years), and \
+`value_in_years(take amount: Float, take rate: Float, take years: Int) -> Float`, \
+what `amount` becomes after `years` years at `rate` (0.5 meaning 50%). \
+Negative `years` look back in time and divide instead, giving the \
+deposit that would have grown into `amount`; every `Int` is accepted, \
+the most negative one too. A rate of -1.0 or lower is \
+invalid and returns -1.0. `main` exits with the whole part of 16.0 \
+after five years at 50%, which is 121."""
+notes = """
+`Float` and `Int` never mix implicitly: the year count stays an `Int` \
+because it drives the bit loop, and `main` turns the `Float` balance \
+into its exit status with `std::math::floor` and then `as Int`. Specs use \
+rates like 0.5 and 0.25 whose powers are exact binary fractions, so \
+`==` on the results is safe."""
+run_exit = 121
+tier = "executable"
+difficulty = 2

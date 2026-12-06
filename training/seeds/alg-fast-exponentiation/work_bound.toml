@@ -1,0 +1,20 @@
+task = """
+Count the work of left-to-right modular exponentiation by squaring and \
+check it against the logarithmic bound. Declare \
+`struct Work { value: Int, squarings: Int, multiplies: Int }` and write \
+`bit_length(take n: Int) -> Int` (0 for n < 1), \
+`counted_power_mod(take base: Int, take exponent: Int, take modulus: Int) -> Work`, \
+which squares once per exponent bit and multiplies by the base once per \
+set bit, and `within_bound(in w: Work, take exponent: Int) -> Bool`: \
+exactly bit_length squarings, at most as many multiplications, and no \
+more than 2 * bit_length in total. Invalid input (negative exponent, \
+modulus not in 1..=3037000499) gives `value` -1 and zero counts. `main` \
+exits with the total for 3^1000 mod 1000000007: 16."""
+notes = """
+Bit `shift` of the exponent is read as `((exponent >> shift) & 1) == 1`. \
+Shifting by an amount outside 0..64 traps rather than wrapping, so the \
+loop runs `shift` from bit_length - 1 down to 0 and never shifts by a \
+negative amount, and an exponent of 0 skips the loop entirely."""
+run_exit = 16
+tier = "executable"
+difficulty = 4

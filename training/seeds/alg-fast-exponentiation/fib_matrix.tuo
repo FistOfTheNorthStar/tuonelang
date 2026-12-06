@@ -1,0 +1,118 @@
+module app;
+
+/// The product of two 2x2 matrices stored row-major as `[a, b, c, d]`.
+fn mat_mul(in x: [Int; 4], in y: [Int; 4]) -> [Int; 4] {
+    [x[0] * y[0] + x[1] * y[2], x[0] * y[1] + x[1] * y[3], x[2] * y[0] + x[3] * y[2], x[2] * y[1] + x[3] * y[3]]
+}
+
+/// `m` multiplied into the identity `exponent` times, one factor at a
+/// time; the identity for an exponent below 1.
+fn mat_naive(in m: [Int; 4], take exponent: Int) -> [Int; 4] {
+    var acc: [Int; 4] = [1, 0, 0, 1];
+    var i = 0;
+    while i < exponent {
+        acc = mat_mul(acc, m);
+        i = i + 1;
+    }
+    acc
+}
+
+/// `m^exponent` for a row-major 2x2 matrix by exponentiation by squaring;
+/// the zero matrix for a negative exponent. Time O(log exponent) matrix
+/// products. Loop invariant: `acc * sq^e` equals `m^exponent`.
+fn mat_power(in m: [Int; 4], take exponent: Int) -> [Int; 4] {
+    if exponent < 0 {
+        return [0, 0, 0, 0];
+    }
+    var acc: [Int; 4] = [1, 0, 0, 1];
+    var sq = m;
+    var e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            acc = mat_mul(acc, sq);
+        }
+        e = e / 2;
+        if e > 0 {
+            sq = mat_mul(sq, sq);
+        }
+    }
+    acc
+}
+
+/// The `n`th Fibonacci number (F(0) = 0, F(1) = 1), read from
+/// `[[1, 1], [1, 0]]^n`; -1 for a negative `n`. Exact up to F(91).
+fn fibonacci(take n: Int) -> Int {
+    if n < 0 {
+        return 0 - 1;
+    }
+    mat_power([1, 1, 1, 0], n)[1]
+}
+
+spec mat_power {
+    when let a = mat_power([2, 1, 1, 1], 5);
+    then a[0] == 89;
+    then a[1] == 55;
+    then a[3] == 34;
+    when let b = mat_power([1, 2, 3, 4], 3);
+    then b[0] == 37;
+    then b[3] == 118;
+    then b[2] == mat_naive([1, 2, 3, 4], 3)[2];
+    when let r = mat_power([0, 0 - 1, 1, 0], 3);
+    then r[1] == 1;
+    then r[2] == 0 - 1;
+    then mat_power([0 - 2, 0, 0, 0 - 2], 5)[0] == 0 - 32;
+    then mat_power([0 - 2, 0, 0, 0 - 2], 6)[3] == 64;
+    then mat_power([3, 0, 0, 1], 16)[0] == std::math::pow(3, 16);
+    then mat_power([1, 1, 0, 1], 1024)[1] == 1024;
+}
+
+spec "mat_power on boundary exponents" {
+    when let z = mat_power([0, 0, 0, 0], 0);
+    then z[0] == 1;
+    then z[1] == 0;
+    then z[3] == 1;
+    when let one = mat_power([5, 0 - 6, 7, 8], 1);
+    then one[0] == 5;
+    then one[1] == 0 - 6;
+    then one[2] == 7;
+    then one[3] == 8;
+    then mat_power([0, 0, 0, 0], 3)[0] == 0;
+    then mat_power([2, 0, 0, 2], 62)[0] == 4611686018427387904;
+    then mat_power([5, 6, 7, 8], 0 - 1)[0] == 0;
+}
+
+spec fibonacci {
+    then fibonacci(0) == 0;
+    then fibonacci(1) == 1;
+    then fibonacci(2) == 1;
+    then fibonacci(12) == 144;
+    then fibonacci(64) == 10610209857723;
+    then fibonacci(91) == 4660046610375530309;
+    then fibonacci(0 - 1) == 0 - 1;
+}
+
+spec mat_mul {
+    when let p = mat_mul([1, 2, 3, 4], [5, 6, 7, 8]);
+    then p[0] == 19;
+    then p[1] == 22;
+    then p[2] == 43;
+    then p[3] == 50;
+}
+
+spec mat_naive {
+    then mat_naive([1, 1, 1, 0], 10)[1] == 55;
+    then mat_naive([4, 4, 4, 4], 0)[0] == 1;
+}
+
+/// Exits with F(12) = 144 when the fast and naive matrix powers agree on
+/// it, and with 0 otherwise.
+fn main() -> Int {
+    let q: [Int; 4] = [1, 1, 1, 0];
+    let fast = mat_power(q, 12);
+    let slow = mat_naive(q, 12);
+    if fast[1] == slow[1] && fast[0] == slow[0] {
+        fibonacci(12)
+    } else {
+        0
+    }
+}

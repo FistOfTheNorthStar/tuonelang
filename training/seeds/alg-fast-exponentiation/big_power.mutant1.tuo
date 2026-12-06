@@ -1,0 +1,162 @@
+module app;
+
+/// One limb holds four decimal digits.
+const LIMB: Int = 10000;
+
+/// A signed big integer: `limbs` are base-10000 digits, least significant
+/// first, with no leading zero limbs except for zero itself, `[0]`. An
+/// empty `limbs` marks an invalid result.
+struct Big {
+    negative: Bool,
+    limbs: Array[Int],
+}
+
+/// The product of two non-negative limb arrays by schoolbook
+/// multiplication, trimmed of leading zero limbs.
+fn big_mul(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    let la = std::array::len(a);
+    let lb = std::array::len(b);
+    var out = std::array::filled(la + lb, 0);
+    var i = 0;
+    while i < la {
+        var carry = 0;
+        var j = 0;
+        while j < lb {
+            let cell = out[i + j] + a[i] * b[j] + carry;
+            out[i + j] = cell % LIMB;
+            carry = cell / LIMB;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    while std::array::len(out) > 1 && out[std::array::len(out) - 1] == 0 {
+        std::array::pop(out);
+    }
+    out
+}
+
+/// `base^exponent` as a `Big`, by exponentiation by squaring on limb
+/// arrays, for any `base` with absolute value below 10000. The sign is
+/// negative exactly when the base is negative and the exponent odd. A
+/// negative exponent or an out-of-range base gives empty `limbs`. Time
+/// O(log exponent) big multiplications, the last ones dominating. Loop
+/// invariant: `acc * sq^e` equals `|base|^exponent`.
+fn big_power(take base: Int, take exponent: Int) -> Big {
+    if exponent < 0 || base <= 0 - LIMB || base >= LIMB {
+        return Big { negative: false, limbs: [] };
+    }
+    var acc: Array[Int] = [1];
+    var sq: Array[Int] = [std::core::abs(base)];
+    var e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            acc = big_mul(acc, sq);
+        }
+        e = e / 2;
+        if e > 0 {
+            sq = big_mul(sq, sq);
+        }
+    }
+    let zero = std::array::len(acc) == 1 && acc[0] == 0;
+    Big { negative: base < 0 && exponent % 2 == 1 && !zero, limbs: acc }
+}
+
+/// The sum of the decimal digits of `b`'s magnitude.
+fn digit_sum(in b: Big) -> Int {
+    var total = 0;
+    for limb in b.limbs {
+        var rest = limb;
+        while rest > 0 {
+            total = total + rest % 10;
+            rest = rest / 10;
+        }
+    }
+    total
+}
+
+/// The value of `b` as an `Int`, for a `b` small enough to fit.
+fn small_value(in b: Big) -> Int {
+    var value = 0;
+    var i = std::array::len(b.limbs) - 1;
+    while i >= 0 {
+        value = value * LIMB + b.limbs[i];
+        i = i - 1;
+    }
+    if b.negative {
+        0 - value
+    } else {
+        value
+    }
+}
+
+spec big_power {
+    when let p = big_power(2, 100);
+    then std::array::len(p.limbs) == 8;
+    then p.limbs[0] == 5376;
+    then p.limbs[3] == 9401;
+    then p.limbs[7] == 126;
+    then p.negative == false;
+    when let q = big_power(0 - 3, 200);
+    then std::array::len(q.limbs) == 24;
+    then q.limbs[0] == 4001;
+    then q.negative == false;
+    then digit_sum(q) == 468;
+    when let r = big_power(0 - 7, 77);
+    then r.negative;
+    then std::array::len(r.limbs) == 17;
+    then r.limbs[1] == 8703;
+    when let s = big_power(9999, 7);
+    then s.limbs[6] == 9993;
+    then digit_sum(s) == 144;
+    then small_value(big_power(3, 39)) == std::math::pow(3, 39);
+    then small_value(big_power(0 - 5, 27)) == std::math::pow(0 - 5, 27);
+    then small_value(big_power(0 - 5, 26)) == std::math::pow(0 - 5, 26);
+}
+
+spec "big_power on boundary input" {
+    then small_value(big_power(0, 0)) == 1;
+    then small_value(big_power(9999, 0)) == 1;
+    then small_value(big_power(0, 5)) == 0;
+    then big_power(0, 5).negative == false;
+    then small_value(big_power(9999, 1)) == 9999;
+    then small_value(big_power(0 - 9999, 1)) == 0 - 9999;
+    then small_value(big_power(2, 62)) == 4611686018427387904;
+    when let ten = big_power(10, 40);
+    then std::array::len(ten.limbs) == 11;
+    then ten.limbs[10] == 1;
+    then ten.limbs[9] == 0;
+    then std::array::len(big_power(2, 0 - 1).limbs) == 0;
+    then std::array::len(big_power(10000, 2).limbs) == 0;
+    then std::array::len(big_power(0 - 10000, 2).limbs) == 0;
+}
+
+spec big_mul {
+    when let sq = big_mul([9999], [9999]);
+    then std::array::len(sq) == 2;
+    then sq[0] == 1;
+    then sq[1] == 9998;
+    when let z = big_mul([0], [1234, 5]);
+    then std::array::len(z) == 1;
+    then z[0] == 0;
+}
+
+spec digit_sum {
+    then digit_sum(Big { negative: true, limbs: [5376, 320] }) == 26;
+    then digit_sum(Big { negative: false, limbs: [0] }) == 0;
+}
+
+spec small_value {
+    then small_value(Big { negative: false, limbs: [5, 12] }) == 120005;
+    then small_value(Big { negative: true, limbs: [7] }) == 0 - 7;
+}
+
+/// Exits with the digit sum of 2^100, which is 115, or 0 when the limb
+/// count is wrong.
+fn main() -> Int {
+    let p = big_power(2, 100);
+    if std::array::len(p.limbs) == 8 {
+        digit_sum(p)
+    } else {
+        0
+    }
+}

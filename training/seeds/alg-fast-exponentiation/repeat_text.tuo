@@ -1,0 +1,71 @@
+module app;
+
+/// `s` written `count` times by appending one copy at a time; empty for a
+/// `count` below 1. The quadratic reference the specs compare against.
+fn repeat_naive(in s: Str, take count: Int) -> String {
+    var out = std::string::empty();
+    var i = 0;
+    while i < count {
+        std::string::append(out, s);
+        i = i + 1;
+    }
+    out
+}
+
+/// `s` written `count` times, built by exponentiation by squaring over
+/// concatenation: the piece doubles at every step and is appended to the
+/// output for every set bit of `count`. Empty for a `count` below 1. Time
+/// O(log count) concatenations plus copying the output. Loop invariant:
+/// `out` followed by `piece` written `left` times equals `s` written
+/// `count` times.
+fn repeat_text(in s: Str, take count: Int) -> String {
+    var out = std::string::empty();
+    var piece = std::string::from_str(s);
+    var left = count;
+    while left > 0 {
+        if left % 2 == 1 {
+            std::string::append(out, std::string::as_str(piece));
+        }
+        left = left / 2;
+        if left > 0 {
+            piece = std::string::concat(std::string::as_str(piece), std::string::as_str(piece));
+        }
+    }
+    out
+}
+
+spec repeat_text {
+    then std::string::as_str(repeat_text("ab", 3)) == "ababab";
+    then std::string::as_str(repeat_text("xyz", 5)) == "xyzxyzxyzxyzxyz";
+    then std::string::as_str(repeat_text("-", 6)) == "------";
+    then std::string::len(repeat_text("ab", 1024)) == 2048;
+    then std::string::len(repeat_text("abc", 1000)) == 3000;
+    then std::string::as_str(repeat_text("tuo", 13)) == std::string::as_str(repeat_naive("tuo", 13));
+    then std::string::byte_at(repeat_text("ab", 1001), 2001) == 98;
+}
+
+spec "repeat_text on boundary counts" {
+    then std::string::as_str(repeat_text("", 0)) == "";
+    then std::string::as_str(repeat_text("ab", 0)) == "";
+    then std::string::as_str(repeat_text("ab", 1)) == "ab";
+    then std::string::as_str(repeat_text("", 50)) == "";
+    then std::string::as_str(repeat_text("ab", 0 - 4)) == "";
+    then std::string::len(repeat_text("q", 65536)) == 65536;
+}
+
+spec repeat_naive {
+    then std::string::as_str(repeat_naive("ok", 2)) == "okok";
+    then std::string::len(repeat_naive("ok", 0 - 1)) == 0;
+}
+
+/// Exits with the length of "abc" written 50 times, 150, when it matches
+/// the naive result, and with 0 otherwise.
+fn main() -> Int {
+    let fast = repeat_text("abc", 50);
+    let slow = repeat_naive("abc", 50);
+    if std::string::as_str(fast) == std::string::as_str(slow) {
+        std::string::len(fast)
+    } else {
+        0
+    }
+}

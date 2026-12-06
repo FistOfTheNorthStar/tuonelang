@@ -1,0 +1,19 @@
+task = """
+Write recursive exponentiation by squaring that never traps: \
+`try_power(take base: Int, take exponent: Int) -> Result[Int, Str]` halves \
+the exponent per call and returns `Err` with \"negative exponent\" for an \
+exponent below 0, or \"overflow\" when the true power falls outside `Int`; \
+0 to the power 0 is `Ok` 1. Products go through \
+`times(take a: Int, take b: Int) -> Result[Int, Str]`, built on \
+`std::int::checked_mul`, and specs read messages with \
+`error_of(in r: Result[Int, Str]) -> Str` (\"\" for `Ok`). `main` counts \
+which of 10^0 to 10^25 fit and exits with 19."""
+notes = """
+A `match` is an expression, so \
+`let half = match ... { Ok { value } => value, Err { error } => { return Err { error: error }; }, };` \
+unwraps the success into a plain `Int` and leaves the function early on \
+failure in one binding: the `Err` arm's block returns before it would \
+have to produce a value."""
+run_exit = 19
+tier = "executable"
+difficulty = 3

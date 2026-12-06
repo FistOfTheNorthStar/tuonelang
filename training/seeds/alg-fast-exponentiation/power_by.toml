@@ -1,0 +1,19 @@
+task = """
+Generalise exponentiation by squaring to any associative operation \
+passed in as a function value: \
+`power_by(take x: Int, take n: Int, take op: fn(take Int, take Int) -> Int, take unit: Int) -> Int` \
+combines `x` with itself `n` times using O(log n) calls of `op`, and \
+returns `unit` (the operation's identity) when `n` is 0 or negative. \
+Provide the operations `times(take a: Int, take b: Int) -> Int`, \
+`plus(take a: Int, take b: Int) -> Int` and \
+`times_mod_1000(take a: Int, take b: Int) -> Int` so the specs can raise \
+to powers, multiply by doubling, and take the last three digits of 7^222. \
+`main` exits with 3^4 = 81."""
+notes = """
+A bare top-level function name such as `times` is a value of type \
+`fn(take Int, take Int) -> Int`, and calling the parameter `op(acc, sq)` \
+calls it indirectly. Function values may not capture anything, so the \
+modulus is fixed inside `times_mod_1000` instead of being closed over."""
+run_exit = 81
+tier = "executable"
+difficulty = 3

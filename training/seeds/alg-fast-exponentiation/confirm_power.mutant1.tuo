@@ -1,0 +1,113 @@
+module app;
+
+/// `base^exponent` by exponentiation by squaring on the exponent's bits,
+/// lowest first, using `&` and `>>`; 0 for a negative exponent. Time
+/// O(log exponent). Loop invariant: `acc * b^bits` equals
+/// `base^exponent`.
+fn fast_power(take base: Int, take exponent: Int) -> Int {
+    if exponent < 0 {
+        return 0;
+    }
+    var acc = 1;
+    var b = base;
+    var bits = exponent;
+    while bits != 0 {
+        if (bits & 1) == 1 {
+            acc = acc * b;
+        }
+        bits = bits >> 1;
+        if bits != 0 {
+            b = b * b;
+        }
+    }
+    acc
+}
+
+/// The postcondition of `fast_power`: whether `claimed` is exactly
+/// `base^exponent`, checked by dividing `claimed` by `base` once per unit
+/// of exponent without ever multiplying, so it cannot overflow. False for
+/// a negative exponent. For |base| of 2 or more it stops at the first
+/// inexact division, after at most 64 steps.
+fn confirms_power(take base: Int, take exponent: Int, take claimed: Int) -> Bool {
+    if exponent < 0 {
+        return false;
+    }
+    if exponent == 0 {
+        return claimed == 1;
+    }
+    if base == 0 || base == 1 {
+        return claimed == base;
+    }
+    if base == 0 - 1 {
+        if exponent % 2 == 0 {
+            return claimed == 1;
+        }
+        return claimed == 0 - 1;
+    }
+    var rest = claimed;
+    var count = 0;
+    while count < exponent {
+        if rest == 0 || rest % base != 0 {
+            return false;
+        }
+        rest = rest / base;
+        count = count + 1;
+    }
+    true
+}
+
+spec fast_power {
+    then fast_power(6, 5) == 7776;
+    then fast_power(2, 40) == 1099511627776;
+    then fast_power(0 - 6, 5) == 0 - 7776;
+    then fast_power(0 - 6, 6) == 46656;
+    then fast_power(19, 14) == std::math::pow(19, 14);
+    then fast_power(0 - 4, 31) == std::math::pow(0 - 4, 31);
+}
+
+spec "fast_power on boundary exponents" {
+    then fast_power(0, 0) == 1;
+    then fast_power(0 - 8, 0) == 1;
+    then fast_power(0, 12) == 0;
+    then fast_power(31, 1) == 31;
+    then fast_power(0 - 31, 1) == 0 - 31;
+    then fast_power(2, 62) == 4611686018427387904;
+    then fast_power(0 - 2, 63) == 0 - 9223372036854775807 - 1;
+    then fast_power(5, 0 - 2) == 0;
+}
+
+spec confirms_power {
+    then confirms_power(6, 5, fast_power(6, 5));
+    then confirms_power(0 - 6, 5, fast_power(0 - 6, 5));
+    then confirms_power(0 - 2, 63, fast_power(0 - 2, 63));
+    then confirms_power(3, 39, fast_power(3, 39));
+    then confirms_power(0, 0, 1);
+    then confirms_power(0, 4, 0);
+    then confirms_power(1, 1000000000000, 1);
+    then confirms_power(0 - 1, 7, 0 - 1);
+    then confirms_power(0 - 1, 8, 1);
+    then confirms_power(2, 3, 16) == false;
+    then confirms_power(2, 3, 4) == false;
+    then confirms_power(2, 3, 0 - 8) == false;
+    then confirms_power(3, 2, 10) == false;
+    then confirms_power(5, 1000000000000000000, 25) == false;
+    then confirms_power(5, 0, 0) == false;
+    then confirms_power(5, 0 - 1, 0) == false;
+    then confirms_power(0 - 1, 8, 0 - 1) == false;
+}
+
+/// Exits with the number of (base, exponent) pairs, out of 12, whose fast
+/// power its own postcondition confirms: 12 when everything agrees.
+fn main() -> Int {
+    let bases: [Int; 12] = [2, 0 - 2, 3, 0 - 3, 7, 0 - 7, 10, 0, 1, 0 - 1, 13, 2];
+    let exponents: [Int; 12] = [62, 63, 39, 38, 22, 21, 18, 0, 99, 99, 17, 0];
+    var confirmed = 0;
+    var i = 0;
+    while i < 12 {
+        if confirms_power(bases[i], exponents[i], fast_power(bases[i], exponents[i])) {
+            confirmed = confirmed + 1;
+        }
+        i = i + 1;
+    }
+    confirmed
+}
