@@ -1,0 +1,71 @@
+module app;
+
+/// The largest sum of any run of consecutive elements of `xs`, where the
+/// empty run counts and sums to 0, so the answer is never negative. This is
+/// Kadane's algorithm with both values floored at 0. Time O(n). Loop
+/// invariant: after each element, `ending` is the best sum of a possibly
+/// empty run ending there, and `best` is the best over all elements read.
+fn max_subarray_or_empty(in xs: Array[Int]) -> Int {
+    var ending = 0;
+    var best = 0;
+    for x in xs {
+        ending = ending + x;
+        if ending < 0 {
+            ending = 0;
+        }
+        if ending > best {
+            best = ending;
+        }
+    }
+    best
+}
+
+/// The largest single element of `xs`, or 0 for an empty array: what the
+/// empty-allowed answer must reach whenever any element is positive.
+fn largest_element(in xs: Array[Int]) -> Int {
+    var top = 0;
+    var seen = false;
+    for x in xs {
+        if !seen || x > top {
+            top = x;
+            seen = true;
+        }
+    }
+    top
+}
+
+spec max_subarray_or_empty {
+    then max_subarray_or_empty([-2, 1, -3, 4, -1, 2, 1, -5, 4]) == 6;
+    then max_subarray_or_empty([2, -3, 2, 2, -10, 3]) == 4;
+    then max_subarray_or_empty([1, -1, 1, -1]) == 1;
+}
+
+spec "max_subarray_or_empty on boundary inputs" {
+    then max_subarray_or_empty([]) == 0;
+    then max_subarray_or_empty([9]) == 9;
+    then max_subarray_or_empty([-9]) == 0;
+    then max_subarray_or_empty([-4, -1, -6]) == 0;
+    then max_subarray_or_empty([3, 3, 3]) == 9;
+    then max_subarray_or_empty([0, 0]) == 0;
+}
+
+spec largest_element {
+    then largest_element([-4, -1, -6]) == -1;
+    then largest_element([3, 8, 2]) == 8;
+    then largest_element([]) == 0;
+}
+
+spec "the empty run only matters when every element is negative" {
+    when let mixed: Array[Int] = [-5, 6, -2, 7, -20];
+    then max_subarray_or_empty(mixed) == 11;
+    then max_subarray_or_empty(mixed) >= largest_element(mixed);
+    when let negative: Array[Int] = [-3, -8];
+    then largest_element(negative) == -3;
+    then max_subarray_or_empty(negative) == 0;
+}
+
+/// Exits with the best gain of a week of score changes, 12.
+fn main() -> Int {
+    let week: Array[Int] = [-3, 5, 4, -6, 9, -20, 2];
+    max_subarray_or_empty(week)
+}

@@ -1,0 +1,110 @@
+module app;
+
+/// A copy of `xs` with every element's sign flipped.
+fn negated(in xs: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for x in xs {
+        std::array::push(out, -x);
+    }
+    out
+}
+
+/// The largest sum of a non-empty run of a non-empty `xs`, by Kadane's
+/// algorithm.
+fn largest_run(in xs: Array[Int]) -> Int {
+    var here = xs[0];
+    var best = xs[0];
+    var i = 1;
+    while i < std::array::len(xs) {
+        if here > 0 {
+            here = here + xs[i];
+        } else {
+            here = xs[i];
+        }
+        if here > best {
+            best = here;
+        }
+        i = i + 1;
+    }
+    best
+}
+
+/// The smallest sum of a non-empty run of `xs`, or 0 for an empty array,
+/// found as minus the largest run of the negated array: negation turns
+/// the most negative run into the most positive one. Time O(n).
+fn min_subarray_by_negation(in xs: Array[Int]) -> Int {
+    if std::array::len(xs) == 0 {
+        return 0;
+    }
+    -largest_run(negated(xs))
+}
+
+/// The smallest sum of a non-empty run of `xs`, or 0 for an empty array,
+/// by Kadane's scan with every comparison turned around. Time O(n). Loop
+/// invariant: before element `i` is read, `here` is the smallest sum of a
+/// run ending at `i - 1` and `worst` the smallest of any run in
+/// `xs[0..i]`.
+fn min_subarray_direct(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0;
+    }
+    var here = xs[0];
+    var worst = xs[0];
+    var i = 1;
+    while i < n {
+        if here > 0 {
+            here = here + xs[i];
+        } else {
+            here = xs[i];
+        }
+        if here < worst {
+            worst = here;
+        }
+        i = i + 1;
+    }
+    worst
+}
+
+spec min_subarray_direct {
+    then min_subarray_direct([3, -4, 2, -3, -1, 7, -5]) == -6;
+    then min_subarray_direct([2, 6, -8, 1, -1, 4]) == -8;
+    then min_subarray_direct([4, -2, 1, -2, 5]) == -3;
+}
+
+spec "min_subarray_direct on boundary inputs" {
+    then min_subarray_direct([]) == 0;
+    then min_subarray_direct([4]) == 4;
+    then min_subarray_direct([-4]) == -4;
+    then min_subarray_direct([5, 2, 8]) == 2;
+    then min_subarray_direct([-1, -2, -3]) == -6;
+}
+
+spec min_subarray_by_negation {
+    then min_subarray_by_negation([3, -4, 2, -3, -1, 7, -5]) == -6;
+    then min_subarray_by_negation([5, 2, 8]) == 2;
+    then min_subarray_by_negation([]) == 0;
+}
+
+spec negated {
+    when let n = negated([3, -1, 0]);
+    then std::array::len(n) == 3;
+    then n[0] == -3;
+    then n[1] == 1;
+    then n[2] == 0;
+}
+
+spec largest_run {
+    then largest_run([-2, 1, -3, 4, -1, 2, 1, -5, 4]) == 6;
+    then largest_run([-3, -1]) == -1;
+}
+
+spec "negating and scanning directly agree" {
+    when let a: Array[Int] = [1, -6, 4, -2, -3, 9, -1];
+    then min_subarray_direct(a) == -7;
+    then min_subarray_by_negation(a) == -7;
+    when let b: Array[Int] = [-2, 5, -1, -1, -1, 3, -4];
+    then min_subarray_direct(b) == min_subarray_by_negation(b);
+    when let c: Array[Int] = [2, 2, 2];
+    then min_subarray_direct(c) == min_subarray_by_negation(c);
+}

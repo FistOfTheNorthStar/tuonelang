@@ -1,0 +1,105 @@
+module app;
+
+/// The largest product of a non-empty run of consecutive elements of `xs`,
+/// or 0 for an empty array. A negative factor turns the smallest product
+/// ending here into the largest, so the scan keeps both. Time O(n). Loop
+/// invariant: before element `i` is read, `high` and `low` are the largest
+/// and smallest products of a run ending at `i - 1`, and `best` is the
+/// largest product of any run inside `xs[0..i]`.
+fn max_product_subarray(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0;
+    }
+    var high = xs[0];
+    var low = xs[0];
+    var best = xs[0];
+    var i = 1;
+    while i < n {
+        let x = xs[i];
+        if x < 0 {
+            let swap = high;
+            high = low;
+            low = swap;
+        }
+        high = std::core::max(x, high * x);
+        low = std::core::min(x, low * x);
+        best = std::core::max(best, high);
+        i = i + 1;
+    }
+    best
+}
+
+/// The product of `xs[from..to]`, 1 for an empty range.
+fn product_of(in xs: Array[Int], take from: Int, take to: Int) -> Int {
+    var p = 1;
+    var k = from;
+    while k < to {
+        p = p * xs[k];
+        k = k + 1;
+    }
+    p
+}
+
+/// Every non-empty run's product in O(n^2): the oracle.
+fn max_product_brute(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0;
+    }
+    var best = xs[0];
+    var from = 0;
+    while from < n {
+        var to = from + 1;
+        while to <= n {
+            best = std::core::max(best, product_of(xs, from, to));
+            to = to + 1;
+        }
+        from = from + 1;
+    }
+    best
+}
+
+spec max_product_subarray {
+    then max_product_subarray([2, 3, -2, 4]) == 6;
+    then max_product_subarray([-2, 3, -4]) == 24;
+    then max_product_subarray([-2, 0, -1]) == 0;
+    then max_product_subarray([3, -1, 4, -2, 0, 5]) == 24;
+}
+
+spec "max_product_subarray on boundary inputs" {
+    then max_product_subarray([]) == 0;
+    then max_product_subarray([-5]) == -5;
+    then max_product_subarray([7]) == 7;
+    then max_product_subarray([-1, -2, -3]) == 6;
+    then max_product_subarray([-4, -3, -2, -1]) == 24;
+    then max_product_subarray([2, 3, 4]) == 24;
+    then max_product_subarray([0, 0]) == 0;
+}
+
+spec product_of {
+    then product_of([2, -3, 5], 0, 3) == -30;
+    then product_of([2, -3, 5], 1, 1) == 1;
+}
+
+spec max_product_brute {
+    then max_product_brute([2, 3, -2, 4]) == 6;
+    then max_product_brute([-1, -2, -3]) == 6;
+    then max_product_brute([]) == 0;
+}
+
+spec "the scan agrees with the brute force" {
+    when let a: Array[Int] = [-2, -3, 0, -2, -40];
+    then max_product_subarray(a) == 80;
+    then max_product_brute(a) == 80;
+    when let b: Array[Int] = [1, -2, -3, 0, 7, -8, -2];
+    then max_product_subarray(b) == max_product_brute(b);
+    when let c: Array[Int] = [-3, 4, -1, 2, -5, 1];
+    then max_product_subarray(c) == max_product_brute(c);
+}
+
+/// Exits with the best product of a short series, 112.
+fn main() -> Int {
+    let xs: Array[Int] = [1, -2, -3, 0, 7, -8, -2];
+    max_product_subarray(xs)
+}

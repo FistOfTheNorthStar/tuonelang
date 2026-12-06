@@ -1,0 +1,121 @@
+module app;
+
+/// The largest sum of a non-empty run of `xs` that does not wrap, by
+/// Kadane's algorithm. `xs` must not be empty.
+fn max_linear(in xs: Array[Int]) -> Int {
+    var here = xs[0];
+    var best = xs[0];
+    var i = 1;
+    while i < std::array::len(xs) {
+        here = std::core::max(xs[i], here + xs[i]);
+        best = std::core::max(best, here);
+        i = i + 1;
+    }
+    best
+}
+
+/// The smallest sum of a non-empty run of `xs` that does not wrap, by
+/// Kadane's algorithm with the comparisons reversed. `xs` must not be empty.
+fn min_linear(in xs: Array[Int]) -> Int {
+    var here = xs[0];
+    var worst = xs[0];
+    var i = 1;
+    while i < std::array::len(xs) {
+        here = std::core::min(xs[i], here + xs[i]);
+        worst = std::core::min(worst, here);
+        i = i + 1;
+    }
+    worst
+}
+
+/// The largest sum of a non-empty run of `xs` read as a ring, where a run
+/// may leave the end and continue from the start; 0 for an empty array. A
+/// wrapping run is the whole ring minus a non-wrapping run left out, so
+/// the answer is the better of `max_linear` and the total minus
+/// `min_linear`, except when every element is negative: then the left-out
+/// run would be everything and the wrapping run empty. Time O(n), two
+/// Kadane passes and a sum. Invariant of each pass: `here` is the best
+/// (or worst) run ending at the current element.
+fn max_circular_sum(in xs: Array[Int]) -> Int {
+    if std::array::len(xs) == 0 {
+        return 0;
+    }
+    let straight = max_linear(xs);
+    if straight < 0 {
+        return straight;
+    }
+    var total = 0;
+    for x in xs {
+        total = total + x;
+    }
+    std::core::max(straight, total - min_linear(xs))
+}
+
+/// Every start and every length up to the ring's size, in O(n^2): the
+/// oracle for `max_circular_sum`.
+fn circular_by_rotation(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0;
+    }
+    var best = xs[0];
+    var start = 0;
+    while start < n {
+        var sum = 0;
+        var len = 0;
+        while len < n {
+            sum = sum + xs[(start + len) % n];
+            best = std::core::max(best, sum);
+            len = len + 1;
+        }
+        start = start + 1;
+    }
+    best
+}
+
+spec max_circular_sum {
+    then max_circular_sum([5, -3, 5]) == 10;
+    then max_circular_sum([1, -2, 3, -2]) == 3;
+    then max_circular_sum([3, -1, 2, -1]) == 4;
+    then max_circular_sum([8, -9, -9, 1, 4]) == 13;
+}
+
+spec "max_circular_sum on boundary inputs" {
+    then max_circular_sum([]) == 0;
+    then max_circular_sum([6]) == 6;
+    then max_circular_sum([-6]) == -6;
+    then max_circular_sum([-3, -2, -3]) == -2;
+    then max_circular_sum([1, 2, 3]) == 6;
+    then max_circular_sum([4, -4]) == 4;
+}
+
+spec max_linear {
+    then max_linear([8, -9, -9, 1, 4]) == 8;
+    then max_linear([-2, -1]) == -1;
+}
+
+spec min_linear {
+    then min_linear([8, -9, -9, 1, 4]) == -18;
+    then min_linear([2, 1]) == 1;
+}
+
+spec circular_by_rotation {
+    then circular_by_rotation([8, -9, -9, 1, 4]) == 13;
+    then circular_by_rotation([-2, -1]) == -1;
+    then circular_by_rotation([]) == 0;
+}
+
+spec "the two passes agree with trying every rotation" {
+    when let a: Array[Int] = [2, -5, 1, -1, 6, -7, 3];
+    then max_circular_sum(a) == circular_by_rotation(a);
+    when let b: Array[Int] = [-1, 4, -6, 2, 2, -3];
+    then max_circular_sum(b) == circular_by_rotation(b);
+    when let c: Array[Int] = [-8, -1, -4];
+    then max_circular_sum(c) == circular_by_rotation(c);
+}
+
+/// Exits with the best wrapping run of a ring of seven values, 15.
+fn main() -> Int {
+    let ring: Array[Int] = [6, -10, -2, 3, -12, 5, 4];
+    max_circular_sum(ring)
+}

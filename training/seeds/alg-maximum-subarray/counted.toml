@@ -1,0 +1,20 @@
+task = """
+Instrument two maximum subarray algorithms to count how many times they \
+read an element, and spec the counts against the known bounds. Declare \
+`struct Counted { best: Int, reads: Int }`. \
+`kadane_counted(in xs: Array[Int]) -> Counted` runs Kadane's algorithm \
+and must read exactly n elements; `brute_counted(in xs: Array[Int]) -> Counted` \
+extends a running sum from every start and must read exactly \
+n * (n + 1) / 2. Both report the best non-empty run total, and an empty \
+array gives `Counted { best: 0, reads: 0 }`. `main` returns the brute \
+force's read count on a twelve-element array, 78, after checking that \
+both found the same best total (it returns 0 if they disagree)."""
+notes = """
+The counter is a local `var` returned beside the answer in a small \
+struct: the only module-level values are `const` items, which hold \
+compile-time values and cannot be updated, so there is no global \
+counter to bump."""
+run_exit = 78
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 3

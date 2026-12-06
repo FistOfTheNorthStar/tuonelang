@@ -1,0 +1,112 @@
+module app;
+
+/// An answer together with the number of element reads it took.
+struct Counted {
+    best: Int,
+    reads: Int,
+}
+
+/// The largest sum of a non-empty run of `xs` by Kadane's algorithm,
+/// counting every read of an element; `Counted { best: 0, reads: 0 }` for
+/// an empty array. Time O(n), and `reads` is exactly n. Loop invariant:
+/// before element `i` is read, `reads == i`, `run` is the best run ending
+/// at `i - 1` and `best` the best run in `xs[0..i]`.
+fn kadane_counted(in xs: Array[Int]) -> Counted {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return Counted { best: 0, reads: 0 };
+    }
+    var run = xs[0];
+    var best = xs[0];
+    var reads = 1;
+    var i = 1;
+    while i < n {
+        let x = xs[i];
+        reads = reads + 1;
+        run = std::core::max(x, run + x);
+        best = std::core::max(best, run);
+        i = i + 1;
+    }
+    Counted { best: best, reads: reads }
+}
+
+/// The same answer by trying every start and extending a running sum,
+/// counting every read; exactly n * (n + 1) / 2 reads.
+fn brute_counted(in xs: Array[Int]) -> Counted {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return Counted { best: 0, reads: 0 };
+    }
+    var best = xs[0];
+    var reads = 0;
+    var from = 0;
+    while from < n {
+        var sum = 0;
+        var to = from;
+        while to < n {
+            sum = sum + xs[to];
+            reads = reads + 1;
+            best = std::core::max(best, sum);
+            to = to + 1;
+        }
+        from = from + 1;
+    }
+    Counted { best: best, reads: reads }
+}
+
+spec kadane_counted {
+    when let a = kadane_counted([-2, 1, -3, 4, -1, 2, 1, -5, 4]);
+    then a.best == 6;
+    then a.reads == 9;
+    when let b = kadane_counted([6, -2, -3, 4, 1]);
+    then b.best == 6;
+    then b.reads == 5;
+}
+
+spec "kadane_counted on boundary inputs" {
+    when let e = kadane_counted([]);
+    then e.best == 0;
+    then e.reads == 0;
+    when let one = kadane_counted([-8]);
+    then one.best == -8;
+    then one.reads == 1;
+    when let neg = kadane_counted([-4, -2, -9]);
+    then neg.best == -2;
+    then neg.reads == 3;
+    when let pos = kadane_counted([1, 3, 5, 7]);
+    then pos.best == 16;
+    then pos.reads == 4;
+}
+
+spec brute_counted {
+    when let a = brute_counted([-2, 1, -3, 4, -1, 2, 1, -5, 4]);
+    then a.best == 6;
+    then a.reads == 45;
+    when let neg = brute_counted([-4, -2, -9]);
+    then neg.best == -2;
+    then neg.reads == 6;
+    when let e = brute_counted([]);
+    then e.reads == 0;
+}
+
+spec "linear and quadratic reads on the same input" {
+    when let xs: Array[Int] = [3, -5, 2, 6, -1, -4, 8, -2, 1, 1];
+    when let fast = kadane_counted(xs);
+    when let slow = brute_counted(xs);
+    then fast.best == 11;
+    then slow.best == 11;
+    then fast.reads == 10;
+    then slow.reads == 55;
+}
+
+/// Exits with the reads the brute force needs over twelve elements, 78,
+/// once both methods agree on the answer; 0 if they disagree.
+fn main() -> Int {
+    let xs: Array[Int] = [2, -1, 4, -6, 3, 3, -2, 5, -9, 1, 2, -3];
+    let fast = kadane_counted(xs);
+    let slow = brute_counted(xs);
+    if fast.best != slow.best {
+        return 0;
+    }
+    slow.reads
+}

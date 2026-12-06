@@ -1,0 +1,16 @@
+task = """
+Compute the maximum subarray sum under the contract where the empty \
+subarray is allowed: choosing nothing is worth 0, so the result is never \
+negative, and both an empty array and an array of only negative numbers \
+give 0. Use Kadane's algorithm with the running total floored at 0, as \
+`max_subarray_or_empty(in xs: Array[Int]) -> Int`. Add \
+`largest_element(in xs: Array[Int]) -> Int`, which returns 0 for an empty \
+array, so a spec can contrast the two contracts. `main` returns the \
+answer for -3, 5, 4, -6, 9, -20, 2, which is 12."""
+notes = """
+`for x in xs` walks an `in` parameter without moving it, and because \
+the empty run is allowed the scan needs no first element to seed from, \
+so it has no index and no empty-array guard."""
+run_exit = 12
+tier = "executable"
+difficulty = 2
