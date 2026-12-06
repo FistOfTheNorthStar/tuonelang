@@ -1,0 +1,85 @@
+module app;
+
+/// Whether `a` holds `rows * inner` cells and `b` holds `inner * cols`
+/// cells, with no dimension negative.
+fn shapes_fit(in a: Array[Int], in b: Array[Int], take rows: Int, take inner: Int, take cols: Int) -> Bool {
+    rows >= 0 && inner >= 0 && cols >= 0 && std::array::len(a) == rows * inner && std::array::len(b) == inner * cols
+}
+
+/// The row-major `rows` x `cols` product of the `rows` x `inner` matrix
+/// `a` and the `inner` x `cols` matrix `b`, with the loops in i-k-j
+/// order: each `a[i][k]` is read once and swept across row `k` of `b`,
+/// so both inner reads walk memory in order. Returns an empty array when
+/// the lengths do not match the dimensions. Time O(rows * inner * cols).
+/// Loop invariant: after the `k` loop has done `k` steps for row `i`,
+/// `out[i][j]` holds the first `k` terms of its dot product for every `j`.
+fn multiply_ikj(in a: Array[Int], in b: Array[Int], take rows: Int, take inner: Int, take cols: Int) -> Array[Int] {
+    if !shapes_fit(a, b, rows, inner, cols) {
+        return std::array::empty();
+    }
+    var out = std::array::filled(rows * inner, 0);
+    var i = 0;
+    while i < rows {
+        var k = 0;
+        while k < inner {
+            let aik = a[i * inner + k];
+            var j = 0;
+            while j < cols {
+                out[i * cols + j] = out[i * cols + j] + aik * b[k * cols + j];
+                j = j + 1;
+            }
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// Whether two flat arrays have the same length and the same cells.
+fn equals(in x: Array[Int], in y: Array[Int]) -> Bool {
+    if std::array::len(x) != std::array::len(y) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(x) {
+        if x[i] != y[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec multiply_ikj {
+    when let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when let b: Array[Int] = [7, 8, 9, 10, 11, 12];
+    then equals(multiply_ikj(a, b, 2, 3, 2), [58, 64, 139, 154]);
+    then equals(multiply_ikj(b, a, 3, 2, 3), [39, 54, 69, 49, 68, 87, 59, 82, 105]);
+    then equals(multiply_ikj([2, 0 - 1], [3, 4], 1, 2, 1), [2]);
+    then equals(multiply_ikj([3, 4], [2, 0 - 1], 2, 1, 2), [6, 0 - 3, 8, 0 - 4]);
+}
+
+spec "multiply_ikj by the identity and on bad shapes" {
+    when let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    then equals(multiply_ikj([1, 0, 0, 1], a, 2, 2, 3), a);
+    then equals(multiply_ikj(a, [1, 0, 0, 0, 1, 0, 0, 0, 1], 2, 3, 3), a);
+    then std::array::len(multiply_ikj(a, a, 2, 3, 3)) == 0;
+    then std::array::len(multiply_ikj(a, [1, 2, 3], 3, 2, 1)) == 0;
+    then std::array::len(multiply_ikj(a, [1, 2, 3], 2, 3, 0 - 1)) == 0;
+    then std::array::len(multiply_ikj([], [], 0, 0, 0)) == 0;
+    then equals(multiply_ikj([], [], 2, 0, 3), [0, 0, 0, 0, 0, 0]);
+}
+
+spec shapes_fit {
+    then shapes_fit([1, 2, 3, 4, 5, 6], [1, 2, 3], 2, 3, 1);
+    then !shapes_fit([1, 2, 3, 4, 5, 6], [1, 2, 3], 3, 2, 1);
+    then !shapes_fit([1, 2], [1, 2], 0 - 1, 0 - 2, 0 - 1);
+    then shapes_fit([], [], 0, 0, 0);
+}
+
+spec equals {
+    then equals([1, 2, 3], [1, 2, 3]);
+    then !equals([1, 2, 3], [1, 2]);
+    then !equals([1, 2, 3], [1, 5, 3]);
+    then equals([], []);
+}

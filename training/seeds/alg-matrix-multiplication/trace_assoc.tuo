@@ -1,0 +1,161 @@
+module app;
+
+/// An `h` x `w` integer matrix; entry (`i`, `j`) is `e[i * w + j]`.
+struct M {
+    h: Int,
+    w: Int,
+    e: Array[Int],
+}
+
+/// The product `a * b` by the triple loop, or `None` when `a.w != b.h`.
+/// Time O(a.h * a.w * b.w). Loop invariant: every entry of `e` before
+/// (`i`, `j`) is its finished dot product, and `s` is the partial sum of
+/// the current one over the first `k` terms.
+fn mul(in a: M, in b: M) -> Option[M] {
+    if a.w != b.h {
+        return None;
+    }
+    var e = std::array::filled(a.h * b.w, 0);
+    var i = 0;
+    while i < a.h {
+        var j = 0;
+        while j < b.w {
+            var s = 0;
+            var k = 0;
+            while k < a.w {
+                s = s + a.e[i * a.w + k] * b.e[k * b.w + j];
+                k = k + 1;
+            }
+            e[i * b.w + j] = s;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Some { value: M { h: a.h, w: b.w, e } }
+}
+
+/// The sum of the diagonal of a square `m`, or `None` when `m` is not
+/// square. The 0 x 0 matrix has trace 0.
+fn trace(in m: M) -> Option[Int] {
+    if m.h != m.w {
+        return None;
+    }
+    var t = 0;
+    var i = 0;
+    while i < m.h {
+        t = t + m.e[i * m.w + i];
+        i = i + 1;
+    }
+    Some { value: t }
+}
+
+/// Whether `x` and `y` have the same shape and the same entries.
+fn same(in x: M, in y: M) -> Bool {
+    if x.h != y.h || x.w != y.w {
+        return false;
+    }
+    var i = 0;
+    while i < x.h * x.w {
+        if x.e[i] != y.e[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether `(a * b) * c` and `a * (b * c)` both exist and are equal.
+fn associates(in a: M, in b: M, in c: M) -> Bool {
+    match mul(a, b) {
+        Some { value: ab } => match mul(b, c) {
+            Some { value: bc } => match mul(ab, c) {
+                Some { value: left } => product_is(mul(a, bc), left),
+                None => false,
+            },
+            None => false,
+        },
+        None => false,
+    }
+}
+
+/// The trace of a product, or -1 when the product or its trace is
+/// missing.
+fn trace_of(in p: Option[M]) -> Int {
+    match p {
+        Some { value } => std::core::unwrap_or(trace(value), 0 - 1),
+        None => 0 - 1,
+    }
+}
+
+/// Whether a product exists and equals `expected`.
+fn product_is(in p: Option[M], in expected: M) -> Bool {
+    match p {
+        Some { value } => same(value, expected),
+        None => false,
+    }
+}
+
+spec mul {
+    when let a = M { h: 2, w: 3, e: [1, 2, 3, 4, 5, 6] };
+    when let b = M { h: 3, w: 2, e: [7, 8, 9, 10, 11, 12] };
+    then product_is(mul(a, b), M { h: 2, w: 2, e: [58, 64, 139, 154] });
+    then product_is(mul(b, a), M { h: 3, w: 3, e: [39, 54, 69, 49, 68, 87, 59, 82, 105] });
+    then product_is(mul(M { h: 2, w: 2, e: [1, 0, 0, 1] }, a), a);
+    then product_is(mul(a, M { h: 3, w: 3, e: [1, 0, 0, 0, 1, 0, 0, 0, 1] }), a);
+    then !product_is(mul(a, a), a);
+    then trace_of(mul(a, a)) == 0 - 1;
+}
+
+spec trace {
+    then std::core::unwrap_or(trace(M { h: 3, w: 3, e: [1, 9, 9, 9, 2, 9, 9, 9, 3] }), 0 - 1) == 6;
+    then std::core::unwrap_or(trace(M { h: 1, w: 1, e: [0 - 4] }), 0) == 0 - 4;
+    then std::core::unwrap_or(trace(M { h: 0, w: 0, e: [] }), 0 - 1) == 0;
+    then std::core::is_none(trace(M { h: 2, w: 3, e: [1, 2, 3, 4, 5, 6] }));
+    then trace_of(mul(M { h: 2, w: 3, e: [1, 2, 3, 4, 5, 6] }, M { h: 3, w: 2, e: [7, 8, 9, 10, 11, 12] })) == 212;
+    then trace_of(mul(M { h: 3, w: 2, e: [7, 8, 9, 10, 11, 12] }, M { h: 2, w: 3, e: [1, 2, 3, 4, 5, 6] })) == 212;
+}
+
+spec associates {
+    when let a = M { h: 2, w: 3, e: [1, 2, 3, 4, 5, 6] };
+    when let b = M { h: 3, w: 2, e: [7, 8, 9, 10, 11, 12] };
+    when let c = M { h: 2, w: 2, e: [1, 0 - 1, 2, 0] };
+    then associates(a, b, c);
+    then associates(b, c, a);
+    then associates(c, c, c);
+    then !associates(a, a, b);
+    then !associates(a, b, b);
+}
+
+spec same {
+    then same(M { h: 1, w: 2, e: [3, 4] }, M { h: 1, w: 2, e: [3, 4] });
+    then !same(M { h: 1, w: 2, e: [3, 4] }, M { h: 2, w: 1, e: [3, 4] });
+    then !same(M { h: 1, w: 2, e: [3, 4] }, M { h: 1, w: 2, e: [3, 5] });
+}
+
+spec trace_of {
+    then trace_of(None) == 0 - 1;
+    then trace_of(Some { value: M { h: 2, w: 2, e: [5, 0, 0, 6] } }) == 11;
+    then trace_of(Some { value: M { h: 1, w: 2, e: [5, 0] } }) == 0 - 1;
+}
+
+spec product_is {
+    then product_is(Some { value: M { h: 1, w: 1, e: [2] } }, M { h: 1, w: 1, e: [2] });
+    then !product_is(Some { value: M { h: 1, w: 1, e: [2] } }, M { h: 1, w: 1, e: [3] });
+    then !product_is(None, M { h: 0, w: 0, e: [] });
+}
+
+/// Exits with the trace of (A B) C for A = [[1, 2, 3], [4, 5, 6]],
+/// B = [[7, 8], [9, 10], [11, 12]] and C = [[1, -1], [2, 0]], which is 47,
+/// once A (B C) has been found equal; with 0 otherwise.
+fn main() -> Int {
+    let a = M { h: 2, w: 3, e: [1, 2, 3, 4, 5, 6] };
+    let b = M { h: 3, w: 2, e: [7, 8, 9, 10, 11, 12] };
+    let c = M { h: 2, w: 2, e: [1, 0 - 1, 2, 0] };
+    if !associates(a, b, c) {
+        return 0;
+    }
+    match mul(a, b) {
+        Some { value } => trace_of(mul(value, c)),
+        None => 0,
+    }
+}

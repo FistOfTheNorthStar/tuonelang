@@ -1,0 +1,27 @@
+task = """
+Multiply sparse matrices stored as hash maps of their nonzero entries: \
+`struct Sparse { rows: Int, cols: Int, nz: Map[Int, Int] }`, where key \
+`r * cols + c` holds a nonzero entry and a missing key is zero. Instead \
+of the full O(n^3) triple loop over every (i, k, j), sweep each stored \
+`a[i][k]` across row k of `b`. Write \
+`sparse_get(in s: Sparse, take r: Int, take c: Int) -> Int`, \
+`from_dense(in cells: Array[Int], take rows: Int, take cols: Int) -> Sparse` \
+(only nonzeros stored; the empty 0 x 0 matrix for a negative dimension \
+or a wrong length), \
+`sparse_multiply(in a: Sparse, in b: Sparse) -> Option[Sparse]` (`None` \
+when `a.cols != b.rows`; entries that cancel to zero are not stored), \
+`nonzeros(in s: Sparse) -> Int`, and for the specs \
+`get_or(in p: Option[Sparse], take r: Int, take c: Int, take missing: Int) -> Int` \
+and `stored(in p: Option[Sparse]) -> Int` (-1 for `None`). `main` \
+multiplies [[0, 2, 0], [1, 0, 3]] by [[4, 0], [0, 5], [0, 6]] and exits \
+with 10 times the product's stored entries plus its bottom-right entry, \
+48."""
+notes = """
+Arrays do not nest, and a `Map[Int, Int]` keyed by the same \
+`r * cols + c` index a dense array would use is the sparse form of \
+that array. `std::map::insert` returns the displaced value as an \
+`Option`, which is bound to `old` and ignored, and \
+`for key in std::map::keys(a.nz)` walks the keys in insertion order."""
+run_exit = 48
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,270 @@
+module app;
+
+/// A row-major `rows` x `cols` integer matrix: entry (`i`, `j`) is
+/// `at[i * cols + j]`.
+struct Mat {
+    rows: Int,
+    cols: Int,
+    at: Array[Int],
+}
+
+/// The adjacency matrix of the directed multigraph on `n` vertices whose
+/// edge `e` runs from `from[e]` to `to[e]`: entry (`u`, `v`) counts the
+/// edges from `u` to `v`. Edges with an endpoint outside `0..n`, or past
+/// the end of the shorter list, are ignored.
+fn build_adjacency(in from: Array[Int], in to: Array[Int], take n: Int) -> Mat {
+    var at = std::array::filled(n * n, 0);
+    var e = 0;
+    while e < std::array::len(from) && e < std::array::len(to) {
+        let u = from[e];
+        let v = to[e];
+        if u >= 0 && u < n && v >= 0 && v < n {
+            at[u * n + v] = at[u * n + v] + 1;
+        }
+        e = e + 1;
+    }
+    Mat { rows: n, cols: n, at }
+}
+
+/// The product `a * b` by the triple loop, or `None` when
+/// `a.cols != b.rows`. Time O(a.rows * a.cols * b.cols). Loop invariant:
+/// `sum` is the first `k` terms of entry (`i`, `j`), and every entry
+/// before it in row-major order is final.
+fn mat_mul(in a: Mat, in b: Mat) -> Option[Mat] {
+    if a.cols != b.rows {
+        return None;
+    }
+    var at = std::array::filled(a.rows * b.cols, 0);
+    var i = 0;
+    while i < a.rows {
+        var j = 0;
+        while j < b.cols {
+            var sum = 0;
+            var k = 0;
+            while k < a.cols {
+                sum = sum + a.at[i * a.cols + k] * b.at[k * b.cols + j];
+                k = k + 1;
+            }
+            at[i * b.cols + j] = sum;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Some { value: Mat { rows: a.rows, cols: a.cols, at } }
+}
+
+/// The `n` x `n` identity matrix.
+fn identity(take n: Int) -> Mat {
+    var at = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n {
+        at[i * n + i] = 1;
+        i = i + 1;
+    }
+    Mat { rows: n, cols: n, at }
+}
+
+/// The `k`-th power of the square matrix `a` by `k` successive
+/// multiplications, O(k * n^3); `None` when `a` is not square or `k` is
+/// negative. Its entry (`u`, `v`) counts the walks of exactly `k` edges
+/// from `u` to `v` when `a` is an adjacency matrix.
+fn mat_pow(in a: Mat, take k: Int) -> Option[Mat] {
+    if a.rows != a.cols || k < 0 {
+        return None;
+    }
+    var power = identity(a.rows);
+    var step = 0;
+    while step < k {
+        match mat_mul(power, a) {
+            Some { value } => {
+                power = value;
+            },
+            None => {
+                return None;
+            },
+        }
+        step = step + 1;
+    }
+    Some { value: power }
+}
+
+/// The number of walks of exactly `len` edges from `u` to `v` in the
+/// graph with adjacency matrix `adj`, by brute-force recursion over the
+/// first step: an oracle that shares no code with `mat_mul`.
+fn count_walks(in adj: Mat, take u: Int, take v: Int, take len: Int) -> Int {
+    if len == 0 {
+        return if u == v {
+            1
+        } else {
+            0
+        };
+    }
+    var total = 0;
+    var w = 0;
+    while w < adj.cols {
+        let edges = adj.at[u * adj.cols + w];
+        if edges > 0 {
+            total = total + edges * count_walks(adj, w, v, len - 1);
+        }
+        w = w + 1;
+    }
+    total
+}
+
+/// How many entries of `power` disagree with `count_walks` for walks of
+/// `k` edges in `adj`; -1 when the shapes differ.
+fn mismatches(in adj: Mat, in power: Mat, take k: Int) -> Int {
+    if power.rows != adj.rows || power.cols != adj.cols {
+        return 0 - 1;
+    }
+    var bad = 0;
+    var u = 0;
+    while u < adj.rows {
+        var v = 0;
+        while v < adj.cols {
+            if power.at[u * adj.cols + v] != count_walks(adj, u, v, k) {
+                bad = bad + 1;
+            }
+            v = v + 1;
+        }
+        u = u + 1;
+    }
+    bad
+}
+
+/// The sum of every entry of `m`.
+fn total(in m: Mat) -> Int {
+    var s = 0;
+    for x in m.at {
+        s = s + x;
+    }
+    s
+}
+
+/// Entry (`i`, `j`) of a product, or `missing` when there is none.
+fn entry_or(in p: Option[Mat], take i: Int, take j: Int, take missing: Int) -> Int {
+    match p {
+        Some { value } => value.at[i * value.cols + j],
+        None => missing,
+    }
+}
+
+/// The graph 0->1, 0->2, 1->2, 1->3, 2->0, 2->3, 3->0.
+fn sample() -> Mat {
+    build_adjacency([0, 0, 1, 1, 2, 2, 3], [1, 2, 2, 3, 0, 3, 0], 4)
+}
+
+spec mat_mul {
+    when let a = Mat { rows: 2, cols: 3, at: [1, 2, 3, 4, 5, 6] };
+    when let b = Mat { rows: 3, cols: 2, at: [7, 8, 9, 10, 11, 12] };
+    when let ab = mat_mul(a, b);
+    then entry_or(ab, 0, 0, 0) == 58;
+    then entry_or(ab, 0, 1, 0) == 64;
+    then entry_or(ab, 1, 0, 0) == 139;
+    then entry_or(ab, 1, 1, 0) == 154;
+    then entry_or(mat_mul(b, a), 2, 2, 0) == 105;
+    then entry_or(mat_mul(b, a), 0, 1, 0) == 54;
+}
+
+spec "mat_mul with the identity and on bad shapes" {
+    when let a = Mat { rows: 2, cols: 3, at: [1, 2, 3, 4, 5, 6] };
+    when let left = mat_mul(identity(2), a);
+    when let right = mat_mul(a, identity(3));
+    then entry_or(left, 0, 2, 0) == 3 && entry_or(left, 1, 0, 0) == 4 && entry_or(left, 1, 2, 0) == 6;
+    then entry_or(right, 0, 1, 0) == 2 && entry_or(right, 1, 1, 0) == 5 && entry_or(right, 1, 2, 0) == 6;
+    then entry_or(mat_mul(a, a), 0, 0, 0 - 1) == 0 - 1;
+    then entry_or(mat_mul(identity(3), a), 0, 0, 0 - 1) == 0 - 1;
+}
+
+spec mat_pow {
+    when let g = sample();
+    when let p2 = mat_pow(g, 2);
+    then entry_or(p2, 0, 3, 0 - 1) == 2;
+    then entry_or(p2, 1, 0, 0 - 1) == 2;
+    then entry_or(p2, 3, 3, 0 - 1) == 0;
+    when let p5 = mat_pow(g, 5);
+    then entry_or(p5, 0, 3, 0 - 1) == 7;
+    then entry_or(p5, 2, 1, 0 - 1) == 4;
+    then entry_or(mat_pow(g, 1), 3, 0, 0 - 1) == 1;
+}
+
+spec "mat_pow at the edges" {
+    when let g = sample();
+    then entry_or(mat_pow(g, 0), 2, 2, 0 - 1) == 1;
+    then entry_or(mat_pow(g, 0), 2, 3, 0 - 1) == 0;
+    then entry_or(mat_pow(g, 0 - 1), 0, 0, 0 - 1) == 0 - 1;
+    then entry_or(mat_pow(Mat { rows: 2, cols: 3, at: [1, 2, 3, 4, 5, 6] }, 2), 0, 0, 0 - 1) == 0 - 1;
+    then entry_or(mat_pow(Mat { rows: 1, cols: 1, at: [3] }, 4), 0, 0, 0) == 81;
+}
+
+spec build_adjacency {
+    when let g = build_adjacency([0, 0, 1, 5], [1, 1, 0, 0], 2);
+    then g.at[1] == 2;
+    then g.at[2] == 1;
+    then g.at[0] == 0;
+    then total(g) == 3;
+    then total(build_adjacency([0, 1], [1], 2)) == 1;
+}
+
+spec identity {
+    then total(identity(3)) == 3;
+    then identity(2).at[1] == 0;
+    then std::array::len(identity(0).at) == 0;
+}
+
+spec count_walks {
+    when let g = sample();
+    then count_walks(g, 0, 3, 5) == 7;
+    then count_walks(g, 0, 3, 2) == 2;
+    then count_walks(g, 3, 3, 0) == 1;
+    then count_walks(g, 3, 2, 0) == 0;
+}
+
+spec mismatches {
+    when let g = sample();
+    then mismatches(g, g, 1) == 0;
+    then mismatches(g, identity(4), 0) == 0;
+    then mismatches(g, identity(4), 1) == 11;
+    then mismatches(g, identity(3), 0) == 0 - 1;
+}
+
+spec total {
+    then total(sample()) == 7;
+    then total(Mat { rows: 0, cols: 0, at: [] }) == 0;
+}
+
+spec sample {
+    when let g = sample();
+    then g.rows == 4 && g.cols == 4;
+    then total(g) == 7;
+    then g.at[1] + g.at[2] + g.at[6] + g.at[7] + g.at[8] + g.at[11] + g.at[12] == 7;
+}
+
+spec entry_or {
+    then entry_or(None, 0, 0, 9) == 9;
+    then entry_or(Some { value: Mat { rows: 1, cols: 2, at: [5, 6] } }, 0, 1, 0) == 6;
+}
+
+/// Exits with the number of walks of exactly five edges in `sample()`,
+/// 64, once every entry of its fifth power has agreed with the
+/// brute-force count; plus 100 once the power of a non-square matrix has
+/// been refused. 164 in all; 255 if the two counts disagree.
+fn main() -> Int {
+    let g = sample();
+    let code = match mat_pow(g, 5) {
+        Some { value } => {
+            if mismatches(g, value, 5) != 0 {
+                return 255;
+            }
+            total(value)
+        },
+        None => {
+            return 255;
+        },
+    };
+    let skew = Mat { rows: 1, cols: 2, at: [1, 1] };
+    match mat_pow(skew, 2) {
+        Some { value } => code,
+        None => code + 100,
+    }
+}

@@ -1,0 +1,153 @@
+module app;
+
+/// A `rows` x `cols` sparse matrix: `nz` maps the row-major index
+/// `r * cols + c` of every nonzero entry to its value, and an absent key
+/// means zero.
+struct Sparse {
+    rows: Int,
+    cols: Int,
+    nz: Map[Int, Int],
+}
+
+/// Entry (`r`, `c`) of `s`, zero when it is not stored.
+fn sparse_get(in s: Sparse, take r: Int, take c: Int) -> Int {
+    match std::map::get(s.nz, r * s.cols + c) {
+        Some { value } => value,
+        None => 0,
+    }
+}
+
+/// The sparse form of the row-major dense matrix `cells`, keeping only
+/// its nonzero entries. A `cells` that is not `rows * cols` long, or a
+/// negative dimension, gives the empty 0 x 0 matrix.
+fn from_dense(in cells: Array[Int], take rows: Int, take cols: Int) -> Sparse {
+    var nz: Map[Int, Int] = std::map::empty();
+    if rows < 0 || cols < 0 || std::array::len(cells) != rows * cols {
+        return Sparse { rows: 0, cols: 0, nz };
+    }
+    var i = 0;
+    while i < rows * cols {
+        if cells[i] != 0 {
+            let old = std::map::insert(nz, i, cells[i]);
+        }
+        i = i + 1;
+    }
+    Sparse { rows, cols, nz }
+}
+
+/// The product `a * b` computed from the stored entries only, or `None`
+/// when `a.cols != b.rows`. Every nonzero `a[i][k]` is swept across row
+/// `k` of `b`, so the time is O(nnz(a) * p + n * p) rather than
+/// O(n * m * p), and entries that cancel to zero are not stored. Loop
+/// invariant: `acc[i * p + j]` holds the sum of `a[i][k] * b[k][j]` over
+/// the stored keys of `a` visited so far.
+fn sparse_multiply(in a: Sparse, in b: Sparse) -> Option[Sparse] {
+    if a.cols != b.rows {
+        return None;
+    }
+    var acc = std::array::filled(a.rows * b.cols, 0);
+    for key in std::map::keys(a.nz) {
+        let i = key / a.cols;
+        let k = key % a.cols;
+        let x = sparse_get(a, i, k);
+        var j = 0;
+        while j < b.cols {
+            acc[i * b.cols + j] = acc[i * b.cols + j] + x * sparse_get(b, k, j);
+            j = j + 1;
+        }
+    }
+    Some { value: from_dense(acc, a.rows, b.cols) }
+}
+
+/// How many entries of `s` are stored.
+fn nonzeros(in s: Sparse) -> Int {
+    std::map::len(s.nz)
+}
+
+/// Entry (`r`, `c`) of a product, or `missing` when there is no product.
+fn get_or(in p: Option[Sparse], take r: Int, take c: Int, take missing: Int) -> Int {
+    match p {
+        Some { value } => sparse_get(value, r, c),
+        None => missing,
+    }
+}
+
+/// The number of stored entries of a product, or -1 when there is none.
+fn stored(in p: Option[Sparse]) -> Int {
+    match p {
+        Some { value } => nonzeros(value),
+        None => 0 - 1,
+    }
+}
+
+spec sparse_multiply {
+    when let a = from_dense([1, 2, 3, 4, 5, 6], 2, 3);
+    when let b = from_dense([7, 8, 9, 10, 11, 12], 3, 2);
+    when let ab = sparse_multiply(a, b);
+    then get_or(ab, 0, 0, 0) == 58;
+    then get_or(ab, 0, 1, 0) == 64;
+    then get_or(ab, 1, 0, 0) == 139;
+    then get_or(ab, 1, 1, 0) == 154;
+    then stored(ab) == 4;
+    when let s = sparse_multiply(from_dense([0, 2, 0, 1, 0, 3], 2, 3), from_dense([4, 0, 0, 5, 0, 6], 3, 2));
+    then get_or(s, 0, 0, 0 - 1) == 0;
+    then get_or(s, 0, 1, 0) == 10;
+    then get_or(s, 1, 0, 0) == 4;
+    then get_or(s, 1, 1, 0) == 18;
+    then stored(s) == 3;
+}
+
+spec "sparse_multiply with the identity, cancellation and bad shapes" {
+    when let a = from_dense([1, 2, 3, 4, 5, 6], 2, 3);
+    when let left = sparse_multiply(from_dense([1, 0, 0, 1], 2, 2), a);
+    when let right = sparse_multiply(a, from_dense([1, 0, 0, 0, 1, 0, 0, 0, 1], 3, 3));
+    then get_or(left, 0, 2, 0) == 3 && get_or(left, 1, 0, 0) == 4 && get_or(left, 1, 2, 0) == 6;
+    then get_or(right, 0, 1, 0) == 2 && get_or(right, 1, 1, 0) == 5 && get_or(right, 1, 2, 0) == 6;
+    then stored(left) == 6 && stored(right) == 6;
+    then stored(sparse_multiply(from_dense([1, 1], 1, 2), from_dense([3, 0 - 3], 2, 1))) == 0;
+    then stored(sparse_multiply(a, a)) == 0 - 1;
+    then get_or(sparse_multiply(a, from_dense([1, 2], 2, 1)), 0, 0, 0 - 5) == 0 - 5;
+    then stored(sparse_multiply(from_dense([0, 0, 0, 0], 2, 2), from_dense([1, 2, 3, 4, 5, 6], 3, 2))) == 0 - 1;
+    then stored(sparse_multiply(from_dense([0, 0], 2, 1), from_dense([0, 0, 0], 1, 3))) == 0;
+}
+
+spec from_dense {
+    when let s = from_dense([0, 5, 0, 0, 0, 7], 3, 2);
+    then nonzeros(s) == 2;
+    then sparse_get(s, 0, 1) == 5;
+    then sparse_get(s, 2, 1) == 7;
+    then sparse_get(s, 1, 0) == 0;
+    then from_dense([1, 2, 3], 2, 2).rows == 0;
+    then from_dense([1, 2], 0 - 1, 0 - 2).cols == 0;
+}
+
+spec sparse_get {
+    when let s = from_dense([0, 0, 9, 0], 2, 2);
+    then sparse_get(s, 1, 0) == 9;
+    then sparse_get(s, 0, 0) == 0;
+}
+
+spec get_or {
+    then get_or(None, 0, 0, 3) == 3;
+    then get_or(Some { value: from_dense([0, 8], 1, 2) }, 0, 1, 0) == 8;
+}
+
+spec stored {
+    then stored(None) == 0 - 1;
+    then stored(Some { value: from_dense([0, 8], 1, 2) }) == 1;
+}
+
+spec nonzeros {
+    then nonzeros(from_dense([0, 0, 4, 0 - 4], 2, 2)) == 2;
+    then nonzeros(from_dense([], 0, 3)) == 0;
+}
+
+/// Exits with 10 times the number of nonzero entries of
+/// [[0, 2, 0], [1, 0, 3]] times [[4, 0], [0, 5], [0, 6]] (3) plus its
+/// bottom-right entry (18): 48.
+fn main() -> Int {
+    let a = from_dense([0, 2, 0, 1, 0, 3], 2, 3);
+    let b = from_dense([4, 0, 0, 5, 0, 6], 3, 2);
+    let p = sparse_multiply(a, b);
+    10 * stored(p) + get_or(p, 1, 1, 0)
+}

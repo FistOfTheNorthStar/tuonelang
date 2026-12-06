@@ -1,0 +1,21 @@
+task = """
+Write the operations that surround matrix multiplication, for \
+`struct Mat { r: Int, c: Int, v: Array[Int] }` with entry (i, j) at \
+`v[i * c + j]`: `at(in m: Mat, take i: Int, take j: Int) -> Int`; \
+`identity(take n: Int) -> Mat`, the n x n identity (0 x 0 with no \
+entries when `n <= 0`); `transpose(in m: Mat) -> Mat`, a c x r matrix; \
+`add(in a: Mat, in b: Mat) -> Option[Mat]`, the entrywise sum or `None` \
+when the shapes differ; `scale(in m: Mat, take k: Int) -> Mat`, each \
+entry times `k`; and `sum_at(in s: Option[Mat], take i: Int, take j: Int, take missing: Int) -> Int`, \
+which reads an entry of a sum or returns `missing` for `None`. `main` \
+adds the transpose of [[1, 2, 3], [4, 5, 6]] to twice [[7, 8], [9, 10], \
+[11, 12]] and exits with the sum of all entries, 135."""
+notes = """
+Each operation allocates its result with `std::array::filled` and fills \
+it by indexed writes, then hands the array to a struct literal using \
+field shorthand (`Mat { r, c, v }` spelled `v` alone when the local has \
+the field's name). Only `add` can meet incompatible shapes, so only it \
+returns an `Option`; the rest are total."""
+run_exit = 135
+tier = "executable"
+difficulty = 2
