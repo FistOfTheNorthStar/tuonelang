@@ -89,7 +89,9 @@ spec "deal_by_rank on boundary hands" {
     then ranks_ascending(falling);
     then falling[0].suit == "d";
     then falling[1].suit == "c";
+    then falling[2].suit == "b";
     then falling[3].suit == "a";
+    then rank_total(falling) == 27;
     when var even: Array[Card] = [Card { rank: 6, suit: "x" }, Card { rank: 6, suit: "y" }];
     when deal_by_rank(even);
     then rank_total(even) == 12;

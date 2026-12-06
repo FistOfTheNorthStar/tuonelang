@@ -86,6 +86,7 @@ spec "audited_sort on boundary inputs" {
     then down_held;
     then down[0] == 10;
     then down[1] == 20;
+    then down[2] == 30;
     then down[3] == 40;
 }
 

@@ -71,7 +71,9 @@ spec "sort_recursive on boundary inputs" {
     when sort_recursive(down);
     then ordered_from(down, 0);
     then down[0] == 1;
+    then down[1] == 2;
     then down[2] == 3;
+    then down[3] == 4;
     then down[4] == 5;
 }
 

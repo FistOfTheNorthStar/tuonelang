@@ -72,11 +72,15 @@ spec "sort_floats_desc on boundary inputs" {
     when var dup: Array[Float] = [1.5, 2.5, 1.5, 2.5];
     when sort_floats_desc(dup);
     then non_increasing(dup);
+    then dup[0] == 2.5;
     then dup[1] == 2.5;
     then dup[2] == 1.5;
+    then dup[3] == 1.5;
     when var rising: Array[Float] = [0.1, 0.2, 0.3, 0.4];
     when sort_floats_desc(rising);
     then rising[0] == 0.4;
+    then rising[1] == 0.3;
+    then rising[2] == 0.2;
     then rising[3] == 0.1;
     then non_increasing(rising);
 }

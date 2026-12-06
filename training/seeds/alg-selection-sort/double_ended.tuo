@@ -100,12 +100,17 @@ spec "double_ended on boundary inputs" {
     then dupes[0] == 1;
     then dupes[1] == 1;
     then dupes[2] == 3;
+    then dupes[3] == 5;
     then dupes[4] == 5;
     when var reverse: Array[Int] = [7, 6, 5, 4, 3, 2, 1];
     when double_ended(reverse);
     then nondecreasing(reverse);
     then reverse[0] == 1;
+    then reverse[1] == 2;
+    then reverse[2] == 3;
     then reverse[3] == 4;
+    then reverse[4] == 5;
+    then reverse[5] == 6;
     then reverse[6] == 7;
 }
 

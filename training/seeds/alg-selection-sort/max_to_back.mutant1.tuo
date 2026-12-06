@@ -78,12 +78,19 @@ spec "max_to_back on boundary inputs" {
     when max_to_back(repeats);
     then descents(repeats) == 0;
     then sum_of(repeats) == 14;
+    then repeats[0] == 1;
     then repeats[1] == 1;
     then repeats[2] == 4;
+    then repeats[3] == 4;
+    then repeats[4] == 4;
     when var backwards: Array[Int] = [5, 4, 3, 2, 1, 0];
     when max_to_back(backwards);
     then descents(backwards) == 0;
     then backwards[0] == 0;
+    then backwards[1] == 1;
+    then backwards[2] == 2;
+    then backwards[3] == 3;
+    then backwards[4] == 4;
     then backwards[5] == 5;
     then sum_of(backwards) == 15;
 }

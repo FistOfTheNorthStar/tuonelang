@@ -71,6 +71,8 @@ spec "finishing_order on boundary fields" {
     then dead_heat[2] == 2;
     when let slowing = finishing_order([10, 20, 30, 40]);
     then slowing[0] == 0;
+    then slowing[1] == 1;
+    then slowing[2] == 2;
     then slowing[3] == 3;
     when let quickening = finishing_order([40, 30, 20, 10]);
     then quickening[0] == 3;

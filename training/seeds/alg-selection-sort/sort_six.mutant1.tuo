@@ -72,7 +72,10 @@ spec "sort_six on boundary arrangements" {
     when sort_six(down);
     then in_order(down);
     then down[0] == 10;
+    then down[1] == 20;
+    then down[2] == 30;
     then down[3] == 40;
+    then down[4] == 50;
     then down[5] == 60;
     when var same: [Int; 6] = [7, 7, 7, 7, 7, 7];
     when sort_six(same);
@@ -81,13 +84,19 @@ spec "sort_six on boundary arrangements" {
     when var twins: [Int; 6] = [2, 9, 2, 9, 5, 5];
     when sort_six(twins);
     then in_order(twins);
+    then twins[0] == 2;
     then twins[1] == 2;
     then twins[2] == 5;
     then twins[3] == 5;
     then twins[4] == 9;
+    then twins[5] == 9;
     when var done: [Int; 6] = [1, 2, 3, 4, 5, 6];
     when sort_six(done);
     then done[0] == 1;
+    then done[1] == 2;
+    then done[2] == 3;
+    then done[3] == 4;
+    then done[4] == 5;
     then done[5] == 6;
 }
 

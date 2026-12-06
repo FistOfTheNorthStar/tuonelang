@@ -85,6 +85,8 @@ spec "sort_words on boundary inputs" {
     when sort_words(backwards);
     then words_in_order(backwards);
     then backwards[0] == "a";
+    then backwards[1] == "b";
+    then backwards[2] == "c";
     then backwards[3] == "d";
 }
 

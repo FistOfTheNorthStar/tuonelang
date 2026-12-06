@@ -69,13 +69,19 @@ spec "swap_count on boundary inputs" {
     when var dups: Array[Int] = [2, 1, 2, 1];
     when let d = swap_count(dups);
     then within_bound(d, 4);
+    then dups[0] == 1;
     then dups[1] == 1;
     then dups[2] == 2;
+    then dups[3] == 2;
     when var reverse: Array[Int] = [6, 5, 4, 3, 2, 1];
     when let r = swap_count(reverse);
     then r == 3;
     then within_bound(r, 6);
     then reverse[0] == 1;
+    then reverse[1] == 2;
+    then reverse[2] == 3;
+    then reverse[3] == 4;
+    then reverse[4] == 5;
     then reverse[5] == 6;
 }
 

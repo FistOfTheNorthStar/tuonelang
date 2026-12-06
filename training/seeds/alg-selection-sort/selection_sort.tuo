@@ -65,6 +65,7 @@ spec selection_sort {
     when var pairs: Array[Int] = [2, 1, 4, 3];
     when selection_sort(pairs);
     then pairs[0] == 1;
+    then pairs[1] == 2;
     then pairs[2] == 3;
     then pairs[3] == 4;
     when var negatives: Array[Int] = [0, 0 - 3, 8, 0 - 10];
@@ -90,6 +91,10 @@ spec "selection_sort on boundary inputs" {
     when selection_sort(reversed);
     then is_ascending(reversed);
     then reversed[0] == 1;
+    then reversed[1] == 2;
+    then reversed[2] == 3;
+    then reversed[3] == 4;
+    then reversed[4] == 5;
     then reversed[5] == 6;
     then std::array::len(reversed) == 6;
 }
