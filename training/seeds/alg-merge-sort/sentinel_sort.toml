@@ -1,0 +1,22 @@
+task = """
+Write a complete program for merge sort with sentinel merges. Declare \
+`const SENTINEL: Int = 4611686018427387904;` (2^62). \
+`with_sentinel(in run: Array[Int]) -> Array[Int]` copies a run and appends \
+`SENTINEL`. `sentinel_merge(in left: Array[Int], in right: Array[Int]) -> Array[Int]` \
+appends a sentinel to both sides and then performs exactly \
+`len(left) + len(right)` steps, each taking the smaller head (the left one \
+on a tie), with no exhausted-side checks; merging with an empty side yields \
+the other side. `sort_slice(in xs: Array[Int], take lo: Int, take hi: Int) -> Array[Int]` \
+returns `xs[lo..hi]` sorted, recursing on both halves. \
+`sentinel_sort(in xs: Array[Int]) -> Array[Int]` sorts the whole array, but \
+returns an empty array when any element is `SENTINEL` or larger. `main` \
+sorts `[900000000000, 7, -3, 12, 5]` and returns the index the largest value \
+lands at, 4."""
+notes = """
+A `const` needs its type written out and may only hold a literal or an \
+operator expression, so the sentinel is spelled as the literal 2^62. \
+Integer overflow traps rather than wrapping, so a sentinel cannot be \
+built as `max + 1`; the program instead refuses input that reaches it."""
+run_exit = 4
+tier = "executable"
+difficulty = 3

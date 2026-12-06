@@ -1,0 +1,21 @@
+task = """
+Write a complete program with an iterative bottom-up merge sort. \
+`bottom_up_sort(in xs: Array[Int]) -> Array[Int]` returns a new ascending \
+array (empty for an empty input) without recursion: it copies `xs` into one \
+of two buffers made with `std::array::filled`, then for width 1, 2, 4, ... \
+while the width is below the length calls \
+`merge_pass(in src: Array[Int], mut dst: Array[Int], take width: Int) -> ()`, \
+swapping the buffers after each pass. A pass merges each pair of \
+neighbouring width-long runs with \
+`merge_runs(in src: Array[Int], mut dst: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> ()`, \
+which writes `src[lo..mid]` and `src[mid..hi]` merged into `dst[lo..hi]`, \
+keeping the left element first on ties. A partnerless last run is copied \
+through. `main` sorts `[53, 26, 97, 12, 41]` and returns the median, 41."""
+notes = """
+Swapping the two buffers is three moves through a `let`, not a copy: \
+`let done = dst; dst = src; src = done;` hands ownership around, so each \
+pass reads one buffer through an `in` borrow and writes the other through \
+`mut`, and no pass allocates."""
+run_exit = 41
+tier = "executable"
+difficulty = 3

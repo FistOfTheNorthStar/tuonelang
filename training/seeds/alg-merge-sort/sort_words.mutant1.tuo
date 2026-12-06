@@ -1,0 +1,175 @@
+module app;
+
+/// Whether `a` sorts strictly before `b` byte by byte, a proper prefix
+/// sorting first.
+fn str_less(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var i = 0;
+    while i < la && i < lb {
+        let x = std::str::byte_at(a, i);
+        let y = std::str::byte_at(b, i);
+        if x != y {
+            return x < y;
+        }
+        i = i + 1;
+    }
+    la > lb
+}
+
+/// Merges two lexicographically sorted word lists; a word from `right`
+/// is taken first only when it is strictly smaller.
+fn merge_words(in left: Array[Str], in right: Array[Str]) -> Array[Str] {
+    var out: Array[Str] = [];
+    var i = 0;
+    var j = 0;
+    while i + j < std::array::len(left) + std::array::len(right) {
+        if j >= std::array::len(right) || (i < std::array::len(left) && !str_less(right[j], left[i])) {
+            std::array::push(out, left[i]);
+            i = i + 1;
+        } else {
+            std::array::push(out, right[j]);
+            j = j + 1;
+        }
+    }
+    out
+}
+
+/// The words of `words` in lexicographic byte order, as a new array, by
+/// recursive merge sort over the front and back halves.
+///
+/// Running time: O(n log n) comparisons, each O(L) for words of length up
+/// to L. Invariant: both recursive results are sorted and together hold
+/// exactly the words of `words`.
+fn sort_words(in words: Array[Str]) -> Array[Str] {
+    let n = std::array::len(words);
+    var front: Array[Str] = [];
+    var back: Array[Str] = [];
+    var i = 0;
+    while i < n {
+        if i < n / 2 {
+            std::array::push(front, words[i]);
+        } else {
+            std::array::push(back, words[i]);
+        }
+        i = i + 1;
+    }
+    if n < 2 {
+        return back;
+    }
+    merge_words(sort_words(front), sort_words(back))
+}
+
+/// A test list of `n` words with repeats, drawn from a fixed vocabulary.
+fn word_list(take n: Int) -> Array[Str] {
+    let vocab: Array[Str] = ["pear", "fig", "apple", "figs", "kiwi", "app", "date"];
+    var out: Array[Str] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, vocab[i * 3 % 7]);
+        i = i + 1;
+    }
+    out
+}
+
+/// How many times `w` occurs in `words`.
+fn word_count(in words: Array[Str], in w: Str) -> Int {
+    var c = 0;
+    for x in words {
+        if x == w {
+            c = c + 1;
+        }
+    }
+    c
+}
+
+/// Whether `out` lists the words of `input` in lexicographic order.
+fn sorts_words(in input: Array[Str], in out: Array[Str]) -> Bool {
+    if std::array::len(input) != std::array::len(out) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(out) {
+        if i > 0 && str_less(out[i], out[i - 1]) {
+            return false;
+        }
+        if word_count(input, out[i]) != word_count(out, out[i]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec sort_words {
+    when let out = sort_words(["kiwi", "fig", "banana", "apple", "figs", "fig"]);
+    then std::array::len(out) == 6;
+    then out[0] == "apple";
+    then out[1] == "banana";
+    then out[2] == "fig";
+    then out[3] == "fig";
+    then out[4] == "figs";
+    then out[5] == "kiwi";
+}
+
+spec "sort_words on boundary inputs" {
+    then std::array::len(sort_words([])) == 0;
+    then sort_words(["solo"])[0] == "solo";
+    then sort_words(["b", ""])[0] == "";
+    then sort_words(["ab", "a"])[0] == "a";
+}
+
+spec "sort_words sorts and permutes lengths 0 to 9" {
+    then sorts_words(word_list(0), sort_words(word_list(0)));
+    then sorts_words(word_list(1), sort_words(word_list(1)));
+    then sorts_words(word_list(2), sort_words(word_list(2)));
+    then sorts_words(word_list(3), sort_words(word_list(3)));
+    then sorts_words(word_list(4), sort_words(word_list(4)));
+    then sorts_words(word_list(5), sort_words(word_list(5)));
+    then sorts_words(word_list(6), sort_words(word_list(6)));
+    then sorts_words(word_list(7), sort_words(word_list(7)));
+    then sorts_words(word_list(8), sort_words(word_list(8)));
+    then sorts_words(word_list(9), sort_words(word_list(9)));
+}
+
+spec merge_words {
+    when let out = merge_words(["ant", "cat"], ["bee", "cat", "dog"]);
+    then std::array::len(out) == 5;
+    then out[1] == "bee";
+    then out[4] == "dog";
+    then merge_words([], ["x"])[0] == "x";
+    then merge_words(["x"], [])[0] == "x";
+}
+
+spec str_less {
+    then str_less("apple", "apricot");
+    then str_less("app", "apple");
+    then !str_less("b", "a");
+    then !str_less("same", "same");
+}
+
+spec word_list {
+    then std::array::len(word_list(3)) == 3;
+    then word_list(3)[1] == "figs";
+}
+
+spec word_count {
+    then word_count(["a", "b", "a"], "a") == 2;
+}
+
+spec sorts_words {
+    then sorts_words(["b", "a"], ["a", "b"]);
+    then !sorts_words(["b", "a"], ["b", "a"]);
+    then !sorts_words(["b", "a"], ["a", "a"]);
+}
+
+/// Sorts three fruit names and exits with the length of the first, 6 for
+/// "banana".
+fn main() -> Int {
+    let out = sort_words(["kiwi", "fig", "banana"]);
+    std::str::len(out[0])
+}
+
+spec main {
+    then main() == 6;
+}

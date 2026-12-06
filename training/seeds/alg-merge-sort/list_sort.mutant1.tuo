@@ -1,0 +1,236 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// The two lists a split produces.
+struct Halves {
+    front: Option[Box[Node]],
+    back: Option[Box[Node]],
+}
+
+/// A list holding the elements of `xs` in order, built back to front.
+fn from_array(in xs: Array[Int]) -> Option[Box[Node]] {
+    var list: Option[Box[Node]] = None;
+    var i = std::array::len(xs);
+    while i > 0 {
+        i = i - 1;
+        list = Some { value: std::boxed::new(Node { value: xs[i], next: list }) };
+    }
+    list
+}
+
+/// Appends the values of `list`, front to back, to `out`.
+fn to_array(in list: Option[Box[Node]], mut out: Array[Int]) -> () {
+    match list {
+        None => {},
+        Some { value } => {
+            let node = std::boxed::get(value);
+            std::array::push(out, node.value);
+            to_array(node.next, out);
+        },
+    }
+}
+
+/// The values of `list` as an array, for inspection.
+fn values(take list: Option[Box[Node]]) -> Array[Int] {
+    var out: Array[Int] = [];
+    to_array(list, out);
+    out
+}
+
+/// The number of cells in `list`.
+fn length(in list: Option[Box[Node]]) -> Int {
+    match list {
+        None => 0,
+        Some { value } => 1 + length(std::boxed::get(value).next),
+    }
+}
+
+/// Splits `list` after its first `k` cells: `front` gets those cells and
+/// `back` the rest, both in their original order. No cell is copied; each
+/// is unboxed and relinked.
+fn split_after(take list: Option[Box[Node]], take k: Int) -> Halves {
+    if k == 0 {
+        return Halves { front: None, back: list };
+    }
+    match list {
+        None => Halves { front: None, back: None },
+        Some { value } => {
+            let Node { value, next } = std::boxed::into(value);
+            let Halves { front, back } = split_after(next, k - 1);
+            Halves { front: Some { value: std::boxed::new(Node { value, next: front }) }, back }
+        },
+    }
+}
+
+/// Merges two ascending lists into one by relinking their cells: the
+/// smaller head goes first, the head of `a` on a tie, and an empty side
+/// returns the other list unchanged.
+fn merge_lists(take a: Option[Box[Node]], take b: Option[Box[Node]]) -> Option[Box[Node]] {
+    match a {
+        None => b,
+        Some { value: boxed_a } => {
+            match b {
+                None => Some { value: boxed_a },
+                Some { value: boxed_b } => {
+                    let Node { value: x, next: rest_a } = std::boxed::into(boxed_a);
+                    let Node { value: y, next: rest_b } = std::boxed::into(boxed_b);
+                    if x <= y {
+                        let tail = merge_lists(rest_a, Some { value: std::boxed::new(Node { value: y, next: rest_b }) });
+                        Some { value: std::boxed::new(Node { value: x, next: tail }) }
+                    } else {
+                        let tail = merge_lists(Some { value: std::boxed::new(Node { value: x, next: rest_a }) }, rest_b);
+                        Some { value: std::boxed::new(Node { value: y, next: tail }) }
+                    }
+                },
+            }
+        },
+    }
+}
+
+/// The cells of `list` relinked into ascending order: count the cells,
+/// split after half of them, sort both halves, merge.
+///
+/// Running time: O(n log n); each level of recursion walks every cell a
+/// constant number of times. Invariant: both recursive calls return
+/// ascending lists whose cells together are exactly the cells of `list`.
+fn sort_list(take list: Option[Box[Node]]) -> Option[Box[Node]] {
+    let n = length(list);
+    if n < 2 {
+        return list;
+    }
+    let Halves { front, back } = split_after(list, n / 2);
+    merge_lists(sort_list(front), back)
+}
+
+/// Whether `xs` is ascending.
+fn ascending(in xs: Array[Int]) -> Bool {
+    var i = 0;
+    while i + 1 < std::array::len(xs) {
+        if xs[i + 1] < xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// How many elements of `xs` equal `v`.
+fn tally(in xs: Array[Int], take v: Int) -> Int {
+    var n = 0;
+    for x in xs {
+        if x == v {
+            n = n + 1;
+        }
+    }
+    n
+}
+
+/// Whether sorting the list built from `(i * 3) % 4` for `i` in `0..n`
+/// gives an ascending list of `n` cells with the same values.
+fn sorts_list_of(take n: Int) -> Bool {
+    var input: Array[Int] = [];
+    while std::array::len(input) < n {
+        std::array::push(input, std::array::len(input) * 3 % 4);
+    }
+    let out = values(sort_list(from_array(input)));
+    std::array::len(out) == n && ascending(out) && tally(out, 0) == tally(input, 0) && tally(out, 1) == tally(input, 1) && tally(out, 2) == tally(input, 2) && tally(out, 3) == tally(input, 3)
+}
+
+spec sort_list {
+    when let out = values(sort_list(from_array([6, 2, 9, 2, 0, 5])));
+    then std::array::len(out) == 6;
+    then out[0] == 0;
+    then out[1] == 2;
+    then out[2] == 2;
+    then out[3] == 5;
+    then out[4] == 6;
+    then out[5] == 9;
+}
+
+spec "sort_list on boundary lists" {
+    then std::array::len(values(sort_list(None))) == 0;
+    then values(sort_list(from_array([4])))[0] == 4;
+    then values(sort_list(from_array([4, -4])))[0] == -4;
+    then values(sort_list(from_array([4, -4])))[1] == 4;
+}
+
+spec "sort_list sorts and keeps every cell for lengths 0 to 9" {
+    then sorts_list_of(0);
+    then sorts_list_of(1);
+    then sorts_list_of(2);
+    then sorts_list_of(3);
+    then sorts_list_of(4);
+    then sorts_list_of(5);
+    then sorts_list_of(6);
+    then sorts_list_of(7);
+    then sorts_list_of(8);
+    then sorts_list_of(9);
+}
+
+spec merge_lists {
+    when let out = values(merge_lists(from_array([1, 4, 4]), from_array([0, 4, 7, 8])));
+    then std::array::len(out) == 7;
+    then ascending(out);
+    then out[0] == 0;
+    then out[6] == 8;
+    then values(merge_lists(None, from_array([3, 5])))[1] == 5;
+    then values(merge_lists(from_array([3, 5]), None))[0] == 3;
+    then length(merge_lists(None, None)) == 0;
+}
+
+spec split_after {
+    when let Halves { front, back } = split_after(from_array([1, 2, 3, 4, 5]), 2);
+    then length(front) == 2;
+    then length(back) == 3;
+    then values(back)[0] == 3;
+}
+
+spec from_array {
+    then length(from_array([7, 8, 9])) == 3;
+    then values(from_array([7, 8, 9]))[0] == 7;
+}
+
+spec to_array {
+    when var out: Array[Int] = [1];
+    when to_array(from_array([5, 6]), out);
+    then std::array::len(out) == 3;
+    then out[2] == 6;
+}
+
+spec values {
+    then std::array::len(values(None)) == 0;
+}
+
+spec length {
+    then length(None) == 0;
+    then length(from_array([1, 1])) == 2;
+}
+
+spec ascending {
+    then ascending([1, 1, 3]);
+    then !ascending([3, 1]);
+}
+
+spec tally {
+    then tally([1, 2, 1], 1) == 2;
+}
+
+spec sorts_list_of {
+    then sorts_list_of(5);
+}
+
+/// Sorts a five-cell list and exits with its first three values read as
+/// the digits of one number, 135.
+fn main() -> Int {
+    let out = values(sort_list(from_array([9, 3, 7, 1, 5])));
+    out[0] * 100 + out[1] * 10 + out[2]
+}
+
+spec main {
+    then main() == 135;
+}

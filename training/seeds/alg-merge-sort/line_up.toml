@@ -1,0 +1,24 @@
+task = """
+A class lines up in a queue, given front to back as heights in \
+centimetres, and the teacher wants them ordered from shortest to tallest by \
+swapping neighbours only. Write \
+`swaps_to_line_up(in heights: Array[Int]) -> Int`, the fewest such swaps \
+(0 for an empty queue; equal heights never need swapping), which is the \
+count of pairs with a taller person ahead of a shorter one. Count them in \
+O(n log n) with merge sort: \
+`line_up(in heights: Array[Int], take lo: Int, take hi: Int, mut swaps: Int) -> Array[Int]` \
+orders `heights[lo..hi]`, and \
+`join_lines(in front: Array[Int], in back: Array[Int], mut swaps: Int) -> Array[Int]` \
+merges two ordered lines, adding the number of people still waiting in \
+`front` whenever someone from `back` goes first. Check against the O(n^2) \
+`swaps_by_pairs(in heights: Array[Int]) -> Int` on queues from \
+`queue_of(take n: Int) -> Array[Int]`. `main` returns the swaps for \
+`[172, 158, 181, 165, 149, 177, 160, 168]`, 15."""
+notes = """
+The running total is a `mut swaps: Int` borrowed down the whole \
+recursion, so the sorted halves stay the return value and the count rides \
+alongside without a struct. A result that is only needed for its side \
+effect is still bound with `let`."""
+run_exit = 15
+tier = "executable"
+difficulty = 4

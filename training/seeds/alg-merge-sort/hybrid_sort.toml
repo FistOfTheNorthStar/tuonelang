@@ -1,0 +1,23 @@
+task = """
+Write a complete program for a hybrid merge sort that switches to insertion \
+sort on short ranges. Declare `const CUTOFF: Int = 4;`. \
+`insertion_range(mut xs: Array[Int], take lo: Int, take hi: Int) -> ()` \
+insertion-sorts `xs[lo..hi]` in place. \
+`merge_left_copy(mut xs: Array[Int], mut buf: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> ()` \
+merges the adjacent ascending runs `xs[lo..mid]` and `xs[mid..hi]` in place \
+after copying only the left run into `buf`, keeping left elements first on \
+ties. `hybrid_range(mut xs: Array[Int], mut buf: Array[Int], take lo: Int, take hi: Int) -> ()` \
+insertion-sorts a range of at most `CUTOFF` elements; a longer one is split \
+at its midpoint, both halves sorted recursively, and merged unless \
+`xs[mid - 1] <= xs[mid]` already. `hybrid_sort(in xs: Array[Int]) -> Array[Int]` \
+returns a sorted copy (empty for empty input), with a buffer of \
+`len / 2 + 1` slots. `main` sorts the numbers 1 to 12 shuffled and returns \
+the sum of the three smallest plus ten times the largest, 126."""
+notes = """
+`CUTOFF` is a typed module constant, so the switch point is one named \
+literal the whole recursion reads. The merge only needs a buffer for the \
+left half because indexed writes into a `mut` array never overtake the \
+right-half read position."""
+run_exit = 126
+tier = "executable"
+difficulty = 4

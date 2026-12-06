@@ -1,0 +1,176 @@
+module app;
+
+/// Joins two lines that are each already in height order into one line in
+/// height order. Every time someone from `back` steps in front of people
+/// still waiting in `front`, each of those people is a pair that was out
+/// of order, and `swaps` grows by how many of them there are. People of
+/// equal height are not out of order, so `front` goes first on a tie.
+fn join_lines(in front: Array[Int], in back: Array[Int], mut swaps: Int) -> Array[Int] {
+    var line: Array[Int] = [];
+    var f = 0;
+    var b = 0;
+    while f < std::array::len(front) && b < std::array::len(back) {
+        if back[b] < front[f] {
+            swaps = swaps + (std::array::len(front) - f);
+            std::array::push(line, back[b]);
+            b = b + 1;
+        } else {
+            std::array::push(line, front[f]);
+            f = f + 1;
+        }
+    }
+    while f < std::array::len(front) {
+        std::array::push(line, front[f]);
+        f = f + 1;
+    }
+    while b < std::array::len(back) {
+        std::array::push(line, back[b]);
+        b = b + 1;
+    }
+    line
+}
+
+/// The people `heights[lo..hi]` rearranged into height order, adding to
+/// `swaps` the number of out-of-order pairs among them.
+fn line_up(in heights: Array[Int], take lo: Int, take hi: Int, mut swaps: Int) -> Array[Int] {
+    if hi - lo == 1 {
+        return [heights[lo]];
+    }
+    if hi - lo < 1 {
+        return [];
+    }
+    let mid = lo + (hi - lo) / 2;
+    let front = line_up(heights, lo, mid, swaps);
+    let back = line_up(heights, mid, hi, swaps);
+    join_lines(front, back, swaps)
+}
+
+/// The fewest swaps of neighbours that put a queue of people, given front
+/// to back by height, into order from shortest to tallest. That equals
+/// the number of pairs where a taller person stands ahead of a shorter
+/// one, which merge sort counts while it sorts. Returns 0 for an empty
+/// queue.
+///
+/// Running time: O(n log n), against O(n^2) for checking every pair.
+/// Invariant: after each `line_up` returns, `swaps` has grown by exactly
+/// the out-of-order pairs inside its range, since pairs that span the two
+/// halves are counted only in that range's `join_lines`.
+fn swaps_to_line_up(in heights: Array[Int]) -> Int {
+    var swaps = 0;
+    let ordered = line_up(heights, 0, std::array::len(heights), swaps);
+    swaps
+}
+
+/// The same answer by checking every pair, for the specs: O(n^2).
+fn swaps_by_pairs(in heights: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(heights) {
+        var j = i + 1;
+        while j < std::array::len(heights) {
+            if heights[i] > heights[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+/// A queue of `n` people with heights `150 + (i * 11) % 9 * 5`.
+fn queue_of(take n: Int) -> Array[Int] {
+    var q: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(q, 150 + i * 11 % 9 * 5);
+        i = i + 1;
+    }
+    q
+}
+
+spec swaps_to_line_up {
+    then swaps_to_line_up([170, 160, 180, 150]) == 4;
+    then swaps_to_line_up([150, 160, 170, 180]) == 0;
+    then swaps_to_line_up([180, 170, 160, 150, 140]) == 10;
+    then swaps_to_line_up([160, 160, 150]) == 2;
+}
+
+spec "swaps_to_line_up on boundary queues" {
+    then swaps_to_line_up([]) == 0;
+    then swaps_to_line_up([175]) == 0;
+    then swaps_to_line_up([175, 175]) == 0;
+    then swaps_to_line_up([176, 175]) == 1;
+}
+
+spec "swaps_to_line_up matches every pair for lengths 0 to 9" {
+    then swaps_to_line_up(queue_of(0)) == swaps_by_pairs(queue_of(0));
+    then swaps_to_line_up(queue_of(1)) == swaps_by_pairs(queue_of(1));
+    then swaps_to_line_up(queue_of(2)) == swaps_by_pairs(queue_of(2));
+    then swaps_to_line_up(queue_of(3)) == swaps_by_pairs(queue_of(3));
+    then swaps_to_line_up(queue_of(4)) == swaps_by_pairs(queue_of(4));
+    then swaps_to_line_up(queue_of(5)) == swaps_by_pairs(queue_of(5));
+    then swaps_to_line_up(queue_of(6)) == swaps_by_pairs(queue_of(6));
+    then swaps_to_line_up(queue_of(7)) == swaps_by_pairs(queue_of(7));
+    then swaps_to_line_up(queue_of(8)) == swaps_by_pairs(queue_of(8));
+    then swaps_to_line_up(queue_of(9)) == swaps_by_pairs(queue_of(9));
+}
+
+spec "line_up orders every length from 0 to 9" {
+    when var unused = 0;
+    then std::collections::is_sorted(line_up(queue_of(0), 0, 0, unused));
+    then std::collections::is_sorted(line_up(queue_of(1), 0, 1, unused));
+    then std::collections::is_sorted(line_up(queue_of(2), 0, 2, unused));
+    then std::collections::is_sorted(line_up(queue_of(3), 0, 3, unused));
+    then std::collections::is_sorted(line_up(queue_of(4), 0, 4, unused));
+    then std::collections::is_sorted(line_up(queue_of(5), 0, 5, unused));
+    then std::collections::is_sorted(line_up(queue_of(6), 0, 6, unused));
+    then std::collections::is_sorted(line_up(queue_of(7), 0, 7, unused));
+    then std::collections::is_sorted(line_up(queue_of(8), 0, 8, unused));
+    then std::collections::is_sorted(line_up(queue_of(9), 0, 9, unused));
+    then std::collections::sum(line_up(queue_of(9), 0, 9, unused)) == std::collections::sum(queue_of(9));
+}
+
+spec join_lines {
+    when var swaps = 0;
+    when let line = join_lines([155, 170], [150, 160, 170], swaps);
+    then swaps == 3;
+    then line[0] == 150;
+    then line[1] == 155;
+    then line[2] == 160;
+    then line[3] == 170;
+    then line[4] == 170;
+    when var none = 0;
+    when let alone = join_lines([], [150, 151], none);
+    then none == 0;
+    then alone[1] == 151;
+}
+
+spec line_up {
+    when var swaps = 0;
+    when let part = line_up([190, 170, 160, 180], 1, 4, swaps);
+    then std::array::len(part) == 3;
+    then part[0] == 160;
+    then part[2] == 180;
+    then swaps == 1;
+}
+
+spec swaps_by_pairs {
+    then swaps_by_pairs([3, 1, 2]) == 2;
+    then swaps_by_pairs([]) == 0;
+}
+
+spec queue_of {
+    then queue_of(3)[0] == 150;
+    then queue_of(3)[1] == 160;
+    then queue_of(3)[2] == 170;
+}
+
+/// Exits with the swaps needed to line up a class of eight, 15.
+fn main() -> Int {
+    swaps_to_line_up([172, 158, 181, 165, 149, 177, 160, 168])
+}
+
+spec main {
+    then main() == 15;
+}

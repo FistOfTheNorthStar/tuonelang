@@ -1,0 +1,21 @@
+task = """
+Write a complete program with an in-place top-down merge sort over index \
+ranges. `sort_range(mut xs: Array[Int], mut scratch: Array[Int], take lo: Int, take hi: Int) -> ()` \
+sorts the half-open slice `xs[lo..hi]` and touches nothing outside it; a \
+range of fewer than two elements is left alone. It recurses on `lo..mid` and \
+`mid..hi` and then calls \
+`merge_halves(mut xs: Array[Int], mut scratch: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> ()`, \
+which copies the range into `scratch` and writes it back merged, preferring \
+the left run on equal values. `sort_in_place(mut xs: Array[Int]) -> ()` \
+allocates one scratch buffer of the same length with `std::array::filled` \
+and sorts the whole array. `main` sorts `[5, 8, 1, 3, 3, 7]` and returns \
+`first * 10 + last`, 18."""
+notes = """
+The recursion passes the same two arrays down as `mut` borrows, so one \
+scratch buffer allocated by `std::array::filled` serves every level and \
+indexed writes `xs[k] = v` reuse it without pushing. A spec may call the \
+library's `std::collections::sorted_ascending` as an oracle; the program \
+itself never does."""
+run_exit = 18
+tier = "executable"
+difficulty = 3
