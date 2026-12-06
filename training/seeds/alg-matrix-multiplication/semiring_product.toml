@@ -1,0 +1,24 @@
+task = """
+Generalise matrix multiplication to any semiring by passing its \
+operations in as function values, then use the min-plus semiring to \
+find shortest paths. Matrices are row-major `Array[Int]`. Write \
+`semiring_product(in a: Array[Int], in b: Array[Int], take n: Int, take m: Int, take p: Int, take zero: Int, take plus: fn(take Int, take Int) -> Int, take times: fn(take Int, take Int) -> Int) -> Array[Int]`, \
+the triple loop with `plus` and `times` in place of + and *, which \
+returns an empty array for a negative dimension or a length that does \
+not match. Supply the counting semiring as `add` and `mul` (zero 0) and \
+the min-plus one as `least` and `extend` (zero `INF`, a constant \
+10^9; `extend` saturates at `INF`), each \
+`(take x: Int, take y: Int) -> Int`, and \
+`same(in x: Array[Int], in y: Array[Int]) -> Bool`. `main` squares the \
+distance matrix of 0->1 (5), 0->3 (10), 1->2 (3), 2->3 (1) twice and \
+exits with 10 times the shortest 0->3 distance in at most two edges \
+plus the one in at most four, 109."""
+notes = """
+A top-level `fn` named without a call is a value of type \
+`fn(take Int, take Int) -> Int`, and the product calls it like any \
+function. Function values cannot capture, so `extend` reads the `INF` \
+constant rather than a local, and the zero of each semiring is passed \
+as its own argument."""
+run_exit = 109
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,24 @@
+task = """
+Implement matrix multiplication modulo an integer, reducing every factor, \
+product and running sum as soon as it is formed so that nothing \
+overflows, and use it for fast matrix powers. Matrices are row-major \
+`Array[Int]` with their dimensions passed in. Write \
+`mul_mod(in a: Array[Int], in b: Array[Int], take rows: Int, take inner: Int, take cols: Int, take modulus: Int) -> Array[Int]` \
+(entries in `0..modulus`, negative inputs included; empty when \
+`modulus < 1`, a dimension is negative, or a length does not match), \
+`identity_mod(take n: Int, take modulus: Int) -> Array[Int]`, \
+`pow_mod(in base: Array[Int], take n: Int, take e: Int, take modulus: Int) -> Array[Int]` \
+by repeated squaring (empty for `e < 0`, `modulus < 1` or a base that \
+is not n x n), `fib_mod(take k: Int, take modulus: Int) -> Int`, the \
+k-th Fibonacci number from the power of [[1, 1], [1, 0]] (-1 on invalid \
+input), and `same(in x: Array[Int], in y: Array[Int]) -> Bool`. `main` \
+exits with F(1000) mod 97, 72."""
+notes = """
+Integer overflow traps rather than wrapping, so the reduction is part \
+of correctness, not tidiness: with every term kept below the modulus, \
+`x * y` stays under 10^18 for a modulus near 10^9 and `Int` never \
+overflows. `std::math::modulo` gives a non-negative remainder for a \
+negative input, where `%` keeps the sign of the dividend."""
+run_exit = 72
+tier = "executable"
+difficulty = 3

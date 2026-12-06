@@ -1,0 +1,93 @@
+module app;
+
+/// The product of two 2x2 matrices held row-major in `[Int; 4]`: cell
+/// (`r`, `c`) is element `r * 2 + c`.
+fn mul2(in a: [Int; 4], in b: [Int; 4]) -> [Int; 4] {
+    [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[1], a[2] * b[1] + a[3] * b[3]]
+}
+
+/// The product of two 3x3 matrices held row-major in `[Int; 9]`, by the
+/// triple loop. Time O(n^3) with n = 3, so 27 multiplications. Loop
+/// invariant: when cell (`r`, `c`) is written, `acc` is the sum over all
+/// three `k` of `a[r * 3 + k] * b[k * 3 + c]`, and every earlier cell in
+/// row-major order already holds its own sum.
+fn mul3(in a: [Int; 9], in b: [Int; 9]) -> [Int; 9] {
+    var out: [Int; 9] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    var r = 0;
+    while r < 3 {
+        var c = 0;
+        while c < 3 {
+            var acc = 0;
+            var k = 0;
+            while k < 3 {
+                acc = acc + a[r * 3 + k] * b[k * 3 + c];
+                k = k + 1;
+            }
+            out[r * 3 + c] = acc;
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    out
+}
+
+/// Whether two 3x3 matrices agree in every cell.
+fn same3(in a: [Int; 9], in b: [Int; 9]) -> Bool {
+    var i = 0;
+    while i < 9 {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec mul2 {
+    when let p = mul2([1, 2, 3, 4], [5, 6, 7, 8]);
+    then p[0] == 19;
+    then p[1] == 22;
+    then p[2] == 43;
+    then p[3] == 50;
+    when let q = mul2([5, 6, 7, 8], [1, 2, 3, 4]);
+    then q[0] == 23;
+    then q[1] == 34;
+    then q[2] == 31;
+    then q[3] == 46;
+}
+
+spec "mul2 with the identity and zero" {
+    when let left = mul2([1, 0, 0, 1], [2, 0 - 3, 4, 9]);
+    when let right = mul2([2, 0 - 3, 4, 9], [1, 0, 0, 1]);
+    then left[0] == 2;
+    then left[1] == 0 - 3;
+    then left[2] == 4;
+    then left[3] == 9;
+    then right[0] == 2;
+    then right[1] == 0 - 3;
+    then right[2] == 4;
+    then right[3] == 9;
+    when let z = mul2([0, 0, 0, 0], [2, 3, 4, 5]);
+    then z[0] + z[1] + z[2] + z[3] == 0;
+}
+
+spec mul3 {
+    when let p = mul3([1, 2, 3, 4, 5, 6, 7, 8, 9], [9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    then same3(p, [30, 24, 18, 84, 69, 54, 138, 114, 90]);
+    when let shift = mul3([0, 1, 0, 0, 0, 1, 0, 0, 0], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    then same3(shift, [4, 5, 6, 7, 8, 9, 0, 0, 0]);
+}
+
+spec "mul3 with the identity" {
+    when let m: [Int; 9] = [2, 0 - 1, 0, 5, 3, 7, 0 - 4, 1, 8];
+    when let id: [Int; 9] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    then same3(mul3(id, m), m);
+    then same3(mul3(m, id), m);
+    then same3(mul3(id, id), id);
+}
+
+spec same3 {
+    then same3([1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    then !same3([1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 5, 6, 7, 8, 0]);
+    then !same3([0, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+}

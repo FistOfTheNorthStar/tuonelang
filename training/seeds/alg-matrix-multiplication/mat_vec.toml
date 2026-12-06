@@ -1,0 +1,24 @@
+task = """
+Multiply a matrix by a vector on either side, the special case of matrix \
+multiplication where one factor has a single column or row. The matrix \
+is a row-major `Array[Int]` whose column count is passed in. Write \
+`mat_vec(in m: Array[Int], take cols: Int, in x: Array[Int]) -> Option[Array[Int]]` \
+for the column-vector product `M x` (one entry per row) and \
+`vec_mat(in x: Array[Int], in m: Array[Int], take cols: Int) -> Option[Array[Int]]` \
+for the row-vector product `x M` (one entry per column). Both return \
+`None` when `cols <= 0`, the cell count is not a multiple of `cols`, or \
+the vector's length does not fit; a matrix with no rows times a vector \
+of the right length is the empty vector. For the specs write \
+`entry(in v: Option[Array[Int]], take i: Int, take missing: Int) -> Int` \
+and `size(in v: Option[Array[Int]]) -> Int` (-1 for `None`). `main` \
+multiplies [[1, 2, 3], [4, 5, 6]] by (7, 9, 11) and exits with the sum \
+of the result, 197."""
+notes = """
+`mat_vec` grows its result with `std::array::push`, starting from `[]` \
+annotated `Array[Int]`, because nothing else gives an empty literal its \
+type; `vec_mat` instead adds into a `filled` array column by column. A \
+`Some { value }` arm in `entry` lends the array, so `value[i]` reads it \
+without a copy."""
+run_exit = 197
+tier = "executable"
+difficulty = 2

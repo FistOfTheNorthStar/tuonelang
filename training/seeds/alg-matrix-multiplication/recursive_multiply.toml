@@ -1,0 +1,21 @@
+task = """
+Implement matrix multiplication recursively, with no loops: one \
+recursion walks `k` along a dot product and another walks the cells of \
+the result in row-major order. Matrices are row-major `Array[Int]` and \
+the dimensions travel in `struct Shape { n: Int, m: Int, p: Int }` (an \
+n x m times m x p product). Write \
+`dot_from(in a: Array[Int], in b: Array[Int], in s: Shape, take i: Int, take j: Int, take k: Int) -> Int` \
+(the sum of the terms from `k` on), \
+`fill_from(in a: Array[Int], in b: Array[Int], in s: Shape, mut out: Array[Int], take cell: Int) -> ()` \
+(writes cells `cell..n*p` of `out`) and \
+`rec_multiply(in a: Array[Int], in b: Array[Int], in s: Shape) -> Option[Array[Int]]`, \
+`None` when a dimension is negative or a length does not match. For \
+the specs write `yields(in got: Option[Array[Int]], in want: Array[Int]) -> Bool` \
+and `refused(in got: Option[Array[Int]]) -> Bool`."""
+notes = """
+`fill_from` takes the output `mut` and passes the same borrow down to \
+its own recursive call, so one array is filled in place through the \
+whole recursion instead of being rebuilt at every level. A function \
+returning `()` ends early with a bare `return;`."""
+tier = "executable"
+difficulty = 3

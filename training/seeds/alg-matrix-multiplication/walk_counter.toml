@@ -1,0 +1,30 @@
+task = """
+Write a complete program that counts walks in a directed graph with \
+matrix multiplication and checks the answer against brute force. The \
+matrix is `struct Mat { rows: Int, cols: Int, at: Array[Int] }`, \
+row-major. Write \
+`build_adjacency(in from: Array[Int], in to: Array[Int], take n: Int) -> Mat` \
+(edge counts; edges out of range or past the shorter list ignored), \
+`mat_mul(in a: Mat, in b: Mat) -> Option[Mat]` (the O(n^3) triple loop, \
+`None` when `a.cols != b.rows`), `identity(take n: Int) -> Mat`, \
+`mat_pow(in a: Mat, take k: Int) -> Option[Mat]` by k successive \
+multiplications (`None` for a non-square `a` or negative `k`), \
+`count_walks(in adj: Mat, take u: Int, take v: Int, take len: Int) -> Int` \
+by recursion over the first edge, \
+`mismatches(in adj: Mat, in power: Mat, take k: Int) -> Int` (entries \
+of `power` that disagree with `count_walks`, -1 on a shape mismatch), \
+`total(in m: Mat) -> Int`, \
+`entry_or(in p: Option[Mat], take i: Int, take j: Int, take missing: Int) -> Int` \
+and `sample() -> Mat`, the graph 0->1, 0->2, 1->2, 1->3, 2->0, 2->3, \
+3->0. `main` exits with the number of five-edge walks in it (64) plus \
+100 once a non-square power is refused, 164, or with 255 if the two \
+counts disagree."""
+notes = """
+`main` binds the result of a `match` with `let code = match ...;` and \
+leaves the function from inside an arm with `return 255;`, so the \
+failure paths need no flag variable. In `mat_pow` the loop reassigns \
+the owned `power` from each product: the old matrix is dropped as the \
+new one moves in, with no copy."""
+run_exit = 164
+tier = "executable"
+difficulty = 5

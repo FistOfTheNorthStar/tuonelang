@@ -1,0 +1,161 @@
+module app;
+
+/// An `r` x `c` integer matrix, row-major: entry (`i`, `j`) is
+/// `v[i * c + j]`.
+struct Mat {
+    r: Int,
+    c: Int,
+    v: Array[Int],
+}
+
+/// Entry (`i`, `j`) of `m`.
+fn at(in m: Mat, take i: Int, take j: Int) -> Int {
+    m.v[i * m.c + j]
+}
+
+/// The `n` x `n` identity matrix: ones on the diagonal, zeros elsewhere.
+/// A non-positive `n` gives the empty 0 x 0 matrix.
+fn identity(take n: Int) -> Mat {
+    if n <= 0 {
+        return Mat { r: 0, c: 0, v: [] };
+    }
+    var v = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n {
+        v[i * n + i] = 1;
+        i = i + 1;
+    }
+    Mat { r: n, c: n, v }
+}
+
+/// The transpose of `m`, a `m.c` x `m.r` matrix whose entry (`j`, `i`) is
+/// entry (`i`, `j`) of `m`. Time O(r * c).
+fn transpose(in m: Mat) -> Mat {
+    var v = std::array::filled(m.r * m.c, 0);
+    var i = 0;
+    while i < m.r {
+        var j = 0;
+        while j < m.c {
+            v[j * m.r + i] = at(m, i, j);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Mat { r: m.c, c: m.r, v }
+}
+
+/// The entrywise sum `a + b`, or `None` when the two shapes differ.
+/// Time O(r * c). Loop invariant: the first `k` entries of `v` are the
+/// sums of the first `k` entries of `a` and `b`.
+fn add(in a: Mat, in b: Mat) -> Option[Mat] {
+    if a.r != b.r || a.c != b.c {
+        return None;
+    }
+    var v = std::array::filled(a.r * a.c, 0);
+    var k = 0;
+    while k < a.r * a.c {
+        v[k] = a.v[k] + b.v[k];
+        k = k + 1;
+    }
+    Some { value: Mat { r: a.r, c: a.c, v } }
+}
+
+/// `m` with every entry multiplied by `k`.
+fn scale(in m: Mat, take k: Int) -> Mat {
+    var v = std::array::filled(m.r * m.c, 0);
+    var i = 0;
+    while i < m.r * m.c {
+        v[i] = m.v[i] * k;
+        i = i + 1;
+    }
+    Mat { r: m.r, c: m.c, v }
+}
+
+/// Entry (`i`, `j`) of a sum that exists, or `missing` for `None`.
+fn sum_at(in s: Option[Mat], take i: Int, take j: Int, take missing: Int) -> Int {
+    match s {
+        Some { value } => at(value, i, j),
+        None => missing,
+    }
+}
+
+spec identity {
+    when let three = identity(3);
+    then three.r == 3;
+    then three.c == 3;
+    then at(three, 0, 0) + at(three, 1, 1) + at(three, 2, 2) == 3;
+    then at(three, 0, 2) == 0;
+    then at(three, 2, 1) == 0;
+    then identity(1).v[0] == 1;
+    then identity(0).r == 0;
+    then std::array::len(identity(0 - 2).v) == 0;
+}
+
+spec transpose {
+    when let m = Mat { r: 2, c: 3, v: [1, 2, 3, 4, 5, 6] };
+    when let t = transpose(m);
+    then t.r == 3;
+    then t.c == 2;
+    then at(t, 0, 0) == 1;
+    then at(t, 0, 1) == 4;
+    then at(t, 1, 0) == 2;
+    then at(t, 1, 1) == 5;
+    then at(t, 2, 0) == 3;
+    then at(t, 2, 1) == 6;
+    then at(transpose(t), 1, 2) == 6;
+    then at(transpose(identity(2)), 0, 1) == 0;
+    then std::array::len(transpose(Mat { r: 0, c: 4, v: [] }).v) == 0;
+}
+
+spec add {
+    when let a = Mat { r: 2, c: 3, v: [1, 2, 3, 4, 5, 6] };
+    when let b = Mat { r: 2, c: 3, v: [10, 0 - 2, 0, 1, 1, 1] };
+    when let s = add(a, b);
+    then sum_at(s, 0, 0, 0) == 11;
+    then sum_at(s, 0, 1, 0) == 0;
+    then sum_at(s, 1, 2, 0) == 7;
+    then sum_at(add(a, Mat { r: 2, c: 3, v: [0, 0, 0, 0, 0, 0] }), 1, 1, 0) == 5;
+    then sum_at(add(a, transpose(a)), 0, 0, 0 - 1) == 0 - 1;
+    then sum_at(add(a, Mat { r: 3, c: 2, v: [1, 1, 1, 1, 1, 1] }), 0, 0, 0 - 1) == 0 - 1;
+}
+
+spec scale {
+    when let m = Mat { r: 3, c: 2, v: [1, 0 - 2, 3, 0, 5, 7] };
+    when let s = scale(m, 3);
+    then at(s, 0, 1) == 0 - 6;
+    then at(s, 2, 1) == 21;
+    then s.r == 3;
+    then at(scale(m, 0), 2, 0) == 0;
+    then at(scale(m, 0 - 1), 0, 0) == 0 - 1;
+}
+
+spec at {
+    when let m = Mat { r: 2, c: 3, v: [1, 2, 3, 4, 5, 6] };
+    then at(m, 0, 2) == 3;
+    then at(m, 1, 0) == 4;
+    then at(m, 1, 2) == 6;
+}
+
+spec sum_at {
+    then sum_at(Some { value: Mat { r: 1, c: 2, v: [4, 9] } }, 0, 1, 0) == 9;
+    then sum_at(None, 0, 0, 42) == 42;
+}
+
+/// Exits with the sum of the entries of transpose(A) + 2B, for A the 2x3
+/// matrix 1..6 and B the 3x2 matrix 7..12: 135.
+fn main() -> Int {
+    let a = Mat { r: 2, c: 3, v: [1, 2, 3, 4, 5, 6] };
+    let b = Mat { r: 3, c: 2, v: [7, 8, 9, 10, 11, 12] };
+    let s = add(transpose(a), scale(b, 2));
+    var total = 0;
+    var i = 0;
+    while i < 3 {
+        var j = 0;
+        while j < 2 {
+            total = total + sum_at(s, i, j, 0);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    total
+}

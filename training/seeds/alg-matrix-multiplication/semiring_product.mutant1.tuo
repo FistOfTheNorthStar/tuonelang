@@ -1,0 +1,135 @@
+module app;
+
+/// Stands for "no path" in the min-plus semiring; any sum reaching it
+/// stays at it.
+const INF: Int = 1000000000;
+
+/// Ordinary addition, the `plus` of the counting semiring.
+fn add(take x: Int, take y: Int) -> Int {
+    x + y
+}
+
+/// Ordinary multiplication, the `times` of the counting semiring.
+fn mul(take x: Int, take y: Int) -> Int {
+    x * y
+}
+
+/// The smaller of `x` and `y`, the `plus` of the min-plus semiring.
+fn least(take x: Int, take y: Int) -> Int {
+    if x < y {
+        x
+    } else {
+        y
+    }
+}
+
+/// `x + y` saturated at `INF`, the `times` of the min-plus semiring.
+fn extend(take x: Int, take y: Int) -> Int {
+    if x >= INF || y >= INF {
+        return INF;
+    }
+    std::core::min(x + y, INF)
+}
+
+/// The matrix product of the row-major `a` (`n` x `m`) and `b` (`m` x `p`)
+/// over the semiring given by `zero`, `plus` and `times`: cell (`i`, `j`)
+/// is `zero` combined by `plus` with `times(a[i][k], b[k][j])` for every
+/// `k`. Returns an empty array when a dimension is negative or a length
+/// does not match. Time O(n * m * p) calls of each operation. Loop
+/// invariant: `acc` combines the first `k` terms of cell (`i`, `j`).
+fn semiring_product(in a: Array[Int], in b: Array[Int], take n: Int, take m: Int, take p: Int, take zero: Int, take plus: fn(take Int, take Int) -> Int, take times: fn(take Int, take Int) -> Int) -> Array[Int] {
+    if n < 0 || m < 0 || p < 0 || std::array::len(a) != n * m || std::array::len(b) != m * p {
+        return std::array::empty();
+    }
+    var out = std::array::filled(n * p, zero);
+    var i = 0;
+    while i < n {
+        var j = 0;
+        while j < p {
+            var acc = zero;
+            var k = 0;
+            while k < m {
+                acc = times(acc, plus(a[i * m + k], b[k * p + j]));
+                k = k + 1;
+            }
+            out[i * p + j] = acc;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// Whether two flat arrays agree in length and every cell.
+fn same(in x: Array[Int], in y: Array[Int]) -> Bool {
+    if std::array::len(x) != std::array::len(y) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(x) {
+        if x[i] != y[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec semiring_product {
+    when let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when let b: Array[Int] = [7, 8, 9, 10, 11, 12];
+    then same(semiring_product(a, b, 2, 3, 2, 0, add, mul), [58, 64, 139, 154]);
+    then same(semiring_product(b, a, 3, 2, 3, 0, add, mul), [39, 54, 69, 49, 68, 87, 59, 82, 105]);
+    then same(semiring_product(a, b, 2, 3, 2, INF, least, extend), [8, 9, 11, 12]);
+    then same(semiring_product([0, 4, INF, 0], [0, 4, INF, 0], 2, 2, 2, INF, least, extend), [0, 4, INF, 0]);
+}
+
+spec "semiring_product with identities and bad shapes" {
+    when let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    then same(semiring_product([1, 0, 0, 1], a, 2, 2, 3, 0, add, mul), a);
+    then same(semiring_product(a, [1, 0, 0, 0, 1, 0, 0, 0, 1], 2, 3, 3, 0, add, mul), a);
+    then same(semiring_product([0, INF, INF, 0], a, 2, 2, 3, INF, least, extend), a);
+    then same(semiring_product(a, [0, INF, INF, INF, 0, INF, INF, INF, 0], 2, 3, 3, INF, least, extend), a);
+    then std::array::len(semiring_product(a, a, 2, 3, 3, 0, add, mul)) == 0;
+    then std::array::len(semiring_product(a, a, 0 - 2, 0 - 3, 1, 0, add, mul)) == 0;
+    then same(semiring_product([], [], 1, 0, 2, INF, least, extend), [INF, INF]);
+}
+
+spec add {
+    then add(2, 3) == 5;
+    then add(0 - 2, 2) == 0;
+}
+
+spec mul {
+    then mul(4, 0 - 3) == 0 - 12;
+    then mul(7, 0) == 0;
+}
+
+spec least {
+    then least(3, 9) == 3;
+    then least(9, 3) == 3;
+    then least(INF, INF) == INF;
+}
+
+spec extend {
+    then extend(3, 4) == 7;
+    then extend(INF, 0) == INF;
+    then extend(2, INF) == INF;
+    then extend(INF - 1, 5) == INF;
+}
+
+spec same {
+    then same([1, 2], [1, 2]);
+    then !same([1, 2], [2, 1]);
+    then !same([1], [1, 1]);
+}
+
+/// Exits with 10 times the shortest 0 -> 3 distance using at most two
+/// edges (10) plus the shortest using at most four (9), in the graph
+/// 0->1 (5), 0->3 (10), 1->2 (3), 2->3 (1): 109.
+fn main() -> Int {
+    let d: Array[Int] = [0, 5, INF, 10, INF, 0, 3, INF, INF, INF, 0, 1, INF, INF, INF, 0];
+    let two = semiring_product(d, d, 4, 4, 4, INF, least, extend);
+    let four = semiring_product(two, two, 4, 4, 4, INF, least, extend);
+    10 * two[3] + four[3]
+}

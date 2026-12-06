@@ -1,0 +1,17 @@
+task = """
+Multiply small square matrices whose size is part of the type, using \
+fixed arrays stored row-major. Write \
+`mul2(in a: [Int; 4], in b: [Int; 4]) -> [Int; 4]`, the 2x2 product \
+written out cell by cell with no loop, and \
+`mul3(in a: [Int; 9], in b: [Int; 9]) -> [Int; 9]`, the 3x3 product by \
+the O(n^3) triple loop of matrix multiplication, cell (r, c) at index \
+`r * 3 + c`. Also write `same3(in a: [Int; 9], in b: [Int; 9]) -> Bool`, \
+true when every cell agrees. The shapes are fixed by the types, so there \
+is no invalid input: a zero matrix gives a zero product."""
+notes = """
+With the size in the type there is no shape to check and nothing to \
+return on a mismatch: `[Int; 4]` times `[Int; 4]` can only be another \
+`[Int; 4]`. The 3x3 result starts as a `var` fixed array literal and is \
+written in place with `out[i] = acc`, which needs no heap at all."""
+tier = "executable"
+difficulty = 1

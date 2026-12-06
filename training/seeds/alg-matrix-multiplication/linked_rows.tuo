@@ -1,0 +1,250 @@
+module app;
+
+/// One row of a matrix kept as a singly linked list of rows.
+struct RowNode {
+    cells: Array[Int],
+    next: Option[Box[RowNode]],
+}
+
+/// The outcome of a product: `fits` is false when the shapes were
+/// refused, and then `rows` is empty.
+struct Product {
+    fits: Bool,
+    rows: Option[Box[RowNode]],
+}
+
+/// The list `rest` with a new first row `cells`.
+fn prepend(take rest: Option[Box[RowNode]], take cells: Array[Int]) -> Option[Box[RowNode]] {
+    Some { value: std::boxed::new(RowNode { cells, next: rest }) }
+}
+
+/// The rows of the row-major flat matrix `flat` with `cols` columns, top
+/// row first. Gives the empty list when `cols` is not positive.
+fn from_flat(in flat: Array[Int], take cols: Int) -> Option[Box[RowNode]] {
+    var list = None;
+    if cols <= 0 {
+        return list;
+    }
+    var r = std::array::len(flat) / cols - 1;
+    while r >= 0 {
+        var row: Array[Int] = [];
+        var c = 0;
+        while c < cols {
+            std::array::push(row, flat[r * cols + c]);
+            c = c + 1;
+        }
+        list = prepend(list, row);
+        r = r - 1;
+    }
+    list
+}
+
+/// Whether `node` and every row after it have exactly `width` cells.
+fn node_width_is(in node: RowNode, take width: Int) -> Bool {
+    std::array::len(node.cells) == width && width_is(node.next, width)
+}
+
+/// Whether every row of `list` has exactly `width` cells (true when
+/// there are no rows).
+fn width_is(in list: Option[Box[RowNode]], take width: Int) -> Bool {
+    match list {
+        Some { value } => node_width_is(std::boxed::get(value), width),
+        None => true,
+    }
+}
+
+/// The row vector `row` times the row-major matrix `b` with `bcols`
+/// columns and one row per entry of `row`.
+fn row_times(in row: Array[Int], in b: Array[Int], take bcols: Int) -> Array[Int] {
+    var out = std::array::filled(bcols, 0);
+    var j = 0;
+    while j < bcols {
+        var k = 0;
+        while k < std::array::len(row) {
+            out[j] = out[j] + row[k] * b[k * bcols + j];
+            k = k + 1;
+        }
+        j = j + 1;
+    }
+    out
+}
+
+/// The product rows for `node` and every row after it.
+fn node_product(in node: RowNode, in b: Array[Int], take bcols: Int) -> Option[Box[RowNode]] {
+    prepend(list_product(node.next, b, bcols), row_times(node.cells, b, bcols))
+}
+
+/// The product rows for every row of `list`, in order.
+fn list_product(in list: Option[Box[RowNode]], in b: Array[Int], take bcols: Int) -> Option[Box[RowNode]] {
+    match list {
+        Some { value } => node_product(std::boxed::get(value), b, bcols),
+        None => None,
+    }
+}
+
+/// Matrix multiplication with the left factor held as a linked list of
+/// rows: row `i` of the result is row `i` of `a` times the row-major
+/// `brows` x `bcols` matrix `b`. Refused (`fits` false) when a dimension
+/// is negative, `b` is not `brows * bcols` cells, or some row of `a` is
+/// not `brows` wide. Time O(n * m * p) for n rows. Invariant: the list
+/// built so far holds, in order, the products of the rows of `a` after
+/// the current one.
+fn multiply_linked(in a: Option[Box[RowNode]], in b: Array[Int], take brows: Int, take bcols: Int) -> Product {
+    if brows < 0 || bcols < 0 || std::array::len(b) != brows * bcols || !width_is(a, brows) {
+        return Product { fits: false, rows: None };
+    }
+    Product { fits: true, rows: list_product(a, b, bcols) }
+}
+
+/// The number of rows in `node` and after it.
+fn node_count(in node: RowNode) -> Int {
+    1 + count_rows(node.next)
+}
+
+/// The number of rows in `list`.
+fn count_rows(in list: Option[Box[RowNode]]) -> Int {
+    match list {
+        Some { value } => node_count(std::boxed::get(value)),
+        None => 0,
+    }
+}
+
+/// Cell `c` of the row `r` steps below `node`, or -1 when there is no
+/// such row or cell.
+fn node_entry(in node: RowNode, take r: Int, take c: Int) -> Int {
+    if r > 0 {
+        return entry(node.next, r - 1, c);
+    }
+    if c < 0 || c >= std::array::len(node.cells) {
+        return 0 - 1;
+    }
+    node.cells[c]
+}
+
+/// Cell (`r`, `c`) of `list`, or -1 when there is none.
+fn entry(in list: Option[Box[RowNode]], take r: Int, take c: Int) -> Int {
+    match list {
+        Some { value } => node_entry(std::boxed::get(value), r, c),
+        None => 0 - 1,
+    }
+}
+
+spec multiply_linked {
+    when let a = from_flat([1, 2, 3, 4, 5, 6], 3);
+    when let p = multiply_linked(a, [7, 8, 9, 10, 11, 12], 3, 2);
+    then p.fits;
+    then count_rows(p.rows) == 2;
+    then entry(p.rows, 0, 0) == 58;
+    then entry(p.rows, 0, 1) == 64;
+    then entry(p.rows, 1, 0) == 139;
+    then entry(p.rows, 1, 1) == 154;
+    then entry(p.rows, 1, 2) == 0 - 1;
+    when let q = multiply_linked(from_flat([7, 8, 9, 10, 11, 12], 2), [1, 2, 3, 4, 5, 6], 2, 3);
+    then count_rows(q.rows) == 3;
+    then entry(q.rows, 0, 0) == 39;
+    then entry(q.rows, 1, 2) == 87;
+    then entry(q.rows, 2, 1) == 82;
+}
+
+spec "multiply_linked with the identity and on bad shapes" {
+    when let a = from_flat([1, 2, 3, 4, 5, 6], 3);
+    when let right = multiply_linked(a, [1, 0, 0, 0, 1, 0, 0, 0, 1], 3, 3);
+    then entry(right.rows, 0, 1) == 2 && entry(right.rows, 1, 0) == 4 && entry(right.rows, 1, 2) == 6;
+    when let left = multiply_linked(from_flat([1, 0, 0, 1], 2), [1, 2, 3, 4, 5, 6], 2, 3);
+    then entry(left.rows, 0, 2) == 3 && entry(left.rows, 1, 0) == 4 && entry(left.rows, 1, 1) == 5;
+    when let bad = multiply_linked(a, [1, 2, 3, 4], 2, 2);
+    then !bad.fits;
+    then count_rows(bad.rows) == 0;
+    then !multiply_linked(a, [1, 2, 3], 3, 2).fits;
+    then !multiply_linked(a, [], 0 - 3, 0).fits;
+    when let none = multiply_linked(None, [1, 2], 1, 2);
+    then none.fits;
+    then count_rows(none.rows) == 0;
+}
+
+spec from_flat {
+    when let rows = from_flat([1, 2, 3, 4, 5, 6], 2);
+    then count_rows(rows) == 3;
+    then entry(rows, 0, 1) == 2;
+    then entry(rows, 2, 0) == 5;
+    then entry(rows, 3, 0) == 0 - 1;
+    then count_rows(from_flat([1, 2], 0)) == 0;
+}
+
+spec width_is {
+    then width_is(from_flat([1, 2, 3, 4, 5, 6], 3), 3);
+    then !width_is(from_flat([1, 2, 3, 4, 5, 6], 3), 2);
+    then width_is(None, 7);
+    then !width_is(prepend(from_flat([1, 2], 2), [1, 2, 3]), 2);
+}
+
+spec row_times {
+    when let r = row_times([1, 2, 3], [7, 8, 9, 10, 11, 12], 2);
+    then r[0] == 58;
+    then r[1] == 64;
+    then std::array::len(row_times([], [], 3)) == 3;
+}
+
+spec count_rows {
+    then count_rows(None) == 0;
+    then count_rows(prepend(None, [1])) == 1;
+    then count_rows(from_flat([1, 2, 3, 4], 1)) == 4;
+}
+
+spec node_count {
+    then node_count(RowNode { cells: [1], next: from_flat([2, 3], 1) }) == 3;
+    then node_count(RowNode { cells: [], next: None }) == 1;
+}
+
+spec prepend {
+    when let list = prepend(from_flat([3, 4], 2), [1, 2]);
+    then count_rows(list) == 2;
+    then entry(list, 0, 0) == 1;
+    then entry(list, 1, 1) == 4;
+}
+
+spec entry {
+    then entry(prepend(None, [4, 5]), 0, 1) == 5;
+    then entry(prepend(None, [4, 5]), 0, 2) == 0 - 1;
+    then entry(None, 0, 0) == 0 - 1;
+}
+
+spec node_entry {
+    when let node = RowNode { cells: [1, 2], next: from_flat([3, 4], 2) };
+    then node_entry(node, 0, 1) == 2;
+    then node_entry(node, 1, 0) == 3;
+    then node_entry(node, 2, 0) == 0 - 1;
+    then node_entry(node, 0, 0 - 1) == 0 - 1;
+}
+
+spec node_width_is {
+    then node_width_is(RowNode { cells: [1, 2], next: from_flat([3, 4], 2) }, 2);
+    then !node_width_is(RowNode { cells: [1], next: from_flat([3, 4], 2) }, 2);
+}
+
+spec list_product {
+    when let p = list_product(from_flat([1, 2, 3, 4], 2), [1, 1, 0, 1], 2);
+    then entry(p, 0, 0) == 1;
+    then entry(p, 0, 1) == 3;
+    then entry(p, 1, 0) == 3;
+    then entry(p, 1, 1) == 7;
+    then count_rows(list_product(None, [1], 1)) == 0;
+}
+
+spec node_product {
+    when let p = node_product(RowNode { cells: [2, 0 - 1], next: None }, [1, 2, 3, 4], 2);
+    then count_rows(p) == 1;
+    then entry(p, 0, 0) == 0 - 1;
+    then entry(p, 0, 1) == 0;
+}
+
+/// Exits with the sum of the cells of [[2, 0, 1], [1, 3, 2]] times
+/// [[1, 2], [0, 1], [4, 0]], which is [[6, 4], [9, 5]]: 24.
+fn main() -> Int {
+    let a = from_flat([2, 0, 1, 1, 3, 2], 3);
+    let p = multiply_linked(a, [1, 2, 0, 1, 4, 0], 3, 2);
+    if !p.fits {
+        return 0;
+    }
+    entry(p.rows, 0, 0) + entry(p.rows, 0, 1) + entry(p.rows, 1, 0) + entry(p.rows, 1, 1)
+}

@@ -1,0 +1,23 @@
+task = """
+Use the Boolean matrix product, where AND takes the place of \
+multiplication and OR the place of addition, to find which vertices of \
+a directed graph reach which others in exactly two steps. Matrices are \
+row-major `Array[Bool]`. Write \
+`bool_multiply(in a: Array[Bool], in b: Array[Bool], take rows: Int, take inner: Int, take cols: Int) -> Option[Array[Bool]]` \
+(`None` for a negative dimension or a length that does not match), \
+`two_step(in adj: Array[Bool], take n: Int) -> Array[Bool]`, the square \
+of an n x n adjacency matrix (empty when `adj` is not n * n), \
+`count_true(in m: Array[Bool]) -> Int`, and for the specs \
+`bit(in p: Option[Array[Bool]], take i: Int) -> Bool` (false for `None`) \
+and `cells(in p: Option[Array[Bool]]) -> Int` (-1 for `None`). `main` \
+takes the graph 0->1, 1->2, 1->3, 2->3, 3->0 and exits with 10 times \
+the number of two-step pairs plus the number of pairs joined in one or \
+two steps, 70."""
+notes = """
+`&&` binds tighter than `||`, so `hit || a[..] && b[..]` needs no \
+parentheses, and both short-circuit, so once `hit` is true the rest of \
+the row is never read. `std::array::filled(rows * cols, false)` gives \
+the result its `Bool` element type from the fill value alone."""
+run_exit = 70
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,20 @@
+task = """
+Implement matrix multiplication with the i-k-j loop order, the \
+cache-friendly rearrangement of the triple loop: hoist `a[i][k]` out of \
+the innermost loop and add `a[i][k] * b[k][j]` into row `i` of the \
+result for every `j`. Matrices are bare row-major `Array[Int]` values \
+whose dimensions are passed alongside. Write \
+`shapes_fit(in a: Array[Int], in b: Array[Int], take rows: Int, take inner: Int, take cols: Int) -> Bool`, \
+`multiply_ikj(in a: Array[Int], in b: Array[Int], take rows: Int, take inner: Int, take cols: Int) -> Array[Int]`, \
+which returns the rows x cols product, or an empty array when a \
+dimension is negative or `a` and `b` do not hold `rows * inner` and \
+`inner * cols` cells, and `equals(in x: Array[Int], in y: Array[Int]) -> Bool` \
+comparing two arrays cell by cell."""
+notes = """
+Without a struct the shape travels as three `take Int` parameters, so \
+`shapes_fit` checks them against the arrays' real lengths before any \
+indexing: a wrong dimension then gives an empty result rather than an \
+index-out-of-bounds trap. The accumulator is the output cell itself, \
+which `std::array::filled` has already zeroed."""
+tier = "executable"
+difficulty = 2

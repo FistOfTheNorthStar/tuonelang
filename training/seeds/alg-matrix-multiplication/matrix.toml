@@ -1,0 +1,25 @@
+task = """
+Implement matrix multiplication with the O(n^3) triple loop over a \
+row-major matrix `struct Matrix { rows: Int, cols: Int, cells: Array[Int] }`, \
+whose cell in row `r` and column `c` is `cells[r * cols + c]`. Write \
+`get(in m: Matrix, take r: Int, take c: Int) -> Int`, \
+`set(mut m: Matrix, take r: Int, take c: Int, take value: Int) -> ()` and \
+`multiply(in a: Matrix, in b: Matrix) -> Option[Matrix]`, which returns \
+`None` when `a.cols != b.rows` and otherwise the `a.rows` x `b.cols` \
+product (a matrix with zero rows gives an empty product with zero rows). \
+For the specs also write \
+`cell_or(in product: Option[Matrix], take r: Int, take c: Int, take fallback: Int) -> Int`, \
+`rows_of(in product: Option[Matrix]) -> Int` and \
+`cols_of(in product: Option[Matrix]) -> Int`, the last two giving -1 for \
+`None`. `main` multiplies [[1, 2, 3], [4, 5, 6]] by [[7, 8], [9, 10], \
+[11, 12]] and exits with the bottom-right cell, 154."""
+notes = """
+Arrays do not nest, so the matrix is one `Array[Int]` with its shape in \
+two `Int` fields, and every access goes through `get` and `set`, the only \
+place the `r * cols + c` arithmetic is written. `set` takes the matrix \
+`mut`, so `multiply` fills its own `var out` in place and moves it into \
+`Some { value: out }` at the end; a spec cannot compare a `Matrix`, so it \
+reads cells back through `cell_or`."""
+run_exit = 154
+tier = "executable"
+difficulty = 2
