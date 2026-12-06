@@ -130,13 +130,6 @@ fn multiply_text(in a: Str, in b: Str) -> String {
     render(kmul(x, y))
 }
 
-/// The bignum library's decimal product, used by the specs as the oracle.
-fn oracle(in a: Str, in b: Str) -> String {
-    let x = std::bignum::num_or_zero(std::bignum::from_decimal(a));
-    let y = std::bignum::num_or_zero(std::bignum::from_decimal(b));
-    std::bignum::to_decimal(std::bignum::mul(x, y))
-}
-
 spec multiply_text {
     then std::string::as_str(multiply_text("1234", "5678")) == "7006652";
     then std::string::as_str(multiply_text("99", "99")) == "9801";
@@ -155,8 +148,14 @@ spec "multiply_text at the boundaries" {
 }
 
 spec "multiply_text agrees with std::bignum on unequal lengths" {
-    then std::string::as_str(multiply_text("314159265358979323846264338327950288", "2718281828")) == std::string::as_str(oracle("314159265358979323846264338327950288", "2718281828"));
-    then std::string::as_str(multiply_text("7", "99999999999999999999999")) == std::string::as_str(oracle("7", "99999999999999999999999"));
+    when let x = std::bignum::num_or_zero(std::bignum::from_decimal("314159265358979323846264338327950288"));
+    when let y = std::bignum::num_or_zero(std::bignum::from_decimal("2718281828"));
+    when let expected = std::bignum::to_decimal(std::bignum::mul(x, y));
+    then std::string::as_str(multiply_text("314159265358979323846264338327950288", "2718281828")) == std::string::as_str(expected);
+    when let seven = std::bignum::from_int(7);
+    when let nines = std::bignum::num_or_zero(std::bignum::from_decimal("99999999999999999999999"));
+    when let small = std::bignum::to_decimal(std::bignum::mul(seven, nines));
+    then std::string::as_str(multiply_text("7", "99999999999999999999999")) == std::string::as_str(small);
     then std::string::as_str(multiply_text("99999999999999999999", "99999999999999999999")) == "9999999999999999999800000000000000000001";
 }
 
@@ -210,11 +209,6 @@ spec kmul {
     then std::string::as_str(render(kmul([4, 3, 2, 1], [8, 7, 6, 5]))) == "7006652";
     then std::array::len(kmul([], [3])) == 0;
     then std::string::as_str(render(kmul([9], [9]))) == "81";
-}
-
-spec oracle {
-    then std::string::as_str(oracle("12", "12")) == "144";
-    then std::string::as_str(oracle("0", "12")) == "0";
 }
 
 /// Prints the square of the 20-digit number of all nines and exits with

@@ -8,12 +8,11 @@ zeros stripped, zero is `[0]`), `render(in d: Array[Int]) -> String` \
 `window(in a: Array[Int], take from: Int, take to: Int) -> Array[Int]`, \
 `fold_in(mut acc: Array[Int], in x: Array[Int], take at: Int, take sign: Int) -> ()` \
 (add or subtract a shifted number into a digit accumulator, carrying), \
-`kmul(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`kmul(in a: Array[Int], in b: Array[Int]) -> Array[Int]` and \
 `multiply_text(in a: Str, in b: Str) -> String` (the empty string when \
-either input is not a decimal number) and \
-`oracle(in a: Str, in b: Str) -> String`, which wraps `std::bignum` for \
-the specs. `main` prints the square of the 20-digit number of all nines \
-and exits with the length of the text, 40."""
+either input is not a decimal number). Use `std::bignum::mul` only \
+inside a spec, as the oracle. `main` prints the square of the 20-digit \
+number of all nines and exits with the length of the text, 40."""
 notes = """
 A failed parse leaves the function early from inside a `match` arm: \
 `None => return std::string::empty()` has the type of any arm, so the \
