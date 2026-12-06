@@ -1,0 +1,19 @@
+task = """
+Write cocktail shaker sort, the bidirectional bubble sort, as a complete \
+program. `forward_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Bool` \
+bubbles the largest element of `xs[lo..=hi]` up to `hi`, and \
+`backward_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Bool` \
+sinks the smallest down to `lo`; each reports whether it swapped. \
+`shaker_sort(mut xs: Array[Int]) -> ()` alternates them, shrinking `hi` \
+after each upward pass and raising `lo` after each downward one, and stops \
+at the first pass that swaps nothing. Empty and single-element arrays are \
+returned unchanged. `main` sorts [3, -1, 9, 4, 4, 0] and exits with 10 \
+times the largest element plus the fourth, 94."""
+notes = """
+`while j > lo` with `j = j - 1` is how a loop counts down: there is no \
+reverse range. Because `hi` starts at `len - 1`, an empty array gives \
+`hi` = -1 and the `lo < hi` guard skips the loop, so the passes never \
+index out of range."""
+run_exit = 94
+tier = "executable"
+difficulty = 3

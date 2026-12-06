@@ -1,0 +1,100 @@
+module app;
+
+/// How many pairs of positions `i < j` hold `xs[i] > xs[j]`, counted
+/// directly over every pair. Equal elements are not an inversion.
+fn inversion_count(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    var total = 0;
+    var i = 0;
+    while i < n {
+        let here = std::array::get(xs, i);
+        var j = i + 1;
+        while j < n {
+            if here > std::array::get(xs, j) {
+                total = total + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    total
+}
+
+/// Sorts `xs` ascending with early-exit bubble sort and returns the number
+/// of swaps it made. Each adjacent swap of a strictly larger left element
+/// removes exactly one inversion and creates none, so the result always
+/// equals `inversion_count` of the input. Time O(n^2). Loop invariant:
+/// `swaps` plus the inversions still in `xs` equals the input's
+/// inversions.
+fn count_swaps(mut xs: Array[Int]) -> Int {
+    var swaps = 0;
+    var top = std::array::len(xs) - 1;
+    var dirty = true;
+    while dirty && top > 0 {
+        dirty = false;
+        var j = 0;
+        while j < top {
+            let a = std::array::get(xs, j);
+            let b = std::array::get(xs, j + 1);
+            if a > b {
+                std::array::set(xs, j, b);
+                std::array::set(xs, j + 1, a);
+                swaps = swaps + 1;
+                dirty = true;
+            }
+            j = j + 1;
+        }
+        top = top - 1;
+    }
+    swaps
+}
+
+spec count_swaps {
+    when var three: Array[Int] = [3, 1, 2];
+    when let three_swaps = count_swaps(three);
+    then three_swaps == 2;
+    then three[0] == 1;
+    then three[1] == 2;
+    then three[2] == 3;
+    when var mixed: Array[Int] = [4, 1, 3, 2];
+    when let mixed_swaps = count_swaps(mixed);
+    then mixed_swaps == 4;
+    then mixed[0] == 1;
+    then mixed[3] == 4;
+    when var wide: Array[Int] = [8, 0 - 3, 5, 5, 0, 12, 0 - 3, 1];
+    when let wide_swaps = count_swaps(wide);
+    then wide_swaps == 15;
+    then wide[0] == 0 - 3;
+    then wide[1] == 0 - 3;
+    then wide[7] == 12;
+}
+
+spec "count_swaps on boundary inputs" {
+    when var empty: Array[Int] = [];
+    when let empty_swaps = count_swaps(empty);
+    then empty_swaps == 0;
+    when var one: Array[Int] = [5];
+    when let one_swaps = count_swaps(one);
+    then one_swaps == 0;
+    when var sorted: Array[Int] = [1, 2, 3, 4];
+    when let sorted_swaps = count_swaps(sorted);
+    then sorted_swaps == 0;
+    when var reversed: Array[Int] = [5, 4, 3, 2, 1];
+    when let reversed_swaps = count_swaps(reversed);
+    then reversed_swaps == 10;
+    then reversed[0] == 1;
+    then reversed[4] == 5;
+    when var equal: Array[Int] = [2, 2, 1, 2];
+    when let equal_swaps = count_swaps(equal);
+    then equal_swaps == 2;
+    then equal[0] == 1;
+    then equal[3] == 2;
+}
+
+spec inversion_count {
+    then inversion_count([]) == 0;
+    then inversion_count([1, 2, 3]) == 0;
+    then inversion_count([3, 1, 2]) == 2;
+    then inversion_count([5, 4, 3, 2, 1]) == 10;
+    then inversion_count([2, 2, 2]) == 0;
+}

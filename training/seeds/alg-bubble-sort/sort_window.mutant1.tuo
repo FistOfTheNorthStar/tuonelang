@@ -1,0 +1,105 @@
+module app;
+
+/// Whether `lo..hi` is a usable half-open window into an array of `len`
+/// elements: `0 <= lo <= hi <= len`.
+fn valid_window(take len: Int, take lo: Int, take hi: Int) -> Bool {
+    0 <= lo && hi <= len
+}
+
+/// Sorts only the window `xs[lo..hi]` ascending with early-exit bubble
+/// sort, leaving every element outside it where it was, and returns
+/// `Some` with the number of swaps made. Hardened: a window that does not
+/// fit the array (`lo` negative, `lo > hi`, or `hi` past the end) returns
+/// `None` and touches nothing, where an unchecked index would trap. Time
+/// O(w^2) for a window of `w` elements. Loop invariant: after each pass the
+/// top of the shrinking window holds the window's largest remaining
+/// element.
+fn sort_window(mut xs: Array[Int], take lo: Int, take hi: Int) -> Option[Int] {
+    if !valid_window(std::array::len(xs), lo, hi) {
+        return None;
+    }
+    var swaps = 0;
+    var top = hi - 1;
+    var again = true;
+    while again && top > lo {
+        again = false;
+        var j = lo;
+        while j < top {
+            if xs[j] > xs[j + 1] {
+                let was = xs[j];
+                xs[j] = xs[j + 1];
+                xs[j + 1] = was;
+                swaps = swaps + 1;
+                again = true;
+            }
+            j = j + 1;
+        }
+        top = top - 1;
+    }
+    Some { value: swaps }
+}
+
+spec sort_window {
+    when var xs: Array[Int] = [9, 5, 3, 4, 1, 0];
+    when let swaps = sort_window(xs, 1, 5);
+    then std::core::unwrap_or(swaps, 0 - 1) == 5;
+    then xs[0] == 9;
+    then xs[1] == 1;
+    then xs[2] == 3;
+    then xs[3] == 4;
+    then xs[4] == 5;
+    then xs[5] == 0;
+    when var all: Array[Int] = [3, 1, 2];
+    when let all_swaps = sort_window(all, 0, 3);
+    then std::core::unwrap_or(all_swaps, 0 - 1) == 2;
+    then all[0] == 1;
+    then all[2] == 3;
+}
+
+spec "sort_window on boundary and invalid windows" {
+    when var xs: Array[Int] = [4, 3, 2, 1];
+    when let empty_window = sort_window(xs, 2, 2);
+    then std::core::unwrap_or(empty_window, 0 - 1) == 0;
+    when let one_slot = sort_window(xs, 3, 4);
+    then std::core::unwrap_or(one_slot, 0 - 1) == 0;
+    when let past_end = sort_window(xs, 1, 5);
+    then std::core::is_none(past_end);
+    when let negative = sort_window(xs, 0 - 1, 2);
+    then std::core::is_none(negative);
+    when let crossed = sort_window(xs, 3, 1);
+    then std::core::is_none(crossed);
+    then xs[0] == 4;
+    then xs[3] == 1;
+    when var none: Array[Int] = [];
+    when let nothing = sort_window(none, 0, 0);
+    then std::core::unwrap_or(nothing, 0 - 1) == 0;
+    when var sorted: Array[Int] = [1, 2, 3];
+    when let sorted_swaps = sort_window(sorted, 0, 3);
+    then std::core::unwrap_or(sorted_swaps, 0 - 1) == 0;
+    when var dups: Array[Int] = [2, 1, 2, 1];
+    when let dup_swaps = sort_window(dups, 0, 4);
+    then std::core::unwrap_or(dup_swaps, 0 - 1) == 3;
+    then dups[1] == 1;
+    then dups[2] == 2;
+}
+
+spec valid_window {
+    then valid_window(4, 0, 4);
+    then valid_window(4, 2, 2);
+    then valid_window(0, 0, 0);
+    then valid_window(4, 0, 5) == false;
+    then valid_window(4, 0 - 1, 2) == false;
+    then valid_window(4, 3, 2) == false;
+}
+
+/// Sorts the middle of a list of scores, then tries a window that runs
+/// past the end. Exits with the swaps made, 5, or 0 if the bad window was
+/// accepted.
+fn main() -> Int {
+    var scores: Array[Int] = [9, 5, 3, 4, 1, 0];
+    let swaps = std::core::unwrap_or(sort_window(scores, 1, 5), 0);
+    match sort_window(scores, 4, 7) {
+        Some { value } => 0,
+        None => swaps,
+    }
+}

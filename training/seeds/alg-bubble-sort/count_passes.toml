@@ -1,0 +1,18 @@
+task = """
+Instrument early-exit bubble sort to report how many passes it makes. \
+`count_passes(mut xs: Array[Int]) -> Int` sorts ascending in place, \
+resetting its `swapped` flag at the start of every pass, and returns the \
+pass count: 1 for sorted input of two or more elements, 0 for an empty or \
+single-element array. `predicted_passes(in xs: Array[Int]) -> Int` \
+predicts that count without sorting: the largest number of bigger \
+elements standing before any one element, plus one, capped at n - 1. \
+`main` sorts [4, 9, 1, 7, 3, 8, 2, 6] and exits with its pass count, 6, \
+or 0 when the count and the prediction disagree."""
+notes = """
+`loop` with `break` puts both exits of the sort, the exhausted bound and \
+the quiet pass, in plain sight. `std::core::max` and `std::core::min` are \
+called by their full path with no import; the toolchain loads every \
+standard-library module a program names."""
+run_exit = 6
+tier = "executable"
+difficulty = 3

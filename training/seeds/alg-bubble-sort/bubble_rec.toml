@@ -1,0 +1,17 @@
+task = """
+Write bubble sort with no loops at all, only recursion. \
+`sink_pass(mut xs: Array[Int], take j: Int, take last: Int) -> Bool` is \
+one recursive pass over the pairs from `(j, j + 1)` up to the pair ending \
+at `last`, reporting whether it swapped. \
+`bubble_rec(mut xs: Array[Int], take last: Int) -> ()` sorts \
+`xs[0..=last]` ascending: one pass, then a recursive call one slot \
+shorter, stopping early after a pass without swaps. \
+`sort_rec(mut xs: Array[Int]) -> ()` sorts the whole array. An empty or \
+one-element array is left alone (`last` is then -1 or 0)."""
+notes = """
+A `mut` parameter can be lent on again: inside `bubble_rec`, the call \
+`bubble_rec(xs, last - 1)` re-borrows the caller's array for the \
+recursive call. `&&` short-circuits, so `last > 0 && sink_pass(...)` \
+never starts a pass on an empty range."""
+tier = "executable"
+difficulty = 3

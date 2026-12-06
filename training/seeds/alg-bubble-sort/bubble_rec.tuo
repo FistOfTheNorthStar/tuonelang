@@ -1,0 +1,101 @@
+module app;
+
+/// One bubble pass written recursively: compares `xs[j]` with `xs[j + 1]`,
+/// swaps them when out of ascending order, then continues from `j + 1`
+/// until the pair ending at `last`. Returns whether any pair from `j` on
+/// was swapped.
+fn sink_pass(mut xs: Array[Int], take j: Int, take last: Int) -> Bool {
+    if j >= last {
+        return false;
+    }
+    var swapped = false;
+    if xs[j] > xs[j + 1] {
+        let high = xs[j];
+        xs[j] = xs[j + 1];
+        xs[j + 1] = high;
+        swapped = true;
+    }
+    let later = sink_pass(xs, j + 1, last);
+    swapped || later
+}
+
+/// Sorts `xs[0..=last]` ascending by recursive bubble sort: one pass
+/// carries the largest element of the range to `last`, and the rest of the
+/// range is then sorted by the same function one slot shorter. A pass with
+/// no swap ends the recursion early. Time O(n^2) and recursion depth O(n)
+/// for each of the two functions. Invariant: on entry, `xs[last + 1..]`
+/// already holds the largest elements in final order.
+fn bubble_rec(mut xs: Array[Int], take last: Int) -> () {
+    if last > 0 && sink_pass(xs, 0, last) {
+        bubble_rec(xs, last - 1);
+    }
+}
+
+/// Sorts all of `xs` ascending with `bubble_rec`.
+fn sort_rec(mut xs: Array[Int]) -> () {
+    let last = std::array::len(xs) - 1;
+    bubble_rec(xs, last);
+}
+
+spec bubble_rec {
+    when var xs: Array[Int] = [9, 4, 7, 1, 8];
+    when bubble_rec(xs, 4);
+    then xs[0] == 1;
+    then xs[1] == 4;
+    then xs[2] == 7;
+    then xs[3] == 8;
+    then xs[4] == 9;
+    when var head: Array[Int] = [3, 2, 1, 0];
+    when bubble_rec(head, 2);
+    then head[0] == 1;
+    then head[1] == 2;
+    then head[2] == 3;
+    then head[3] == 0;
+}
+
+spec "bubble_rec on boundary inputs" {
+    when var empty: Array[Int] = [];
+    when sort_rec(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [6];
+    when sort_rec(one);
+    then one[0] == 6;
+    when var sorted: Array[Int] = [1, 5, 9];
+    when sort_rec(sorted);
+    then sorted[0] == 1;
+    then sorted[2] == 9;
+    when var reversed: Array[Int] = [5, 4, 3, 2, 1];
+    when sort_rec(reversed);
+    then reversed[0] == 1;
+    then reversed[2] == 3;
+    then reversed[4] == 5;
+    when var dups: Array[Int] = [3, 0 - 1, 3, 0 - 1];
+    when sort_rec(dups);
+    then dups[0] == 0 - 1;
+    then dups[1] == 0 - 1;
+    then dups[2] == 3;
+    then dups[3] == 3;
+}
+
+spec sink_pass {
+    when var xs: Array[Int] = [5, 1, 4, 2];
+    when let moved = sink_pass(xs, 0, 3);
+    then moved;
+    then xs[0] == 1;
+    then xs[1] == 4;
+    then xs[2] == 2;
+    then xs[3] == 5;
+    when var calm: Array[Int] = [1, 2, 3];
+    when let calm_moved = sink_pass(calm, 0, 2);
+    then calm_moved == false;
+}
+
+spec sort_rec {
+    when var xs: Array[Int] = [40, 0 - 10, 25, 0, 25, 7];
+    when sort_rec(xs);
+    then std::collections::is_sorted(xs);
+    then xs[0] == 0 - 10;
+    then xs[1] == 0;
+    then xs[2] == 7;
+    then xs[5] == 40;
+}

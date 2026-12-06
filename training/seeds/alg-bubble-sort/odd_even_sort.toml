@@ -1,0 +1,20 @@
+task = """
+Write odd-even transposition sort over a fixed array of eight integers, \
+with no heap allocation. `transpose_phase(mut xs: [Int; 8], take start: Int) -> Int` \
+compare-exchanges the disjoint adjacent pairs beginning at `start` (0 for \
+an even phase, 1 for an odd phase) and returns how many it swapped. \
+`odd_even_sort(take xs: [Int; 8]) -> [Int; 8]` returns the values in \
+ascending order, alternating even and odd phases until a full round makes \
+no swap. `inversions8(in xs: [Int; 8]) -> Int` counts the out-of-order \
+pairs and serves as the sortedness check (0 means sorted). An already \
+sorted or constant input comes back unchanged. `main` exits with the \
+inversion count of [6, 2, 7, 1, 8, 3, 5, 4] plus 100 once sorting leaves \
+none, 114."""
+notes = """
+A `[Int; 8]` is a `Copy` value: `var out = xs;` makes an independent \
+copy to sort, and `main` can pass `shuffled` to both `inversions8` and \
+`odd_even_sort` without moving it. The length is part of the type, so \
+every loop bound is the literal 8 rather than a call to `len`."""
+run_exit = 114
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,25 @@
+task = """
+Write a complete, self-checking program that runs three members of the \
+bubble sort family on the same generated data and cross-examines them. \
+Write `minstd_next(take state: Int) -> Int` (`state * 48271 % 2147483647`), \
+`random_values(take n: Int, take seed: Int) -> Array[Int]` (`n` values \
+`state % 100`; empty for `n` = 0), `copy_of(in xs: Array[Int]) -> Array[Int]`, \
+`exchange(mut xs: Array[Int], take i: Int) -> Int` (swaps `i` and `i + 1`, \
+returns 1), `bubble_swaps(mut xs: Array[Int]) -> Int` and \
+`shaker_swaps(mut xs: Array[Int]) -> Int` (each sorts ascending and \
+returns its swap count, 0 for an empty array), `comb(mut xs: Array[Int]) -> ()` \
+(gap shrinking by 10/13, floor 1), `same_values(in a: Array[Int], in b: Array[Int]) -> Bool`, \
+`same_counts(in before: Array[Int], in after: Array[Int]) -> Bool` (equal \
+frequency tables) and `checksum(in xs: Array[Int]) -> Int` (sum of \
+`(i + 1) * xs[i]`, modulo 200). `main` sorts `random_values(40, 2026)` \
+three ways and exits with the checksum, 73, or 251 when the swap counts \
+differ, 252 when the results differ, 253 when unsorted, 254 when not a \
+permutation."""
+notes = """
+Each failure gets its own exit byte above any possible checksum, so a \
+native run that goes wrong says which check broke. `std::collections::counts` \
+builds a `Map[Int, Int]`, and `std::map::get` answers an `Option[Int]`, \
+read with `std::core::unwrap_or` so a missing key compares as count 0."""
+run_exit = 73
+tier = "executable"
+difficulty = 5

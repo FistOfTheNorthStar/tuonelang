@@ -1,0 +1,20 @@
+task = """
+Write a hardened bubble sort that sorts one window of an array and \
+returns an `Option` instead of trapping on a bad window. \
+`valid_window(take len: Int, take lo: Int, take hi: Int) -> Bool` holds \
+when `0 <= lo <= hi <= len`. \
+`sort_window(mut xs: Array[Int], take lo: Int, take hi: Int) -> Option[Int]` \
+sorts the half-open window `xs[lo..hi]` ascending with early exit, leaves \
+the rest of the array alone, and returns `Some` with its swap count; for \
+an invalid window it returns `None` and changes nothing. An empty window \
+gives `Some` 0. `main` sorts `[9, 5, 3, 4, 1, 0][1..5]`, then offers the \
+window 4..7, and exits with the swaps, 5, or 0 if that window was \
+accepted."""
+notes = """
+`Option` payloads are named fields: `Some { value: swaps }` builds one, \
+`None` needs no braces, and `match` binds `value` back out. \
+`std::core::unwrap_or` and `std::core::is_none` read an `Option[Int]` \
+inside a spec, where `==` cannot compare the enum itself."""
+run_exit = 5
+tier = "executable"
+difficulty = 3
