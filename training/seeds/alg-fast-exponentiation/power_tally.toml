@@ -1,13 +1,14 @@
 task = """
 Instrument exponentiation by squaring to show how many multiplications \
 it saves over the naive loop. Declare \
-`struct Tally { value: Int, fast: Int, naive: Int }` and write \
-`power_tally(take base: Int, take exponent: Int) -> Tally`, which runs \
-both methods, counts every `*` each evaluates (the squaring loop skips \
-its final unused square) and stores the agreed power in `value`. A \
-negative exponent returns all three fields 0. `saved(in t: Tally) -> Int` \
+`struct Tally { value: Int, fast: Int, naive: Int, agree: Bool }` and \
+write `power_tally(take base: Int, take exponent: Int) -> Tally`, which \
+runs both methods, counts every `*` each evaluates (the squaring loop \
+skips its final unused square), stores the squaring result in `value` \
+and sets `agree` when the naive loop produced the same power. A negative \
+exponent returns `value`, `fast` and `naive` 0 with `agree` true. `saved(in t: Tally) -> Int` \
 is `naive - fast`. `main` exits with the fast count for exponent 1000, \
-which is 15."""
+which is 15, or 0 if the methods disagree."""
 notes = """
 The counters are fields of a struct held in a `var`, assigned in place \
 with `t.fast = t.fast + 1`, so the function stays pure. Specs bind the \

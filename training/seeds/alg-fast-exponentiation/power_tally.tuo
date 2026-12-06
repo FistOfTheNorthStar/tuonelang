@@ -1,22 +1,26 @@
 module app;
 
-/// One power computed twice: `value` is the result, `fast` the number of
-/// multiplications exponentiation by squaring used and `naive` the number
-/// the one-factor-at-a-time loop used.
+/// One power computed twice: `value` is the squaring result, `fast` the
+/// number of multiplications exponentiation by squaring used, `naive` the
+/// number the one-factor-at-a-time loop used, and `agree` whether the two
+/// methods produced the same power.
 struct Tally {
     value: Int,
     fast: Int,
     naive: Int,
+    agree: Bool,
 }
 
 /// `base^exponent` by right-to-left exponentiation by squaring and by the
-/// naive loop, counting every multiplication each one performs. The two
-/// values must agree; a negative exponent gives value 0 and both counts 0.
+/// naive loop, counting every multiplication each one performs. `value`
+/// is the squaring result as computed, and `agree` reports whether the
+/// naive loop reached the same power. A negative exponent gives value 0,
+/// both counts 0 and `agree` true.
 /// Time O(exponent), dominated by the naive loop. Loop invariant of the
 /// squaring loop: `t.value * sq^e` equals `base^exponent`, and `t.fast`
 /// is the number of `*` evaluated so far.
 fn power_tally(take base: Int, take exponent: Int) -> Tally {
-    var t = Tally { value: 0, fast: 0, naive: 0 };
+    var t = Tally { value: 0, fast: 0, naive: 0, agree: true };
     if exponent < 0 {
         return t;
     }
@@ -41,9 +45,7 @@ fn power_tally(take base: Int, take exponent: Int) -> Tally {
         t.naive = t.naive + 1;
         i = i + 1;
     }
-    if slow != t.value {
-        t.value = 0;
-    }
+    t.agree = slow == t.value;
     t
 }
 
@@ -55,14 +57,17 @@ fn saved(in t: Tally) -> Int {
 spec power_tally {
     when let a = power_tally(3, 13);
     then a.value == 1594323;
+    then a.agree;
     then a.fast == 6;
     then a.naive == 13;
     when let b = power_tally(1, 1000);
     then b.value == 1;
+    then b.agree;
     then b.fast == 15;
     then b.naive == 1000;
     when let c = power_tally(0 - 2, 63);
     then c.value == 0 - 9223372036854775807 - 1;
+    then c.agree;
     then c.fast == 11;
     then c.naive == 63;
     when let d = power_tally(0 - 2, 62);
@@ -79,27 +84,30 @@ spec "power_tally on boundary exponents" {
     then z.value == 1;
     then z.fast == 0;
     then z.naive == 0;
+    then z.agree;
     when let one = power_tally(0 - 9, 1);
     then one.value == 0 - 9;
     then one.fast == 1;
     then one.naive == 1;
     then power_tally(0, 4).value == 0;
+    then power_tally(0, 4).agree;
     then power_tally(0 - 3, 3).value == 0 - 27;
     then power_tally(5, 0 - 1).value == 0;
     then power_tally(5, 0 - 1).fast == 0;
+    then power_tally(5, 0 - 1).agree;
 }
 
 spec saved {
     then saved(power_tally(1, 1000)) == 985;
     then saved(power_tally(7, 3)) == 0;
-    then saved(Tally { value: 1, fast: 4, naive: 9 }) == 5;
+    then saved(Tally { value: 1, fast: 4, naive: 9, agree: true }) == 5;
 }
 
 /// Exits with the number of multiplications squaring needs for an
 /// exponent of 1000, which is 15, or 0 if the two methods disagreed.
 fn main() -> Int {
     let t = power_tally(1, 1000);
-    if t.value == 1 {
+    if t.agree {
         t.fast
     } else {
         0
