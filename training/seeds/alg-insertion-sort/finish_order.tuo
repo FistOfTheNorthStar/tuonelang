@@ -1,0 +1,130 @@
+module app;
+
+/// Puts the runners into finishing order: `times[k]` is the race time of
+/// the runner wearing `bibs[k]`, and both arrays are rearranged together
+/// so the fastest time comes first. Runners with equal times keep their
+/// registration order. Returns false, changing nothing, when the arrays
+/// differ in length.
+///
+/// Each runner in turn steps back past every runner with a slower time,
+/// which is an insertion sort over two parallel arrays. Running time:
+/// O(n^2) moves when the times arrive slowest first. Loop invariant: at
+/// the top of step `r`, `times[0..r]` is non-decreasing and `bibs[k]`
+/// still belongs to `times[k]` for every `k`.
+fn finish_order(mut times: Array[Int], mut bibs: Array[Int]) -> Bool {
+    let field = std::array::len(times);
+    if std::array::len(bibs) != field {
+        return false;
+    }
+    var r = 1;
+    while r < field {
+        let time = times[r];
+        let bib = bibs[r];
+        var back = r - 1;
+        while back >= 0 && times[back] > time {
+            times[back + 1] = times[back];
+            bibs[back + 1] = bibs[back];
+            back = back - 1;
+        }
+        times[back + 1] = time;
+        bibs[back + 1] = bib;
+        r = r + 1;
+    }
+    true
+}
+
+/// The bib in finishing place `place` (1 is the winner), or -1 when no
+/// runner finished in that place.
+fn bib_in_place(in bibs: Array[Int], take place: Int) -> Int {
+    if place < 1 || place > std::array::len(bibs) {
+        -1
+    } else {
+        bibs[place - 1]
+    }
+}
+
+/// How many runners recorded exactly `time`.
+fn finishers_at(in times: Array[Int], take time: Int) -> Int {
+    var n = 0;
+    for t in times {
+        if t == time {
+            n = n + 1;
+        }
+    }
+    n
+}
+
+spec finish_order {
+    when var times: Array[Int] = [251, 238, 260, 238, 245];
+    when var bibs: Array[Int] = [11, 12, 13, 14, 15];
+    when let ok = finish_order(times, bibs);
+    then ok;
+    then std::collections::is_sorted(times);
+    then std::array::len(times) == 5;
+    then std::collections::sum(times) == 1232;
+    then std::collections::sum(bibs) == 65;
+    then finishers_at(times, 238) == 2;
+    then finishers_at(times, 260) == 1;
+    then bib_in_place(bibs, 1) == 12;
+    then bib_in_place(bibs, 2) == 14;
+    then bib_in_place(bibs, 3) == 15;
+    then bib_in_place(bibs, 4) == 11;
+    then bib_in_place(bibs, 5) == 13;
+}
+
+spec "finish_order boundaries" {
+    when var no_times: Array[Int] = [];
+    when var no_bibs: Array[Int] = [];
+    when let empty = finish_order(no_times, no_bibs);
+    then empty;
+    then std::array::len(no_bibs) == 0;
+    when var solo_time: Array[Int] = [300];
+    when var solo_bib: Array[Int] = [7];
+    when let solo = finish_order(solo_time, solo_bib);
+    then bib_in_place(solo_bib, 1) == 7;
+    when var fast_first: Array[Int] = [100, 200, 300];
+    when var a: Array[Int] = [1, 2, 3];
+    when let sorted = finish_order(fast_first, a);
+    then bib_in_place(a, 1) == 1;
+    then bib_in_place(a, 3) == 3;
+    when var slow_first: Array[Int] = [300, 200, 100];
+    when var b: Array[Int] = [1, 2, 3];
+    when let reversed = finish_order(slow_first, b);
+    then bib_in_place(b, 1) == 3;
+    then bib_in_place(b, 3) == 1;
+    then slow_first[0] == 100;
+    when var dead_heat: Array[Int] = [50, 50, 50];
+    when var c: Array[Int] = [9, 4, 6];
+    when let tie = finish_order(dead_heat, c);
+    then bib_in_place(c, 1) == 9;
+    then bib_in_place(c, 2) == 4;
+    then bib_in_place(c, 3) == 6;
+    when var short: Array[Int] = [2, 1];
+    when var long: Array[Int] = [1, 2, 3];
+    when let mismatched = finish_order(short, long);
+    then !mismatched;
+    then short[0] == 2;
+}
+
+spec bib_in_place {
+    then bib_in_place([5, 6], 2) == 6;
+    then bib_in_place([5, 6], 0) == -1;
+    then bib_in_place([5, 6], 3) == -1;
+}
+
+spec finishers_at {
+    then finishers_at([1, 2, 1], 1) == 2;
+    then finishers_at([], 1) == 0;
+}
+
+/// Exits with the bib of the runner in third place, 15.
+fn main() -> Int {
+    var times: Array[Int] = [251, 238, 260, 238, 245];
+    var bibs: Array[Int] = [11, 12, 13, 14, 15];
+    finish_order(times, bibs);
+    bib_in_place(bibs, 3)
+}
+
+spec main {
+    then main() == 15;
+}

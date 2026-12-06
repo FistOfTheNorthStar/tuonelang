@@ -1,0 +1,21 @@
+task = """
+Write an insertion sort that verifies its own loop invariant and \
+postcondition with separate checker functions. \
+`prefix_sorted(in xs: Array[Int], take k: Int) -> Bool` says whether the \
+first `k` elements ascend (a `k` beyond the length means the whole \
+array). `appearances(in xs: Array[Int], take v: Int) -> Int` counts a \
+value, and `same_multiset(in a: Array[Int], in b: Array[Int]) -> Bool` is \
+true when both have the same length and every value of `a` appears \
+equally often in `b`. `checked_sort(mut xs: Array[Int]) -> Bool` sorts \
+ascending in place, checks `prefix_sorted(xs, i)` before each pass, and \
+at the end checks the whole array is sorted and is the same multiset as \
+the input; it returns true only if every check held, including for an \
+empty array."""
+notes = """
+The input copy is built by pushing each element into a fresh \
+`Array[Int]`: `let original = xs;` would try to move out of a `mut` \
+borrow (O0003). `held && prefix_sorted(...)` \
+short-circuits, so once a check fails the later ones are skipped but the \
+sort itself still runs to the end."""
+tier = "executable"
+difficulty = 3

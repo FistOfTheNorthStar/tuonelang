@@ -1,0 +1,126 @@
+module app;
+
+/// Sorts the slice `xs[from..to]` ascending in place with insertion sort,
+/// leaving everything outside it untouched. Instead of trapping on a bad
+/// range it returns `Err` with "negative start", "end past length" or
+/// "start after end" (checked in that order) and changes nothing;
+/// otherwise `Ok` with the number of elements in the slice.
+///
+/// Running time: O(m^2) for a slice of m elements, O(m) if it is already
+/// sorted. Loop invariant: at the top of step `i`, `xs[from..i]` is
+/// ascending, and the shift cursor never goes below `from - 1`.
+fn sort_range(mut xs: Array[Int], take from: Int, take to: Int) -> Result[Int, Str] {
+    if from < 0 {
+        return Err { error: "negative start" };
+    }
+    if to > std::array::len(xs) {
+        return Err { error: "end past length" };
+    }
+    if from > to {
+        return Err { error: "start after end" };
+    }
+    var i = from + 1;
+    while i < to {
+        let key = xs[i];
+        var j = i - 1;
+        while j >= 0 && xs[j] > key {
+            xs[j + 1] = xs[j];
+            j = j - 1;
+        }
+        xs[j + 1] = key;
+        i = i + 1;
+    }
+    Ok { value: to - from }
+}
+
+/// The error message of `outcome`, or "" when it is `Ok`.
+fn failure(in outcome: Result[Int, Str]) -> Str {
+    match outcome {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// How many of `xs`'s elements equal `v`.
+fn how_many(in xs: Array[Int], take v: Int) -> Int {
+    var n = 0;
+    for x in xs {
+        if x == v {
+            n = n + 1;
+        }
+    }
+    n
+}
+
+spec sort_range {
+    when var xs: Array[Int] = [9, 5, 1, 4, 1, 8, 0];
+    when let outcome = sort_range(xs, 1, 6);
+    then std::core::ok_or(outcome, -1) == 5;
+    then xs[0] == 9;
+    then xs[1] == 1;
+    then xs[2] == 1;
+    then xs[3] == 4;
+    then xs[4] == 5;
+    then xs[5] == 8;
+    then xs[6] == 0;
+    then std::array::len(xs) == 7;
+    then std::collections::sum(xs) == 28;
+    then how_many(xs, 1) == 2;
+    when var whole: Array[Int] = [3, -1, 2, 3];
+    when let all = sort_range(whole, 0, 4);
+    then std::core::ok_or(all, -1) == 4;
+    then std::collections::is_sorted(whole);
+    then how_many(whole, 3) == 2;
+}
+
+spec "sort_range boundaries and refusals" {
+    when var empty: Array[Int] = [];
+    when let nothing = sort_range(empty, 0, 0);
+    then std::core::ok_or(nothing, -1) == 0;
+    when var one: Array[Int] = [7];
+    when let single = sort_range(one, 0, 1);
+    then std::core::ok_or(single, -1) == 1;
+    then one[0] == 7;
+    when var up: Array[Int] = [1, 2, 3];
+    when let a = sort_range(up, 0, 3);
+    then std::core::ok_or(a, -1) == 3;
+    then up[2] == 3;
+    when var down: Array[Int] = [3, 2, 1];
+    when let b = sort_range(down, 0, 3);
+    then down[0] == 1;
+    then down[2] == 3;
+    when var flat: Array[Int] = [4, 4, 4];
+    when let c = sort_range(flat, 0, 3);
+    then how_many(flat, 4) == 3;
+    when var kept: Array[Int] = [2, 1];
+    when let bad_start = sort_range(kept, -1, 2);
+    then failure(bad_start) == "negative start";
+    then kept[0] == 2;
+    when let bad_end = sort_range(kept, 0, 3);
+    then failure(bad_end) == "end past length";
+    when let crossed = sort_range(kept, 2, 1);
+    then failure(crossed) == "start after end";
+    then kept[1] == 1;
+}
+
+spec failure {
+    then failure(Ok { value: 3 }) == "";
+    then failure(Err { error: "boom" }) == "boom";
+}
+
+spec how_many {
+    then how_many([1, 2, 1], 1) == 2;
+    then how_many([], 1) == 0;
+}
+
+/// Sorts the middle five of seven values and exits with the slice length
+/// times ten plus the value now in the middle slot: 5 * 10 + 4 = 54.
+fn main() -> Int {
+    var xs: Array[Int] = [9, 5, 1, 4, 1, 8, 0];
+    let outcome = sort_range(xs, 1, 6);
+    std::core::ok_or(outcome, 0) * 10 + xs[3]
+}
+
+spec main {
+    then main() == 54;
+}

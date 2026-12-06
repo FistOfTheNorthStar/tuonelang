@@ -1,0 +1,22 @@
+task = """
+Write a hardened insertion sort over part of an array that reports bad \
+bounds instead of trapping. \
+`sort_range(mut xs: Array[Int], take from: Int, take to: Int) -> Result[Int, Str]` \
+sorts `xs[from..to]` ascending and leaves the rest alone, returning \
+`Ok` with the slice length (0 for an empty slice). A bad range changes \
+nothing and returns `Err` with \"negative start\" when `from < 0`, \"end \
+past length\" when `to` exceeds the length, or \"start after end\" when \
+`from > to`, tested in that order. Also write \
+`failure(in outcome: Result[Int, Str]) -> Str` (\"\" for `Ok`) and \
+`how_many(in xs: Array[Int], take v: Int) -> Int`. `main` sorts slots 1 \
+to 5 of `[9, 5, 1, 4, 1, 8, 0]` and exits with ten times the slice \
+length plus the new middle value, 54."""
+notes = """
+Out-of-range indexing traps in tuonelang, so a total function validates \
+first and only then indexes. `Result` variants carry named fields, \
+`Ok { value: ... }` and `Err { error: ... }`, and since a spec compares \
+only scalars it reads the outcome through `std::core::ok_or` and a small \
+`failure` function that turns the error into a `Str`."""
+run_exit = 54
+tier = "executable"
+difficulty = 3

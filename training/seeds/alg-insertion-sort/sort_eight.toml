@@ -1,0 +1,17 @@
+task = """
+Sort a fixed batch of eight integers by value with insertion sort. \
+`sort_eight(take batch: [Int; 8]) -> [Int; 8]` takes the batch by value \
+and returns it in ascending order. Since the length is always eight there \
+is no empty or invalid input. Also write `tally(in batch: [Int; 8], take \
+wanted: Int) -> Int` (how many slots hold `wanted`), `total(in batch: \
+[Int; 8]) -> Int` and `descents(in batch: [Int; 8]) -> Int` (adjacent \
+pairs out of order). `main` sorts `[31, 4, 15, 9, 26, 5, 3, 5]` and exits \
+with the sum of the two middle values, 14."""
+notes = """
+A `[Int; 8]` is `Copy` and lives on the stack, so `take batch` hands the \
+function its own copy; `var out = batch` makes it writable and \
+`out[at + 1] = out[at]` shifts in place. Returning `out` returns the whole \
+array by value, with no allocation anywhere."""
+run_exit = 14
+tier = "executable"
+difficulty = 2

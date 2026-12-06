@@ -1,0 +1,21 @@
+task = """
+Sort records by a key field with a stable insertion sort. Given \
+`struct Job { priority: Int, ticket: Int }`, write \
+`sort_jobs(mut jobs: Array[Job]) -> ()`, ordering the jobs by ascending \
+`priority` in place while jobs of equal priority keep their arrival \
+order; an empty queue is unchanged. Write the accessors \
+`ticket_at(in jobs: Array[Job], take k: Int) -> Int` and \
+`priority_at(in jobs: Array[Job], take k: Int) -> Int`, plus \
+`with_priority(in jobs: Array[Job], take p: Int) -> Int`, \
+`ticket_sum(in jobs: Array[Job]) -> Int` and `queue() -> Array[Job]` \
+(tickets 1 to 5 at priorities 3, 1, 3, 2, 1). `main` exits with the first \
+three tickets after sorting read as one decimal number, 254."""
+notes = """
+Stability lives in one character: the shift loop moves a record only \
+while its neighbour's priority is strictly `>` the key, so equal keys \
+never pass each other; `>=` would still sort by priority but reverse \
+each run of ties. A spec cannot compare two `Job`s with `==`, so the \
+order is read back one scalar field at a time through `ticket_at`."""
+run_exit = 254
+tier = "executable"
+difficulty = 3
