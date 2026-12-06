@@ -1,0 +1,27 @@
+task = """
+Instrument Strassen's matrix multiplication to count its scalar \
+multiplications, and show the count is 7^k on matrices of side 2^k. \
+Matrices are `n` x `n` row-major `Array[Int]`s. Write \
+`counted(in a: Array[Int], in b: Array[Int], take n: Int, mut tally: Int) -> Array[Int]`, \
+which adds one to `tally` per scalar multiplication and returns `[]` \
+without touching `tally` when `n` is not a positive power of two or an \
+array is not `n * n` long. Helpers: \
+`block(in m: Array[Int], take h: Int, take r0: Int, take c0: Int) -> Array[Int]`, \
+`axpy(in x: Array[Int], in y: Array[Int], take s: Int) -> Array[Int]` \
+(`x + y` or `x - y`), \
+`stitch(in c11: Array[Int], in c12: Array[Int], in c21: Array[Int], in c22: Array[Int], take h: Int) -> Array[Int]`, \
+`pow2(take n: Int) -> Bool`, `seven_pow(take k: Int) -> Int`, \
+`log2_exact(take n: Int) -> Int`, a triple-loop \
+`reference(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]`, \
+`squares_mod(take n: Int, take shift: Int) -> Array[Int]` (entry `i` is \
+`(i * i + shift) % 13 - 6`), `mults_for(take n: Int) -> Int` (the count \
+on test inputs, 0 when invalid) and \
+`matches_reference(take n: Int, take shift: Int) -> Bool`."""
+notes = """
+The counter is a `mut tally: Int` parameter, an exclusive borrow of the \
+caller's `var`, so the recursion threads one counter through all seven \
+sub-calls and the function still returns the product. A spec declares \
+`when var tally = 10;`, passes it, and then reads `tally` back as a \
+scalar to pin the increment."""
+tier = "executable"
+difficulty = 3

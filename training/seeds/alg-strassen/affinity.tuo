@@ -1,0 +1,258 @@
+module app;
+
+/// A square score table: row `r`, column `c` is `cells[r * n + c]`.
+struct Scores {
+    n: Int,
+    cells: Array[Int],
+}
+
+/// The table of side `n` with no rows, returned for an unusable request.
+fn no_scores() -> Scores {
+    Scores { n: 0, cells: [] }
+}
+
+/// One quarter of a table of even side: 0 top left, 1 top right, 2
+/// bottom left, 3 bottom right.
+fn corner_of(in t: Scores, take which: Int) -> Scores {
+    let h = t.n / 2;
+    let row0 = which / 2 * h;
+    let col0 = which % 2 * h;
+    var cells = std::array::filled(h * h, 0);
+    var r = 0;
+    while r < h {
+        var c = 0;
+        while c < h {
+            cells[r * h + c] = t.cells[(row0 + r) * t.n + col0 + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    Scores { n: h, cells: cells }
+}
+
+/// `x + y` when `subtract` is false and `x - y` when it is true.
+fn combine_scores(in x: Scores, in y: Scores, take subtract: Bool) -> Scores {
+    var cells = std::array::filled(x.n * x.n, 0);
+    var i = 0;
+    while i < x.n * x.n {
+        cells[i] = if subtract {
+            x.cells[i] - y.cells[i]
+        } else {
+            x.cells[i] + y.cells[i]
+        };
+        i = i + 1;
+    }
+    Scores { n: x.n, cells: cells }
+}
+
+/// The table of twice the side assembled from four quarters.
+fn stitch_corners(in tl: Scores, in tr: Scores, in bl: Scores, in br: Scores) -> Scores {
+    let h = tl.n;
+    let n = 2 * h;
+    var cells = std::array::filled(n * n, 0);
+    var r = 0;
+    while r < h {
+        var c = 0;
+        while c < h {
+            cells[r * n + c] = tl.cells[r * h + c];
+            cells[r * n + h + c] = tr.cells[r * h + c];
+            cells[(r + h) * n + c] = bl.cells[r * h + c];
+            cells[(r + h) * n + h + c] = br.cells[r * h + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    Scores { n: n, cells: cells }
+}
+
+/// The seven-product recursion behind `affinity`, on tables of one
+/// power-of-two side.
+fn blend_tables(in a: Scores, in b: Scores) -> Scores {
+    if a.n == 1 {
+        return Scores { n: 1, cells: [a.cells[0] * b.cells[0]] };
+    }
+    let a11 = corner_of(a, 0);
+    let a12 = corner_of(a, 1);
+    let a21 = corner_of(a, 2);
+    let a22 = corner_of(a, 3);
+    let b11 = corner_of(b, 0);
+    let b12 = corner_of(b, 1);
+    let b21 = corner_of(b, 2);
+    let b22 = corner_of(b, 3);
+    let p1 = blend_tables(a11, combine_scores(b12, b22, true));
+    let p2 = blend_tables(combine_scores(a11, a12, false), b22);
+    let p3 = blend_tables(combine_scores(a21, a22, false), b11);
+    let p4 = blend_tables(a22, combine_scores(b21, b11, true));
+    let p5 = blend_tables(combine_scores(a11, a22, false), combine_scores(b11, b22, false));
+    let p6 = blend_tables(combine_scores(a12, a22, true), combine_scores(b21, b22, false));
+    let p7 = blend_tables(combine_scores(a11, a21, true), combine_scores(b11, b12, false));
+    let tl = combine_scores(combine_scores(p5, p4, false), combine_scores(p6, p2, true), false);
+    let tr = combine_scores(p1, p2, false);
+    let bl = combine_scores(p3, p4, false);
+    let br = combine_scores(combine_scores(p5, p1, false), combine_scores(p3, p7, false), true);
+    stitch_corners(tl, tr, bl, br)
+}
+
+/// The predicted affinity of every user for every film: entry (`u`, `f`)
+/// is the sum over genres `g` of `taste[u][g] * film_genre[g][f]`, with
+/// negative scores for dislike. That is the matrix product of the two
+/// tables, computed with Strassen's seven-product recursion. Returns
+/// `no_scores()` when the tables differ in side, a side is not a
+/// positive power of two, or an entry count is wrong. Time O(n^lg 7).
+/// Recursion invariant: `blend_tables` returns the exact affinity table
+/// of the two tables it is given.
+fn affinity(in taste: Scores, in film_genre: Scores) -> Scores {
+    let n = taste.n;
+    var k = n;
+    while k > 1 && k % 2 == 0 {
+        k = k / 2;
+    }
+    if k != 1 || film_genre.n != n || std::array::len(taste.cells) != n * n || std::array::len(film_genre.cells) != n * n {
+        return no_scores();
+    }
+    blend_tables(taste, film_genre)
+}
+
+/// The affinity table computed one user and one film at a time, by
+/// summing over genres directly.
+fn affinity_by_hand(in taste: Scores, in film_genre: Scores) -> Scores {
+    let n = taste.n;
+    var cells = std::array::filled(n * n, 0);
+    var u = 0;
+    while u < n {
+        var f = 0;
+        while f < n {
+            var g = 0;
+            while g < n {
+                cells[u * n + f] = cells[u * n + f] + taste.cells[u * n + g] * film_genre.cells[g * n + f];
+                g = g + 1;
+            }
+            f = f + 1;
+        }
+        u = u + 1;
+    }
+    Scores { n: n, cells: cells }
+}
+
+/// Whether two tables have the same side and entries.
+fn same_scores(in x: Scores, in y: Scores) -> Bool {
+    if x.n != y.n || std::array::len(x.cells) != std::array::len(y.cells) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(x.cells) {
+        if x.cells[i] != y.cells[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The film with the highest affinity for user `u`, the lowest index on
+/// ties, or -1 when `u` is not a row of `t`.
+fn best_film(in t: Scores, take u: Int) -> Int {
+    if u < 0 || u >= t.n {
+        return -1;
+    }
+    var best = 0;
+    var f = 1;
+    while f < t.n {
+        if t.cells[u * t.n + f] > t.cells[u * t.n + best] {
+            best = f;
+        }
+        f = f + 1;
+    }
+    best
+}
+
+/// A score table of side `n` with scores in -3..3: entry `i` is
+/// `(i * 11 + mood) % 7 - 3`.
+fn moods(take n: Int, take mood: Int) -> Scores {
+    var cells = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        cells[i] = (i * 11 + mood) % 7 - 3;
+        i = i + 1;
+    }
+    Scores { n: n, cells: cells }
+}
+
+spec affinity {
+    when let t = affinity(Scores { n: 2, cells: [3, -1, -2, 2] }, Scores { n: 2, cells: [1, -3, 2, 0] });
+    then t.cells[0] == 1;
+    then t.cells[1] == -9;
+    then t.cells[2] == 2;
+    then t.cells[3] == 6;
+    then same_scores(affinity(moods(4, 1), moods(4, 4)), affinity_by_hand(moods(4, 1), moods(4, 4)));
+    then same_scores(affinity(moods(8, 2), moods(8, 5)), affinity_by_hand(moods(8, 2), moods(8, 5)));
+    then same_scores(affinity(moods(8, 6), moods(8, 0)), affinity_by_hand(moods(8, 6), moods(8, 0)));
+}
+
+spec "affinity on boundary and invalid input" {
+    then affinity(Scores { n: 1, cells: [-3] }, Scores { n: 1, cells: [2] }).cells[0] == -6;
+    then affinity(no_scores(), no_scores()).n == 0;
+    then affinity(moods(3, 0), moods(3, 0)).n == 0;
+    then affinity(moods(2, 0), moods(4, 0)).n == 0;
+    then affinity(Scores { n: 2, cells: [1, 2, 3] }, moods(2, 0)).n == 0;
+}
+
+spec blend_tables {
+    then same_scores(blend_tables(moods(2, 3), moods(2, 5)), affinity_by_hand(moods(2, 3), moods(2, 5)));
+}
+
+spec no_scores {
+    then no_scores().n == 0;
+    then std::array::len(no_scores().cells) == 0;
+}
+
+spec corner_of {
+    when let t = Scores { n: 4, cells: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] };
+    then corner_of(t, 1).cells[2] == 7;
+    then corner_of(t, 2).cells[1] == 10;
+    then corner_of(t, 3).cells[3] == 16;
+    then same_scores(stitch_corners(corner_of(t, 0), corner_of(t, 1), corner_of(t, 2), corner_of(t, 3)), t);
+}
+
+spec combine_scores {
+    then combine_scores(Scores { n: 1, cells: [2] }, Scores { n: 1, cells: [-5] }, true).cells[0] == 7;
+    then combine_scores(Scores { n: 1, cells: [2] }, Scores { n: 1, cells: [-5] }, false).cells[0] == -3;
+}
+
+spec stitch_corners {
+    when let t = stitch_corners(Scores { n: 1, cells: [1] }, Scores { n: 1, cells: [2] }, Scores { n: 1, cells: [3] }, Scores { n: 1, cells: [4] });
+    then t.n == 2;
+    then t.cells[1] == 2;
+    then t.cells[2] == 3;
+}
+
+spec affinity_by_hand {
+    then affinity_by_hand(Scores { n: 2, cells: [3, -1, -2, 2] }, Scores { n: 2, cells: [1, -3, 2, 0] }).cells[1] == -9;
+}
+
+spec same_scores {
+    then same_scores(moods(2, 1), moods(2, 1));
+    then same_scores(moods(2, 1), moods(2, 2)) == false;
+    then same_scores(moods(2, 1), moods(4, 1)) == false;
+}
+
+spec best_film {
+    when let t = Scores { n: 2, cells: [1, -9, 2, 6] };
+    then best_film(t, 0) == 0;
+    then best_film(t, 1) == 1;
+    then best_film(Scores { n: 2, cells: [4, 4, 0, 0] }, 0) == 0;
+    then best_film(t, 2) == -1;
+}
+
+spec moods {
+    then moods(2, 0).cells[0] == -3;
+    then moods(2, 0).cells[1] == 1;
+}
+
+/// Exits with 10 times the best film for user 4 plus the best film for
+/// user 2, in the 8 x 8 affinity of `moods(8, 2)` and `moods(8, 5)`:
+/// 10 * 5 + 3 = 53.
+fn main() -> Int {
+    let t = affinity(moods(8, 2), moods(8, 5));
+    10 * best_film(t, 4) + best_film(t, 2)
+}

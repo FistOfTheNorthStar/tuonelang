@@ -1,0 +1,28 @@
+task = """
+Make Strassen's matrix multiplication work in any ring of integer \
+residues by passing the reduction as a function value. Matrices are \
+`n` x `n` row-major `Array[Int]`s. Write the reductions \
+`keep(take x: Int) -> Int`, `mod_seven(take x: Int) -> Int` (0..6, \
+negatives included) and `parity(take x: Int) -> Int` (0..1), then \
+`part(in m: Array[Int], take n: Int, take which: Int) -> Array[Int]` \
+(0 top left .. 3 bottom right), \
+`lincomb(in x: Array[Int], in y: Array[Int], take sign: Int, take reduce: fn(take Int) -> Int) -> Array[Int]`, \
+`assemble(in p0: Array[Int], in p1: Array[Int], in p2: Array[Int], in p3: Array[Int], take h: Int) -> Array[Int]`, \
+`mod_step(in a: Array[Int], in b: Array[Int], take n: Int, take reduce: fn(take Int) -> Int) -> Array[Int]` \
+and `strassen_mod` with the same parameters, which returns `[]` when \
+`n` is not a positive power of two or an array is not `n * n` long. \
+The oracle `direct_mod` (same signature) reduces each triple-loop \
+entry once; add `differing(in x: Array[Int], in y: Array[Int]) -> Int` \
+and `spread(take n: Int, take seed: Int) -> Array[Int]` (entry `i` is \
+`(i * 13 + seed) % 15 - 7`). `main` exits with the odd-entry count of \
+the GF(2) product of `spread(8, 5)` and `spread(8, 11)` plus 10 times \
+their product's entry (0, 0) modulo 7, 43."""
+notes = """
+A top-level `fn` name is a value of type `fn(take Int) -> Int`, so \
+`keep`, `mod_seven` and `parity` are passed straight in and called as \
+`reduce(x)`; function values capture nothing, which is why the modulus \
+is baked into each reducer rather than closed over. `%` keeps the sign \
+of its left operand, so a residue is written `(x % 7 + 7) % 7`."""
+run_exit = 43
+tier = "executable"
+difficulty = 3

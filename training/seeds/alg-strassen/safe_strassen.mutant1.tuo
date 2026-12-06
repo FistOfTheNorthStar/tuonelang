@@ -1,0 +1,290 @@
+module app;
+
+/// The largest side `safe_strassen` accepts.
+const MAX_SIDE: Int = 16;
+
+/// The largest entry magnitude `safe_strassen` accepts. With sides up to
+/// `MAX_SIDE` no intermediate sum or product can then overflow `Int`.
+const MAX_ENTRY: Int = 1000000;
+
+/// A square matrix of side `side`, entries row-major in `xs`.
+struct Sq {
+    side: Int,
+    xs: Array[Int],
+}
+
+/// The error message of `r`, or the empty string when `r` is `Ok`.
+fn problem(in r: Result[Sq, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Entry `i` of the matrix in `r`, or `fallback` when `r` is an error or
+/// has no entry `i`.
+fn entry_or(in r: Result[Sq, Str], take i: Int, take fallback: Int) -> Int {
+    match r {
+        Ok { value } => if i >= 0 && i < std::array::len(value.xs) {
+            value.xs[i]
+        } else {
+            fallback
+        },
+        Err { error } => fallback,
+    }
+}
+
+/// Checks that `a` and `b` can be multiplied safely and returns `Ok` with
+/// their common side, or the first problem in this order: "empty",
+/// "ragged" (an entry count that is not the side squared), "size
+/// mismatch", "not a power of two", "too large" (side above `MAX_SIDE`)
+/// and "entry out of range" (magnitude above `MAX_ENTRY`).
+fn validate(in a: Sq, in b: Sq) -> Result[Int, Str] {
+    if a.side <= 0 || b.side <= 0 {
+        return Err { error: "empty" };
+    }
+    if std::array::len(a.xs) != a.side * a.side || std::array::len(b.xs) != b.side * b.side {
+        return Err { error: "ragged" };
+    }
+    if a.side != b.side {
+        return Err { error: "size mismatch" };
+    }
+    if (a.side & (a.side - 1)) != 0 {
+        return Err { error: "not a power of two" };
+    }
+    if a.side > MAX_SIDE {
+        return Err { error: "too large" };
+    }
+    var i = 0;
+    while i < a.side * a.side {
+        if std::core::abs(a.xs[i]) > MAX_ENTRY {
+            return Err { error: "entry out of range" };
+        }
+        i = i + 1;
+    }
+    Ok { value: a.side }
+}
+
+/// Quadrant `k` (0 top left, 1 top right, 2 bottom left, 3 bottom right)
+/// of a matrix of even side.
+fn quarter(in m: Sq, take k: Int) -> Sq {
+    let h = m.side / 2;
+    var xs = std::array::filled(h * h, 0);
+    var i = 0;
+    while i < h * h {
+        xs[i] = m.xs[(k / 2 * h + i / h) * m.side + k % 2 * h + i % h];
+        i = i + 1;
+    }
+    Sq { side: h, xs: xs }
+}
+
+/// `x + y` when `s` is 1 and `x - y` when `s` is -1, for one side.
+fn add_signed(in x: Sq, in y: Sq, take s: Int) -> Sq {
+    var xs = std::array::filled(x.side * x.side, 0);
+    var i = 0;
+    while i < x.side * x.side {
+        xs[i] = x.xs[i] + s * y.xs[i];
+        i = i + 1;
+    }
+    Sq { side: x.side, xs: xs }
+}
+
+/// The matrix of twice the side whose quadrants 0..3 are `q0` .. `q3`.
+fn quarters_joined(in q0: Sq, in q1: Sq, in q2: Sq, in q3: Sq) -> Sq {
+    let h = q0.side;
+    let n = 2 * h;
+    var xs = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        let r = i / n;
+        let c = i % n;
+        let k = r / h * 2 + c / h;
+        let j = r % h * h + c % h;
+        xs[i] = if k == 0 {
+            q0.xs[j]
+        } else if k == 1 {
+            q1.xs[j]
+        } else if k == 2 {
+            q2.xs[j]
+        } else {
+            q3.xs[j]
+        };
+        i = i + 1;
+    }
+    Sq { side: n, xs: xs }
+}
+
+/// Strassen's recursion on validated matrices of one power-of-two side.
+fn unchecked(in a: Sq, in b: Sq) -> Sq {
+    if a.side == 1 {
+        return Sq { side: 1, xs: [a.xs[0] * b.xs[0]] };
+    }
+    let a11 = quarter(a, 0);
+    let a12 = quarter(a, 1);
+    let a21 = quarter(a, 2);
+    let a22 = quarter(a, 3);
+    let b11 = quarter(b, 0);
+    let b12 = quarter(b, 1);
+    let b21 = quarter(b, 2);
+    let b22 = quarter(b, 3);
+    let p1 = unchecked(a11, add_signed(b12, b22, -1));
+    let p2 = unchecked(add_signed(a11, a12, 1), b22);
+    let p3 = unchecked(add_signed(a21, a22, 1), b11);
+    let p4 = unchecked(a22, add_signed(b21, b11, -1));
+    let p5 = unchecked(add_signed(a11, a22, 1), add_signed(b11, b22, 1));
+    let p6 = unchecked(add_signed(a12, a22, -1), add_signed(b21, b22, 1));
+    let p7 = unchecked(add_signed(a11, a21, -1), add_signed(b11, b12, 1));
+    let c11 = add_signed(add_signed(add_signed(p5, p4, 1), p2, -1), p6, 1);
+    let c12 = add_signed(p1, p2, 1);
+    let c21 = add_signed(p3, p4, 1);
+    let c22 = add_signed(add_signed(add_signed(p5, p1, 1), p3, -1), p7, -1);
+    quarters_joined(c11, c12, c21, c22)
+}
+
+/// Strassen's product of `a` and `b`, hardened so that no input traps:
+/// every input `validate` refuses comes back as an `Err` with its
+/// message, and the bounds it enforces rule out overflow inside the
+/// recursion. Time O(n^lg 7) after an O(n^2) validation. Recursion
+/// invariant: `unchecked` is only ever called on two matrices of one
+/// power-of-two side, and returns their exact product.
+fn safe_strassen(in a: Sq, in b: Sq) -> Result[Sq, Str] {
+    match validate(a, b) {
+        Ok { value } => Ok { value: unchecked(a, b) },
+        Err { error } => Err { error: error },
+    }
+}
+
+/// The product of two matrices of one side by the triple loop.
+fn loops(in a: Sq, in b: Sq) -> Sq {
+    let n = a.side;
+    var xs = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        var k = 0;
+        while k < n {
+            xs[i] = xs[i] + a.xs[i / n * n + k] * b.xs[k * n + i % n];
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    Sq { side: n, xs: xs }
+}
+
+/// How many entries of the `Ok` matrix in `r` differ from `want`, or -1
+/// when `r` is an error or has the wrong side.
+fn misses(in r: Result[Sq, Str], in want: Sq) -> Int {
+    match r {
+        Ok { value } => if value.side != want.side {
+            -1
+        } else {
+            var count = 0;
+            var i = 0;
+            while i < want.side * want.side {
+                if value.xs[i] != want.xs[i] {
+                    count = count + 1;
+                }
+                i = i + 1;
+            }
+            count
+        },
+        Err { error } => -1,
+    }
+}
+
+/// A test matrix of side `n`: entry `i` is `(i * 9 + tag) % 17 - 8`.
+fn tagged(take n: Int, take tag: Int) -> Sq {
+    var xs = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        xs[i] = (i * 9 + tag) % 17 - 8;
+        i = i + 1;
+    }
+    Sq { side: n, xs: xs }
+}
+
+spec safe_strassen {
+    when let r = safe_strassen(Sq { side: 2, xs: [5, -3, 0, 2] }, Sq { side: 2, xs: [1, 1, -4, 6] });
+    then problem(r) == "";
+    then entry_or(r, 0, 99) == 17;
+    then entry_or(r, 1, 99) == -13;
+    then entry_or(r, 2, 99) == -8;
+    then entry_or(r, 3, 99) == 12;
+    then misses(safe_strassen(tagged(4, 1), tagged(4, 5)), loops(tagged(4, 1), tagged(4, 5))) == 0;
+    then misses(safe_strassen(tagged(8, 3), tagged(8, 11)), loops(tagged(8, 3), tagged(8, 11))) == 0;
+    then misses(safe_strassen(tagged(8, 0), tagged(8, 16)), loops(tagged(8, 0), tagged(8, 16))) == 0;
+}
+
+spec "safe_strassen on boundary and invalid input" {
+    then entry_or(safe_strassen(Sq { side: 1, xs: [1000000] }, Sq { side: 1, xs: [-1000000] }), 0, 0) == -1000000000000;
+    then problem(safe_strassen(Sq { side: 0, xs: [] }, Sq { side: 0, xs: [] })) == "empty";
+    then problem(safe_strassen(Sq { side: 2, xs: [1, 2, 3] }, tagged(2, 0))) == "ragged";
+    then problem(safe_strassen(tagged(2, 0), tagged(4, 0))) == "size mismatch";
+    then problem(safe_strassen(tagged(6, 0), tagged(6, 0))) == "not a power of two";
+    then problem(safe_strassen(tagged(32, 0), tagged(32, 0))) == "too large";
+    then problem(safe_strassen(Sq { side: 2, xs: [0, 0, 0, 1000001] }, tagged(2, 0))) == "entry out of range";
+    then problem(safe_strassen(tagged(2, 0), Sq { side: 2, xs: [-1000001, 0, 0, 0] })) == "entry out of range";
+    then entry_or(safe_strassen(tagged(6, 0), tagged(6, 0)), 0, 7) == 7;
+}
+
+spec validate {
+    then std::core::ok_or(validate(tagged(8, 0), tagged(8, 1)), -1) == 8;
+    then std::core::ok_or(validate(tagged(1, 0), tagged(1, 1)), -1) == 1;
+    then std::core::is_err(validate(Sq { side: -2, xs: [] }, tagged(1, 0)));
+}
+
+spec problem {
+    then problem(Ok { value: tagged(1, 0) }) == "";
+    then problem(Err { error: "boom" }) == "boom";
+}
+
+spec entry_or {
+    then entry_or(Ok { value: Sq { side: 1, xs: [4] } }, 0, -1) == 4;
+    then entry_or(Ok { value: Sq { side: 1, xs: [4] } }, 1, -1) == -1;
+    then entry_or(Err { error: "empty" }, 0, -1) == -1;
+}
+
+spec quarter {
+    when let m = Sq { side: 4, xs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] };
+    then quarter(m, 1).xs[1] == 4;
+    then quarter(m, 2).xs[2] == 13;
+    then quarter(m, 3).xs[0] == 11;
+}
+
+spec add_signed {
+    then add_signed(Sq { side: 1, xs: [3] }, Sq { side: 1, xs: [10] }, -1).xs[0] == -7;
+}
+
+spec quarters_joined {
+    when let m = tagged(4, 2);
+    when let back = quarters_joined(quarter(m, 0), quarter(m, 1), quarter(m, 2), quarter(m, 3));
+    then misses(Ok { value: back }, m) == 0;
+}
+
+spec unchecked {
+    then misses(Ok { value: unchecked(tagged(2, 7), tagged(2, 2)) }, loops(tagged(2, 7), tagged(2, 2))) == 0;
+}
+
+spec loops {
+    then loops(Sq { side: 2, xs: [5, -3, 0, 2] }, Sq { side: 2, xs: [1, 1, -4, 6] }).xs[3] == 12;
+}
+
+spec misses {
+    then misses(Err { error: "empty" }, tagged(1, 0)) == -1;
+    then misses(Ok { value: tagged(2, 0) }, tagged(2, 1)) == 4;
+    then misses(Ok { value: tagged(2, 0) }, tagged(1, 0)) == -1;
+}
+
+spec tagged {
+    then tagged(2, 0).xs[0] == -8;
+    then tagged(2, 0).xs[3] == 2;
+}
+
+/// Exits with the bottom-right entry of a 2 x 2 product, 12, once a
+/// request with a 3 x 3 input has been refused as "not a power of two";
+/// 1 if that bad request was accepted.
+fn main() -> Int {
+    if problem(safe_strassen(tagged(3, 0), tagged(3, 1))) != "not a power of two" {
+        return 1;
+    }
+    entry_or(safe_strassen(Sq { side: 2, xs: [5, -3, 0, 2] }, Sq { side: 2, xs: [1, 1, -4, 6] }), 3, 0)
+}

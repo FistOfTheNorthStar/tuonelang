@@ -1,0 +1,28 @@
+task = """
+Implement Strassen's matrix multiplication on square matrices held as \
+`struct Matrix { n: Int, cells: Array[Int] }`, row-major (`cells[i * n + j]`). \
+Write the block helpers `quadrant(in m: Matrix, take which: Int) -> Matrix` \
+(0 top left, 1 top right, 2 bottom left, 3 bottom right), \
+`join(in c11: Matrix, in c12: Matrix, in c21: Matrix, in c22: Matrix) -> Matrix`, \
+`add(in x: Matrix, in y: Matrix) -> Matrix` and \
+`sub(in x: Matrix, in y: Matrix) -> Matrix`, a schoolbook oracle \
+`naive(in a: Matrix, in b: Matrix) -> Matrix`, the comparison \
+`same(in x: Matrix, in y: Matrix) -> Bool`, the checks \
+`is_power_of_two(take n: Int) -> Bool` and `is_square(in m: Matrix) -> Bool`, \
+`empty_matrix() -> Matrix` (side 0, no cells), the test generator \
+`sample(take n: Int, take k: Int) -> Matrix` with cell `i` equal to \
+`(i * k + 3 * k + 1) % 11 - 4`, and \
+`strassen(in a: Matrix, in b: Matrix) -> Matrix`, which names the ten \
+sums S1..S10 and seven products P1..P7 as CLRS does. `strassen` returns \
+the empty matrix when an input is empty or not square, the sides differ, \
+or the side is not a power of two. `main` exits with entry (0, 1) of the \
+product of `sample(8, 3)` and `sample(8, 7)`, 49."""
+notes = """
+Arrays do not nest, so a matrix is a struct around one flat \
+`Array[Int]`, and every block helper copies into a fresh \
+`std::array::filled` buffer instead of taking a view. All the helpers \
+borrow their inputs with `in`, so the recursion can pass the same \
+quadrant to two sums (`a11` feeds S2, S5 and S9) without moving it."""
+run_exit = 49
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,32 @@
+task = """
+A film service predicts how much each user will like each film. \
+`taste` scores every user's liking for every genre and `film_genre` \
+scores how strongly every genre shows in every film, both from -3 \
+(strong dislike or absent) to 3, so a user's affinity for a film is the \
+sum over genres of taste times genre weight: the matrix product of the \
+two tables. Compute it with Strassen's seven-product method, without \
+naming the method in any function. A table is \
+`struct Scores { n: Int, cells: Array[Int] }`, square and row-major, \
+with users, genres and films all `n`. Write `no_scores() -> Scores`, \
+`corner_of(in t: Scores, take which: Int) -> Scores` (0..3 in reading \
+order), `combine_scores(in x: Scores, in y: Scores, take subtract: Bool) -> Scores`, \
+`stitch_corners(in tl: Scores, in tr: Scores, in bl: Scores, in br: Scores) -> Scores`, \
+`blend_tables(in a: Scores, in b: Scores) -> Scores`, \
+`affinity(in taste: Scores, in film_genre: Scores) -> Scores` (returns \
+`no_scores()` when the sides differ, `n` is not a positive power of two, \
+or an entry count is wrong), the per-entry \
+`affinity_by_hand(in taste: Scores, in film_genre: Scores) -> Scores`, \
+`same_scores(in x: Scores, in y: Scores) -> Bool`, \
+`best_film(in t: Scores, take u: Int) -> Int` (lowest index on ties, -1 \
+for no such user) and `moods(take n: Int, take mood: Int) -> Scores` \
+(entry `i` is `(i * 11 + mood) % 7 - 3`). `main` exits with 10 times \
+user 4's best film plus user 2's, 53."""
+notes = """
+Domain names do not change the shape of the program: the specs still \
+pin the affinity table against a direct per-entry sum and pin \
+`corner_of` and `stitch_corners` as inverses. `combine_scores` takes \
+`subtract` as a `Bool` and branches inside an `if` expression, so the \
+same helper serves every sum and difference."""
+run_exit = 53
+tier = "executable"
+difficulty = 3

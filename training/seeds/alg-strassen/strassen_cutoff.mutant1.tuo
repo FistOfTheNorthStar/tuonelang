@@ -1,0 +1,242 @@
+module app;
+
+/// A square matrix of side `order`, entries row-major in `vals`.
+struct Square {
+    order: Int,
+    vals: Array[Int],
+}
+
+/// The four quadrants of a square of even side, by CLRS block name.
+struct Quads {
+    q11: Square,
+    q12: Square,
+    q21: Square,
+    q22: Square,
+}
+
+/// A test square of side `order`: entry `i` is `(5 * i + salt) % 9 - 4`,
+/// so it holds negatives, zeros and positives.
+fn filled_with(take order: Int, take salt: Int) -> Square {
+    var vals = std::array::filled(order * order, 0);
+    var i = 0;
+    while i < order * order {
+        vals[i] = (5 * i + salt) % 9 - 4;
+        i = i + 1;
+    }
+    Square { order: order, vals: vals }
+}
+
+/// A sum over the entries of `m` that depends on each entry's position:
+/// entry `i` counts `i + 1` times, so equal checksums of equal-sized
+/// squares mean the same entries in practice.
+fn fingerprint(in m: Square) -> Int {
+    var total = 0;
+    var i = 0;
+    while i < std::array::len(m.vals) {
+        total = total + (i + 1) * m.vals[i];
+        i = i + 1;
+    }
+    total
+}
+
+/// The product of two squares of one side by the classic triple loop.
+fn triple_loop(in a: Square, in b: Square) -> Square {
+    let n = a.order;
+    var vals = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n {
+        var j = 0;
+        while j < n {
+            var acc = 0;
+            var k = 0;
+            while k < n {
+                acc = acc + a.vals[i * n + k] * b.vals[k * n + j];
+                k = k + 1;
+            }
+            vals[i * n + j] = acc;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Square { order: n, vals: vals }
+}
+
+/// Splits a square of even side into its four quadrants in one pass.
+fn split(in m: Square) -> Quads {
+    let h = m.order / 2;
+    var a = std::array::filled(h * h, 0);
+    var b = std::array::filled(h * h, 0);
+    var c = std::array::filled(h * h, 0);
+    var d = std::array::filled(h * h, 0);
+    var i = 0;
+    while i < h {
+        var j = 0;
+        while j < h {
+            a[i * h + j] = m.vals[i * m.order + j];
+            b[i * h + j] = m.vals[i * m.order + h + j];
+            c[i * h + j] = m.vals[(h + i) * m.order + j];
+            d[i * h + j] = m.vals[(h + i) * m.order + h + j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Quads { q11: Square { order: h, vals: a }, q12: Square { order: h, vals: b }, q21: Square { order: h, vals: c }, q22: Square { order: h, vals: d } }
+}
+
+/// The square of twice the side whose quadrants are those of `q`.
+fn merge(in q: Quads) -> Square {
+    let h = q.q11.order;
+    let n = 2 * h;
+    var vals = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < h {
+        var j = 0;
+        while j < h {
+            vals[i * n + j] = q.q11.vals[i * h + j];
+            vals[i * n + h + j] = q.q12.vals[i * h + j];
+            vals[(h + i) * n + j] = q.q21.vals[i * h + j];
+            vals[(h + i) * n + h + j] = q.q22.vals[i * h + j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Square { order: n, vals: vals }
+}
+
+/// The linear combination `sx * x + sy * y` of two squares of one side.
+fn lin(in x: Square, take sx: Int, in y: Square, take sy: Int) -> Square {
+    var vals = std::array::filled(x.order * x.order, 0);
+    var i = 0;
+    while i < x.order * x.order {
+        vals[i] = sx * x.vals[i] + sy * y.vals[i];
+        i = i + 1;
+    }
+    Square { order: x.order, vals: vals }
+}
+
+/// Strassen's recursion on squares whose common side is a power of two,
+/// switching to `triple_loop` once the side is at most `cutoff`.
+fn hybrid_step(in a: Square, in b: Square, take cutoff: Int) -> Square {
+    if a.order <= cutoff {
+        return triple_loop(a, b);
+    }
+    let x = split(a);
+    let y = split(b);
+    let p1 = hybrid_step(x.q11, lin(y.q12, 1, y.q22, -1), cutoff);
+    let p2 = hybrid_step(lin(x.q11, 1, x.q12, 1), y.q22, cutoff);
+    let p3 = hybrid_step(lin(x.q21, 1, x.q22, 1), y.q11, cutoff);
+    let p4 = hybrid_step(x.q22, lin(y.q21, 1, y.q11, -1), cutoff);
+    let p5 = hybrid_step(lin(x.q11, 1, x.q22, 1), lin(y.q11, 1, y.q22, 1), cutoff);
+    let p6 = hybrid_step(lin(x.q12, 1, x.q22, -1), lin(y.q21, 1, y.q22, 1), cutoff);
+    let p7 = hybrid_step(lin(x.q11, 1, x.q21, -1), lin(y.q11, 1, y.q12, 1), cutoff);
+    let c11 = lin(lin(p5, 1, p4, 1), 1, lin(p6, 1, p2, 1), 1);
+    let c12 = lin(p1, 1, p2, 1);
+    let c21 = lin(p3, 1, p4, 1);
+    let c22 = lin(lin(p5, 1, p1, 1), 1, lin(p3, 1, p7, 1), -1);
+    merge(Quads { q11: c11, q12: c12, q21: c21, q22: c22 })
+}
+
+/// The product `a * b` by Strassen's algorithm with a cutoff: blocks of
+/// side at most `cutoff` (taken as 1 when smaller) are multiplied by the
+/// naive triple loop, which is faster than recursing on small blocks.
+/// Returns the empty square when the sides differ, a side is not a
+/// positive power of two, or an entry count is not the side squared. Time
+/// O(n^lg 7) for a fixed cutoff. Recursion invariant: every call returns
+/// the exact product of its two arguments, whichever branch it takes.
+fn hybrid(in a: Square, in b: Square, take cutoff: Int) -> Square {
+    let n = a.order;
+    var k = n;
+    while k > 1 && k % 2 == 0 {
+        k = k / 2;
+    }
+    if k != 1 || b.order != n || std::array::len(a.vals) != n * n || std::array::len(b.vals) != n * n {
+        return Square { order: 0, vals: [] };
+    }
+    hybrid_step(a, b, std::core::max(cutoff, 1))
+}
+
+spec hybrid {
+    when let small = hybrid(Square { order: 2, vals: [3, -1, 2, 4] }, Square { order: 2, vals: [1, 5, -2, 0] }, 1);
+    then small.vals[0] == 5;
+    then small.vals[1] == 15;
+    then small.vals[2] == -6;
+    then small.vals[3] == 10;
+    when let a4 = filled_with(4, 2);
+    when let b4 = filled_with(4, 7);
+    then fingerprint(hybrid(a4, b4, 1)) == fingerprint(triple_loop(a4, b4));
+    then fingerprint(hybrid(a4, b4, 2)) == fingerprint(triple_loop(a4, b4));
+    when let a8 = filled_with(8, 1);
+    when let b8 = filled_with(8, 6);
+    when let want = fingerprint(triple_loop(a8, b8));
+    then fingerprint(hybrid(a8, b8, 1)) == want;
+    then fingerprint(hybrid(a8, b8, 2)) == want;
+    then fingerprint(hybrid(a8, b8, 4)) == want;
+    then fingerprint(hybrid(a8, b8, 8)) == want;
+    then hybrid(a8, b8, 2).vals[63] == triple_loop(a8, b8).vals[63];
+}
+
+spec "hybrid on boundary and invalid input" {
+    then hybrid(Square { order: 1, vals: [-3] }, Square { order: 1, vals: [-4] }, 1).vals[0] == 12;
+    then hybrid(filled_with(2, 0), filled_with(2, 3), 0).vals[0] == triple_loop(filled_with(2, 0), filled_with(2, 3)).vals[0];
+    then hybrid(filled_with(2, 0), filled_with(2, 3), -5).order == 2;
+    then hybrid(Square { order: 0, vals: [] }, Square { order: 0, vals: [] }, 1).order == 0;
+    then hybrid(filled_with(6, 0), filled_with(6, 0), 2).order == 0;
+    then hybrid(filled_with(2, 0), filled_with(4, 0), 2).order == 0;
+    then hybrid(Square { order: 2, vals: [1] }, filled_with(2, 0), 2).order == 0;
+}
+
+spec hybrid_step {
+    then hybrid_step(filled_with(4, 3), filled_with(4, 5), 2).vals[5] == triple_loop(filled_with(4, 3), filled_with(4, 5)).vals[5];
+    then fingerprint(hybrid_step(filled_with(4, 3), filled_with(4, 5), 4)) == fingerprint(triple_loop(filled_with(4, 3), filled_with(4, 5)));
+}
+
+spec triple_loop {
+    when let c = triple_loop(Square { order: 2, vals: [3, -1, 2, 4] }, Square { order: 2, vals: [1, 5, -2, 0] });
+    then c.vals[0] == 5;
+    then c.vals[3] == 10;
+}
+
+spec split {
+    when let q = split(filled_with(4, 0));
+    then q.q11.vals[2] == filled_with(4, 0).vals[4];
+    then q.q12.vals[0] == filled_with(4, 0).vals[2];
+    then q.q21.vals[1] == filled_with(4, 0).vals[9];
+    then q.q22.vals[3] == filled_with(4, 0).vals[15];
+}
+
+spec merge {
+    then fingerprint(merge(split(filled_with(8, 4)))) == fingerprint(filled_with(8, 4));
+    then merge(split(filled_with(2, 4))).vals[3] == filled_with(2, 4).vals[3];
+}
+
+spec lin {
+    when let r = lin(Square { order: 1, vals: [4] }, 3, Square { order: 1, vals: [5] }, -2);
+    then r.vals[0] == 2;
+}
+
+spec filled_with {
+    then filled_with(2, 0).vals[0] == -4;
+    then filled_with(2, 0).vals[3] == 2;
+}
+
+spec fingerprint {
+    then fingerprint(Square { order: 1, vals: [9] }) == 9;
+    then fingerprint(Square { order: 2, vals: [1, 0, 0, 1] }) == 5;
+}
+
+/// Exits with entry (7, 7) of `filled_with(8, 1)` times `filled_with(8, 6)`
+/// computed with cutoff 2, -18, plus 100, so 82, once every cutoff from 1 to 8 gives
+/// the same product; 0 otherwise.
+fn main() -> Int {
+    let a = filled_with(8, 1);
+    let b = filled_with(8, 6);
+    let want = fingerprint(triple_loop(a, b));
+    var cutoff = 1;
+    while cutoff <= 8 {
+        if fingerprint(hybrid(a, b, cutoff)) != want {
+            return 0;
+        }
+        cutoff = cutoff * 2;
+    }
+    hybrid(a, b, 2).vals[63] + 100
+}

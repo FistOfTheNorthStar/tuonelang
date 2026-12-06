@@ -1,0 +1,288 @@
+module app;
+
+/// A `rows` x `cols` matrix, entries row-major in `cells`.
+struct Grid {
+    rows: Int,
+    cols: Int,
+    cells: Array[Int],
+}
+
+/// The grid with no rows and no columns, the answer to invalid input.
+fn nothing() -> Grid {
+    Grid { rows: 0, cols: 0, cells: [] }
+}
+
+/// The smallest power of two that is at least `n`, for `n` of 1 or more.
+fn next_pow2(take n: Int) -> Int {
+    var p = 1;
+    while p < n {
+        p = p * 2;
+    }
+    p
+}
+
+/// `g` copied into the top-left corner of a `size` x `size` grid of
+/// zeros, for `size` at least as large as both its dimensions.
+fn pad(in g: Grid, take size: Int) -> Grid {
+    var cells = std::array::filled(size * size, 0);
+    var r = 0;
+    while r < g.rows {
+        var c = 0;
+        while c < g.cols {
+            cells[r * size + c] = g.cells[r * g.cols + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    Grid { rows: size, cols: size, cells: cells }
+}
+
+/// The top-left `rows` x `cols` part of `g`, dropping the padding.
+fn trim(in g: Grid, take rows: Int, take cols: Int) -> Grid {
+    var cells = std::array::filled(rows * cols, 0);
+    var r = 0;
+    while r < rows {
+        var c = 0;
+        while c < cols {
+            cells[r * cols + c] = g.cells[r * cols + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    Grid { rows: rows, cols: cols, cells: cells }
+}
+
+/// The `h` x `h` square of the square grid `g` that starts at row `r0`,
+/// column `c0`.
+fn corner(in g: Grid, take r0: Int, take c0: Int, take h: Int) -> Grid {
+    var cells = std::array::filled(h * h, 0);
+    var r = 0;
+    while r < h {
+        var c = 0;
+        while c < h {
+            cells[r * h + c] = g.cells[(r0 + r) * g.cols + c0 + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    Grid { rows: h, cols: h, cells: cells }
+}
+
+/// `x + y` when `sign` is 1 and `x - y` when it is -1, for grids of one
+/// shape.
+fn plus(in x: Grid, in y: Grid, take sign: Int) -> Grid {
+    var cells = std::array::filled(std::array::len(x.cells), 0);
+    var i = 0;
+    while i < std::array::len(x.cells) {
+        cells[i] = x.cells[i] + sign * y.cells[i];
+        i = i + 1;
+    }
+    Grid { rows: x.rows, cols: x.cols, cells: cells }
+}
+
+/// Strassen's product of two square grids whose side is a power of two.
+fn power_product(in a: Grid, in b: Grid) -> Grid {
+    let n = a.rows;
+    if n == 1 {
+        return Grid { rows: 1, cols: 1, cells: [a.cells[0] * b.cells[0]] };
+    }
+    let h = n / 2;
+    let a11 = corner(a, 0, 0, h);
+    let a12 = corner(a, 0, h, h);
+    let a21 = corner(a, h, 0, h);
+    let a22 = corner(a, h, h, h);
+    let b11 = corner(b, 0, 0, h);
+    let b12 = corner(b, 0, h, h);
+    let b21 = corner(b, h, 0, h);
+    let b22 = corner(b, h, h, h);
+    let p1 = power_product(a11, plus(b12, b22, -1));
+    let p2 = power_product(plus(a11, a12, 1), b22);
+    let p3 = power_product(plus(a21, a22, 1), b11);
+    let p4 = power_product(a22, plus(b21, b11, -1));
+    let p5 = power_product(plus(a11, a22, 1), plus(b11, b22, 1));
+    let p6 = power_product(plus(a12, a22, -1), plus(b21, b22, 1));
+    let p7 = power_product(plus(a11, a21, -1), plus(b11, b12, 1));
+    let c11 = plus(plus(p5, p4, 1), plus(p6, p2, -1), 1);
+    let c12 = plus(p1, p2, 1);
+    let c21 = plus(p3, p4, 1);
+    let c22 = plus(plus(p5, p1, 1), plus(p3, p7, 1), -1);
+    var cells = std::array::filled(n * n, 0);
+    var r = 0;
+    while r < h {
+        var c = 0;
+        while c < h {
+            cells[r * n + c] = c11.cells[r * h + c];
+            cells[r * n + h + c] = c12.cells[r * h + c];
+            cells[(h + r) * n + c] = c21.cells[r * h + c];
+            cells[(h + r) * n + h + c] = c22.cells[r * h + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    Grid { rows: n, cols: n, cells: cells }
+}
+
+/// The product of `a` and `b` by the textbook row-by-column sum, for any
+/// compatible shapes; the reference the specs check against.
+fn direct(in a: Grid, in b: Grid) -> Grid {
+    var cells = std::array::filled(a.rows * b.cols, 0);
+    var i = 0;
+    while i < a.rows {
+        var j = 0;
+        while j < b.cols {
+            var k = 0;
+            while k < a.cols {
+                cells[i * b.cols + j] = cells[i * b.cols + j] + a.cells[i * a.cols + k] * b.cells[k * b.cols + j];
+                k = k + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Grid { rows: a.rows, cols: b.cols, cells: cells }
+}
+
+/// Whether two grids have the same shape and entries.
+fn grids_equal(in x: Grid, in y: Grid) -> Bool {
+    if x.rows != y.rows || x.cols != y.cols || std::array::len(x.cells) != std::array::len(y.cells) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(x.cells) {
+        if x.cells[i] != y.cells[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// A `rows` x `cols` test grid: entry `i` is `(i * 4 + seed) % 7 - 3`.
+fn grid_of(take rows: Int, take cols: Int, take seed: Int) -> Grid {
+    var cells = std::array::filled(rows * cols, 0);
+    var i = 0;
+    while i < rows * cols {
+        cells[i] = (i * 4 + seed) % 7 - 3;
+        i = i + 1;
+    }
+    Grid { rows: rows, cols: cols, cells: cells }
+}
+
+/// The product of an `m` x `k` grid `a` and a `k` x `p` grid `b` by
+/// Strassen's algorithm on padded squares: both are padded with zeros to
+/// the next power of two at or above the largest of `m`, `k` and `p`,
+/// multiplied, and the result trimmed back to `m` x `p`. The zero padding
+/// adds only zero terms, so the trimmed corner is the exact product.
+/// Returns `nothing()` when a dimension is not positive, an entry count
+/// is wrong, or `a.cols != b.rows`. Time O(s^lg 7) for the padded side
+/// `s`, which is less than twice the largest dimension. Recursion
+/// invariant: `power_product` returns the exact product of its padded
+/// arguments at every level.
+fn padded_product(in a: Grid, in b: Grid) -> Grid {
+    if a.rows < 1 || a.cols < 1 || b.cols < 1 || a.cols != b.rows {
+        return nothing();
+    }
+    if std::array::len(a.cells) != a.rows * a.cols || std::array::len(b.cells) != b.rows * b.cols {
+        return nothing();
+    }
+    let size = next_pow2(std::core::max(a.rows, std::core::max(a.cols, b.cols)));
+    trim(power_product(pad(a, size), pad(b, size)), a.rows, b.cols)
+}
+
+spec padded_product {
+    when let c = padded_product(Grid { rows: 2, cols: 3, cells: [1, -2, 3, 0, 4, -1] }, Grid { rows: 3, cols: 2, cells: [2, 1, -1, 0, 5, -3] });
+    then c.rows == 2;
+    then c.cols == 2;
+    then c.cells[0] == 19;
+    then c.cells[1] == -8;
+    then c.cells[2] == -9;
+    then c.cells[3] == 3;
+    then grids_equal(padded_product(grid_of(3, 3, 1), grid_of(3, 3, 2)), direct(grid_of(3, 3, 1), grid_of(3, 3, 2)));
+    then grids_equal(padded_product(grid_of(5, 7, 3), grid_of(7, 6, 5)), direct(grid_of(5, 7, 3), grid_of(7, 6, 5)));
+    then grids_equal(padded_product(grid_of(4, 4, 0), grid_of(4, 4, 6)), direct(grid_of(4, 4, 0), grid_of(4, 4, 6)));
+    then grids_equal(padded_product(grid_of(8, 8, 2), grid_of(8, 8, 4)), direct(grid_of(8, 8, 2), grid_of(8, 8, 4)));
+}
+
+spec "padded_product on boundary and invalid input" {
+    when let dot = padded_product(Grid { rows: 1, cols: 3, cells: [1, 2, 3] }, Grid { rows: 3, cols: 1, cells: [4, -5, 6] });
+    then dot.rows == 1;
+    then dot.cells[0] == 12;
+    when let outer = padded_product(Grid { rows: 3, cols: 1, cells: [1, 2, 3] }, Grid { rows: 1, cols: 2, cells: [-1, 2] });
+    then outer.rows == 3;
+    then outer.cols == 2;
+    then outer.cells[5] == 6;
+    then padded_product(nothing(), nothing()).rows == 0;
+    then padded_product(grid_of(2, 3, 0), grid_of(2, 3, 0)).rows == 0;
+    then padded_product(Grid { rows: 2, cols: 2, cells: [1, 2, 3] }, grid_of(2, 2, 0)).cols == 0;
+}
+
+spec next_pow2 {
+    then next_pow2(1) == 1;
+    then next_pow2(5) == 8;
+    then next_pow2(8) == 8;
+    then next_pow2(9) == 16;
+}
+
+spec pad {
+    when let p = pad(Grid { rows: 1, cols: 3, cells: [7, 8, 9] }, 4);
+    then p.rows == 4;
+    then p.cells[2] == 9;
+    then p.cells[3] == 0;
+    then p.cells[15] == 0;
+}
+
+spec trim {
+    when let t = trim(pad(grid_of(3, 2, 1), 4), 3, 2);
+    then grids_equal(t, grid_of(3, 2, 1));
+    then trim(grid_of(4, 4, 0), 1, 1).cells[0] == grid_of(4, 4, 0).cells[0];
+}
+
+spec corner {
+    when let g = Grid { rows: 2, cols: 2, cells: [1, 2, 3, 4] };
+    then corner(g, 1, 0, 1).cells[0] == 3;
+    then corner(g, 0, 0, 2).cells[3] == 4;
+}
+
+spec plus {
+    then plus(Grid { rows: 1, cols: 1, cells: [5] }, Grid { rows: 1, cols: 1, cells: [7] }, -1).cells[0] == -2;
+    then plus(Grid { rows: 1, cols: 1, cells: [5] }, Grid { rows: 1, cols: 1, cells: [7] }, 1).cells[0] == 12;
+}
+
+spec power_product {
+    then grids_equal(power_product(grid_of(2, 2, 3), grid_of(2, 2, 1)), direct(grid_of(2, 2, 3), grid_of(2, 2, 1)));
+    then grids_equal(power_product(grid_of(4, 4, 5), grid_of(4, 4, 2)), direct(grid_of(4, 4, 5), grid_of(4, 4, 2)));
+}
+
+spec direct {
+    then direct(Grid { rows: 1, cols: 2, cells: [3, 4] }, Grid { rows: 2, cols: 1, cells: [5, 6] }).cells[0] == 39;
+}
+
+spec grids_equal {
+    then grids_equal(grid_of(2, 3, 1), grid_of(2, 3, 1));
+    then grids_equal(grid_of(2, 3, 1), grid_of(3, 2, 1)) == false;
+    then grids_equal(grid_of(2, 2, 1), grid_of(2, 2, 2)) == false;
+}
+
+spec grid_of {
+    then grid_of(1, 2, 0).cells[0] == -3;
+    then grid_of(1, 2, 0).cells[1] == 1;
+}
+
+spec nothing {
+    then nothing().rows == 0;
+    then std::array::len(nothing().cells) == 0;
+}
+
+/// Multiplies a 5 x 7 grid by a 7 x 6 grid through 8 x 8 padding and
+/// exits with the number of rows times 10 plus the number of columns of
+/// the trimmed result, 56, when it matches the direct product; else 0.
+fn main() -> Int {
+    let a = grid_of(5, 7, 3);
+    let b = grid_of(7, 6, 5);
+    let c = padded_product(a, b);
+    if grids_equal(c, direct(a, b)) {
+        c.rows * 10 + c.cols
+    } else {
+        0
+    }
+}
