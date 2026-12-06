@@ -1,0 +1,21 @@
+task = """
+Write a complete program that ranks `Float` readings from largest to \
+smallest with selection sort. Write \
+`largest_from(in xs: Array[Float], take from: Int) -> Int` (first \
+position of the largest reading at or after `from`, or `from` for an \
+empty range) and `sort_floats_desc(mut xs: Array[Float]) -> ()`, which \
+sorts in place into descending order; empty and single-element arrays \
+stay as they are. Spec helpers: \
+`non_increasing(in xs: Array[Float]) -> Bool` and \
+`whole_sum(in xs: Array[Float]) -> Int`, the sum truncated toward zero. \
+`main` ranks the lap times 58.2, 61.3, 57.9, 60.0, 59.4, 58.8 and exits \
+with the slowest in tenths of a second, rounded, modulo 256: 101."""
+notes = """
+`Array[Float]` is a growable array like any other, and `Float` is `Copy`, \
+so the swap is the same three indexed writes as for `Int`; specs compare \
+`Float` values with `==` directly. A float literal needs a digit on both \
+sides of the point (`0.0`, not `0.`), and `as Int` truncates toward zero, \
+so the exit rounds by adding 0.5 before the cast."""
+run_exit = 101
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,19 @@
+task = """
+Sort a hand of cards by rank with the ordinary swapping selection sort, \
+and show in a spec that it is not stable. Declare \
+`struct Card { rank: Int, suit: Str }`, and write \
+`swap_cards(mut hand: Array[Card], take a: Int, take b: Int) -> ()` and \
+`deal_by_rank(mut hand: Array[Card]) -> ()`, whose inner scan tracks both \
+the lowest rank seen and its position. An empty hand is left as it is. \
+For the specs add `ranks_ascending(in hand: Array[Card]) -> Bool` and \
+`rank_total(in hand: Array[Card]) -> Int`. One spec sorts \
+5 of hearts, 5 of spades, 2 of clubs and pins that the two fives come \
+out spades first."""
+notes = """
+`Str` is a borrowed, `Copy` view of a literal, so a struct of an `Int` \
+and a `Str` is still `Copy`: cards move through indexed writes, and a \
+spec can compare a suit with `==` because `Str` is one of the scalars \
+specs compare. `n - 1` is fine on an empty hand: it is -1, the loop never \
+runs, and nothing is indexed."""
+tier = "executable"
+difficulty = 3

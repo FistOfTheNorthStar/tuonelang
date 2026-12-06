@@ -1,0 +1,19 @@
+task = """
+Use partial selection sort to find the k smallest values of an array in \
+ascending order, running only k passes rather than sorting everything. \
+Write `min_pos_from(in xs: Array[Int], take from: Int) -> Int`, \
+`select_prefix(mut xs: Array[Int], take k: Int) -> ()`, which runs the \
+first k passes in place and leaves the rest of the array in the order \
+the swaps left it, and \
+`k_smallest(in xs: Array[Int], take k: Int) -> Array[Int]`, which works \
+on a copy and returns a new array of the first k slots. k is clamped to \
+`0..=len`: k of 0 or less returns an empty array, and k beyond the \
+length returns every value sorted."""
+notes = """
+`k_smallest` borrows its input `in`, so it cannot reorder it: it pushes \
+each value onto a fresh `var` array and lends that one `mut` to \
+`select_prefix`. `for x in xs` reads an `in` parameter without moving \
+it. `std::core::clamp` keeps the pass count inside the array, since an \
+index past the end traps."""
+tier = "executable"
+difficulty = 3

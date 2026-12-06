@@ -1,0 +1,185 @@
+module app;
+
+/// The next value of a linear congruential generator, kept below 2^31.
+fn next_seed(take seed: Int) -> Int {
+    (seed * 1103515245 + 12345) % 2147483648
+}
+
+/// `n` pseudo-random values in `0..1000`, from the generator started at
+/// `seed`; an `n` of 0 or less gives an empty array.
+fn build_input(take n: Int, take seed: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var s = seed;
+    var i = 0;
+    while i < n {
+        s = next_seed(s);
+        std::array::push(out, s / 65536 % 1000);
+        i = i + 1;
+    }
+    out
+}
+
+/// A fresh array holding the same values as `xs`, in the same order.
+fn copy_of(in xs: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for x in xs {
+        std::array::push(out, x);
+    }
+    out
+}
+
+/// Sorts `xs` ascending in place with selection sort. Time O(n^2)
+/// comparisons and at most n - 1 swaps. Loop invariant: `xs[0..i]` holds
+/// the `i` smallest values in ascending order.
+fn pipeline_sort(mut xs: Array[Int]) -> () {
+    let n = std::array::len(xs);
+    var i = 0;
+    while i + 1 < n {
+        var m = i;
+        var j = i + 1;
+        while j < n {
+            if xs[j] < xs[m] {
+                m = j;
+            }
+            j = j + 1;
+        }
+        xs[m] = xs[i];
+        xs[i] = xs[m];
+        i = i + 1;
+    }
+}
+
+/// How often each value occurs in `xs`.
+fn histogram(in xs: Array[Int]) -> Map[Int, Int] {
+    var counts: Map[Int, Int] = std::map::empty();
+    for x in xs {
+        let seen = std::core::unwrap_or(std::map::get(counts, x), 0);
+        let replaced = std::map::insert(counts, x, seen + 1);
+    }
+    counts
+}
+
+/// True when `after` is ascending and holds exactly the values of
+/// `before`, each as many times: the sort's full postcondition.
+fn verify(in before: Array[Int], in after: Array[Int]) -> Bool {
+    if std::array::len(before) != std::array::len(after) {
+        return false;
+    }
+    var i = 1;
+    while i < std::array::len(after) {
+        if after[i - 1] > after[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    let want = histogram(before);
+    let got = histogram(after);
+    if std::map::len(want) != std::map::len(got) {
+        return false;
+    }
+    for key in std::map::keys(want) {
+        let expected = std::core::unwrap_or(std::map::get(want, key), 0);
+        if std::core::unwrap_or(std::map::get(got, key), 0) != expected {
+            return false;
+        }
+    }
+    true
+}
+
+/// A position-weighted sum, `sum((i + 1) * xs[i])`, which changes when
+/// the order does.
+fn checksum(in xs: Array[Int]) -> Int {
+    var sum = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        sum = sum + (i + 1) * xs[i];
+        i = i + 1;
+    }
+    sum
+}
+
+spec pipeline_sort {
+    when let input = build_input(12, 7);
+    when var sorted = copy_of(input);
+    when pipeline_sort(sorted);
+    then verify(input, sorted);
+    then std::array::len(sorted) == 12;
+    when var small: Array[Int] = [3, 1, 2];
+    when pipeline_sort(small);
+    then small[0] == 1;
+    then small[1] == 2;
+    then small[2] == 3;
+}
+
+spec "pipeline_sort on boundary inputs" {
+    when var empty: Array[Int] = [];
+    when pipeline_sort(empty);
+    then verify([], empty);
+    when var one: Array[Int] = [5];
+    when pipeline_sort(one);
+    then one[0] == 5;
+    when var dup: Array[Int] = [2, 9, 2, 9, 2];
+    when pipeline_sort(dup);
+    then verify([9, 9, 2, 2, 2], dup);
+    then dup[2] == 2;
+    then dup[3] == 9;
+    when var down: Array[Int] = [50, 40, 30, 20, 10];
+    when pipeline_sort(down);
+    then down[0] == 10;
+    then down[4] == 50;
+    then verify([10, 20, 30, 40, 50], down);
+}
+
+spec next_seed {
+    then next_seed(0) == 12345;
+    then next_seed(1) == 1103527590;
+}
+
+spec build_input {
+    then std::array::len(build_input(5, 1)) == 5;
+    then std::array::len(build_input(0, 1)) == 0;
+    when let xs = build_input(3, 42);
+    then xs[0] >= 0 && xs[0] < 1000;
+    then xs[2] >= 0 && xs[2] < 1000;
+}
+
+spec copy_of {
+    when let xs: Array[Int] = [4, 5];
+    when let ys = copy_of(xs);
+    then ys[0] == 4;
+    then ys[1] == 5;
+    then std::array::len(copy_of([])) == 0;
+}
+
+spec histogram {
+    when let h = histogram([1, 3, 1]);
+    then std::map::len(h) == 2;
+    then std::core::unwrap_or(std::map::get(h, 1), 0) == 2;
+    then std::core::unwrap_or(std::map::get(h, 3), 0) == 1;
+}
+
+spec verify {
+    then verify([3, 1, 2], [1, 2, 3]);
+    then !verify([3, 1, 2], [1, 2, 2]);
+    then !verify([3, 1, 2], [3, 1, 2]);
+    then !verify([1, 2], [1, 2, 3]);
+}
+
+spec checksum {
+    then checksum([]) == 0;
+    then checksum([1, 2, 3]) == 14;
+    then checksum([3, 2, 1]) == 10;
+}
+
+/// Builds 200 values from seed 2026, sorts a copy, verifies it against
+/// the original, and exits with the sorted checksum modulo 256, or 255
+/// when verification fails (a value the checksum cannot produce here).
+fn main() -> Int {
+    let input = build_input(200, 2026);
+    var sorted = copy_of(input);
+    pipeline_sort(sorted);
+    if !verify(input, sorted) {
+        return 255;
+    }
+    checksum(sorted) % 256
+}

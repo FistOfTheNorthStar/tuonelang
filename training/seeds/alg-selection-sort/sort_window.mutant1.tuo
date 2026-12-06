@@ -1,0 +1,103 @@
+module app;
+
+/// The error message of `r`, or the empty string when it is `Ok`.
+fn error_text(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Sorts the window `xs[lo..hi]` ascending in place with selection sort
+/// and returns `Ok` with the number of values in the window, leaving the
+/// rest of `xs` alone. Bounds that would trap are refused as `Err`
+/// instead, before anything is touched: "start is negative", "end is past
+/// the array" or "start is after end". Time O(w^2) for a window of w
+/// values. Loop invariant: `xs[lo..i]` holds the `i - lo` smallest values
+/// of the window in order.
+fn sort_window(mut xs: Array[Int], take lo: Int, take hi: Int) -> Result[Int, Str] {
+    if lo < 0 {
+        return Err { error: "start is negative" };
+    }
+    if hi >= std::array::len(xs) {
+        return Err { error: "end is past the array" };
+    }
+    if lo > hi {
+        return Err { error: "start is after end" };
+    }
+    var i = lo;
+    while i + 1 < hi {
+        var pick = i;
+        var j = i + 1;
+        while j < hi {
+            if xs[j] < xs[pick] {
+                pick = j;
+            }
+            j = j + 1;
+        }
+        let held = xs[i];
+        xs[i] = xs[pick];
+        xs[pick] = held;
+        i = i + 1;
+    }
+    Ok { value: hi - lo }
+}
+
+spec sort_window {
+    when var xs: Array[Int] = [9, 7, 5, 3, 1, 0];
+    when let r = sort_window(xs, 1, 5);
+    then std::core::ok_or(r, 0 - 1) == 4;
+    then xs[0] == 9;
+    then xs[1] == 1;
+    then xs[2] == 3;
+    then xs[3] == 5;
+    then xs[4] == 7;
+    then xs[5] == 0;
+    when var all: Array[Int] = [3, 1, 2, 1];
+    when let whole = sort_window(all, 0, 4);
+    then std::core::ok_or(whole, 0 - 1) == 4;
+    then all[0] == 1;
+    then all[1] == 1;
+    then all[2] == 2;
+    then all[3] == 3;
+}
+
+spec "sort_window on boundary and invalid windows" {
+    when var empty: Array[Int] = [];
+    when let none = sort_window(empty, 0, 0);
+    then std::core::ok_or(none, 0 - 1) == 0;
+    when var one: Array[Int] = [6, 2];
+    when let single = sort_window(one, 1, 2);
+    then std::core::ok_or(single, 0 - 1) == 1;
+    then one[0] == 6;
+    when var down: Array[Int] = [4, 3, 2, 1];
+    when let far = sort_window(down, 0, 5);
+    then error_text(far) == "end is past the array";
+    then down[0] == 4;
+    when let neg = sort_window(down, 0 - 1, 2);
+    then error_text(neg) == "start is negative";
+    when let crossed = sort_window(down, 3, 1);
+    then error_text(crossed) == "start is after end";
+    then down[3] == 1;
+    when let full = sort_window(down, 0, 4);
+    then error_text(full) == "";
+    then down[0] == 1;
+    then down[3] == 4;
+}
+
+spec error_text {
+    then error_text(Ok { value: 3 }) == "";
+    then error_text(Err { error: "boom" }) == "boom";
+}
+
+/// Sorts the middle four of seven values and exits with them as decimal
+/// digits after the untouched first value: 9, then 1, 3, 4, 7, gives
+/// 91347 % 256 = 211. A refused window exits 255.
+fn main() -> Int {
+    var xs: Array[Int] = [9, 7, 4, 1, 3, 8, 2];
+    let r = sort_window(xs, 1, 5);
+    if error_text(r) != "" {
+        return 255;
+    }
+    (xs[0] * 10000 + xs[1] * 1000 + xs[2] * 100 + xs[3] * 10 + xs[4]) % 256
+}

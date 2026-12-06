@@ -1,0 +1,115 @@
+module app;
+
+/// A playing card; only `rank` decides the order.
+struct Card {
+    rank: Int,
+    suit: Str,
+}
+
+/// Exchanges the cards at positions `a` and `b` of `hand`.
+fn swap_cards(mut hand: Array[Card], take a: Int, take b: Int) -> () {
+    let held = hand[a];
+    hand[a] = hand[b];
+    hand[b] = held;
+}
+
+/// Sorts `hand` by ascending rank in place with classic swapping
+/// selection sort. The swap can carry a card past others of equal rank,
+/// so the sort is not stable. Time O(n^2) comparisons, at most n - 1
+/// swaps. Loop invariant: `hand[0..i]` holds the `i` lowest-ranked cards
+/// in ascending rank, and the lowest rank seen in a pass sits at `at`.
+fn deal_by_rank(mut hand: Array[Card]) -> () {
+    let n = std::array::len(hand);
+    var i = 0;
+    while i < n - 1 {
+        var low = hand[i].rank;
+        var at = i;
+        var j = i + 1;
+        while j < n {
+            if hand[j].rank < low {
+                low = hand[j].rank;
+            }
+            j = j + 1;
+        }
+        swap_cards(hand, i, at);
+        i = i + 1;
+    }
+}
+
+/// True when no card outranks the card after it.
+fn ranks_ascending(in hand: Array[Card]) -> Bool {
+    var i = 1;
+    while i < std::array::len(hand) {
+        if hand[i - 1].rank > hand[i].rank {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The sum of every card's rank, which no reordering changes.
+fn rank_total(in hand: Array[Card]) -> Int {
+    var total = 0;
+    for card in hand {
+        total = total + card.rank;
+    }
+    total
+}
+
+spec deal_by_rank {
+    when var hand: Array[Card] = [Card { rank: 12, suit: "hearts" }, Card { rank: 3, suit: "clubs" }, Card { rank: 7, suit: "spades" }, Card { rank: 1, suit: "diamonds" }];
+    when deal_by_rank(hand);
+    then ranks_ascending(hand);
+    then rank_total(hand) == 23;
+    then hand[0].suit == "diamonds";
+    then hand[1].suit == "clubs";
+    then hand[2].suit == "spades";
+    then hand[3].suit == "hearts";
+}
+
+spec "deal_by_rank is not stable" {
+    when var pair: Array[Card] = [Card { rank: 5, suit: "hearts" }, Card { rank: 5, suit: "spades" }, Card { rank: 2, suit: "clubs" }];
+    when deal_by_rank(pair);
+    then ranks_ascending(pair);
+    then pair[0].suit == "clubs";
+    then pair[1].suit == "spades";
+    then pair[2].suit == "hearts";
+}
+
+spec "deal_by_rank on boundary hands" {
+    when var empty: Array[Card] = [];
+    when deal_by_rank(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Card] = [Card { rank: 9, suit: "clubs" }];
+    when deal_by_rank(one);
+    then one[0].rank == 9;
+    when var falling: Array[Card] = [Card { rank: 13, suit: "a" }, Card { rank: 8, suit: "b" }, Card { rank: 4, suit: "c" }, Card { rank: 2, suit: "d" }];
+    when deal_by_rank(falling);
+    then ranks_ascending(falling);
+    then falling[0].suit == "d";
+    then falling[1].suit == "c";
+    then falling[3].suit == "a";
+    when var even: Array[Card] = [Card { rank: 6, suit: "x" }, Card { rank: 6, suit: "y" }];
+    when deal_by_rank(even);
+    then rank_total(even) == 12;
+    then even[0].suit == "x";
+}
+
+spec swap_cards {
+    when var hand: Array[Card] = [Card { rank: 1, suit: "a" }, Card { rank: 2, suit: "b" }];
+    when swap_cards(hand, 0, 1);
+    then hand[0].suit == "b";
+    then hand[1].rank == 1;
+}
+
+spec ranks_ascending {
+    then ranks_ascending([]);
+    then ranks_ascending([Card { rank: 2, suit: "a" }, Card { rank: 2, suit: "b" }]);
+    then !ranks_ascending([Card { rank: 3, suit: "a" }, Card { rank: 2, suit: "b" }]);
+}
+
+spec rank_total {
+    then rank_total([]) == 0;
+    then rank_total([Card { rank: 4, suit: "a" }, Card { rank: 10, suit: "b" }]) == 14;
+}

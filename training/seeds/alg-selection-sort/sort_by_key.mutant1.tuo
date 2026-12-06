@@ -1,0 +1,122 @@
+module app;
+
+/// The distance of `v` from zero, the key for sorting by magnitude.
+fn magnitude(take v: Int) -> Int {
+    if v < 0 {
+        return 0 - v;
+    }
+    v
+}
+
+/// The last decimal digit of `v`'s magnitude, the key for sorting by
+/// units digit.
+fn units_digit(take v: Int) -> Int {
+    magnitude(v) % 10
+}
+
+/// The first position in `xs[from..]` whose key is smallest; `from` must
+/// be a position of `xs`.
+fn min_key_index(in xs: Array[Int], take from: Int, take key: fn(take Int) -> Int) -> Int {
+    var best = from;
+    var best_key = key(xs[from]);
+    var j = from + 1;
+    while j < std::array::len(xs) {
+        let k = key(xs[j]);
+        if k < best_key {
+            best = j;
+        }
+        j = j + 1;
+    }
+    best
+}
+
+/// Sorts `xs` in place by ascending `key(x)` with selection sort, where
+/// `key` is any non-capturing function value. Each key is recomputed per
+/// comparison, so the time is O(n^2) key calls and at most n - 1 swaps.
+/// Loop invariant: `xs[0..i]` holds the `i` values with the smallest keys,
+/// in ascending key order.
+fn sort_by_key(mut xs: Array[Int], take key: fn(take Int) -> Int) -> () {
+    var i = 0;
+    while i + 1 < std::array::len(xs) {
+        let m = min_key_index(xs, i, key);
+        let held = xs[i];
+        xs[i] = xs[m];
+        xs[m] = held;
+        i = i + 1;
+    }
+}
+
+/// True when `key` never decreases along `xs`.
+fn keys_nondecreasing(in xs: Array[Int], take key: fn(take Int) -> Int) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if key(xs[i - 1]) > key(xs[i]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec sort_by_key {
+    when var xs: Array[Int] = [0 - 7, 3, 0 - 1, 10, 4];
+    when sort_by_key(xs, magnitude);
+    then keys_nondecreasing(xs, magnitude);
+    then xs[0] == 0 - 1;
+    then xs[1] == 3;
+    then xs[2] == 4;
+    then xs[3] == 0 - 7;
+    then xs[4] == 10;
+    when var ys: Array[Int] = [19, 42, 7, 30, 11];
+    when sort_by_key(ys, units_digit);
+    then ys[0] == 30;
+    then ys[1] == 11;
+    then ys[2] == 42;
+    then ys[3] == 7;
+    then ys[4] == 19;
+}
+
+spec "sort_by_key on boundary inputs" {
+    when var none: Array[Int] = [];
+    when sort_by_key(none, magnitude);
+    then std::array::len(none) == 0;
+    when var one: Array[Int] = [0 - 3];
+    when sort_by_key(one, units_digit);
+    then one[0] == 0 - 3;
+    when var ties: Array[Int] = [5, 0 - 5, 2, 0 - 2];
+    when sort_by_key(ties, magnitude);
+    then keys_nondecreasing(ties, magnitude);
+    then magnitude(ties[0]) == 2;
+    then magnitude(ties[1]) == 2;
+    then magnitude(ties[2]) == 5;
+    then ties[0] + ties[1] + ties[2] + ties[3] == 0;
+    when var shrinking: Array[Int] = [0 - 40, 30, 0 - 20, 10];
+    when sort_by_key(shrinking, magnitude);
+    then shrinking[0] == 10;
+    then shrinking[1] == 0 - 20;
+    then shrinking[2] == 30;
+    then shrinking[3] == 0 - 40;
+}
+
+spec min_key_index {
+    then min_key_index([8, 0 - 2, 3], 0, magnitude) == 1;
+    then min_key_index([18, 21, 31], 0, units_digit) == 1;
+    then min_key_index([8, 0 - 2, 3], 2, magnitude) == 2;
+}
+
+spec magnitude {
+    then magnitude(0 - 9) == 9;
+    then magnitude(0) == 0;
+    then magnitude(4) == 4;
+}
+
+spec units_digit {
+    then units_digit(1234) == 4;
+    then units_digit(0 - 57) == 7;
+}
+
+spec keys_nondecreasing {
+    then keys_nondecreasing([1, 0 - 2, 3], magnitude);
+    then !keys_nondecreasing([0 - 3, 2], magnitude);
+    then keys_nondecreasing([], units_digit);
+}

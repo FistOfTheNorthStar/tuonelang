@@ -1,0 +1,18 @@
+task = """
+Write selection sort with no loops at all: both the minimum search and \
+the sequence of passes are recursive. Write \
+`min_index_rec(in xs: Array[Int], take best: Int, take j: Int) -> Int` \
+(the position of the smallest of `xs[best]` and `xs[j..]`, keeping \
+`best` on ties), `sort_from(mut xs: Array[Int], take start: Int) -> ()`, \
+which puts the minimum of `xs[start..]` at `start` and recurses on the \
+rest, and `sort_recursive(mut xs: Array[Int]) -> ()`, which sorts the \
+whole array ascending in place. An empty array returns at once. Spec \
+helper: `ordered_from(in xs: Array[Int], take i: Int) -> Bool`, also \
+recursive."""
+notes = """
+A `mut` parameter can be lent on to a recursive call as `mut` again, so \
+each level of `sort_from` swaps in the caller's own array and nothing is \
+copied or returned. `&&` short-circuits, so `ordered_from` stops \
+recursing at the first descent."""
+tier = "executable"
+difficulty = 3

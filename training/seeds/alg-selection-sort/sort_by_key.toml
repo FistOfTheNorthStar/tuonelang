@@ -1,0 +1,18 @@
+task = """
+Write a selection sort that orders integers by a key function passed in \
+as a value. Write `magnitude(take v: Int) -> Int` (absolute value), \
+`units_digit(take v: Int) -> Int` (last decimal digit of the magnitude), \
+`min_key_index(in xs: Array[Int], take from: Int, take key: fn(take Int) -> Int) -> Int` \
+(first position at or after a valid `from` with the smallest key), \
+`sort_by_key(mut xs: Array[Int], take key: fn(take Int) -> Int) -> ()`, \
+which sorts in place by ascending key, and \
+`keys_nondecreasing(in xs: Array[Int], take key: fn(take Int) -> Int) -> Bool` \
+for the specs. An empty array is left alone and never indexed."""
+notes = """
+A bare top-level function name such as `magnitude` is a value of type \
+`fn(take Int) -> Int`, passed `take` because a function value is `Copy`, \
+and called like any function: `key(xs[j])`. It cannot capture anything, \
+so each key is its own named function rather than a closure written at \
+the call site."""
+tier = "executable"
+difficulty = 3

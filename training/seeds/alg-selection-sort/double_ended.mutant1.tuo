@@ -1,0 +1,140 @@
+module app;
+
+/// The positions of the smallest and the largest value in a range.
+struct Extremes {
+    lo: Int,
+    hi: Int,
+}
+
+/// The positions of the first smallest and the first largest value of
+/// `xs[left..=right]`, found in a single scan.
+fn extremes_between(in xs: Array[Int], take left: Int, take right: Int) -> Extremes {
+    var lo = left;
+    var hi = left;
+    var j = left + 1;
+    while j <= right {
+        if xs[j] < xs[lo] {
+            lo = j;
+        }
+        if xs[j] > xs[hi] {
+            hi = j;
+        }
+        j = j + 1;
+    }
+    Extremes { lo: lo, hi: hi }
+}
+
+/// Exchanges `xs[a]` and `xs[b]`.
+fn exchange(mut xs: Array[Int], take a: Int, take b: Int) -> () {
+    let held = xs[a];
+    xs[a] = xs[b];
+    xs[b] = held;
+}
+
+/// Sorts `xs` ascending in place with double-ended selection sort: each
+/// pass finds the minimum and the maximum of the unsorted middle in one
+/// scan, puts the minimum at its left end and the maximum at its right
+/// end. Time O(n^2) comparisons over about n / 2 passes. Loop invariant:
+/// `xs[0..left]` and `xs[right + 1..n]` are in final position, and every
+/// value between them lies between those two runs.
+fn double_ended(mut xs: Array[Int]) -> () {
+    var left = 0;
+    var right = std::array::len(xs) - 1;
+    while left < right {
+        let ends = extremes_between(xs, left, right);
+        exchange(xs, left, ends.lo);
+        exchange(xs, right, ends.hi);
+        left = left + 1;
+        right = right - 1;
+    }
+}
+
+/// True when the values never decrease from left to right.
+fn nondecreasing(in xs: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i] < xs[i - 1] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec double_ended {
+    when var xs: Array[Int] = [3, 8, 1, 6, 2, 7];
+    when double_ended(xs);
+    then nondecreasing(xs);
+    then xs[0] == 1;
+    then xs[1] == 2;
+    then xs[2] == 3;
+    then xs[3] == 6;
+    then xs[4] == 7;
+    then xs[5] == 8;
+    when var max_first: Array[Int] = [9, 1, 5];
+    when double_ended(max_first);
+    then max_first[0] == 1;
+    then max_first[1] == 5;
+    then max_first[2] == 9;
+    when var swapped_ends: Array[Int] = [9, 4, 6, 0];
+    when double_ended(swapped_ends);
+    then swapped_ends[0] == 0;
+    then swapped_ends[3] == 9;
+    then nondecreasing(swapped_ends);
+}
+
+spec "double_ended on boundary inputs" {
+    when var empty: Array[Int] = [];
+    when double_ended(empty);
+    then std::array::len(empty) == 0;
+    when var lone: Array[Int] = [8];
+    when double_ended(lone);
+    then lone[0] == 8;
+    when var dupes: Array[Int] = [5, 1, 5, 1, 3];
+    when double_ended(dupes);
+    then nondecreasing(dupes);
+    then dupes[0] == 1;
+    then dupes[1] == 1;
+    then dupes[2] == 3;
+    then dupes[4] == 5;
+    when var reverse: Array[Int] = [7, 6, 5, 4, 3, 2, 1];
+    when double_ended(reverse);
+    then nondecreasing(reverse);
+    then reverse[0] == 1;
+    then reverse[3] == 4;
+    then reverse[6] == 7;
+}
+
+spec extremes_between {
+    when let e = extremes_between([4, 9, 0, 9, 2], 0, 4);
+    then e.lo == 2;
+    then e.hi == 1;
+    when let inner = extremes_between([4, 9, 0, 9, 2], 3, 4);
+    then inner.lo == 4;
+    then inner.hi == 3;
+    when let one = extremes_between([4], 0, 0);
+    then one.lo == 0;
+    then one.hi == 0;
+}
+
+spec exchange {
+    when var xs: Array[Int] = [1, 2, 3];
+    when exchange(xs, 0, 2);
+    then xs[0] == 3;
+    then xs[2] == 1;
+    when exchange(xs, 1, 1);
+    then xs[1] == 2;
+}
+
+spec nondecreasing {
+    then nondecreasing([]);
+    then nondecreasing([2, 2, 3]);
+    then !nondecreasing([1, 0]);
+}
+
+/// Sorts eleven values and exits with the middle one, 50.
+fn main() -> Int {
+    var xs: Array[Int] = [90, 10, 50, 100, 0, 70, 30, 60, 20, 80, 40];
+    double_ended(xs);
+    xs[5]
+}

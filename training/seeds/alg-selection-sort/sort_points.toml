@@ -1,0 +1,17 @@
+task = """
+Sort grid points into row-major order with selection sort keyed on the \
+pair (y, x): lower rows first, and left to right within a row. Declare \
+`struct Point { x: Int, y: Int }` and write \
+`row_major_before(in a: Point, in b: Point) -> Bool` (strict), \
+`earliest_point(in pts: Array[Point], take from: Int) -> Int` and \
+`sort_points(mut pts: Array[Point]) -> ()`, which sorts in place and \
+skips the swap when the earliest point is already in place. An empty \
+array stays empty. For the specs, \
+`code(in p: Point) -> Int` packs a point as `y * 100 + x`."""
+notes = """
+A two-part key is compared field by field in a free function with an \
+early `return`, since there are no tuples to compare and no `Ord` to \
+derive. A spec compares scalars only, so each sorted \
+point is packed into one `Int` by `code` and checked as a scalar."""
+tier = "executable"
+difficulty = 2
