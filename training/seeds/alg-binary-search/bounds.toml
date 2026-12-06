@@ -1,0 +1,22 @@
+task = """
+Implement the two bounds of binary search over an ascending \
+`Array[Int]` that may hold duplicates. \
+`lower_bound(in xs: Array[Int], take needle: Int) -> Int` is the first \
+index whose value is `>= needle`; \
+`upper_bound(in xs: Array[Int], take needle: Int) -> Int` is the first \
+index whose value is `> needle`. Both return `len(xs)` when no index \
+qualifies, so an empty array gives 0. Then write \
+`count_between(in xs: Array[Int], take low: Int, take high: Int) -> Int`, \
+the number of values in `low..=high` as `upper_bound(high) - lower_bound(low)`, \
+0 when `low > high`. `main` counts the readings 3 to 8 in \
+`[1, 3, 3, 3, 8, 8, 12]` (5) and adds ten times `upper_bound` of 8 (6), \
+exiting 65."""
+notes = """
+The two searches differ in one character, `<` against `<=`, and the \
+specs pin both on a run of duplicates and past both ends so that the \
+swap shows as a value mismatch. Returning a plain `Int` position rather \
+than an `Option` is deliberate: `len(xs)` is a valid answer meaning \
+an insertion point at the end, not a failure."""
+run_exit = 65
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,20 @@
+task = """
+Write a complete program around an iterative binary search over a sorted \
+growable array. `binary_search(in xs: Array[Int], take needle: Int) -> Option[Int]` \
+keeps a half-open window `lo..hi`, computes the midpoint as \
+`lo + (hi - lo) / 2`, and returns `Some { value: i }` with `xs[i] == needle`, \
+or `None` when the value is absent or the array is empty. Also write \
+`multiples(take count: Int, take step: Int) -> Array[Int]` (the first \
+`count` multiples of `step`, from 0) and \
+`hits_below(in xs: Array[Int], take limit: Int) -> Int` (how many of the \
+needles `0..limit` the search finds). `main` searches 0 to 99 among the \
+first twenty multiples of 7 and exits with the number found, 15."""
+notes = """
+The result is an `Option[Int]` with the named payload field `value`, so a \
+spec reads it through `std::core::unwrap_or(..., 0 - 1)` and compares a \
+scalar; `0 - 1` is spelled out because `-1` in an argument list is unary \
+minus on a literal. The midpoint is `lo + (hi - lo) / 2` because `+` traps \
+on overflow instead of wrapping."""
+run_exit = 15
+tier = "executable"
+difficulty = 2

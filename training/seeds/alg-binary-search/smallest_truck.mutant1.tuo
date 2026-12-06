@@ -1,0 +1,95 @@
+module app;
+
+/// How many days a truck of `capacity` needs to carry `parcels` in their
+/// given order, loading each day until the next parcel would not fit; a
+/// parcel heavier than `capacity` can never go, which counts as one day
+/// more than there are parcels.
+fn days_needed(in parcels: Array[Int], take capacity: Int) -> Int {
+    var days = 0;
+    var load = 0;
+    for p in parcels {
+        if p > capacity {
+            return std::array::len(parcels) + 1;
+        }
+        if load + p > capacity {
+            days = days + 1;
+            load = 0;
+        }
+        load = load + p;
+    }
+    if load > 0 {
+        days = days + 1;
+    }
+    days
+}
+
+/// The smallest truck capacity that carries `parcels` in order within
+/// `days` days; 0 when there are no parcels and -1 when `days < 1` or a
+/// parcel weighs less than 1. Binary search on the answer between the
+/// heaviest parcel and the total weight. Time O(n log total). Loop
+/// invariant: capacity `hi` is enough, and every capacity below `lo` is
+/// not.
+fn smallest_truck(in parcels: Array[Int], take days: Int) -> Int {
+    if days < 1 {
+        return 0 - 1;
+    }
+    var heaviest = 0;
+    var total = 0;
+    for p in parcels {
+        if p < 1 {
+            return 0 - 1;
+        }
+        heaviest = std::core::max(heaviest, p);
+        total = total + p;
+    }
+    var lo = heaviest;
+    var hi = total;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if days_needed(parcels, mid) <= days {
+            hi = mid - 1;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+spec smallest_truck {
+    when let parcels: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    then smallest_truck(parcels, 5) == 15;
+    then smallest_truck(parcels, 1) == 55;
+    then smallest_truck(parcels, 10) == 10;
+    then smallest_truck(parcels, 20) == 10;
+    then smallest_truck([3, 2, 2, 4, 1, 4], 3) == 6;
+    then smallest_truck([1, 2, 3, 1, 1], 4) == 3;
+}
+
+spec "smallest_truck on boundary inputs" {
+    then smallest_truck([], 3) == 0;
+    then smallest_truck([7], 1) == 7;
+    then smallest_truck([7, 2], 1) == 9;
+    then smallest_truck([7, 2], 2) == 7;
+    then smallest_truck([2, 7], 2) == 7;
+    then smallest_truck([4, 4, 4], 1) == 12;
+    then smallest_truck([4, 4, 4], 2) == 8;
+    then smallest_truck([4, 4, 4], 3) == 4;
+    then smallest_truck([5, 1, 5], 2) == 6;
+    then smallest_truck([1, 2], 0) == 0 - 1;
+    then smallest_truck([1, 0, 2], 2) == 0 - 1;
+}
+
+spec days_needed {
+    then days_needed([1, 2, 3, 4, 5], 5) == 4;
+    then days_needed([1, 2, 3, 4, 5], 15) == 1;
+    then days_needed([1, 2, 3, 4, 5], 6) == 3;
+    then days_needed([1, 2, 3, 4, 5], 4) == 6;
+    then days_needed([], 4) == 0;
+}
+
+/// Exits with the smallest truck that moves the parcels 1 to 10 kg, in
+/// order, within five days: 15.
+fn main() -> Int {
+    let parcels: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    smallest_truck(parcels, 5)
+}

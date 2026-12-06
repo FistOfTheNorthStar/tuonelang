@@ -1,0 +1,23 @@
+task = """
+Instrument binary search to count its probes and check the count \
+against the logarithmic bound. Declare `const STEP_BUDGET: Int = 64;` and \
+`struct Probe { index: Int, probes: Int }`. \
+`counted_search(in xs: Array[Int], take needle: Int) -> Probe` halves a \
+half-open window toward the lower bound of `needle` in the ascending \
+array, counting one probe per element read in the loop; `index` is the \
+match, -1 when absent (including an empty array), or -2 if the loop ever \
+reaches `STEP_BUDGET` probes. `ceil_log2(take n: Int) -> Int` is the \
+smallest `k` with `2^k >= n`. `worst_probes(in xs: Array[Int]) -> Int` is \
+the largest probe count over every element and every gap. \
+`odds(take n: Int) -> Array[Int]` builds 1, 3, 5, .... `main` exits with \
+the worst count for 1000 odd numbers, 10, or 0 if it exceeds \
+`ceil_log2(1001)`."""
+notes = """
+The step budget turns a search that stops making progress into a value \
+(`index == -2`, `probes == 64`) that a spec can compare, instead of a loop \
+that runs until the spec sandbox's fuel is exhausted. The two results \
+travel together in a small struct, read back field by field, because a \
+spec compares scalars only."""
+run_exit = 10
+tier = "executable"
+difficulty = 3

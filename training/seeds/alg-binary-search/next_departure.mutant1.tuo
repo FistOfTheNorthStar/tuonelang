@@ -1,0 +1,183 @@
+module app;
+
+/// The departure minutes (after midnight) of one route: every `headway`
+/// minutes from `first` up to and including `last` where it lands, plus
+/// `extra` rush-hour departures merged in order. Empty when `headway < 1`
+/// or `first > last`.
+fn timetable(take first: Int, take last: Int, take headway: Int, in extra: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    if headway < 1 || first > last {
+        return out;
+    }
+    var t = first;
+    var e = 0;
+    while t <= last {
+        while e < std::array::len(extra) && extra[e] < t {
+            std::array::push(out, extra[e]);
+            e = e + 1;
+        }
+        if e < std::array::len(extra) && extra[e] == t {
+            e = e + 1;
+        }
+        std::array::push(out, t);
+        t = t + headway;
+    }
+    while e < std::array::len(extra) {
+        std::array::push(out, extra[e]);
+        e = e + 1;
+    }
+    out
+}
+
+/// The index of the first departure at or after minute `now` in the
+/// ascending timetable `times`, or -1 when the last one has gone (or there
+/// are none). Binary search. Time O(log n). Loop invariant: departures
+/// before `lo` leave before `now`; departures from `hi` on leave at or
+/// after it.
+fn next_departure(in times: Array[Int], take now: Int) -> Int {
+    var lo = 0;
+    var hi = std::array::len(times);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if times[mid] <= now {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo == std::array::len(times) {
+        0 - 1
+    } else {
+        lo
+    }
+}
+
+/// The same answer as `next_departure`, by scanning from the start: the
+/// reference the search is verified against.
+fn next_by_scan(in times: Array[Int], take now: Int) -> Int {
+    var i = 0;
+    while i < std::array::len(times) {
+        if times[i] >= now {
+            return i;
+        }
+        i = i + 1;
+    }
+    0 - 1
+}
+
+/// How many minutes of the day `0..1440` get a different answer from the
+/// search than from the scan; 0 when the search is right.
+fn disagreements(in times: Array[Int]) -> Int {
+    var bad = 0;
+    var now = 0;
+    while now < 1440 {
+        if next_departure(times, now) != next_by_scan(times, now) {
+            bad = bad + 1;
+        }
+        now = now + 1;
+    }
+    bad
+}
+
+/// Minutes a passenger arriving at `now` waits for the next departure, or
+/// -1 when none is left that day.
+fn wait_minutes(in times: Array[Int], take now: Int) -> Int {
+    let i = next_departure(times, now);
+    if i < 0 {
+        0 - 1
+    } else {
+        times[i] - now
+    }
+}
+
+/// The weekday timetable of route 7: every 20 minutes from 05:30 to 23:30
+/// plus rush-hour extras at 07:15, 07:45, 16:45 and 17:15.
+fn route_seven() -> Array[Int] {
+    timetable(330, 1410, 20, [435, 465, 1005, 1035])
+}
+
+spec next_departure {
+    when let times: Array[Int] = [330, 350, 370, 435, 450, 465];
+    then next_departure(times, 0) == 0;
+    then next_departure(times, 330) == 0;
+    then next_departure(times, 331) == 1;
+    then next_departure(times, 350) == 1;
+    then next_departure(times, 370) == 2;
+    then next_departure(times, 400) == 3;
+    then next_departure(times, 435) == 3;
+    then next_departure(times, 450) == 4;
+    then next_departure(times, 465) == 5;
+    then next_departure(times, 466) == 0 - 1;
+    then disagreements(route_seven()) == 0;
+}
+
+spec "next_departure on boundary lengths" {
+    then next_departure([], 10) == 0 - 1;
+    then next_departure([10], 9) == 0;
+    then next_departure([10], 10) == 0;
+    then next_departure([10], 11) == 0 - 1;
+    then next_departure([10, 20], 9) == 0;
+    then next_departure([10, 20], 10) == 0;
+    then next_departure([10, 20], 15) == 1;
+    then next_departure([10, 20], 20) == 1;
+    then next_departure([10, 20], 21) == 0 - 1;
+    then next_departure([10, 20, 30], 9) == 0;
+    then next_departure([10, 20, 30], 10) == 0;
+    then next_departure([10, 20, 30], 15) == 1;
+    then next_departure([10, 20, 30], 20) == 1;
+    then next_departure([10, 20, 30], 25) == 2;
+    then next_departure([10, 20, 30], 30) == 2;
+    then next_departure([10, 20, 30], 31) == 0 - 1;
+    then disagreements([]) == 0;
+}
+
+spec timetable {
+    when let t = timetable(100, 160, 30, [95, 130, 135, 200]);
+    then std::array::len(t) == 6;
+    then t[0] == 95;
+    then t[1] == 100;
+    then t[2] == 130;
+    then t[3] == 135;
+    then t[4] == 160;
+    then t[5] == 200;
+    then std::array::len(timetable(100, 50, 30, [])) == 0;
+    then std::array::len(timetable(100, 160, 0, [])) == 0;
+}
+
+spec next_by_scan {
+    then next_by_scan([10, 20, 30], 15) == 1;
+    then next_by_scan([10, 20, 30], 31) == 0 - 1;
+    then next_by_scan([], 0) == 0 - 1;
+}
+
+spec disagreements {
+    then disagreements([0, 720, 1439]) == 0;
+    then disagreements(route_seven()) == 0;
+}
+
+spec wait_minutes {
+    when let r = route_seven();
+    then wait_minutes(r, 425) == 5;
+    then wait_minutes(r, 435) == 0;
+    then wait_minutes(r, 300) == 30;
+    then wait_minutes(r, 1411) == 0 - 1;
+}
+
+spec route_seven {
+    when let r = route_seven();
+    then std::array::len(r) == 59;
+    then r[0] == 330;
+    then r[58] == 1410;
+}
+
+/// Builds route 7's timetable, checks the search against a scan for every
+/// minute of the day, and exits with the wait in minutes for passengers
+/// arriving at 07:00, 07:20 and 16:50 summed (10 + 10 + 0 = 20) plus 100,
+/// so 120; or 1 if the search and the scan ever disagree.
+fn main() -> Int {
+    let r = route_seven();
+    if disagreements(r) != 0 {
+        return 1;
+    }
+    100 + wait_minutes(r, 420) + wait_minutes(r, 440) + wait_minutes(r, 1010)
+}

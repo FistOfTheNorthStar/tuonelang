@@ -1,0 +1,89 @@
+module app;
+
+/// Days elapsed before each month of a common year, with the year's total
+/// in the last slot: entry `m` is the day count of months 1 to `m`.
+fn month_ends() -> [Int; 13] {
+    [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365]
+}
+
+/// The month (1 to 12) holding day `day` of a common year, counting from
+/// day 1 on January 1, or -1 outside `1..=365`. Binary search for the first
+/// month end that is at least `day`, over the fixed table. Time O(log 12).
+/// Loop invariant: month ends before `lo` fall short of `day`, and the one
+/// at `hi` reaches it.
+fn month_of_day(take day: Int) -> Int {
+    if day < 1 || day > 365 {
+        return 0 - 1;
+    }
+    let ends = month_ends();
+    var lo = 1;
+    var hi = 12;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if ends[mid] < day {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// The day of the month (1 to 31) for day `day` of a common year, or -1
+/// outside `1..=365`.
+fn day_in_month(take day: Int) -> Int {
+    let month = month_of_day(day);
+    if month < 0 {
+        return 0 - 1;
+    }
+    day - month_ends()[month - 1]
+}
+
+spec month_of_day {
+    then month_of_day(1) == 1;
+    then month_of_day(31) == 1;
+    then month_of_day(32) == 2;
+    then month_of_day(59) == 2;
+    then month_of_day(60) == 3;
+    then month_of_day(100) == 4;
+    then month_of_day(151) == 5;
+    then month_of_day(152) == 6;
+    then month_of_day(200) == 7;
+    then month_of_day(243) == 8;
+    then month_of_day(256) == 9;
+    then month_of_day(300) == 10;
+    then month_of_day(334) == 11;
+    then month_of_day(335) == 12;
+    then month_of_day(365) == 12;
+}
+
+spec "month_of_day on boundary days" {
+    then month_of_day(0) == 0 - 1;
+    then month_of_day(0 - 5) == 0 - 1;
+    then month_of_day(366) == 0 - 1;
+    then month_of_day(1) == 1;
+    then month_of_day(365) == 12;
+    then month_of_day(90) == 3;
+    then month_of_day(91) == 4;
+}
+
+spec day_in_month {
+    then day_in_month(1) == 1;
+    then day_in_month(31) == 31;
+    then day_in_month(32) == 1;
+    then day_in_month(256) == 13;
+    then day_in_month(365) == 31;
+    then day_in_month(366) == 0 - 1;
+}
+
+spec month_ends {
+    then month_ends()[0] == 0;
+    then month_ends()[2] == 59;
+    then month_ends()[12] == 365;
+}
+
+/// Exits with twenty times the month of day 256, September (9), plus its
+/// day of the month, 13: 193.
+fn main() -> Int {
+    20 * month_of_day(256) + day_in_month(256)
+}

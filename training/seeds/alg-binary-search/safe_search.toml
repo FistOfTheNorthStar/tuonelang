@@ -1,0 +1,22 @@
+task = """
+Write a hardened binary search that reports every invalid input as a \
+`Result` error instead of trapping. \
+`safe_search(in xs: Array[Int], take needle: Int, take from: Int, take to: Int) -> Result[Int, Str]` \
+searches the half-open slice `from..to` and returns `Ok { value: i }`, or \
+`Err` with `bad range` when the slice is not inside the array (negative \
+`from`, `to` past the end, or `from > to`), `unsorted` when the slice \
+is not ascending, and `absent` when the value is missing, which \
+includes an empty slice. \
+`first_descent(in xs: Array[Int], take from: Int, take to: Int) -> Int` \
+finds the first out-of-order slot or -1, and \
+`reason(in r: Result[Int, Str]) -> Str` extracts the error text (empty \
+for `Ok`). `main` exits with the index of 41 in a price list plus ten \
+times the number of three bad queries refused, 35."""
+notes = """
+`Result[Int, Str]` carries its payloads in the named fields `value` and \
+`error`, so a spec reads the text out through a small `match` helper and \
+compares `Str`s with `==`. Validating `from` and `to` before the loop is \
+what makes every later `xs[mid]` provably in range."""
+run_exit = 35
+tier = "executable"
+difficulty = 3

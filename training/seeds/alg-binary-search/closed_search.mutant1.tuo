@@ -1,0 +1,109 @@
+module app;
+
+/// The index of `needle` in the ascending array `xs`, or -1 when it is
+/// absent, searched over the closed window `lo..=hi`. Time O(log n). Loop
+/// invariant: if `needle` is present it lies in `lo..=hi`, which is empty
+/// exactly when `lo > hi`, so the loop runs while `lo <= hi`.
+fn closed_search(in xs: Array[Int], take needle: Int) -> Int {
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let probe = xs[mid];
+        if probe < needle {
+            lo = mid + 1;
+        } else if probe > needle {
+            hi = mid - 1;
+        } else {
+            return mid;
+        }
+    }
+    0 - 1
+}
+
+/// Whether every value of `wanted` is present in the ascending array
+/// `xs`; true when `wanted` is empty.
+fn has_all(in xs: Array[Int], in wanted: Array[Int]) -> Bool {
+    for w in wanted {
+        if closed_search(xs, w) < 0 {
+            return false;
+        }
+    }
+    true
+}
+
+/// The sum of the positions in `xs` of the values of `wanted`, counting an
+/// absent value as -1.
+fn position_sum(in xs: Array[Int], in wanted: Array[Int]) -> Int {
+    var total = 0;
+    for w in wanted {
+        total = total + closed_search(xs, w);
+    }
+    total
+}
+
+spec closed_search {
+    when let primes: Array[Int] = [2, 3, 5, 7, 11, 13, 17, 19, 23];
+    then closed_search(primes, 2) == 0;
+    then closed_search(primes, 3) == 1;
+    then closed_search(primes, 5) == 2;
+    then closed_search(primes, 7) == 3;
+    then closed_search(primes, 11) == 4;
+    then closed_search(primes, 13) == 5;
+    then closed_search(primes, 17) == 6;
+    then closed_search(primes, 19) == 7;
+    then closed_search(primes, 23) == 8;
+    then closed_search(primes, 0) == 0 - 1;
+    then closed_search(primes, 9) == 0 - 1;
+    then closed_search(primes, 22) == 0 - 1;
+    then closed_search(primes, 24) == 0 - 1;
+}
+
+spec "closed_search on boundary lengths" {
+    when let none: Array[Int] = [];
+    then closed_search(none, 5) == 0 - 1;
+    when let one: Array[Int] = [5];
+    then closed_search(one, 5) == 0;
+    then closed_search(one, 4) == 0 - 1;
+    then closed_search(one, 6) == 0 - 1;
+    when let two: Array[Int] = [5, 7];
+    then closed_search(two, 5) == 0;
+    then closed_search(two, 7) == 1;
+    then closed_search(two, 4) == 0 - 1;
+    then closed_search(two, 6) == 0 - 1;
+    then closed_search(two, 8) == 0 - 1;
+    when let three: Array[Int] = [5, 7, 9];
+    then closed_search(three, 5) == 0;
+    then closed_search(three, 7) == 1;
+    then closed_search(three, 9) == 2;
+    then closed_search(three, 4) == 0 - 1;
+    then closed_search(three, 6) == 0 - 1;
+    then closed_search(three, 8) == 0 - 1;
+    then closed_search(three, 10) == 0 - 1;
+}
+
+spec has_all {
+    when let primes: Array[Int] = [2, 3, 5, 7, 11, 13, 17, 19, 23];
+    then has_all(primes, [2, 23, 11]);
+    then !has_all(primes, [2, 21]);
+    then has_all(primes, []);
+    then !has_all([], [1]);
+}
+
+spec position_sum {
+    when let primes: Array[Int] = [2, 3, 5, 7, 11, 13, 17, 19, 23];
+    then position_sum(primes, [2, 23]) == 8;
+    then position_sum(primes, [3, 4]) == 0;
+    then position_sum(primes, []) == 0;
+}
+
+/// Exits with the summed positions of 3, 7, 13 and 23 among the primes
+/// below 25 (1 + 3 + 5 + 8 = 17), or 0 when one of them is missing.
+fn main() -> Int {
+    let primes: Array[Int] = [2, 3, 5, 7, 11, 13, 17, 19, 23];
+    let wanted: Array[Int] = [3, 7, 13, 23];
+    if !has_all(primes, wanted) {
+        return 0;
+    }
+    position_sum(primes, wanted)
+}

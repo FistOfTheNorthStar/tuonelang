@@ -1,0 +1,19 @@
+task = """
+Make binary search generic over the order by passing the comparison \
+as a function value. \
+`search_by(in xs: Array[Int], take needle: Int, take before: fn(take Int, take Int) -> Bool) -> Int` \
+assumes `xs` is sorted by the strict order `before`, finds the first \
+element that does not come before `needle`, and returns its index if it \
+is equivalent to `needle` (neither comes before the other), else -1; an \
+empty array gives -1. Provide the orders \
+`ascending(take a: Int, take b: Int) -> Bool`, \
+`descending(take a: Int, take b: Int) -> Bool` and \
+`by_magnitude(take a: Int, take b: Int) -> Bool` (by absolute value, \
+the negative first on a tie)."""
+notes = """
+Equality is never asked of `before`: a found element is checked with \
+`!before(needle, xs[lo])`, since the loop already guarantees \
+`!before(xs[lo], needle)`. The orders are top-level functions passed by \
+name, because a function value in tuonelang cannot capture state."""
+tier = "executable"
+difficulty = 3

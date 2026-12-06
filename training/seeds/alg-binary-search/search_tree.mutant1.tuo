@@ -1,0 +1,136 @@
+module app;
+
+/// A node of a binary search tree that remembers the array index its key
+/// came from.
+struct Node {
+    key: Int,
+    index: Int,
+    left: Option[Box[Node]],
+    right: Option[Box[Node]],
+}
+
+/// A height-balanced search tree over the ascending slice `lo..hi` of
+/// `xs`: the midpoint becomes the root and each half a subtree, so the tree
+/// is the binary search's decision tree made explicit. `None` for an empty
+/// slice.
+fn build(in xs: Array[Int], take lo: Int, take hi: Int) -> Option[Box[Node]] {
+    if lo >= hi {
+        return None;
+    }
+    let mid = lo + (hi - lo) / 2;
+    let left = build(xs, lo, mid);
+    let right = build(xs, mid + 1, hi);
+    Some { value: std::boxed::new(Node { key: xs[mid], index: mid, left, right }) }
+}
+
+/// The array index stored with `needle` in the subtree rooted at `node`,
+/// or -1. Time O(height), which is O(log n) for a tree from `build`.
+/// Recursion invariant: if `needle` is in the tree, it is in the subtree
+/// being visited, since every left key is smaller and every right key
+/// larger than its root.
+fn find_in(in node: Node, take needle: Int) -> Int {
+    if needle == node.key {
+        node.index
+    } else if needle > node.key {
+        find_in_tree(node.left, needle)
+    } else {
+        find_in_tree(node.right, needle)
+    }
+}
+
+/// The array index stored with `needle` in the possibly empty tree, or -1.
+fn find_in_tree(in tree: Option[Box[Node]], take needle: Int) -> Int {
+    match tree {
+        Some { value } => find_in(std::boxed::get(value), needle),
+        None => 0 - 1,
+    }
+}
+
+/// The number of nodes on the longest root-to-leaf path; 0 for no tree.
+fn height(in tree: Option[Box[Node]]) -> Int {
+    match tree {
+        Some { value } => height_of(std::boxed::get(value)),
+        None => 0,
+    }
+}
+
+/// The height of the tree rooted at `node`.
+fn height_of(in node: Node) -> Int {
+    1 + std::core::max(height(node.left), height(node.right))
+}
+
+/// Builds the balanced tree over all of `xs` and looks `needle` up in it.
+fn tree_search(in xs: Array[Int], take needle: Int) -> Int {
+    let tree = build(xs, 0, std::array::len(xs));
+    find_in_tree(tree, needle)
+}
+
+spec tree_search {
+    when let xs: Array[Int] = [3, 8, 13, 21, 34, 55, 89];
+    then tree_search(xs, 3) == 0;
+    then tree_search(xs, 8) == 1;
+    then tree_search(xs, 13) == 2;
+    then tree_search(xs, 21) == 3;
+    then tree_search(xs, 34) == 4;
+    then tree_search(xs, 55) == 5;
+    then tree_search(xs, 89) == 6;
+    then tree_search(xs, 2) == 0 - 1;
+    then tree_search(xs, 20) == 0 - 1;
+    then tree_search(xs, 90) == 0 - 1;
+}
+
+spec "tree_search on boundary lengths" {
+    then tree_search([], 5) == 0 - 1;
+    then tree_search([5], 5) == 0;
+    then tree_search([5], 4) == 0 - 1;
+    then tree_search([5], 6) == 0 - 1;
+    then tree_search([5, 7], 5) == 0;
+    then tree_search([5, 7], 7) == 1;
+    then tree_search([5, 7], 4) == 0 - 1;
+    then tree_search([5, 7], 6) == 0 - 1;
+    then tree_search([5, 7], 8) == 0 - 1;
+    then tree_search([5, 7, 9], 5) == 0;
+    then tree_search([5, 7, 9], 7) == 1;
+    then tree_search([5, 7, 9], 9) == 2;
+    then tree_search([5, 7, 9], 4) == 0 - 1;
+    then tree_search([5, 7, 9], 6) == 0 - 1;
+    then tree_search([5, 7, 9], 8) == 0 - 1;
+    then tree_search([5, 7, 9], 10) == 0 - 1;
+}
+
+spec build {
+    when let xs: Array[Int] = [3, 8, 13, 21, 34, 55, 89];
+    then height(build(xs, 0, 7)) == 3;
+    then height(build(xs, 0, 0)) == 0;
+    then height(build(xs, 2, 3)) == 1;
+    then find_in_tree(build(xs, 4, 7), 55) == 5;
+    then find_in_tree(build(xs, 4, 7), 21) == 0 - 1;
+}
+
+spec find_in {
+    when let leaf = Node { key: 4, index: 9, left: None, right: None };
+    then find_in(leaf, 4) == 9;
+    then find_in(leaf, 5) == 0 - 1;
+}
+
+spec find_in_tree {
+    then find_in_tree(None, 4) == 0 - 1;
+    then find_in_tree(build([4], 0, 1), 4) == 0;
+}
+
+spec height {
+    then height(None) == 0;
+    then height(build([1, 2, 3, 4, 5, 6, 7, 8], 0, 8)) == 4;
+}
+
+spec height_of {
+    then height_of(Node { key: 1, index: 0, left: None, right: None }) == 1;
+}
+
+/// Exits with the index of 233 among the first twelve Fibonacci numbers
+/// from 1, 2: 11, plus ten times the height of their tree, 4: 51.
+fn main() -> Int {
+    let fib: Array[Int] = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233];
+    let tree = build(fib, 0, 12);
+    find_in_tree(tree, 233) + 10 * height(tree)
+}

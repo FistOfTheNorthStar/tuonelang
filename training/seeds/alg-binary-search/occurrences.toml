@@ -1,0 +1,16 @@
+task = """
+Count how often a value occurs in a sorted `Array[Int]` with two \
+binary searches over a closed `lo..=hi` window that keep going after a \
+match. `first_occurrence(in xs: Array[Int], take needle: Int) -> Int` \
+records each match and continues to the left; \
+`last_occurrence(in xs: Array[Int], take needle: Int) -> Int` records \
+each match and continues to the right. Both return -1 for an absent value \
+or an empty array. `count_of(in xs: Array[Int], take needle: Int) -> Int` \
+is the last index minus the first plus one, or 0 when the value is absent."""
+notes = """
+The closed window starts at `hi = len - 1`, which is -1 for an empty \
+array, so the loop `while lo <= hi` never runs and nothing is indexed. \
+`std::array::len` returns a signed `Int`, so the cursor may sit at -1; \
+only indexing with it would trap."""
+tier = "executable"
+difficulty = 2
