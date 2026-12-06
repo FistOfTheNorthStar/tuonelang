@@ -1,0 +1,156 @@
+module app;
+
+/// Whether any element of `xs` is NaN, the one value not equal to itself.
+fn has_nan(in xs: Array[Float]) -> Bool {
+    for x in xs {
+        if x != x {
+            return true;
+        }
+    }
+    false
+}
+
+/// Merges the sorted runs `a[lo..mid]` and `a[mid..hi]` through `scratch`
+/// and returns the pairs across them whose left value is strictly larger.
+fn merge_floats(mut a: Array[Float], mut scratch: Array[Float], take lo: Int, take mid: Int, take hi: Int) -> Int {
+    var i = lo;
+    var j = mid;
+    var k = lo;
+    var count = 0;
+    while i < mid && j < hi {
+        if a[i] <= a[j] {
+            scratch[k] = a[i];
+            i = i + 1;
+        } else {
+            scratch[k] = a[j];
+            count = count + (mid - i);
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    while i < mid {
+        scratch[k] = a[i];
+        i = i + 1;
+        k = k + 1;
+    }
+    while j < hi {
+        scratch[k] = a[j];
+        j = j + 1;
+        k = k + 1;
+    }
+    var t = lo;
+    while t < hi {
+        a[t] = scratch[t];
+        t = t + 1;
+    }
+    count
+}
+
+/// Sorts `a[lo..hi]` by recursive merge sort, using `scratch` as the merge
+/// buffer, and returns the inversions the range held.
+fn sort_floats(mut a: Array[Float], mut scratch: Array[Float], take lo: Int, take hi: Int) -> Int {
+    if hi - lo <= 1 {
+        return 0;
+    }
+    let mid = (lo + hi) / 2;
+    let left = sort_floats(a, scratch, lo, mid);
+    let right = sort_floats(a, scratch, mid, hi);
+    left + right + merge_floats(a, scratch, lo, mid, hi)
+}
+
+/// The number of pairs `i < j` with `xs[i] > xs[j]` in an array of floats.
+/// Equal values, including `0.0` and `-0.0`, are not inversions. Returns
+/// -1 when an element is NaN, which has no place in the order.
+///
+/// Running time: O(n log n). Loop invariant of each merge: `scratch[lo..k]`
+/// holds the smallest `k - lo` elements of both runs in order, and `count`
+/// covers every cross pair whose right element is already placed.
+fn float_inversions(in xs: Array[Float]) -> Int {
+    if has_nan(xs) {
+        return -1;
+    }
+    var a: Array[Float] = [];
+    for x in xs {
+        std::array::push(a, x);
+    }
+    let n = std::array::len(a);
+    var scratch = std::array::filled(n, 0.0);
+    sort_floats(a, scratch, 0, n)
+}
+
+/// Every pair compared directly: the oracle for the merge sort.
+fn float_pairs(in xs: Array[Float]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        var j = i + 1;
+        while j < std::array::len(xs) {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec float_inversions {
+    then float_inversions([2.5, 0.5, 1.5]) == 2;
+    then float_inversions([0.1, 0.3, 0.2, -1.0e9]) == 4;
+    then float_inversions([1.0, 0.999999, 1.000001]) == 1;
+}
+
+spec "float_inversions boundaries" {
+    then float_inversions([]) == 0;
+    then float_inversions([3.25]) == 0;
+    then float_inversions([-2.0, -0.5, 0.0, 0.5, 2.0]) == 0;
+    then float_inversions([2.0, 0.5, 0.0, -0.5, -2.0]) == 10;
+    then float_inversions([1.5, 1.5, 1.5]) == 0;
+    then float_inversions([0.0, -0.0]) == 0;
+    then float_inversions([1.0, 0.0 / 0.0, 2.0]) == -1;
+}
+
+spec "float_inversions agrees with the pair count" {
+    then float_inversions([3.5, -1.25, 3.5, 0.0, 9.75, -1.25]) == float_pairs([3.5, -1.25, 3.5, 0.0, 9.75, -1.25]);
+    then float_inversions([1.0e-3, 1.0e3, 1.0, 1.0e-3]) == float_pairs([1.0e-3, 1.0e3, 1.0, 1.0e-3]);
+}
+
+spec has_nan {
+    then !has_nan([]);
+    then !has_nan([1.0, -1.0]);
+    then has_nan([0.0 / 0.0]);
+}
+
+spec merge_floats {
+    when var a: Array[Float] = [1.0, 4.0, 2.0, 3.0];
+    when var scratch: Array[Float] = [0.0, 0.0, 0.0, 0.0];
+    when let crossed = merge_floats(a, scratch, 0, 2, 4);
+    then crossed == 2;
+    then a[1] == 2.0;
+    then a[3] == 4.0;
+}
+
+spec sort_floats {
+    when var a: Array[Float] = [3.0, 2.0, 1.0];
+    when var scratch: Array[Float] = [0.0, 0.0, 0.0];
+    when let inverted = sort_floats(a, scratch, 0, 3);
+    then inverted == 3;
+    then a[0] == 1.0;
+}
+
+spec float_pairs {
+    then float_pairs([2.0, 1.0]) == 1;
+    then float_pairs([1.0, 1.0]) == 0;
+}
+
+/// A week of noon temperatures; the exit status is how many pairs of days
+/// were warmer earlier than later, 13.
+fn main() -> Int {
+    let noon: Array[Float] = [18.5, 21.0, 17.25, 19.0, 16.5, 22.75, 15.0];
+    float_inversions(noon)
+}
+
+spec main {
+    then main() == 13;
+}

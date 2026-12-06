@@ -1,0 +1,20 @@
+task = """
+Compute the sign of a permutation from the parity of its inversions. \
+`permutation_sign(in p: Array[Int]) -> Int` takes a permutation of \
+`0..n` (n being the length) and returns 1 when its number of inversions \
+is even and -1 when it is odd; it returns 0 when `p` is not a \
+permutation, meaning a value is negative, at least `n`, or repeated. The \
+empty permutation has sign 1. Write `is_permutation(in p: Array[Int]) -> \
+Bool` for the check and `inversion_parity(in xs: Array[Int]) -> Int`, \
+which flips a 0/1 bit for each pair `i < j` with `xs[i] > xs[j]` (equal \
+values never flip it), so no count can overflow. As an independent check, \
+`sign_by_cycles(in p: Array[Int]) -> Int` derives the sign from the cycle \
+decomposition, (-1)^(n - cycles)."""
+notes = """
+Parity needs one bit, so `parity ^ 1` toggles it with the integer `^` \
+rather than counting and taking `% 2` at the end. `is_permutation` tests \
+`v < 0 || v >= n` before it reads `seen[v]`: `||` skips its right operand \
+once the left is true, and an out-of-range index would trap, not return \
+false."""
+tier = "executable"
+difficulty = 2

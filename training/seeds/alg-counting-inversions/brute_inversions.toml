@@ -1,0 +1,18 @@
+task = """
+Write the brute-force inversion counter that serves as the oracle for \
+every faster method: `brute_inversions(in xs: Array[Int]) -> Int` checks \
+all n(n-1)/2 index pairs `i < j` with a double loop and counts those where \
+`xs[i] > xs[j]`. Ties are not inversions; an empty or single-element array \
+gives 0. Cross-check it with `insertion_shifts(in xs: Array[Int]) -> Int`, \
+which insertion sorts a copy and returns the number of one-place shifts it \
+performed. `main` runs both on 6 2 9 1 5 5 8 0 3 7 and returns their \
+common count, 23, or 255 if they disagree."""
+notes = """
+`for x in xs` walks an `in` array without taking it, so copying the \
+input into a fresh `var` array is a three-line loop and the caller keeps \
+its data. The inner `while` carries both conditions in one `&&`: it stops \
+at index 0 before `a[j - 1]` is read, because `-1` as an index traps \
+rather than wrapping."""
+run_exit = 23
+tier = "executable"
+difficulty = 1

@@ -1,0 +1,121 @@
+module app;
+
+/// How many of the first `len` entries of the ascending `sorted` are
+/// strictly greater than `x`, found by binary search for the first entry
+/// above `x`.
+fn greater_in_prefix(in sorted: [Int; 16], take len: Int, take x: Int) -> Int {
+    var lo = 0;
+    var hi = len;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if sorted[mid] < x {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    len - lo
+}
+
+/// Inserts `x` into the ascending prefix `sorted[0..len]`, shifting the
+/// larger entries one place right. The caller guarantees `len < 16`.
+fn insert_sorted(mut sorted: [Int; 16], take len: Int, take x: Int) -> () {
+    var k = len;
+    while k > 0 && sorted[k - 1] > x {
+        sorted[k] = sorted[k - 1];
+        k = k - 1;
+    }
+    sorted[k] = x;
+}
+
+/// The inversions among the first `n` entries of the fixed buffer `xs`;
+/// entries past `n` are ignored. Returns -1 when `n` is outside `0..=16`.
+///
+/// Running time: O(n log n) comparisons and O(n^2) element moves.
+/// Loop invariant: before entry `i` is handled, `sorted[0..i]` holds
+/// `xs[0..i]` in ascending order and `count` is the inversion count of
+/// `xs[0..i]`.
+fn fixed_inversions(in xs: [Int; 16], take n: Int) -> Int {
+    if n < 0 || n > 16 {
+        return -1;
+    }
+    var sorted = [0; 16];
+    var count = 0;
+    var i = 0;
+    while i < n {
+        count = count + greater_in_prefix(sorted, i, xs[i]);
+        insert_sorted(sorted, i, xs[i]);
+        i = i + 1;
+    }
+    count
+}
+
+/// The plain pair count over the first `n` entries: the oracle.
+fn fixed_pairs(in xs: [Int; 16], take n: Int) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < n {
+        var j = i + 1;
+        while j < n {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec fixed_inversions {
+    then fixed_inversions([2, 4, 1, 3, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 5) == 3;
+    then fixed_inversions([8, 6, 7, 5, 3, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0], 7) == 14;
+    then fixed_inversions([2, 4, 1, 3, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 2) == 0;
+}
+
+spec "fixed_inversions boundaries" {
+    then fixed_inversions([0; 16], 0) == 0;
+    then fixed_inversions([9; 16], 16) == 0;
+    then fixed_inversions([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], 16) == 0;
+    then fixed_inversions([16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1], 16) == 120;
+    then fixed_inversions([3, 3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4) == 4;
+    then fixed_inversions([0; 16], 17) == -1;
+    then fixed_inversions([0; 16], -1) == -1;
+}
+
+spec "fixed_inversions agrees with the pair count" {
+    then fixed_inversions([5, 3, 5, 9, 1, 3, 7, 7, 0, 2, 0, 0, 0, 0, 0, 0], 10) == fixed_pairs([5, 3, 5, 9, 1, 3, 7, 7, 0, 2, 0, 0, 0, 0, 0, 0], 10);
+    then fixed_inversions([4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1], 16) == fixed_pairs([4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1], 16);
+}
+
+spec greater_in_prefix {
+    then greater_in_prefix([1, 3, 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4, 3) == 1;
+    then greater_in_prefix([1, 3, 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4, 0) == 4;
+    then greater_in_prefix([1, 3, 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4, 7) == 0;
+    then greater_in_prefix([0; 16], 0, 5) == 0;
+}
+
+spec insert_sorted {
+    when var buf: [Int; 16] = [2, 5, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    when let placed = insert_sorted(buf, 3, 4);
+    then buf[0] == 2;
+    then buf[1] == 4;
+    then buf[2] == 5;
+    then buf[3] == 8;
+}
+
+spec fixed_pairs {
+    then fixed_pairs([3, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 3) == 2;
+    then fixed_pairs([3, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0) == 0;
+}
+
+/// Sixteen sensor readings sit in a fixed buffer; the exit status is the
+/// number of out-of-order pairs among the first twelve, 33.
+fn main() -> Int {
+    let readings: [Int; 16] = [12, 3, 7, 7, 15, 1, 9, 4, 11, 6, 2, 14, 0, 0, 0, 0];
+    fixed_inversions(readings, 12)
+}
+
+spec main {
+    then main() == 33;
+}

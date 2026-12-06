@@ -1,0 +1,25 @@
+task = """
+Count the overtakes in a race. Runners start in bib order and are records \
+`struct Runner { bib: Int, finish: Int }` (finish time in seconds); an \
+overtake is a pair where the runner who started earlier finished strictly \
+later, so the answer is the inversion count of the `finish` keys, and a \
+dead heat is not an overtake. Write `overtakes(in field: Array[Runner]) \
+-> Int`, returning -1 if any finishing time is negative and 0 for an \
+empty field. Build fields with `field_of(in times: Array[Int]) -> \
+Array[Runner]` (bibs 1, 2, 3, ...). Sort runner indices by finish with a \
+recursive merge sort, `by_finish(in field: Array[Runner], take lo: Int, \
+take hi: Int, mut count: Int) -> Array[Int]`, over `merge_indices(in \
+field: Array[Runner], in left: Array[Int], in right: Array[Int], mut \
+count: Int) -> Array[Int]`; both add the inversions they find to the \
+caller's `count`. `overtakes_slow(in field: Array[Runner]) -> Int` counts \
+pairs directly. `main` scores a seven-runner heat and returns 10."""
+notes = """
+The records are never moved or copied while sorting: the merge sort \
+orders `Int` indices and reads `field[left[i]].finish` through the `in` \
+borrow. The running total is a `mut count: Int` parameter that every \
+level of the recursion lends onward, so the sort can return its index \
+list and still report the count. `overtakes` only needs the count, and \
+calls `by_finish` as a statement, discarding the order."""
+run_exit = 10
+tier = "executable"
+difficulty = 3

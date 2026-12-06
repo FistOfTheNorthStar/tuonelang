@@ -1,0 +1,23 @@
+task = """
+Count inversions with a size-augmented binary search tree stored in an \
+index arena, `struct Arena { key: Array[Int], left: Array[Int], right: \
+Array[Int], size: Array[Int] }`, where node `v`'s children are \
+`left[v]` and `right[v]` (-1 for none), `size[v]` counts its subtree, and \
+node 0 is the root. `arena_inversions(in xs: Array[Int]) -> Int` inserts \
+the elements in order and sums, for each, how many earlier elements are \
+strictly greater; equal elements are not inversions and an empty array \
+gives 0. Write `empty_arena() -> Arena`, `subtree_size(in t: Arena, take \
+node: Int) -> Int` (0 for -1), and `arena_insert(mut t: Arena, take x: \
+Int) -> Int`, which adds `x` as a leaf (equal keys go right), bumps \
+`size` along the path, and returns the number of existing keys greater \
+than `x`: going left past a node counts that node plus its right \
+subtree. `scan_pairs(in xs: Array[Int]) -> Int` is the quadratic oracle."""
+notes = """
+There are no pointers between nodes, only `Int` indices into four \
+parallel arrays inside one struct, so the whole tree is lent to \
+`arena_insert` as a single `mut t: Arena` and updated with indexed \
+writes such as `t.size[node] = t.size[node] + 1`. The new node is pushed \
+first and linked on the way down, so the walk ends when `node` reaches \
+its own index."""
+tier = "executable"
+difficulty = 4

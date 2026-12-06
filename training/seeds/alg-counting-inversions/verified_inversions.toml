@@ -1,0 +1,30 @@
+task = """
+Count inversions with a natural merge sort and check the result against \
+its postcondition in a separate function. `natural_inversions(in xs: \
+Array[Int]) -> Outcome` returns `struct Outcome { sorted: Array[Int], \
+inversions: Int }`: the elements ascending and the number of pairs `i < \
+j` with `xs[i] > xs[j]` (equal elements are not inversions; an empty \
+array gives an empty `sorted` and 0). Find the maximal non-decreasing \
+runs with `run_bounds(in xs: Array[Int]) -> Array[Int]` (each run's start, \
+then `n`; `[0]` for an empty array) and merge neighbouring runs pairwise \
+each round with `merge_pair(in a: Array[Int], take lo: Int, take mid: \
+Int, take hi: Int, mut out: Array[Int]) -> Int`, which appends the merge \
+of `a[lo..mid]` and `a[mid..hi]` to `out` and returns the cross \
+inversions; an odd last run is carried over. `outcome_valid(in xs: \
+Array[Int], in o: Outcome) -> Bool` checks that `sorted` is \
+non-decreasing, is a rearrangement of `xs` (`same_multiset(in a: \
+Array[Int], in b: Array[Int]) -> Bool`, with a `Map[Int, Int]`), and \
+that `inversions` equals `pairs_inverted(in xs: Array[Int]) -> Int`. \
+`main` checks the batch 14 3 9 9 21 4 17 1 8 12 and returns 23, or 255 if \
+the check fails."""
+notes = """
+The checker is an ordinary function returning `Bool`, so the same code \
+serves as a spec (`then outcome_valid(xs, natural_inversions(xs));`) and \
+as `main`'s runtime guard. A spec compares scalars, so it never compares \
+two arrays or two `Outcome`s with `==`; it reads one field or one \
+element, or asks the checker. `std::map::get` answers `Option[Int]`, read \
+with `std::core::unwrap_or` so a value not yet seen counts as 0."""
+run_exit = 23
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core"]

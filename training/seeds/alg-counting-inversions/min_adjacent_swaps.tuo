@@ -1,0 +1,109 @@
+module app;
+
+/// One bubble-sort pass over `a[0..end]`: swaps each adjacent pair that is
+/// strictly out of order and returns how many swaps it made. Afterwards the
+/// largest element of the range sits at `end - 1`.
+fn bubble_pass(mut a: Array[Int], take end: Int) -> Int {
+    var swaps = 0;
+    var k = 0;
+    while k + 1 < end {
+        if a[k] > a[k + 1] {
+            let held = a[k];
+            a[k] = a[k + 1];
+            a[k + 1] = held;
+            swaps = swaps + 1;
+        }
+        k = k + 1;
+    }
+    swaps
+}
+
+/// The minimum number of swaps of neighbouring elements that sorts `xs`
+/// ascending. Every such swap removes exactly one inversion, so the answer
+/// is the inversion count, and bubble sort, which only ever swaps an
+/// inverted neighbour pair, achieves it. Equal neighbours are never
+/// swapped. An empty array needs 0.
+///
+/// Running time: O(n^2), n - 1 passes. Loop invariant: after the pass that
+/// ends at `end`, `a[end - 1..n]` holds the largest elements in their final
+/// order, and `total` plus the inversions left in `a` equals the inversions
+/// of `xs`.
+fn min_adjacent_swaps(in xs: Array[Int]) -> Int {
+    var a: Array[Int] = [];
+    for x in xs {
+        std::array::push(a, x);
+    }
+    var total = 0;
+    var end = std::array::len(a);
+    while end > 1 {
+        total = total + bubble_pass(a, end);
+        end = end - 1;
+    }
+    total
+}
+
+/// Counts the out-of-order pairs of `xs` directly: the inversion count the
+/// swap total must equal.
+fn out_of_order_pairs(in xs: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        var j = i + 1;
+        while j < std::array::len(xs) {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec min_adjacent_swaps {
+    then min_adjacent_swaps([3, 1, 2]) == 2;
+    then min_adjacent_swaps([2, 1, 4, 3]) == 2;
+    then min_adjacent_swaps([4, 1, 3, 2]) == 4;
+}
+
+spec "min_adjacent_swaps boundaries" {
+    then min_adjacent_swaps([]) == 0;
+    then min_adjacent_swaps([5]) == 0;
+    then min_adjacent_swaps([1, 2, 3, 4]) == 0;
+    then min_adjacent_swaps([6, 5, 4, 3, 2, 1, 0]) == 21;
+    then min_adjacent_swaps([3, 3, 3]) == 0;
+    then min_adjacent_swaps([2, 2, 1, 1]) == 4;
+}
+
+spec "min_adjacent_swaps equals the inversion count" {
+    then min_adjacent_swaps([9, 0, 4, 4, 7, 1]) == out_of_order_pairs([9, 0, 4, 4, 7, 1]);
+    then min_adjacent_swaps([1, 5, 2, 5, 3]) == out_of_order_pairs([1, 5, 2, 5, 3]);
+}
+
+spec bubble_pass {
+    when var a: Array[Int] = [3, 1, 2, 0];
+    when let swaps = bubble_pass(a, 4);
+    then swaps == 3;
+    then a[3] == 3;
+    then a[0] == 1;
+    when var b: Array[Int] = [2, 2, 1];
+    when let first_two = bubble_pass(b, 2);
+    then first_two == 0;
+}
+
+spec out_of_order_pairs {
+    then out_of_order_pairs([2, 1]) == 1;
+    then out_of_order_pairs([1, 1]) == 0;
+    then out_of_order_pairs([]) == 0;
+}
+
+/// Railway wagons numbered 4 7 1 6 2 must be shunted into order by
+/// swapping neighbours; the exit status is the fewest swaps, 6.
+fn main() -> Int {
+    let wagons: Array[Int] = [4, 7, 1, 6, 2];
+    min_adjacent_swaps(wagons)
+}
+
+spec main {
+    then main() == 6;
+}

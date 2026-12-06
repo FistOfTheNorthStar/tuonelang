@@ -1,0 +1,23 @@
+task = """
+Count inversions with a Fenwick (binary indexed) tree after coordinate \
+compression. `fenwick_inversions(in xs: Array[Int]) -> Int` returns the \
+number of pairs `i < j` with `xs[i] > xs[j]`, where values may be any \
+`Int`, negative or huge; equal values are not inversions, and an empty \
+array gives 0. Compress with `distinct_sorted(in xs: Array[Int]) -> \
+Array[Int]` (the distinct values ascending) and `rank_of(in keys: \
+Array[Int], take v: Int) -> Int` (binary search, 1-based rank, 0 when `v` \
+is absent). Keep the tree in `tree[1..]` of an `Array[Int]` with \
+`bit_add(mut tree: Array[Int], take pos: Int, take delta: Int) -> ()` and \
+`bit_prefix(in tree: Array[Int], take pos: Int) -> Int`. Scanning left to \
+right, add the count of earlier elements with a strictly larger rank. \
+`pair_count(in xs: Array[Int]) -> Int` is the quadratic oracle."""
+notes = """
+The lowest set bit is `p & (0 - p)`, with `&` on two `Int`s (bitwise \
+operators are integers-only), and `0 - p` cannot overflow for a positive \
+`p`. Compression is what makes the \
+tree's size the number of distinct values, so `std::array::filled` \
+allocates it once at that size whatever the magnitudes are. A spec \
+compares scalars, so `bit_add`'s effect is read back element by element \
+after a `when` step."""
+tier = "executable"
+difficulty = 4
