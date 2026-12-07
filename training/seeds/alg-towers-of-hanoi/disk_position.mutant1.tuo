@@ -1,0 +1,110 @@
+module app;
+
+/// The peg holding `disk` after the first `k` moves of the optimal
+/// solution that carries an `n`-disk tower from `from` to `to` over
+/// `via`, where `disk` is at most `n` and `k` is below 2^n. With
+/// h = 2^(n - 1): the largest disk sits on `from` for k < h and on `to`
+/// after; a smaller disk follows the first half-tower (`from` to `via`)
+/// while k < h, and the second half-tower (`via` to `to`) at k - h after.
+fn locate(take n: Int, take disk: Int, take k: Int, take from: Int, take to: Int, take via: Int) -> Int {
+    let half = 1 << (n - 1);
+    if disk == n {
+        if k <= half {
+            from
+        } else {
+            to
+        }
+    } else if k < half {
+        locate(n - 1, disk, k, from, via, to)
+    } else {
+        locate(n - 1, disk, k - half, via, to, from)
+    }
+}
+
+/// The peg (1, 2 or 3) holding disk `disk` (1 is the smallest) after the
+/// first `k` moves of the optimal solution that carries `disks` disks from
+/// peg 1 to peg 3, found without replaying the moves. Returns 0 when
+/// `disks` is outside 1..=62, `disk` is outside 1..=disks, or `k` is
+/// outside 0..=2^disks - 1. Time O(n) by the recurrence in `locate`.
+fn peg_of_disk(take disks: Int, take disk: Int, take k: Int) -> Int {
+    if disks < 1 || disks > 62 || disk < 1 || disk > disks {
+        return 0;
+    }
+    if k < 0 || k >= 1 << disks {
+        return 0;
+    }
+    locate(disks, disk, k, 1, 3, 2)
+}
+
+/// The whole position after `k` moves as a decimal number whose digits
+/// are the pegs of disks `disks` down to 1, largest disk first; 0 when
+/// `peg_of_disk` refuses the arguments.
+fn position_code(take disks: Int, take k: Int) -> Int {
+    var code = 0;
+    var disk = disks;
+    while disk >= 1 {
+        let peg = peg_of_disk(disks, disk, k);
+        if peg == 0 {
+            return 0;
+        }
+        code = code * 10 + peg;
+        disk = disk - 1;
+    }
+    code
+}
+
+spec peg_of_disk {
+    then peg_of_disk(3, 1, 1) == 3;
+    then peg_of_disk(3, 1, 2) == 3;
+    then peg_of_disk(3, 1, 3) == 2;
+    then peg_of_disk(3, 1, 4) == 2;
+    then peg_of_disk(3, 1, 5) == 1;
+    then peg_of_disk(3, 1, 6) == 1;
+    then peg_of_disk(3, 1, 7) == 3;
+    then peg_of_disk(3, 2, 1) == 1;
+    then peg_of_disk(3, 2, 2) == 2;
+    then peg_of_disk(3, 2, 5) == 2;
+    then peg_of_disk(3, 2, 6) == 3;
+    then peg_of_disk(3, 3, 3) == 1;
+    then peg_of_disk(3, 3, 4) == 3;
+    then peg_of_disk(4, 1, 1) == 2;
+    then peg_of_disk(4, 4, 8) == 3;
+}
+
+spec "peg_of_disk at the edges" {
+    then peg_of_disk(1, 1, 0) == 1;
+    then peg_of_disk(1, 1, 1) == 3;
+    then peg_of_disk(3, 1, 0) == 1;
+    then peg_of_disk(62, 62, 0) == 1;
+    then peg_of_disk(0, 1, 0) == 0;
+    then peg_of_disk(3, 0, 0) == 0;
+    then peg_of_disk(3, 4, 0) == 0;
+    then peg_of_disk(3, 1, 8) == 0;
+    then peg_of_disk(3, 1, 0 - 1) == 0;
+    then peg_of_disk(63, 1, 0) == 0;
+}
+
+spec locate {
+    then locate(1, 1, 0, 2, 1, 3) == 2;
+    then locate(1, 1, 1, 2, 1, 3) == 1;
+    then locate(2, 1, 1, 1, 3, 2) == 2;
+    then locate(2, 1, 3, 1, 3, 2) == 3;
+}
+
+spec position_code {
+    then position_code(3, 0) == 111;
+    then position_code(3, 3) == 122;
+    then position_code(3, 4) == 322;
+    then position_code(3, 7) == 333;
+    then position_code(2, 1) == 12;
+    then position_code(2, 4) == 0;
+    then position_code(1, 0) == 1;
+    then position_code(1, 1) == 3;
+    then position_code(0, 0) == 0;
+}
+
+/// Exits with the position of a two-disk tower after two moves: the large
+/// disk on peg 3 and the small one on peg 2, 32.
+fn main() -> Int {
+    position_code(2, 2)
+}

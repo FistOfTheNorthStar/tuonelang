@@ -1,0 +1,92 @@
+module app;
+
+/// The `n`-th Fibonacci number by the defining recursion, F(0) = 0,
+/// F(1) = 1, F(n) = F(n - 1) + F(n - 2); -1 when `n` is outside 0..=92,
+/// the arguments whose result fits in an `Int`. Time O(phi^n), so only
+/// small `n` are practical.
+fn fib_recursive(take n: Int) -> Int {
+    if n < 0 || n > 92 {
+        return 0 - 1;
+    }
+    if n < 2 {
+        return 1;
+    }
+    fib_recursive(n - 1) + fib_recursive(n - 2)
+}
+
+/// The `n`-th Fibonacci number by a loop over consecutive pairs; -1 when
+/// `n` is outside 0..=92. It stops one step early so it never computes
+/// F(n + 1), which for n = 92 would overflow. Time O(n). Loop invariant:
+/// `previous` is F(i - 1) and `current` is F(i).
+fn fib_iterative(take n: Int) -> Int {
+    if n < 0 || n > 92 {
+        return 0 - 1;
+    }
+    if n == 0 {
+        return 0;
+    }
+    var previous = 0;
+    var current = 1;
+    var i = 1;
+    while i < n {
+        let next = previous + current;
+        previous = current;
+        current = next;
+        i = i + 1;
+    }
+    current
+}
+
+/// The largest index whose Fibonacci number fits in an `Int`, found by
+/// adding with `std::int::checked_add` until it reports an overflow: 92.
+fn largest_exact_fib() -> Int {
+    var previous = 0;
+    var current = 1;
+    var i = 1;
+    loop {
+        match std::int::checked_add(previous, current) {
+            Some { value } => {
+                previous = current;
+                current = value;
+                i = i + 1;
+            },
+            None => {
+                return i;
+            },
+        }
+    }
+}
+
+spec fib_iterative {
+    then fib_iterative(2) == 1;
+    then fib_iterative(7) == 13;
+    then fib_iterative(12) == 144;
+    then fib_iterative(50) == 12586269025;
+    then fib_iterative(92) == 7540113804746346429;
+}
+
+spec "fib_iterative at the bounds" {
+    then fib_iterative(0) == 0;
+    then fib_iterative(1) == 1;
+    then fib_iterative(93) == 0 - 1;
+    then fib_iterative(0 - 1) == 0 - 1;
+}
+
+spec fib_recursive {
+    then fib_recursive(0) == 0;
+    then fib_recursive(1) == 1;
+    then fib_recursive(2) == 1;
+    then fib_recursive(15) == 610;
+    then fib_recursive(15) == fib_iterative(15);
+    then fib_recursive(93) == 0 - 1;
+    then fib_recursive(0 - 3) == 0 - 1;
+}
+
+spec largest_exact_fib {
+    then largest_exact_fib() == 92;
+}
+
+/// Exits with F(12) from the loop, 144.
+fn main() -> Int {
+    fib_iterative(12)
+}

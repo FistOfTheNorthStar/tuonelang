@@ -1,0 +1,212 @@
+module app;
+
+/// Three pegs as stacks of disk sizes, bottom first: disk 1 is the
+/// smallest, and a legal stack strictly decreases from bottom to top.
+struct Pegs {
+    left: Array[Int],
+    middle: Array[Int],
+    right: Array[Int],
+}
+
+/// Records the moves that carry `disks` disks from peg 1 to peg 3, each as
+/// `from * 10 + to`. Recurrence: solve `disks - 1` onto the spare, move
+/// the largest disk, solve `disks - 1` back on top of it.
+fn record(take disks: Int, take from: Int, take to: Int, take via: Int, mut out: Array[Int]) -> () {
+    if disks > 0 {
+        record(disks - 1, from, via, to, out);
+        std::array::push(out, from * 10 + to);
+        record(disks - 1, via, to, from, out);
+    }
+}
+
+/// The starting position: all `disks` disks on peg 1, largest at the
+/// bottom.
+fn starting(take disks: Int) -> Pegs {
+    var left: Array[Int] = [];
+    var d = disks;
+    while d > 0 {
+        std::array::push(left, d);
+        d = d - 1;
+    }
+    Pegs { left: left, middle: [], right: [] }
+}
+
+/// The size of the top disk on peg `peg` (1, 2 or 3), or 0 when the peg
+/// is empty or does not exist.
+fn top_of(in p: Pegs, take peg: Int) -> Int {
+    if peg == 1 && std::array::len(p.left) > 0 {
+        return p.left[std::array::len(p.left) - 1];
+    }
+    if peg == 2 && std::array::len(p.middle) > 0 {
+        return p.middle[std::array::len(p.middle) - 1];
+    }
+    if peg == 3 && std::array::len(p.right) > 0 {
+        return p.right[std::array::len(p.right) - 1];
+    }
+    0
+}
+
+/// Plays the move `code` (`from * 10 + to`) on `p` if it is legal and
+/// returns whether it was: the source peg must hold a disk, the pegs must
+/// differ and exist, and the moving disk must be smaller than the top of
+/// the destination. An illegal move leaves `p` unchanged.
+fn play(mut p: Pegs, take code: Int) -> Bool {
+    let from = code / 10;
+    let to = code % 10;
+    if from < 1 || from > 3 || to < 1 || to > 3 || from == to {
+        return false;
+    }
+    let disk = top_of(p, from);
+    let below = top_of(p, to);
+    if disk == 0 {
+        return false;
+    }
+    if from == 1 {
+        let gone = std::array::pop(p.left);
+    } else if from == 2 {
+        let gone = std::array::pop(p.middle);
+    } else {
+        let gone = std::array::pop(p.right);
+    }
+    if to == 1 {
+        std::array::push(p.left, disk);
+    } else if to == 2 {
+        std::array::push(p.middle, disk);
+    } else {
+        std::array::push(p.right, disk);
+    }
+    true
+}
+
+/// Replays `moves` on a fresh tower of `disks` disks and returns 0 when
+/// every move is legal and the whole tower ends on peg 3, the 1-based
+/// position of the first illegal move otherwise, or -1 when every move is
+/// legal but the tower is not finished. Time O(m) for m moves. Loop
+/// invariant: after `i` moves every peg is a strictly decreasing stack and
+/// the pegs together hold each disk exactly once.
+fn replay(take disks: Int, in moves: Array[Int]) -> Int {
+    var pegs = starting(disks);
+    var i = 0;
+    while i < std::array::len(moves) {
+        if !play(pegs, moves[i]) {
+            return i + 1;
+        }
+        i = i + 1;
+    }
+    if std::array::len(pegs.right) == std::core::max(disks, 0) {
+        0
+    } else {
+        0 - 1
+    }
+}
+
+/// The number of moves the recursive solution for `disks` disks makes,
+/// provided they replay as a legal, finished run; -1 otherwise.
+fn checked_length(take disks: Int) -> Int {
+    var moves: Array[Int] = [];
+    record(disks, 1, 3, 2, moves);
+    if replay(disks, moves) == 0 {
+        std::array::len(moves)
+    } else {
+        0 - 1
+    }
+}
+
+spec checked_length {
+    then checked_length(1) == 1;
+    then checked_length(2) == 3;
+    then checked_length(3) == 7;
+    then checked_length(4) == 15;
+    then checked_length(5) == 31;
+    then checked_length(6) == 63;
+}
+
+spec "checked_length on the rest of 0 to 10" {
+    then checked_length(0) == 0;
+    then checked_length(7) == 127;
+    then checked_length(8) == 255;
+    then checked_length(9) == 511;
+    then checked_length(10) == 1023;
+}
+
+spec replay {
+    then replay(2, [12, 13, 23]) == 0;
+    then replay(2, [13, 12, 32]) == 0 - 1;
+    then replay(2, [12, 13, 21]) == 0 - 1;
+    then replay(2, [12, 13, 21, 13]) == 0;
+    then replay(3, [13, 12, 32, 13, 21, 23, 13]) == 0;
+}
+
+spec "replay refuses illegal runs" {
+    then replay(2, [12, 12]) == 2;
+    then replay(2, [21]) == 1;
+    then replay(2, [12, 32]) == 2;
+    then replay(3, [13, 13, 12]) == 2;
+    then replay(3, [12, 13, 32]) == 3;
+    then replay(2, [13, 12, 23]) == 3;
+    then replay(1, [11]) == 1;
+    then replay(1, [14]) == 1;
+}
+
+spec "replay at the base cases" {
+    then replay(0, []) == 0;
+    then replay(1, []) == 0 - 1;
+    then replay(1, [13]) == 0;
+    then replay(1, [12]) == 0 - 1;
+}
+
+spec record {
+    when var out: Array[Int] = [];
+    when record(2, 1, 3, 2, out);
+    then std::array::len(out) == 3;
+    then out[0] == 12;
+    then out[2] == 23;
+    when var none: Array[Int] = [];
+    when record(0, 1, 3, 2, none);
+    then std::array::len(none) == 0;
+}
+
+spec starting {
+    when let p = starting(3);
+    then std::array::len(p.left) == 3;
+    then p.left[0] == 3;
+    then top_of(p, 1) == 1;
+    then std::array::len(p.right) == 0;
+}
+
+spec top_of {
+    when let p = Pegs { left: [4, 2], middle: [], right: [3] };
+    then top_of(p, 1) == 2;
+    then top_of(p, 2) == 0;
+    then top_of(p, 3) == 3;
+    then top_of(p, 4) == 0;
+}
+
+spec play {
+    when var p = Pegs { left: [2, 1], middle: [], right: [] };
+    when let first = play(p, 12);
+    then first;
+    then top_of(p, 2) == 1;
+    when let again = play(p, 12);
+    then !again;
+    when let second = play(p, 13);
+    then second;
+    when let onto_smaller = play(p, 32);
+    then !onto_smaller;
+    then top_of(p, 3) == 2;
+    then top_of(p, 2) == 1;
+}
+
+/// Exits with how many towers of 1 to 6 disks the recursive solution
+/// solves legally, 6.
+fn main() -> Int {
+    var solved = 0;
+    var n = 1;
+    while n <= 6 {
+        if checked_length(n) == std::math::pow(2, n) - 1 {
+            solved = solved + 1;
+        }
+        n = n + 1;
+    }
+    solved
+}

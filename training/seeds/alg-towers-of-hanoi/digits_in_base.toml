@@ -1,0 +1,20 @@
+task = """
+Work on the digits of a number in any base by recursion, and use it for \
+binary (base 2) and decimal (base 10). Write \
+`sum_of_digits(take n: Int, take base: Int) -> Int` (S(0) = 0, \
+S(n) = n % base + S(n / base)), `count_digits(take n: Int, take base: Int) -> Int` \
+(0 counts as one digit) and `reverse_digits(take n: Int, take base: Int) -> Int`, \
+the number whose digits are those of `n` in reverse, zeros that become \
+leading dropped (1200 gives 21, binary 110 gives 11). Reversal recurses \
+through `reverse_onto(take rest: Int, take built: Int, take base: Int) -> Int`, \
+which moves the last digit of `rest` onto the end of `built`. \
+`valid(take n: Int, take base: Int) -> Bool` holds for n >= 0 and \
+base >= 2, and the three public functions return -1 when it does not. \
+`main` exits with the decimal digit sum of 2026, 10."""
+notes = """
+Negative numbers are refused rather than handled, because `/` and `%` \
+on `Int` truncate toward zero: -17 % 10 is -7, so the digit recursion \
+would add up negative digits instead of the digits of 17."""
+run_exit = 10
+tier = "executable"
+difficulty = 2

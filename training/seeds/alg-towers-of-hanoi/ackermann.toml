@@ -1,0 +1,20 @@
+task = """
+Implement the two-argument Ackermann function, the standard example of a \
+total recursive function that is not primitive recursive. \
+`ackermann(take m: Int, take n: Int) -> Int` follows A(0, n) = n + 1, \
+A(m, 0) = A(m - 1, 1), A(m, n) = A(m - 1, A(m, n - 1)) and returns -1 if \
+either argument is negative; it is meant for small arguments such as \
+m <= 3, n <= 4. Check it against \
+`ackermann_closed(take m: Int, take n: Int) -> Int`, the known closed \
+forms n + 1, n + 2, 2n + 3 and 2^(n + 3) - 3 for m = 0 to 3, which \
+returns -1 for any other m, a negative n, or m = 3 with n > 59. Add \
+`diagonal(take k: Int) -> Int`, A(k, k) for k in 0..=3 (1, 3, 7, 61) \
+and -1 otherwise. `main` exits with A(2, 3), 9."""
+notes = """
+A spec runs in a sandbox with an instruction-fuel budget, and the \
+recursion already exhausts it at A(3, 8), so the specs call the recursion \
+only up to A(3, 4) and pin larger values such as A(3, 59) through the \
+closed form."""
+run_exit = 9
+tier = "executable"
+difficulty = 2

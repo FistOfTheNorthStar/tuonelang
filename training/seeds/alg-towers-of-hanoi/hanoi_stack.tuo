@@ -1,0 +1,129 @@
+module app;
+
+/// One pending piece of work: move a tower of `disks` disks from peg
+/// `from` to peg `to`, with `via` as the spare.
+struct Frame {
+    disks: Int,
+    from: Int,
+    to: Int,
+    via: Int,
+}
+
+/// The result of a stack-driven solve: the moves, each `from * 10 + to`,
+/// and the most frames the work stack ever held at once.
+struct Solved {
+    moves: Array[Int],
+    peak: Int,
+}
+
+/// Removes and returns the frame on top of `stack`, or an empty frame
+/// (zero disks) when the stack is empty.
+fn take_top(mut stack: Array[Frame]) -> Frame {
+    match std::array::pop(stack) {
+        Some { value } => value,
+        None => Frame { disks: 0, from: 0, to: 0, via: 0 },
+    }
+}
+
+/// Solves the Towers of Hanoi for `disks` disks from peg 1 to peg 3 with an
+/// explicit stack of frames in place of the call stack. A frame of one
+/// disk is a move; a larger frame is replaced by its three parts pushed in
+/// reverse, so the first part is on top. Zero or negative disks give no
+/// moves and a peak of 0. Time O(2^n), stack O(n). Loop invariant: the
+/// moves recorded so far followed by the frames on the stack, top first,
+/// make up the whole solution.
+fn solve_with_stack(take disks: Int) -> Solved {
+    var moves: Array[Int] = [];
+    var stack: Array[Frame] = [];
+    if disks > 0 {
+        std::array::push(stack, Frame { disks: disks, from: 1, to: 3, via: 2 });
+    }
+    var peak = std::array::len(stack);
+    while std::array::len(stack) > 0 {
+        let f = take_top(stack);
+        if f.disks == 1 {
+            std::array::push(moves, f.from * 10 + f.to);
+        } else {
+            std::array::push(stack, Frame { disks: f.disks - 1, from: f.via, to: f.to, via: f.from });
+            std::array::push(stack, Frame { disks: 1, from: f.from, to: f.to, via: f.via });
+            std::array::push(stack, Frame { disks: f.disks - 1, from: f.from, to: f.via, via: f.to });
+            peak = std::core::max(peak, std::array::len(stack));
+        }
+    }
+    Solved { moves: moves, peak: peak }
+}
+
+/// The number of moves the stack-driven solve makes for `disks` disks.
+fn stack_moves(take disks: Int) -> Int {
+    let s = solve_with_stack(disks);
+    std::array::len(s.moves)
+}
+
+/// The most frames the work stack holds while solving `disks` disks.
+fn stack_peak(take disks: Int) -> Int {
+    let s = solve_with_stack(disks);
+    s.peak
+}
+
+spec solve_with_stack {
+    when let s = solve_with_stack(3);
+    then std::array::len(s.moves) == 7;
+    then s.moves[0] == 13;
+    then s.moves[1] == 12;
+    then s.moves[2] == 32;
+    then s.moves[3] == 13;
+    then s.moves[4] == 21;
+    then s.moves[5] == 23;
+    then s.moves[6] == 13;
+}
+
+spec "solve_with_stack on the smallest towers" {
+    when let none = solve_with_stack(0);
+    then std::array::len(none.moves) == 0;
+    then none.peak == 0;
+    when let one = solve_with_stack(1);
+    then std::array::len(one.moves) == 1;
+    then one.moves[0] == 13;
+    then one.peak == 1;
+    when let negative = solve_with_stack(0 - 1);
+    then std::array::len(negative.moves) == 0;
+}
+
+spec stack_moves {
+    then stack_moves(0) == 0;
+    then stack_moves(1) == 1;
+    then stack_moves(2) == 3;
+    then stack_moves(3) == 7;
+    then stack_moves(4) == 15;
+    then stack_moves(5) == 31;
+    then stack_moves(6) == 63;
+    then stack_moves(7) == 127;
+    then stack_moves(8) == 255;
+    then stack_moves(9) == 511;
+    then stack_moves(10) == 1023;
+}
+
+spec stack_peak {
+    then stack_peak(0) == 0;
+    then stack_peak(1) == 1;
+    then stack_peak(2) == 3;
+    then stack_peak(3) == 5;
+    then stack_peak(10) == 19;
+}
+
+spec take_top {
+    when var stack: Array[Frame] = [Frame { disks: 2, from: 1, to: 3, via: 2 }, Frame { disks: 1, from: 2, to: 1, via: 3 }];
+    when let top = take_top(stack);
+    then top.disks == 1;
+    then top.from == 2;
+    then std::array::len(stack) == 1;
+    when let last = take_top(stack);
+    then last.disks == 2;
+    when let empty = take_top(stack);
+    then empty.disks == 0;
+}
+
+/// Exits with the peak stack size for eight disks, 2 * 8 - 1 = 15.
+fn main() -> Int {
+    stack_peak(8)
+}

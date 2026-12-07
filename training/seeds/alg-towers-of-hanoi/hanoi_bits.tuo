@@ -1,0 +1,108 @@
+module app;
+
+/// Maps a peg of the binary formula (0, 1 or 2) to a peg numbered 1 to 3
+/// for a tower that must end on peg 3. The formula carries an odd tower
+/// to its peg 2 and an even one to its peg 1, so for an even tower pegs 1
+/// and 2 of the formula trade places.
+fn relabel(take peg: Int, take disks: Int) -> Int {
+    if disks % 2 == 0 && peg != 0 {
+        3 - peg + 1
+    } else {
+        peg + 1
+    }
+}
+
+/// The `k`-th move (1-based) of the optimal solution that carries `disks`
+/// disks from peg 1 to peg 3, as `from * 10 + to`, computed straight from
+/// the bits of `k`: it leaves peg `(k & (k - 1)) % 3` and lands on peg
+/// `((k | (k - 1)) + 1) % 3`. Returns 0 when `disks` is outside 1..=62 or
+/// `k` is outside 1..2^disks - 1. Time O(1).
+fn move_at(take disks: Int, take k: Int) -> Int {
+    if disks < 1 || disks > 62 || k < 1 || k >= 1 << disks {
+        return 0;
+    }
+    let from = (k & (k - 1)) % 3;
+    let to = ((k | (k - 1)) + 1) % 3;
+    relabel(from, disks) * 10 + relabel(to, disks)
+}
+
+/// The whole optimal solution for `disks` disks from peg 1 to peg 3,
+/// built without recursion by asking `move_at` for each move in turn;
+/// empty when `disks` is outside 1..=62. Time O(2^n). Loop invariant:
+/// `moves` holds moves 1 to `k - 1`, so after the loop it holds all
+/// 2^n - 1 of them.
+fn solve_iteratively(take disks: Int) -> Array[Int] {
+    var moves: Array[Int] = [];
+    if disks < 1 || disks > 62 {
+        return moves;
+    }
+    let last = (1 << disks) - 1;
+    var k = 1;
+    while k <= last {
+        std::array::push(moves, move_at(disks, k));
+        k = k + 1;
+    }
+    moves
+}
+
+spec solve_iteratively {
+    when let three = solve_iteratively(3);
+    then three[0] == 13;
+    then three[1] == 12;
+    then three[2] == 32;
+    then three[3] == 13;
+    then three[4] == 21;
+    then three[5] == 23;
+    then three[6] == 13;
+    when let two = solve_iteratively(2);
+    then two[0] == 12;
+    then two[1] == 13;
+    then two[2] == 23;
+}
+
+spec "solve_iteratively makes 2^n - 1 moves" {
+    then std::array::len(solve_iteratively(0)) == 0;
+    then std::array::len(solve_iteratively(1)) == 1;
+    then std::array::len(solve_iteratively(2)) == 3;
+    then std::array::len(solve_iteratively(3)) == 7;
+    then std::array::len(solve_iteratively(4)) == 15;
+    then std::array::len(solve_iteratively(5)) == 31;
+    then std::array::len(solve_iteratively(6)) == 63;
+    then std::array::len(solve_iteratively(7)) == 127;
+    then std::array::len(solve_iteratively(8)) == 255;
+    then std::array::len(solve_iteratively(9)) == 511;
+    then std::array::len(solve_iteratively(10)) == 1023;
+    then std::array::len(solve_iteratively(0 - 2)) == 0;
+}
+
+spec move_at {
+    then move_at(1, 1) == 13;
+    then move_at(4, 1) == 12;
+    then move_at(4, 8) == 13;
+    then move_at(5, 16) == 13;
+    then move_at(4, 15) == 23;
+    then move_at(62, 1) == 12;
+}
+
+spec "move_at outside the solution" {
+    then move_at(0, 1) == 0;
+    then move_at(1, 0) == 0;
+    then move_at(1, 2) == 0;
+    then move_at(3, 8) == 0;
+    then move_at(63, 1) == 0;
+}
+
+spec relabel {
+    then relabel(0, 3) == 1;
+    then relabel(1, 3) == 2;
+    then relabel(2, 3) == 3;
+    then relabel(0, 4) == 1;
+    then relabel(1, 4) == 3;
+    then relabel(2, 4) == 2;
+}
+
+/// Exits with the middle move of the four-disk solution, the largest
+/// disk's only move from peg 1 to peg 3: 13.
+fn main() -> Int {
+    move_at(4, 8)
+}

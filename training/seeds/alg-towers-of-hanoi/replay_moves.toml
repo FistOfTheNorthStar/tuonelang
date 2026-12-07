@@ -1,0 +1,26 @@
+task = """
+Check a Towers of Hanoi solution by simulating it. Keep the three pegs in \
+`struct Pegs { left: Array[Int], middle: Array[Int], right: Array[Int] }`, \
+each a stack of disk sizes from the bottom up (disk 1 is the smallest). \
+Write `record(take disks: Int, take from: Int, take to: Int, take via: Int, mut out: Array[Int]) -> ()`, \
+the recursive solution writing each move as `from * 10 + to`; \
+`starting(take disks: Int) -> Pegs` with every disk on peg 1; \
+`top_of(in p: Pegs, take peg: Int) -> Int`, the top disk of peg 1, 2 or 3, \
+or 0 for an empty or unknown peg; `play(mut p: Pegs, take code: Int) -> Bool`, \
+which makes a move only if it is legal (pegs exist and differ, the source \
+is not empty, no disk lands on a smaller one) and reports whether it did; \
+`replay(take disks: Int, in moves: Array[Int]) -> Int`, 0 when every \
+move is legal and all disks end on peg 3, the 1-based index of the first \
+illegal move, or -1 when the moves are legal but the tower is unfinished; \
+and `checked_length(take disks: Int) -> Int`, the length of the recorded \
+solution when it replays cleanly, else -1. `main` exits with how many of \
+the towers of 1 to 6 disks replay as legal finished runs of 2^n - 1 \
+moves, 6."""
+notes = """
+`play` takes the pegs as `mut`, so the whole replay updates one `Pegs` \
+value in place and a spec can make a move with `when let` and then read \
+the changed pegs back on the following `then` lines."""
+run_exit = 6
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core", "math"]

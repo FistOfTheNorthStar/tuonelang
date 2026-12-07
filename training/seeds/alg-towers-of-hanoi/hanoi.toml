@@ -1,0 +1,20 @@
+task = """
+Solve the Towers of Hanoi recursively. Write \
+`hanoi_moves(take disks: Int) -> Int`, the number of moves the recursion \
+makes for a tower of `disks` disks, counted by recursing rather than by \
+the closed form, and \
+`hanoi(take disks: Int, take from: Int, take to: Int, take via: Int, mut moves: Array[Int]) -> ()`, \
+which moves the tower from peg `from` to peg `to` with `via` as the spare \
+and appends every move to `moves` as `from * 10 + to`. Also write \
+`recorded(take disks: Int) -> Int`, the length of the list `hanoi` \
+records from peg 1 to peg 3. A tower of zero or negative disks needs no \
+moves: `hanoi_moves` returns 0 and `hanoi` appends nothing. `main` exits \
+with the number of moves recorded for five disks, 31."""
+notes = """
+`hanoi` returns `()` and reports through its `mut moves` parameter: the \
+caller keeps ownership of the one array and every recursive call borrows \
+it exclusively in turn, so the moves of all 2^n - 1 calls land in a \
+single list with no copying or concatenation."""
+run_exit = 31
+tier = "executable"
+difficulty = 2

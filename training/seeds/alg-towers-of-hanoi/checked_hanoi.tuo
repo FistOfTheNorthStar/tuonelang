@@ -1,0 +1,106 @@
+module app;
+
+/// The move count for `disks` disks by the linear recurrence
+/// T(0) = 0, T(n) = 2 * T(n - 1) + 1, every step through checked
+/// arithmetic: `Ok` with 2^n - 1 for n in 0..=63, `Err` with
+/// "negative disks" for n < 0 and "too many disks" once the count no
+/// longer fits in an `Int` (n >= 64). Time O(n), depth n.
+fn checked_moves(take disks: Int) -> Result[Int, Str] {
+    if disks < 0 {
+        return Err { error: "negative disks" };
+    }
+    if disks == 0 {
+        return Ok { value: 0 };
+    }
+    match checked_moves(disks - 1) {
+        Ok { value } => match std::int::checked_mul(value, 2) {
+            Some { value: doubled } => match std::int::checked_add(doubled, 1) {
+                Some { value: total } => Ok { value: total },
+                None => Err { error: "too many disks" },
+            },
+            None => Err { error: "too many disks" },
+        },
+        Err { error } => Err { error: error },
+    }
+}
+
+/// The first move of the optimal solution carrying `disks` disks from peg
+/// `from` to peg `to`, as `from * 10 + to`, or `None` when there is no
+/// such move: fewer than one disk, a peg outside 1..=3, or `from == to`.
+/// An odd tower's smallest disk goes straight to `to`; an even tower's
+/// goes to the third peg first.
+fn first_move(take disks: Int, take from: Int, take to: Int) -> Option[Int] {
+    if disks < 1 || from < 1 || from > 3 || to < 1 || to > 3 || from == to {
+        return None;
+    }
+    if disks % 2 == 1 {
+        Some { value: from * 10 + to }
+    } else {
+        Some { value: from * 10 + (6 - from - to) }
+    }
+}
+
+/// The error message of `r`, or "" when it is `Ok`.
+fn reason(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+spec checked_moves {
+    then std::core::ok_or(checked_moves(2), 0 - 1) == 3;
+    then std::core::ok_or(checked_moves(3), 0 - 1) == 7;
+    then std::core::ok_or(checked_moves(4), 0 - 1) == 15;
+    then std::core::ok_or(checked_moves(5), 0 - 1) == 31;
+    then std::core::ok_or(checked_moves(6), 0 - 1) == 63;
+    then std::core::ok_or(checked_moves(7), 0 - 1) == 127;
+    then std::core::ok_or(checked_moves(8), 0 - 1) == 255;
+    then std::core::ok_or(checked_moves(9), 0 - 1) == 511;
+    then std::core::ok_or(checked_moves(10), 0 - 1) == 1023;
+}
+
+spec "checked_moves at its limits" {
+    then std::core::ok_or(checked_moves(0), 0 - 1) == 0;
+    then std::core::ok_or(checked_moves(1), 0 - 1) == 1;
+    then std::core::ok_or(checked_moves(62), 0 - 1) == 4611686018427387903;
+    then std::core::ok_or(checked_moves(63), 0 - 1) == 9223372036854775807;
+    then reason(checked_moves(63)) == "";
+    then reason(checked_moves(64)) == "too many disks";
+    then reason(checked_moves(100)) == "too many disks";
+    then reason(checked_moves(0 - 1)) == "negative disks";
+}
+
+spec first_move {
+    then std::core::unwrap_or(first_move(1, 1, 3), 0) == 13;
+    then std::core::unwrap_or(first_move(2, 1, 3), 0) == 12;
+    then std::core::unwrap_or(first_move(3, 1, 3), 0) == 13;
+    then std::core::unwrap_or(first_move(4, 2, 1), 0) == 23;
+    then std::core::unwrap_or(first_move(5, 3, 2), 0) == 32;
+}
+
+spec "first_move refuses impossible towers" {
+    then std::core::is_none(first_move(0, 1, 3));
+    then std::core::is_none(first_move(0 - 1, 1, 3));
+    then std::core::is_none(first_move(3, 2, 2));
+    then std::core::is_none(first_move(3, 0, 3));
+    then std::core::is_none(first_move(3, 1, 4));
+}
+
+spec reason {
+    then reason(Ok { value: 5 }) == "";
+    then reason(Err { error: "boom" }) == "boom";
+}
+
+/// Exits with how many tower sizes from 0 to 100 get a move count, 64.
+fn main() -> Int {
+    var accepted = 0;
+    var n = 0;
+    while n <= 100 {
+        if std::core::is_ok(checked_moves(n)) {
+            accepted = accepted + 1;
+        }
+        n = n + 1;
+    }
+    accepted
+}

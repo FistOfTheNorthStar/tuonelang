@@ -1,0 +1,100 @@
+module app;
+
+/// The number of moves the Towers of Hanoi recursion makes for `disks`
+/// disks, counted by running the recurrence itself: T(0) = 0 and
+/// T(n) = T(n - 1) + 1 + T(n - 1), so T(n) = 2^n - 1. A negative count has
+/// no disks to move and returns 0. Time O(2^n).
+fn hanoi_moves(take disks: Int) -> Int {
+    if disks <= 0 {
+        return 0;
+    }
+    hanoi_moves(disks - 1) + 1 + hanoi_moves(disks - 1)
+}
+
+/// Moves a tower of `disks` disks from peg `from` to peg `to`, using `via`
+/// as the spare, and appends every move to `moves` as `from * 10 + to`.
+/// Recurrence: move the top `disks - 1` disks onto `via`, move the largest
+/// disk, then move the `disks - 1` disks from `via` onto it. Time O(2^n);
+/// a tower of zero or fewer disks records nothing.
+fn hanoi(take disks: Int, take from: Int, take to: Int, take via: Int, mut moves: Array[Int]) -> () {
+    if disks <= 0 {
+        return;
+    }
+    hanoi(disks - 1, from, via, to, moves);
+    std::array::push(moves, from * 10 + to);
+    hanoi(disks - 1, via, to, from, moves);
+}
+
+/// The number of moves `hanoi` records for `disks` disks from peg 1 to
+/// peg 3.
+fn recorded(take disks: Int) -> Int {
+    var moves: Array[Int] = [];
+    hanoi(disks, 1, 3, 2, moves);
+    std::array::len(moves)
+}
+
+spec hanoi_moves {
+    then hanoi_moves(2) == std::math::pow(2, 2) - 1;
+    then hanoi_moves(3) == std::math::pow(2, 3) - 1;
+    then hanoi_moves(4) == std::math::pow(2, 4) - 1;
+    then hanoi_moves(5) == std::math::pow(2, 5) - 1;
+    then hanoi_moves(6) == std::math::pow(2, 6) - 1;
+    then hanoi_moves(7) == std::math::pow(2, 7) - 1;
+    then hanoi_moves(8) == std::math::pow(2, 8) - 1;
+    then hanoi_moves(9) == std::math::pow(2, 9) - 1;
+    then hanoi_moves(10) == std::math::pow(2, 10) - 1;
+}
+
+spec "hanoi_moves at its base cases" {
+    then hanoi_moves(0) == std::math::pow(2, 0) - 1;
+    then hanoi_moves(1) == std::math::pow(2, 1) - 1;
+    then hanoi_moves(0 - 1) == 0;
+}
+
+spec hanoi {
+    when var moves: Array[Int] = [];
+    when hanoi(3, 1, 3, 2, moves);
+    then std::array::len(moves) == 7;
+    then moves[0] == 13;
+    then moves[1] == 12;
+    then moves[2] == 32;
+    then moves[3] == 13;
+    then moves[4] == 21;
+    then moves[5] == 23;
+    then moves[6] == 13;
+}
+
+spec "hanoi on small towers" {
+    when var none: Array[Int] = [];
+    when hanoi(0, 1, 3, 2, none);
+    then std::array::len(none) == 0;
+    when var one: Array[Int] = [];
+    when hanoi(1, 2, 1, 3, one);
+    then std::array::len(one) == 1;
+    then one[0] == 21;
+    when var two: Array[Int] = [];
+    when hanoi(2, 1, 3, 2, two);
+    then std::array::len(two) == 3;
+    then two[0] == 12;
+    then two[1] == 13;
+    then two[2] == 23;
+}
+
+spec recorded {
+    then recorded(0) == 0;
+    then recorded(1) == 1;
+    then recorded(2) == 3;
+    then recorded(3) == 7;
+    then recorded(4) == 15;
+    then recorded(5) == 31;
+    then recorded(6) == 63;
+    then recorded(7) == 127;
+    then recorded(8) == 255;
+    then recorded(9) == 511;
+    then recorded(10) == 1023;
+}
+
+/// Exits with the number of moves recorded for five disks, 31.
+fn main() -> Int {
+    recorded(5)
+}

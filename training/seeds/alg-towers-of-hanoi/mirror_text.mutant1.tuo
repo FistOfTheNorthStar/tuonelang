@@ -1,0 +1,70 @@
+module app;
+
+/// Whether the bytes of `s` from `lo` to `hi` inclusive read the same in
+/// both directions. Recurrence: a range of at most one byte is a
+/// palindrome; a longer one is when its two end bytes match and the range
+/// between them is one. Time O(n), depth n / 2.
+fn mirrored(in s: Str, take lo: Int, take hi: Int) -> Bool {
+    if lo >= hi {
+        return true;
+    }
+    if std::str::byte_at(s, lo) != std::str::byte_at(s, hi) {
+        return false;
+    }
+    mirrored(s, lo, hi - 1)
+}
+
+/// Whether `s` is a byte-for-byte palindrome, checked by the recursion in
+/// `mirrored`; the empty string is one.
+fn reads_same_backwards(in s: Str) -> Bool {
+    mirrored(s, 0, std::str::len(s) - 1)
+}
+
+/// The length of the longest prefix of `s` that is a palindrome, trying
+/// each prefix from the longest down; 0 only for the empty string.
+fn longest_mirrored_prefix(in s: Str) -> Int {
+    var end = std::str::len(s);
+    while end > 0 {
+        if mirrored(s, 0, end - 1) {
+            return end;
+        }
+        end = end - 1;
+    }
+    0
+}
+
+spec reads_same_backwards {
+    then reads_same_backwards("racecar");
+    then reads_same_backwards("abba");
+    then reads_same_backwards("never odd or even") == false;
+    then reads_same_backwards("step on no pets");
+    then !reads_same_backwards("abca");
+    then !reads_same_backwards("Aa");
+}
+
+spec "reads_same_backwards on short strings" {
+    then reads_same_backwards("");
+    then reads_same_backwards("x");
+    then reads_same_backwards("xx");
+    then !reads_same_backwards("xy");
+}
+
+spec mirrored {
+    then mirrored("xabay", 1, 3);
+    then !mirrored("xabay", 0, 4);
+    then mirrored("abc", 2, 1);
+    then mirrored("abc", 1, 1);
+}
+
+spec longest_mirrored_prefix {
+    then longest_mirrored_prefix("abacus") == 3;
+    then longest_mirrored_prefix("racecars") == 7;
+    then longest_mirrored_prefix("level") == 5;
+    then longest_mirrored_prefix("q") == 1;
+    then longest_mirrored_prefix("") == 0;
+}
+
+/// Exits with the longest palindromic prefix of "racecars", 7.
+fn main() -> Int {
+    longest_mirrored_prefix("racecars")
+}

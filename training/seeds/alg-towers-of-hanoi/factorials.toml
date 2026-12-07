@@ -1,0 +1,19 @@
+task = """
+Compute factorials two ways and pin where they stop fitting in a 64-bit \
+`Int`. `factorial_rec(take n: Int) -> Int` uses the recursion \
+0! = 1, n! = n * (n - 1)!, and `factorial_loop(take n: Int) -> Int` \
+multiplies 1 * 2 * ... * n in a `while` loop. The largest argument whose \
+factorial is representable is 20 (20! = 2432902008176640000; 21! \
+overflows), so both return -1 for n > 20 and for negative n instead of \
+trapping. `largest_exact_factorial() -> Int` finds that limit, 20, by \
+multiplying with `std::int::checked_mul` until it returns `None`, and \
+`formulations_agree(take limit: Int) -> Bool` compares the two versions \
+for every n from 0 to `limit`. `main` exits with 5! from the loop, 120."""
+notes = """
+Integer overflow traps in tuonelang rather than wrapping, so 21! would \
+abort the program. Both versions refuse n > 20 up front, and \
+`std::int::checked_mul` finds the limit by returning `None` where `*` \
+would trap."""
+run_exit = 120
+tier = "executable"
+difficulty = 2

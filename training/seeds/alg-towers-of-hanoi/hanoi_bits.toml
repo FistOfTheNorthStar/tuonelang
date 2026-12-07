@@ -1,0 +1,20 @@
+task = """
+Solve the Towers of Hanoi iteratively, without recursion, from the binary \
+digits of the move number. Write `move_at(take disks: Int, take k: Int) -> Int`: \
+the `k`-th move (counting from 1) of the optimal solution that carries \
+`disks` disks from peg 1 to peg 3, encoded as `from * 10 + to`. Move `k` \
+goes from peg `(k & (k - 1)) % 3` to peg `((k | (k - 1)) + 1) % 3` in a \
+0-based numbering that ends an odd tower on its peg 2 and an even tower \
+on its peg 1; `relabel(take peg: Int, take disks: Int) -> Int` turns that \
+peg into 1 to 3 so that every tower ends on peg 3. `move_at` returns 0 \
+when `disks` is outside 1..=62 or `k` is outside 1..2^disks - 1. Then \
+`solve_iteratively(take disks: Int) -> Array[Int]` lists every move with \
+a `while` loop, and is empty for `disks` outside 1..=62. `main` exits \
+with move 8 of four disks, 13."""
+notes = """
+The bitwise operators `&`, `|` and `<<` work on `Int`. A shift by 64 or \
+more traps rather than wrapping, and `1 << 63` is already negative, so \
+`move_at` refuses `disks > 62` before it computes `1 << disks`."""
+run_exit = 13
+tier = "executable"
+difficulty = 3

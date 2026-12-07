@@ -1,0 +1,68 @@
+module app;
+
+/// The greatest common divisor of two integers of any sign, by Euclid's
+/// recurrence on remainders: gcd(a, 0) = |a| and
+/// gcd(a, b) = gcd(b, a % b). gcd(0, 0) is 0. Time O(log min(|a|, |b|)).
+/// Both arguments must be above the `Int` minimum, whose absolute value
+/// does not fit.
+fn euclid(take a: Int, take b: Int) -> Int {
+    if b == 0 {
+        a
+    } else {
+        euclid(b, a % b)
+    }
+}
+
+/// Whether `a` and `b` share no factor above 1.
+fn coprime(take a: Int, take b: Int) -> Bool {
+    euclid(a, b) == 1
+}
+
+/// The number of times `a` and `b` divide each other's remainders before
+/// one reaches 0: the depth of `euclid`'s recursion below its first call.
+fn euclid_depth(take a: Int, take b: Int) -> Int {
+    if b == 0 {
+        0
+    } else {
+        1 + euclid_depth(b, a % b)
+    }
+}
+
+spec euclid {
+    then euclid(1071, 462) == 21;
+    then euclid(462, 1071) == 21;
+    then euclid(84, 36) == 12;
+    then euclid(17, 5) == 1;
+    then euclid(0 - 84, 36) == 12;
+    then euclid(84, 0 - 36) == 12;
+    then euclid(832040, 514229) == std::math::gcd(832040, 514229);
+}
+
+spec "euclid with zero and one" {
+    then euclid(0, 0) == 0;
+    then euclid(0, 9) == 9;
+    then euclid(9, 0) == 9;
+    then euclid(0 - 9, 0) == 9;
+    then euclid(1, 0) == 1;
+    then euclid(1, 1000000) == 1;
+}
+
+spec coprime {
+    then coprime(8, 15);
+    then !coprime(8, 14);
+    then coprime(1, 0);
+    then !coprime(0, 0);
+}
+
+spec euclid_depth {
+    then euclid_depth(5, 0) == 0;
+    then euclid_depth(0, 0) == 0;
+    then euclid_depth(1, 1) == 1;
+    then euclid_depth(1071, 462) == 3;
+    then euclid_depth(832040, 514229) == 28;
+}
+
+/// Exits with gcd(1071, 462), 21.
+fn main() -> Int {
+    euclid(1071, 462)
+}

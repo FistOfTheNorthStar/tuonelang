@@ -1,0 +1,23 @@
+task = """
+Turn the recursive Towers of Hanoi into a loop over an explicit work \
+stack. A pending task is `struct Frame { disks: Int, from: Int, to: Int, via: Int }` \
+and the stack is an `Array[Frame]`. Write \
+`take_top(mut stack: Array[Frame]) -> Frame`, which pops the top frame or \
+returns a frame of 0 disks for an empty stack, and \
+`solve_with_stack(take disks: Int) -> Solved` returning \
+`struct Solved { moves: Array[Int], peak: Int }`: the moves that carry the \
+tower from peg 1 to peg 3, each `from * 10 + to`, in the same order as the \
+recursive solution, and the largest number of frames the stack held. A \
+one-disk frame is a move; a bigger frame is replaced by its three parts, \
+pushed so that the first part is popped first. Add \
+`stack_moves(take disks: Int) -> Int` and `stack_peak(take disks: Int) -> Int`, \
+each reading one field. For zero or negative disks there are no moves and \
+the peak is 0. `main` exits with the peak for eight disks, 15."""
+notes = """
+`std::array::pop` returns an `Option[Frame]`, not a bare frame, so \
+`take_top` matches the named-field payload `Some { value }` and turns \
+`None` into an empty frame instead of assuming the stack is non-empty."""
+run_exit = 15
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

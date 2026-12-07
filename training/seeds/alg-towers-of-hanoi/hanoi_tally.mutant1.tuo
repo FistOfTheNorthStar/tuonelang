@@ -1,0 +1,93 @@
+module app;
+
+/// What one run of the recursion did: the moves it made, the calls it
+/// entered (base calls with zero disks included), and the deepest level
+/// of calls it reached, counting the first call as level 1.
+struct Tally {
+    moves: Int,
+    calls: Int,
+    depth: Int,
+}
+
+/// Runs the Towers of Hanoi recursion for `disks` disks at call level
+/// `level` and returns what it did, without recording the moves
+/// themselves. Recurrence: a call with no disks only counts itself; a
+/// larger one adds its own call and move to the tallies of its two
+/// half-towers. Time O(2^n).
+fn tally(take disks: Int, take level: Int) -> Tally {
+    if disks <= 0 {
+        return Tally { moves: 0, calls: 1, depth: level };
+    }
+    let first = tally(disks - 1, level + 1);
+    let second = tally(disks - 1, level + 1);
+    Tally { moves: first.moves + 1 + second.moves, calls: first.calls + second.calls, depth: std::core::max(first.depth, second.depth) }
+}
+
+/// The moves made for `disks` disks.
+fn counted_moves(take disks: Int) -> Int {
+    let t = tally(disks, 1);
+    t.moves
+}
+
+/// Whether a run for `disks` disks matches the analysis exactly: 2^n - 1
+/// moves, 2^(n + 1) - 1 calls and depth n + 1, for n in 0..=20.
+fn meets_bounds(take disks: Int) -> Bool {
+    let t = tally(disks, 1);
+    let power = 1 << disks;
+    t.moves == power - 1 && t.calls == 2 * power - 1 && t.depth == disks + 1
+}
+
+spec counted_moves {
+    then counted_moves(0) == 0;
+    then counted_moves(1) == 1;
+    then counted_moves(2) == 3;
+    then counted_moves(3) == 7;
+    then counted_moves(4) == 15;
+    then counted_moves(5) == 31;
+    then counted_moves(6) == 63;
+    then counted_moves(7) == 127;
+    then counted_moves(8) == 255;
+    then counted_moves(9) == 511;
+    then counted_moves(10) == 1023;
+}
+
+spec tally {
+    when let four = tally(4, 1);
+    then four.moves == 15;
+    then four.calls == 31;
+    then four.depth == 5;
+    when let seven = tally(7, 1);
+    then seven.calls == 255;
+    then seven.depth == 8;
+    when let below = tally(2, 3);
+    then below.moves == 3;
+    then below.depth == 5;
+}
+
+spec "tally at its base cases" {
+    when let none = tally(0, 1);
+    then none.moves == 0;
+    then none.calls == 1;
+    then none.depth == 1;
+    when let one = tally(1, 1);
+    then one.moves == 1;
+    then one.calls == 3;
+    then one.depth == 2;
+    when let negative = tally(0 - 2, 1);
+    then negative.moves == 0;
+    then negative.calls == 1;
+}
+
+spec meets_bounds {
+    then meets_bounds(0);
+    then meets_bounds(1);
+    then meets_bounds(3);
+    then meets_bounds(6);
+    then meets_bounds(10);
+}
+
+/// Exits with the calls entered for six disks, 2^7 - 1 = 127.
+fn main() -> Int {
+    let t = tally(6, 1);
+    t.calls
+}

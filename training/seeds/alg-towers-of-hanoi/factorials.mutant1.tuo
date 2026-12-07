@@ -1,0 +1,98 @@
+module app;
+
+/// n! by recursion, for n in 0..=20, the range whose results fit in an
+/// `Int`; -1 for any other n. Recurrence: 0! = 1 and n! = n * (n - 1)!.
+/// Time O(n), call depth n.
+fn factorial_rec(take n: Int) -> Int {
+    if n < 0 || n > 20 {
+        return 0 - 1;
+    }
+    if n == 0 {
+        1
+    } else {
+        n * factorial_rec(n - 1)
+    }
+}
+
+/// n! by a counting loop, for n in 0..=20; -1 for any other n. Time O(n).
+/// Loop invariant: `product` is (i - 1)! at the top of each pass.
+fn factorial_loop(take n: Int) -> Int {
+    if n < 0 || n > 20 {
+        return 0 - 1;
+    }
+    var product = 1;
+    var i = 1;
+    while i < n {
+        product = product * i;
+        i = i + 1;
+    }
+    product
+}
+
+/// The largest n whose factorial fits in an `Int`, found by multiplying
+/// with `std::int::checked_mul` until it reports an overflow: 20.
+fn largest_exact_factorial() -> Int {
+    var product = 1;
+    var n = 0;
+    loop {
+        match std::int::checked_mul(product, n + 1) {
+            Some { value } => {
+                product = value;
+                n = n + 1;
+            },
+            None => {
+                return n;
+            },
+        }
+    }
+}
+
+/// Whether the two formulations agree for every n from 0 to `limit`.
+fn formulations_agree(take limit: Int) -> Bool {
+    var n = 0;
+    while n <= limit {
+        if factorial_rec(n) != factorial_loop(n) {
+            return false;
+        }
+        n = n + 1;
+    }
+    true
+}
+
+spec factorial_rec {
+    then factorial_rec(3) == 6;
+    then factorial_rec(5) == 120;
+    then factorial_rec(10) == 3628800;
+    then factorial_rec(20) == 2432902008176640000;
+}
+
+spec "factorial_rec outside the safe range" {
+    then factorial_rec(0) == 1;
+    then factorial_rec(1) == 1;
+    then factorial_rec(21) == 0 - 1;
+    then factorial_rec(0 - 1) == 0 - 1;
+}
+
+spec factorial_loop {
+    then factorial_loop(0) == 1;
+    then factorial_loop(1) == 1;
+    then factorial_loop(2) == 2;
+    then factorial_loop(12) == 479001600;
+    then factorial_loop(20) == 2432902008176640000;
+    then factorial_loop(21) == 0 - 1;
+    then factorial_loop(0 - 5) == 0 - 1;
+}
+
+spec largest_exact_factorial {
+    then largest_exact_factorial() == 20;
+}
+
+spec formulations_agree {
+    then formulations_agree(20);
+    then formulations_agree(0);
+}
+
+/// Exits with 5! computed by the loop, 120.
+fn main() -> Int {
+    factorial_loop(5)
+}
