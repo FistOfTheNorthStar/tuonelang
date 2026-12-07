@@ -1,0 +1,22 @@
+task = """
+Write a complete program that divides a polynomial by (x - c) with \
+synthetic division, which is Horner's rule at `c` keeping each partial \
+value. Declare `struct Division { quotient: Array[Int], remainder: Int }` \
+and write `divide_linear(in coeffs: Array[Int], take c: Int) -> Division`, \
+coefficients ordered constant term first in both input and quotient. \
+No coefficients give an empty quotient and remainder 0; a constant gives \
+an empty quotient and itself as remainder. Also write \
+`value_at(in coeffs: Array[Int], take x: Int) -> Int` (the remainder \
+theorem says it equals the remainder at `c`) and \
+`multiply_back(in q: Array[Int], take c: Int, take r: Int) -> Array[Int]`, \
+which rebuilds (x - c) * q + r. `main` peels the roots 1 and 2 off \
+(x - 1)(x - 2)(x - 3) and exits with the root that remains, 3."""
+notes = """
+The quotient's length is known before the loop, so it is allocated once \
+with `std::array::filled(n - 1, 0)` and written by index from the top \
+down, instead of pushed and then reversed. `first.quotient` is a field \
+of a `let` struct, and passing it to an `in` parameter lends it without \
+moving it out of `first`."""
+run_exit = 3
+tier = "executable"
+difficulty = 3

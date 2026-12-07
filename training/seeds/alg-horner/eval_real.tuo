@@ -1,0 +1,38 @@
+module app;
+
+/// The value at `x` of a polynomial with real coefficients, listed from
+/// the constant term up, by Horner's rule; no coefficients give 0.0. Time
+/// O(n) with n multiplications and n additions for degree n. Loop
+/// invariant: after `k` steps, `acc` is the value at `x` of the polynomial
+/// made of the top `k` coefficients, with `coeffs[n - k]` as its constant
+/// term.
+fn eval_real(in coeffs: Array[Float], take x: Float) -> Float {
+    let n = std::array::len(coeffs);
+    var acc = 0.0;
+    var k = 0;
+    while k < n {
+        acc = acc * x + coeffs[n - 1 - k];
+        k = k + 1;
+    }
+    acc
+}
+
+spec eval_real {
+    then eval_real([0.5, 0.25, 2.0], 1.5) == 5.375;
+    then eval_real([1.0, -0.5, 0.125], 4.0) == 1.0;
+    then eval_real([0.75, 2.0, -1.0], 0.5) == 0.75 + 2.0 * 0.5 - 1.0 * 0.5 * 0.5;
+    then eval_real([0.0, 0.0, 1.0], 2.5) == 6.25;
+}
+
+spec "eval_real on boundary polynomials" {
+    then eval_real([], 3.0) == 0.0;
+    then eval_real([2.5], 100.0) == 2.5;
+    then eval_real([2.5], -100.0) == 2.5;
+    then eval_real([3.25, 7.0], 0.0) == 3.25;
+}
+
+spec "eval_real at a negative x" {
+    then eval_real([1.0, 1.0, 1.0], -0.5) == 0.75;
+    then eval_real([0.0, 0.0, 0.0, 2.0], -1.5) == -6.75;
+    then eval_real([-1.0, 0.5], -2.0) == -2.0;
+}

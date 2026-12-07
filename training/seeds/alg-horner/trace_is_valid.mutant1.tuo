@@ -1,0 +1,99 @@
+module app;
+
+/// Every partial value Horner's rule passes through when it evaluates the
+/// polynomial with coefficients `coeffs` (constant term first) at `x`:
+/// entry 0 is the leading coefficient and the last entry is the value.
+/// Empty for no coefficients. Time O(n). Loop invariant: entry `k` is
+/// the value at `x` of the polynomial made of the top `k + 1`
+/// coefficients.
+fn horner_trace(in coeffs: Array[Int], take x: Int) -> Array[Int] {
+    let n = std::array::len(coeffs);
+    var trace: Array[Int] = [];
+    var acc = 0;
+    var i = n - 1;
+    while i >= 0 {
+        acc = acc * x + coeffs[i];
+        std::array::push(trace, acc);
+        i = i - 1;
+    }
+    trace
+}
+
+/// The value a trace ends with, which is the polynomial's value; 0 for
+/// the empty trace of the zero polynomial.
+fn trace_value(in trace: Array[Int]) -> Int {
+    let n = std::array::len(trace);
+    if n == 0 {
+        0
+    } else {
+        trace[n - 1]
+    }
+}
+
+/// Whether `trace` is exactly Horner's trace for `coeffs` at `x`: one
+/// entry per coefficient, the first equal to the leading coefficient, and
+/// each later one equal to the previous times `x` plus the next
+/// coefficient down. Checks the result without recomputing it from a
+/// separate formula.
+fn trace_is_valid(in coeffs: Array[Int], take x: Int, in trace: Array[Int]) -> Bool {
+    let n = std::array::len(coeffs);
+    if std::array::len(trace) != n {
+        return false;
+    }
+    if n == 0 {
+        return true;
+    }
+    var k = 1;
+    while k < n {
+        if trace[k] != trace[k - 1] * x + coeffs[n - 1 - k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec horner_trace {
+    when let t = horner_trace([1, 2, 3], 2);
+    then std::array::len(t) == 3;
+    then t[0] == 3;
+    then t[1] == 8;
+    then t[2] == 17;
+    then trace_value(horner_trace([7, -3, 0, 2], 4)) == 7 - 3 * 4 + 2 * 4 * 4 * 4;
+    when let n = horner_trace([1, 1, 1, 1], -1);
+    then std::array::len(n) == 4;
+    then n[0] == 1;
+    then n[1] == 0;
+    then n[2] == 1;
+    then n[3] == 0;
+}
+
+spec "horner_trace on boundary polynomials" {
+    then std::array::len(horner_trace([], 5)) == 0;
+    then trace_value(horner_trace([], 5)) == 0;
+    when let flat = horner_trace([9], -5);
+    then std::array::len(flat) == 1;
+    then flat[0] == 9;
+    when let origin = horner_trace([3, 5, 7], 0);
+    then std::array::len(origin) == 3;
+    then origin[0] == 7;
+    then origin[1] == 5;
+    then origin[2] == 3;
+}
+
+spec trace_is_valid {
+    then trace_is_valid([1, 2, 3], 2, horner_trace([1, 2, 3], 2));
+    then trace_is_valid([-1, 2, -6, 2], -3, horner_trace([-1, 2, -6, 2], -3));
+    then trace_is_valid([], 2, []);
+    then trace_is_valid([1, 2, 3], 2, [3, 8, 17]);
+    then !trace_is_valid([1, 2, 3], 2, [3, 8, 18]);
+    then !trace_is_valid([1, 2, 3], 2, [3, 8]);
+    then !trace_is_valid([1, 2, 3], 2, [4, 10, 21]);
+    then !trace_is_valid([], 2, [0]);
+}
+
+spec trace_value {
+    then trace_value([3, 8, 17]) == 17;
+    then trace_value([]) == 0;
+    then trace_value([-2]) == -2;
+}

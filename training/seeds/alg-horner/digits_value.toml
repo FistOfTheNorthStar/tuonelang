@@ -1,0 +1,18 @@
+task = """
+Turn a string of decimal digits into its number yourself, as an instance \
+of Horner's rule at x = 10. Write `digit_of(take byte: Int) -> Int` \
+(0 to 9 for an ASCII digit byte, -1 otherwise) and \
+`digits_value(in text: Str) -> Int`, reading the digits left to right. \
+`digits_value` returns -1 for an empty string, for any byte that is not \
+a digit (so no sign and no spaces), and for more than 18 digits. Do not \
+call `std::str::parse_int` in the function; the specs may use it as an \
+oracle."""
+notes = """
+A `Str` is read byte by byte with `std::str::byte_at`, which returns an \
+`Int`, so the digit test compares it with 48 and 57, the ASCII codes of \
+`0` and `9`. Capping the length at 18 digits is what \
+keeps `value * 10 + d` from overflowing, which would trap rather than \
+wrap."""
+stdlib_deps = ["core", "str"]
+tier = "executable"
+difficulty = 2

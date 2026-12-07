@@ -1,0 +1,45 @@
+module app;
+
+/// The value at `x` of the polynomial whose coefficients run from the
+/// constant term up, so `coefficients[i]` multiplies `x` to the power `i`,
+/// by Horner's rule; the empty polynomial is 0. A polynomial of degree n
+/// costs n multiplications and n additions, so the time is O(n). Loop
+/// invariant: before the step at index `i`, `acc` is the value at `x` of
+/// the polynomial `coefficients[i + 1] + coefficients[i + 2] * x + ...`,
+/// the part of the input above index `i`.
+fn horner(in coefficients: Array[Int], take x: Int) -> Int {
+    let n = std::array::len(coefficients);
+    if n == 0 {
+        return 0;
+    }
+    var acc = coefficients[0];
+    var i = 1;
+    while i < n {
+        acc = acc * x + coefficients[i];
+        i = i + 1;
+    }
+    acc
+}
+
+spec horner {
+    then horner([1, 2, 3], 2) == 17;
+    then horner([-1, 2, -6, 2], 3) == 5;
+    then horner([0, 0, 0, 1], 5) == 125;
+    then horner([4, 0, 1], 10) == 104;
+    then horner([7, -3, 0, 2], 4) == 7 - 3 * 4 + 0 * 4 * 4 + 2 * 4 * 4 * 4;
+}
+
+spec "horner on boundary polynomials" {
+    then horner([], 7) == 0;
+    then horner([9], 1000) == 9;
+    then horner([9], -1000) == 9;
+    then horner([3, 5, 7], 0) == 3;
+    then horner([0], 4) == 0;
+}
+
+spec "horner at a negative x" {
+    then horner([1, 1, 1, 1], -1) == 0;
+    then horner([2, -3, 1], -2) == 12;
+    then horner([0, 0, 0, 1], -3) == -27;
+    then horner([5, 4, -2], -3) == 5 + 4 * -3 - 2 * -3 * -3;
+}

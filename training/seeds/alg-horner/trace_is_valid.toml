@@ -1,0 +1,19 @@
+task = """
+Record the run of Horner's rule and write a checker for it. \
+`horner_trace(in coeffs: Array[Int], take x: Int) -> Array[Int]` returns \
+every partial value, starting with the leading coefficient and ending \
+with the polynomial's value (coefficients are listed constant term \
+first; no coefficients give an empty trace). \
+`trace_value(in trace: Array[Int]) -> Int` returns the last entry, or 0 \
+for an empty trace. The postcondition checker \
+`trace_is_valid(in coeffs: Array[Int], take x: Int, in trace: Array[Int]) -> Bool` \
+accepts exactly the correct trace: the right length, the right first \
+entry, and each step following from the previous one."""
+notes = """
+The checker validates each step locally from its predecessor, so a \
+wrong length or first entry has to be caught separately: a trace that \
+starts wrong but follows the recurrence from there passes every step \
+test. The length test comes first because indexing `trace[0]` on an \
+empty array would trap."""
+tier = "executable"
+difficulty = 2

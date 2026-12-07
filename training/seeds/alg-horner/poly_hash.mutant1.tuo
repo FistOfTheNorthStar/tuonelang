@@ -1,0 +1,81 @@
+module app;
+
+/// The polynomial hash of the bytes of `s` with multiplier `base`,
+/// `s[0] * base^(n - 1) + s[1] * base^(n - 2) + ... + s[n - 1]` modulo
+/// 2^64, by Horner's rule with the first byte as the leading coefficient.
+/// The empty string hashes to 0. Time O(n) for n bytes. Loop invariant:
+/// before step `i`, `h` is the hash of the first `i` bytes.
+fn poly_hash(in s: Str, take base: Int) -> Int {
+    var h = 0;
+    var i = std::str::len(s) - 1;
+    while i >= 0 {
+        h = std::int::wrapping_add(std::int::wrapping_mul(h, base), std::str::byte_at(s, i));
+        i = i - 1;
+    }
+    h
+}
+
+/// `base` to the power `exp` modulo 2^64, by repeated wrapping
+/// multiplication; the power 0 is 1.
+fn wrapped_power(take base: Int, take exp: Int) -> Int {
+    var p = 1;
+    var k = 0;
+    while k < exp {
+        p = std::int::wrapping_mul(p, base);
+        k = k + 1;
+    }
+    p
+}
+
+/// The same hash summed term by term, each byte times its own power of
+/// `base`, as the oracle for `poly_hash`.
+fn naive_hash(in s: Str, take base: Int) -> Int {
+    let n = std::str::len(s);
+    var total = 0;
+    var i = 0;
+    while i < n {
+        let term = std::int::wrapping_mul(std::str::byte_at(s, i), wrapped_power(base, n - 1 - i));
+        total = std::int::wrapping_add(total, term);
+        i = i + 1;
+    }
+    total
+}
+
+spec poly_hash {
+    then poly_hash("abc", 31) == 96354;
+    then poly_hash("abc", 31) == 97 * 31 * 31 + 98 * 31 + 99;
+    then poly_hash("the quick brown fox jumps over the lazy dog", 1000003) == 5689046718102831943;
+    then poly_hash("ab", 31) == 3105;
+    then poly_hash("ba", 31) == 3135;
+}
+
+spec "poly_hash on boundary strings" {
+    then poly_hash("", 31) == 0;
+    then poly_hash("a", 31) == 97;
+    then poly_hash("a", 1000003) == 97;
+    then poly_hash("zz", 0) == 122;
+}
+
+spec naive_hash {
+    then naive_hash("abc", 31) == 96354;
+    then naive_hash("", 31) == 0;
+    then naive_hash("the quick brown fox jumps over the lazy dog", 1000003) == poly_hash("the quick brown fox jumps over the lazy dog", 1000003);
+}
+
+spec wrapped_power {
+    then wrapped_power(31, 2) == 961;
+    then wrapped_power(5, 0) == 1;
+    then wrapped_power(2, 64) == 0;
+    then wrapped_power(2, 63) == -9223372036854775808;
+}
+
+/// Exits with the low byte of the hash of "abc" at base 31, 96354 % 256 =
+/// 98, after checking Horner's hash against the term-by-term sum on a
+/// sentence long enough to wrap; 0 on a mismatch.
+fn main() -> Int {
+    let sentence = "the quick brown fox jumps over the lazy dog";
+    if poly_hash(sentence, 1000003) != naive_hash(sentence, 1000003) {
+        return 0;
+    }
+    poly_hash("abc", 31) % 256
+}

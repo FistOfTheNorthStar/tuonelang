@@ -1,0 +1,49 @@
+module app;
+
+/// The value at `x` of the tail polynomial
+/// `coeffs[i] + coeffs[i + 1] * x + coeffs[i + 2] * x^2 + ...`, by
+/// Horner's rule unrolled into recursion: the tail starting at `i` is
+/// `coeffs[i]` plus `x` times the tail starting at `i + 1`. A start at or
+/// past the end is the empty tail, 0.
+fn horner_from(in coeffs: Array[Int], take i: Int, take x: Int) -> Int {
+    if i >= std::array::len(coeffs) {
+        return 0;
+    }
+    coeffs[i] + x * horner_from(coeffs, i + 1, x)
+}
+
+/// The value at `x` of the polynomial with coefficients from the constant
+/// term up, by recursive Horner's rule; 0 for no coefficients. Time O(n)
+/// and recursion depth n + 1 for n coefficients. Invariant: each call
+/// returns exactly the value of its tail, so the outermost call, the tail
+/// from 0, is the whole polynomial.
+fn horner_rec(in coeffs: Array[Int], take x: Int) -> Int {
+    horner_from(coeffs, 0, x)
+}
+
+spec horner_rec {
+    then horner_rec([1, 2, 3], 2) == 17;
+    then horner_rec([-1, 2, -6, 2], 3) == 5;
+    then horner_rec([3, 0, 0, 0, 1], 2) == 19;
+    then horner_rec([6, -1, 4], 7) == 6 - 1 * 7 + 4 * 7 * 7;
+}
+
+spec "horner_rec on boundary polynomials" {
+    then horner_rec([], 3) == 0;
+    then horner_rec([-8], 50) == -8;
+    then horner_rec([-8], -50) == -8;
+    then horner_rec([4, 9, 9], 0) == 4;
+}
+
+spec "horner_rec at a negative x" {
+    then horner_rec([1, 1, 1, 1], -1) == 0;
+    then horner_rec([0, 3, 1], -5) == 10;
+    then horner_rec([2, 0, 0, 1], -2) == -6;
+}
+
+spec horner_from {
+    then horner_from([1, 2, 3], 1, 2) == 8;
+    then horner_from([1, 2, 3], 2, 2) == 3;
+    then horner_from([1, 2, 3], 3, 2) == 0;
+    then horner_from([1, 2, 3], 7, 2) == 0;
+}

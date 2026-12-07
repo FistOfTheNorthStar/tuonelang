@@ -1,0 +1,64 @@
+module app;
+
+/// The representative of `a` modulo a positive `m` in `0..m`, also for a
+/// negative `a`, where `%` alone keeps the sign of `a`.
+fn residue(take a: Int, take m: Int) -> Int {
+    (a % m + m) % m
+}
+
+/// The value at `x` of the polynomial with coefficients from the constant
+/// term up, reduced modulo `m`, by Horner's rule with a reduction after
+/// every step, so no intermediate exceeds `m * m` and a modulus up to about
+/// 3 * 10^9 cannot overflow. Returns 0 for no coefficients and -1 when `m`
+/// is below 1. Time O(n) for degree n. Loop invariant: `acc` is in
+/// `0..m` and congruent to the value at `x` of the polynomial made of the
+/// coefficients above index `i`.
+fn mod_eval(in coeffs: Array[Int], take x: Int, take m: Int) -> Int {
+    if m < 1 {
+        return -1;
+    }
+    let xr = residue(x, m);
+    var acc = 0;
+    var i = std::array::len(coeffs) - 1;
+    while i >= 0 {
+        acc = residue(acc * xr + residue(coeffs[i], m), m);
+        i = i - 1;
+    }
+    acc
+}
+
+spec residue {
+    then residue(-3, 7) == 4;
+    then residue(14, 7) == 0;
+    then residue(5, 7) == 5;
+    then residue(-14, 7) == 0;
+}
+
+spec mod_eval {
+    then mod_eval([1, 2, 3], 2, 5) == 2;
+    then mod_eval([-1, 2, -6, 2], 3, 7) == 5;
+    then mod_eval([4, 0, -3, 1], 6, 11) == residue(4 - 3 * 6 * 6 + 6 * 6 * 6, 11);
+    then mod_eval([123456789, 987654321, 555555555], 1000000000, 1000000007) == 432098597;
+}
+
+spec "mod_eval on boundary inputs" {
+    then mod_eval([], 4, 9) == 0;
+    then mod_eval([5, 6], 4, 1) == 0;
+    then mod_eval([5, 6], 4, 0) == -1;
+    then mod_eval([5, 6], 4, -5) == -1;
+    then mod_eval([-3], 1000, 7) == 4;
+    then mod_eval([-3, 8, 8], 0, 7) == 4;
+}
+
+spec "mod_eval at a negative x" {
+    then mod_eval([0, 1], -1, 5) == 4;
+    then mod_eval([1, 1, 1], -2, 10) == 3;
+    then mod_eval([2, 0, 1], -1000000000, 1000000007) == residue(2 + 49, 1000000007);
+}
+
+/// Exits with the decimal number 28937, read as the polynomial
+/// 7 + 3x + 9x^2 + 8x^3 + 2x^4 at x = 10, modulo 97: 31.
+fn main() -> Int {
+    let digits: Array[Int] = [7, 3, 9, 8, 2];
+    mod_eval(digits, 10, 97)
+}

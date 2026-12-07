@@ -1,0 +1,132 @@
+module app;
+
+/// Many polynomials in one index arena: polynomial `id` owns the
+/// `count[id]` coefficients of `coeffs` starting at `start[id]`, constant
+/// term first.
+struct PolyPool {
+    coeffs: Array[Int],
+    start: Array[Int],
+    count: Array[Int],
+}
+
+/// A pool holding no polynomials.
+fn pool_new() -> PolyPool {
+    PolyPool { coeffs: [], start: [], count: [] }
+}
+
+/// Copies `coeffs` into the pool as a new polynomial and returns its id,
+/// the number of polynomials added before it.
+fn pool_add(mut pool: PolyPool, in coeffs: Array[Int]) -> Int {
+    std::array::push(pool.start, std::array::len(pool.coeffs));
+    std::array::push(pool.count, std::array::len(coeffs));
+    for c in coeffs {
+        std::array::push(pool.coeffs, c);
+    }
+    std::array::len(pool.start) - 1
+}
+
+/// The value at `x` of polynomial `id` by Horner's rule over its run of
+/// the arena, or `None` when `id` names no polynomial; a polynomial with
+/// no coefficients is 0. Time O(n) for degree n. Loop invariant: before
+/// the step at offset `k`, `acc` is the value at `x` of the polynomial's
+/// coefficients above offset `k`.
+fn pool_eval(in pool: PolyPool, take id: Int, take x: Int) -> Option[Int] {
+    if id < 0 || id >= std::array::len(pool.start) {
+        return None;
+    }
+    let base = pool.start[id];
+    var acc = 0;
+    var k = pool.count[id] - 1;
+    while k >= 0 {
+        acc = acc * x + pool.coeffs[k];
+        k = k - 1;
+    }
+    Some { value: acc }
+}
+
+/// The sum over every polynomial in the pool of its value at `x`; 0 for
+/// an empty pool.
+fn pool_total(in pool: PolyPool, take x: Int) -> Int {
+    var sum = 0;
+    var id = 0;
+    while id < std::array::len(pool.start) {
+        sum = sum + std::core::unwrap_or(pool_eval(pool, id, x), 0);
+        id = id + 1;
+    }
+    sum
+}
+
+spec pool_eval {
+    when var pool = pool_new();
+    when let a = pool_add(pool, [1, 2, 3]);
+    when let b = pool_add(pool, [-1, 2, -6, 2]);
+    when let c = pool_add(pool, [4, 0, 1]);
+    then std::core::unwrap_or(pool_eval(pool, a, 2), -1) == 17;
+    then std::core::unwrap_or(pool_eval(pool, b, 3), -1) == 5;
+    then std::core::unwrap_or(pool_eval(pool, c, 10), -1) == 104;
+    then std::core::unwrap_or(pool_eval(pool, b, 4), -1) == -1 + 2 * 4 - 6 * 4 * 4 + 2 * 4 * 4 * 4;
+}
+
+spec "pool_eval on boundary ids and polynomials" {
+    when var pool = pool_new();
+    then std::core::is_none(pool_eval(pool, 0, 1));
+    when let zero = pool_add(pool, []);
+    when let flat = pool_add(pool, [9]);
+    when let p = pool_add(pool, [3, 5, 7]);
+    then std::core::unwrap_or(pool_eval(pool, zero, 6), -1) == 0;
+    then std::core::unwrap_or(pool_eval(pool, flat, 6), -1) == 9;
+    then std::core::unwrap_or(pool_eval(pool, flat, -6), -1) == 9;
+    then std::core::unwrap_or(pool_eval(pool, p, 0), -1) == 3;
+    then std::core::is_none(pool_eval(pool, 3, 1));
+    then std::core::is_none(pool_eval(pool, -1, 1));
+}
+
+spec "pool_eval at a negative x" {
+    when var pool = pool_new();
+    when let a = pool_add(pool, [1, 1, 1, 1]);
+    when let b = pool_add(pool, [0, 0, 1]);
+    then std::core::unwrap_or(pool_eval(pool, a, -1), -1) == 0;
+    then std::core::unwrap_or(pool_eval(pool, b, -7), -1) == 49;
+}
+
+spec pool_add {
+    when var pool = pool_new();
+    when let first = pool_add(pool, [5, 6]);
+    when let second = pool_add(pool, []);
+    when let third = pool_add(pool, [7]);
+    then first == 0;
+    then second == 1;
+    then third == 2;
+    then std::array::len(pool.coeffs) == 3;
+    then pool.start[2] == 2;
+    then pool.count[1] == 0;
+}
+
+spec pool_total {
+    when var pool = pool_new();
+    then pool_total(pool, 4) == 0;
+    when let a = pool_add(pool, [1, 1]);
+    when let b = pool_add(pool, [0, 0, 1]);
+    then pool_total(pool, 4) == 21;
+}
+
+spec pool_new {
+    when let pool = pool_new();
+    then std::array::len(pool.start) == 0;
+    then std::array::len(pool.coeffs) == 0;
+}
+
+/// Stores 1 + x, x^2, the zero polynomial and 5 in one pool and exits with
+/// their sum at x = 3: 4 + 9 + 0 + 5 = 18.
+fn main() -> Int {
+    var pool = pool_new();
+    let a: Array[Int] = [1, 1];
+    let b: Array[Int] = [0, 0, 1];
+    let c: Array[Int] = [];
+    let d: Array[Int] = [5];
+    pool_add(pool, a);
+    pool_add(pool, b);
+    pool_add(pool, c);
+    pool_add(pool, d);
+    pool_total(pool, 3)
+}

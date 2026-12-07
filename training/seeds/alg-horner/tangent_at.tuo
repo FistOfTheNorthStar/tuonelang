@@ -1,0 +1,109 @@
+module app;
+
+/// A polynomial's value and the value of its derivative at one point.
+struct Tangent {
+    value: Int,
+    slope: Int,
+}
+
+/// The value p(x) and the derivative p'(x) of the polynomial with
+/// coefficients from the constant term up, both by Horner's rule in one
+/// pass: the derivative's accumulator takes the value's accumulator as
+/// its next coefficient. The empty polynomial gives 0 and 0. Time O(n),
+/// about 2n multiplications for degree n. Loop invariant: after handling
+/// index `i`, `value` is q(x) for the polynomial q made of
+/// `coeffs[i..]` shifted down to start at its constant term, and `slope`
+/// is q'(x).
+fn tangent_at(in coeffs: Array[Int], take x: Int) -> Tangent {
+    var t = Tangent { value: 0, slope: 0 };
+    var i = std::array::len(coeffs) - 1;
+    while i >= 0 {
+        t.slope = t.slope * x + t.value;
+        t.value = t.value * x + coeffs[i];
+        i = i - 1;
+    }
+    t
+}
+
+/// The coefficients of the derivative, constant term first: entry `i` is
+/// `(i + 1) * coeffs[i + 1]`. Empty for a constant or empty polynomial.
+fn derivative(in coeffs: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 1;
+    while i < std::array::len(coeffs) {
+        std::array::push(out, i * coeffs[i]);
+        i = i + 1;
+    }
+    out
+}
+
+/// The value at `x` of the polynomial with coefficients from the constant
+/// term up, by Horner's rule alone; 0 for no coefficients.
+fn value_at(in coeffs: Array[Int], take x: Int) -> Int {
+    var acc = 0;
+    var i = std::array::len(coeffs) - 1;
+    while i >= 0 {
+        acc = acc * x + coeffs[i];
+        i = i - 1;
+    }
+    acc
+}
+
+spec tangent_at {
+    when let cubic = tangent_at([-6, 11, -6, 1], 4);
+    then cubic.value == 6;
+    then cubic.slope == 11;
+    when let square = tangent_at([1, 2, 3], 2);
+    then square.value == 17;
+    then square.slope == 14;
+    when let quartic = tangent_at([5, -3, 0, 2, 1], 3);
+    then quartic.slope == 159;
+    then quartic.slope == value_at(derivative([5, -3, 0, 2, 1]), 3);
+    then quartic.value == value_at([5, -3, 0, 2, 1], 3);
+}
+
+spec "tangent_at on boundary polynomials" {
+    when let none = tangent_at([], 6);
+    then none.value == 0;
+    then none.slope == 0;
+    when let flat = tangent_at([7], 9);
+    then flat.value == 7;
+    then flat.slope == 0;
+    when let origin = tangent_at([3, 5, 7], 0);
+    then origin.value == 3;
+    then origin.slope == 5;
+}
+
+spec "tangent_at at a negative x" {
+    when let bowl = tangent_at([0, 0, 1], -4);
+    then bowl.value == 16;
+    then bowl.slope == -8;
+    when let ones = tangent_at([1, 1, 1, 1], -1);
+    then ones.value == 0;
+    then ones.slope == 2;
+}
+
+spec derivative {
+    when let d = derivative([5, -3, 0, 2, 1]);
+    then std::array::len(d) == 4;
+    then d[0] == -3;
+    then d[1] == 0;
+    then d[2] == 6;
+    then d[3] == 4;
+    then std::array::len(derivative([7])) == 0;
+    then std::array::len(derivative([])) == 0;
+}
+
+spec value_at {
+    then value_at([1, 2, 3], 2) == 17;
+    then value_at([], 5) == 0;
+    then value_at([2, 0, 1], -3) == 11;
+}
+
+/// Exits with 10 * p(4) + p'(4) for p(x) = (x - 1)(x - 2)(x - 3), which is
+/// 10 * 6 + 11 = 71.
+fn main() -> Int {
+    let p: Array[Int] = [-6, 11, -6, 1];
+    let t = tangent_at(p, 4);
+    10 * t.value + t.slope
+}

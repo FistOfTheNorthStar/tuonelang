@@ -1,0 +1,225 @@
+module app;
+
+/// The value at `x` of the polynomial with coefficients `p`, constant term
+/// first, by Horner's rule; 0 for no coefficients. Time O(n) for degree n.
+/// Loop invariant: before the step at index `i`, `acc` is the value at `x`
+/// of the polynomial made of `p[i + 1..]`.
+fn eval_at(in p: Array[Int], take x: Int) -> Int {
+    var acc = 0;
+    var i = std::array::len(p) - 1;
+    while i >= 0 {
+        acc = acc * x + p[i];
+        i = i - 1;
+    }
+    acc
+}
+
+/// The quotient of `p` divided by (x - r), constant term first, by
+/// synthetic division (Horner's rule at `r` keeping the partial values);
+/// the remainder p(r) is dropped, so `r` should be a root. Empty for a
+/// constant or empty `p`.
+fn deflate(in p: Array[Int], take r: Int) -> Array[Int] {
+    let n = std::array::len(p);
+    if n <= 1 {
+        return [];
+    }
+    var q = std::array::filled(n - 1, 0);
+    var carry = 0;
+    var i = n - 1;
+    while i >= 1 {
+        carry = carry * r + p[i];
+        q[i - 1] = carry;
+        i = i - 1;
+    }
+    q
+}
+
+/// The positive divisors of a non-zero `n`, ascending.
+fn divisors(take n: Int) -> Array[Int] {
+    let m = std::core::abs(n);
+    var out: Array[Int] = [];
+    var d = 1;
+    while d <= m {
+        if m % d == 0 {
+            std::array::push(out, d);
+        }
+        d = d + 1;
+    }
+    out
+}
+
+/// The coefficients of (x - roots[0]) * (x - roots[1]) * ..., constant
+/// term first, by multiplying one linear factor at a time; [1] for no
+/// roots.
+fn expand(in roots: Array[Int]) -> Array[Int] {
+    var poly: Array[Int] = [1];
+    for r in roots {
+        var next = std::array::filled(std::array::len(poly) + 1, 0);
+        var i = 0;
+        while i < std::array::len(poly) {
+            next[i + 1] = next[i + 1] + poly[i];
+            next[i] = next[i] - r * poly[i];
+            i = i + 1;
+        }
+        poly = next;
+    }
+    poly
+}
+
+/// Whether `a` and `b` hold the same coefficients in the same order.
+fn same_poly(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Every integer root of `p`, repeated by multiplicity and sorted
+/// ascending. An integer root divides the constant term, so each round
+/// tries the divisors of the current constant term (and their negatives)
+/// with `eval_at`, or takes 0 when the constant term is 0, and deflates by
+/// the root it finds. Returns no roots for an empty or constant `p` or
+/// when the leading coefficient is 0. Time O(n^2 * c) for degree n and
+/// constant terms up to c, the cost of trying divisors with Horner's rule.
+/// Loop invariant: `p` equals `work` times the product of (x - r) over
+/// the roots found so far.
+fn integer_roots(take p: Array[Int]) -> Array[Int] {
+    var found: Array[Int] = [];
+    let n = std::array::len(p);
+    if n < 2 || p[n - 1] == 0 {
+        return found;
+    }
+    var work = p;
+    while std::array::len(work) >= 2 {
+        var root = 0;
+        var hit = work[0] == 0;
+        if !hit {
+            for d in divisors(work[0]) {
+                if !hit && eval_at(work, d) == 0 {
+                    root = d;
+                    hit = true;
+                }
+                if !hit && eval_at(work, -d) == 0 {
+                    root = -d;
+                    hit = true;
+                }
+            }
+        }
+        if !hit {
+            return std::collections::sorted_ascending(found);
+        }
+        std::array::push(found, root);
+        work = deflate(work, root);
+    }
+    std::collections::sorted_ascending(found)
+}
+
+spec eval_at {
+    then eval_at([-6, 11, -6, 1], 4) == 6;
+    then eval_at([0, -18, 21, 1, -5, 1], 3) == 0;
+    then eval_at([2, -1, 3], 5) == 2 - 1 * 5 + 3 * 5 * 5;
+}
+
+spec "eval_at on boundary polynomials and a negative x" {
+    then eval_at([], 9) == 0;
+    then eval_at([4], 9) == 4;
+    then eval_at([4], -9) == 4;
+    then eval_at([4, 7, 7], 0) == 4;
+    then eval_at([0, -18, 21, 1, -5, 1], -2) == 0;
+    then eval_at([1, 0, 1], -3) == 10;
+}
+
+spec deflate {
+    when let q = deflate([-6, 11, -6, 1], 1);
+    then std::array::len(q) == 3;
+    then q[0] == 6;
+    then q[1] == -5;
+    then q[2] == 1;
+    when let shifted = deflate([0, 5, 2], 0);
+    then std::array::len(shifted) == 2;
+    then shifted[0] == 5;
+    then shifted[1] == 2;
+    then std::array::len(deflate([5], 2)) == 0;
+    then std::array::len(deflate([], 2)) == 0;
+}
+
+spec divisors {
+    when let twelve = divisors(12);
+    then std::array::len(twelve) == 6;
+    then twelve[0] == 1;
+    then twelve[1] == 2;
+    then twelve[2] == 3;
+    then twelve[3] == 4;
+    then twelve[4] == 6;
+    then twelve[5] == 12;
+    when let seven = divisors(-7);
+    then std::array::len(seven) == 2;
+    then seven[0] == 1;
+    then seven[1] == 7;
+    then std::array::len(divisors(1)) == 1;
+}
+
+spec expand {
+    when let p = expand([1, 2, 3]);
+    then same_poly(p, [-6, 11, -6, 1]);
+    then same_poly(expand([3, -2, 3, 1, 0]), [0, -18, 21, 1, -5, 1]);
+    then same_poly(expand([]), [1]);
+}
+
+spec same_poly {
+    then same_poly([1, 2], [1, 2]);
+    then !same_poly([1, 2], [1, 3]);
+    then !same_poly([1, 2], [1, 2, 0]);
+    then same_poly([], []);
+}
+
+spec integer_roots {
+    when let r = integer_roots(expand([3, -2, 3, 1, 0]));
+    then std::array::len(r) == 5;
+    then r[0] == -2;
+    then r[1] == 0;
+    then r[2] == 1;
+    then r[3] == 3;
+    then r[4] == 3;
+    when let pair = integer_roots([-4, 0, 1]);
+    then std::array::len(pair) == 2;
+    then pair[0] == -2;
+    then pair[1] == 2;
+    when let half = integer_roots([1, -3, 2]);
+    then std::array::len(half) == 1;
+    then half[0] == 1;
+}
+
+spec "integer_roots on boundary polynomials" {
+    then std::array::len(integer_roots([])) == 0;
+    then std::array::len(integer_roots([5])) == 0;
+    then std::array::len(integer_roots([1, 0, 1])) == 0;
+    then std::array::len(integer_roots([2, 3, 0])) == 0;
+    when let lone = integer_roots([7, -1]);
+    then std::array::len(lone) == 1;
+    then lone[0] == 7;
+}
+
+/// Builds x(x - 1)(x + 2)(x - 3)^2 from its roots, recovers the roots with
+/// `integer_roots`, checks that they multiply back to the same polynomial,
+/// and exits with the sum of their squares, 4 + 0 + 1 + 9 + 9 = 23, or 0
+/// when the check fails.
+fn main() -> Int {
+    let roots: Array[Int] = [3, -2, 3, 1, 0];
+    let found = integer_roots(expand(roots));
+    if std::array::len(found) != 5 || !same_poly(expand(found), expand(roots)) {
+        return 0;
+    }
+    var total = 0;
+    for r in found {
+        total = total + r * r;
+    }
+    total
+}

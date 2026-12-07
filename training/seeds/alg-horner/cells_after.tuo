@@ -1,0 +1,93 @@
+module app;
+
+/// How many cells there are after the last hour when `batches[h]` cells
+/// are added at the start of hour `h` and the whole culture multiplies by
+/// `factor` during every hour. Horner's rule at x = `factor` with the
+/// first batch as the leading coefficient: add the hour's batch, then
+/// grow. Returns 0 for no hours, and -1 when `factor` is below 1 or a
+/// batch is negative. Time O(n) for n hours. Loop invariant: at the start
+/// of hour `h`, `cells` is the culture's size after hours `0..h`.
+fn cells_after(in batches: Array[Int], take factor: Int) -> Int {
+    if factor < 1 {
+        return -1;
+    }
+    var cells = 0;
+    for added in batches {
+        if added < 0 {
+            return -1;
+        }
+        cells = (cells + added) * factor;
+    }
+    cells
+}
+
+/// `count` cells after `hours` hours of multiplying by `factor`.
+fn growth_of(take count: Int, take factor: Int, take hours: Int) -> Int {
+    var size = count;
+    var h = 0;
+    while h < hours {
+        size = size * factor;
+        h = h + 1;
+    }
+    size
+}
+
+/// The same count with each batch grown on its own for the hours it
+/// spends in the culture and the results summed: the slow, obvious
+/// answer that `cells_after` must match. Same -1 cases.
+fn grown_one_by_one(in batches: Array[Int], take factor: Int) -> Int {
+    if factor < 1 {
+        return -1;
+    }
+    let n = std::array::len(batches);
+    var total = 0;
+    var h = 0;
+    while h < n {
+        if batches[h] < 0 {
+            return -1;
+        }
+        total = total + growth_of(batches[h], factor, n - h);
+        h = h + 1;
+    }
+    total
+}
+
+spec cells_after {
+    then cells_after([5, 0, 2, 1], 2) == 90;
+    then cells_after([1, 1, 1], 3) == 39;
+    then cells_after([4, 0, 7], 5) == grown_one_by_one([4, 0, 7], 5);
+    then cells_after([4, 0, 7], 5) == 4 * 125 + 7 * 5;
+    then cells_after([2, 3, 4], 1) == 9;
+}
+
+spec "cells_after on boundary and invalid input" {
+    then cells_after([], 2) == 0;
+    then cells_after([7], 3) == 21;
+    then cells_after([0, 0, 0], 9) == 0;
+    then cells_after([5], 0) == -1;
+    then cells_after([5], -2) == -1;
+    then cells_after([3, -1], 2) == -1;
+}
+
+spec growth_of {
+    then growth_of(3, 2, 4) == 48;
+    then growth_of(7, 5, 0) == 7;
+}
+
+spec grown_one_by_one {
+    then grown_one_by_one([5, 0, 2, 1], 2) == 90;
+    then grown_one_by_one([], 4) == 0;
+    then grown_one_by_one([1], 0) == -1;
+    then grown_one_by_one([1, -3], 2) == -1;
+}
+
+/// Exits with the cells after four hours of doubling with batches 5, 0, 2
+/// and 1, which is 90, or 0 if the two ways of counting disagree.
+fn main() -> Int {
+    let batches: Array[Int] = [5, 0, 2, 1];
+    let fast = cells_after(batches, 2);
+    if fast != grown_one_by_one(batches, 2) {
+        return 0;
+    }
+    fast
+}

@@ -1,0 +1,61 @@
+module app;
+
+/// The value 0 to 9 of an ASCII decimal digit byte, or -1 for any other
+/// byte.
+fn digit_of(take byte: Int) -> Int {
+    if byte >= 48 && byte <= 57 {
+        byte - 48
+    } else {
+        -1
+    }
+}
+
+/// The number written in decimal by `text`, read by Horner's rule at
+/// x = 10 with the most significant digit as the leading coefficient.
+/// Returns -1 when `text` is empty, holds any byte that is not a digit
+/// (a sign or a space included), or has more than 18 digits, the most
+/// that always fit in an `Int`. Time O(n) for n digits. Loop invariant:
+/// before step `i`, `value` is the number written by the first `i` digits.
+fn digits_value(in text: Str) -> Int {
+    let n = std::str::len(text);
+    if n == 0 || n > 18 {
+        return -1;
+    }
+    var value = 0;
+    var i = n - 1;
+    while i >= 0 {
+        let d = digit_of(std::str::byte_at(text, i));
+        if d < 0 {
+            return -1;
+        }
+        value = value * 10 + d;
+        i = i - 1;
+    }
+    value
+}
+
+spec digit_of {
+    then digit_of(48) == 0;
+    then digit_of(57) == 9;
+    then digit_of(47) == -1;
+    then digit_of(58) == -1;
+}
+
+spec digits_value {
+    then digits_value("4321") == 4 * 1000 + 3 * 100 + 2 * 10 + 1;
+    then digits_value("90210") == 90210;
+    then digits_value("90210") == std::core::ok_or(std::str::parse_int("90210"), -1);
+    then digits_value("123456789012345678") == 123456789012345678;
+    then digits_value("1000") == 1000;
+}
+
+spec "digits_value on boundary and invalid text" {
+    then digits_value("") == -1;
+    then digits_value("7") == 7;
+    then digits_value("0") == 0;
+    then digits_value("007") == 7;
+    then digits_value("1234567890123456789") == -1;
+    then digits_value("12a") == -1;
+    then digits_value("-5") == -1;
+    then digits_value(" 5") == -1;
+}
