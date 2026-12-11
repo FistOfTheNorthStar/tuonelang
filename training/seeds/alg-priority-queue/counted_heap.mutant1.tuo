@@ -1,0 +1,201 @@
+/// A max-heap that counts its own work: `swaps` exchanges of a parent and
+/// child, and `compares` comparisons between two keys.
+struct Counted {
+    items: Array[Int],
+    swaps: Int,
+    compares: Int,
+}
+
+/// An empty heap with both counters at zero.
+fn counted() -> Counted {
+    Counted { items: [], swaps: 0, compares: 0 }
+}
+
+/// The largest `k` with `2^k <= n`, for `n >= 1`; 0 otherwise.
+fn floor_log2(take n: Int) -> Int {
+    var k = 0;
+    var v = n;
+    while v > 1 {
+        v = v / 2;
+        k = k + 1;
+    }
+    k
+}
+
+/// The most swaps `n` inserts into an empty heap can take: the `i`-th
+/// insert climbs at most `floor_log2(i)` levels.
+fn insert_bound(take n: Int) -> Int {
+    var total = 0;
+    var i = 1;
+    while i <= n {
+        total = total + floor_log2(i);
+        i = i + 1;
+    }
+    total
+}
+
+/// Whether the counted heap is in max-heap order.
+fn counted_ok(in h: Counted) -> Bool {
+    let n = std::array::len(h.items);
+    var i = 1;
+    var ok = true;
+    while i < n {
+        if h.items[i] > h.items[(i - 1) / 2] {
+            ok = false;
+        }
+        i = i + 1;
+    }
+    ok
+}
+
+/// Exchanges slots `a` and `b` and counts the swap.
+fn counted_swap(mut h: Counted, take a: Int, take b: Int) -> () {
+    let t = h.items[a];
+    h.items[a] = h.items[b];
+    h.items[b] = t;
+    h.swaps = h.swaps + 1;
+}
+
+/// Inserts `key`, counting each comparison with a parent and each swap.
+fn counted_insert(mut h: Counted, take key: Int) -> () {
+    std::array::push(h.items, key);
+    var i = std::array::len(h.items) - 1;
+    while i > 0 {
+        let p = (i - 1) / 2;
+        h.compares = h.compares + 1;
+        if h.items[p] > h.items[i] {
+            break;
+        }
+        counted_swap(h, i, p);
+        i = p;
+    }
+}
+
+/// Removes and returns the largest key, or `None` when the heap is empty,
+/// counting comparisons and swaps. A heap of n keys costs at most
+/// `2 * floor_log2(n)` comparisons and `floor_log2(n)` swaps here. Loop
+/// invariant: only slot `i` may be smaller than one of its children.
+fn counted_extract(mut h: Counted) -> Option[Int] {
+    let n = std::array::len(h.items);
+    if n == 0 {
+        return None;
+    }
+    let top = h.items[0];
+    h.items[0] = h.items[n - 1];
+    let spare = std::array::pop(h.items);
+    let m = n - 1;
+    var i = 0;
+    while 2 * i + 1 < m {
+        var c = 2 * i + 1;
+        if c + 1 < m {
+            h.compares = h.compares + 1;
+            if h.items[c + 1] > h.items[c] {
+                c = c + 1;
+            }
+        }
+        h.compares = h.compares + 1;
+        if h.items[i] >= h.items[c] {
+            break;
+        }
+        counted_swap(h, i, c);
+        i = c;
+    }
+    Some { value: top }
+}
+
+spec counted_insert {
+    when var h = counted();
+    when counted_insert(h, 1);
+    when counted_insert(h, 2);
+    when counted_insert(h, 3);
+    when counted_insert(h, 4);
+    when counted_insert(h, 5);
+    when counted_insert(h, 6);
+    when counted_insert(h, 7);
+    then h.swaps == 10;
+    then h.swaps == insert_bound(7);
+    then h.compares == 10;
+    then counted_ok(h);
+    when var flat = counted();
+    when counted_insert(flat, 3);
+    when counted_insert(flat, 3);
+    when counted_insert(flat, 3);
+    then flat.swaps == 0;
+    then flat.compares == 2;
+}
+
+spec counted_extract {
+    when var h = counted();
+    when counted_insert(h, 4);
+    when counted_insert(h, 9);
+    when counted_insert(h, 2);
+    when counted_insert(h, 7);
+    when counted_insert(h, 5);
+    when let before_c = h.compares;
+    when let before_s = h.swaps;
+    when let a = counted_extract(h);
+    then h.compares - before_c <= 2 * floor_log2(5);
+    then h.swaps - before_s <= floor_log2(5);
+    then counted_ok(h);
+    when counted_insert(h, 8);
+    then counted_ok(h);
+    when let b = counted_extract(h);
+    then counted_ok(h);
+    when let c = counted_extract(h);
+    when let d = counted_extract(h);
+    when let e = counted_extract(h);
+    when let f = counted_extract(h);
+    when let g = counted_extract(h);
+    then std::core::unwrap_or(a, 0) == 9;
+    then std::core::unwrap_or(b, 0) == 8;
+    then std::core::unwrap_or(c, 0) == 7;
+    then std::core::unwrap_or(d, 0) == 5;
+    then std::core::unwrap_or(e, 0) == 4;
+    then std::core::unwrap_or(f, 0) == 2;
+    then std::core::is_none(g);
+}
+
+spec "counted_extract boundary cases" {
+    when var h = counted();
+    when let none = counted_extract(h);
+    then std::core::is_none(none);
+    then h.compares == 0;
+    when counted_insert(h, 6);
+    when let only = counted_extract(h);
+    then std::core::unwrap_or(only, 0) == 6;
+    then h.compares == 0;
+    then h.swaps == 0;
+}
+
+spec insert_bound {
+    then insert_bound(0) == 0;
+    then insert_bound(1) == 0;
+    then insert_bound(3) == 2;
+    then insert_bound(15) == 34;
+}
+
+spec floor_log2 {
+    then floor_log2(1) == 0;
+    then floor_log2(2) == 1;
+    then floor_log2(7) == 2;
+    then floor_log2(8) == 3;
+    then floor_log2(0) == 0;
+}
+
+spec counted_swap {
+    when var h = Counted { items: [1, 2], swaps: 0, compares: 0 };
+    when counted_swap(h, 0, 1);
+    then h.items[0] == 2;
+    then h.swaps == 1;
+}
+
+spec counted_ok {
+    then counted_ok(counted());
+    then counted_ok(Counted { items: [5, 1, 4], swaps: 0, compares: 0 });
+    then counted_ok(Counted { items: [1, 5, 4], swaps: 0, compares: 0 }) == false;
+}
+
+spec counted {
+    then counted().swaps == 0;
+    then std::array::len(counted().items) == 0;
+}

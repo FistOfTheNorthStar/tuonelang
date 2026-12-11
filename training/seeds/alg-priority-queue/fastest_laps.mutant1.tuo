@@ -1,0 +1,187 @@
+/// The value inside `o`, or `fallback` when there is none.
+fn float_or(in o: Option[Float], take fallback: Float) -> Float {
+    match o {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+/// Whether the lap-time heap is a min-heap: no time is faster than its
+/// parent's.
+fn laps_ordered(in laps: Array[Float]) -> Bool {
+    let n = std::array::len(laps);
+    var i = 0;
+    while 2 * i + 1 < n {
+        if laps[2 * i + 1] < laps[i] {
+            return false;
+        }
+        if 2 * i + 2 < n && laps[2 * i + 2] < laps[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Adds lap time `t` to the min-heap `laps`.
+fn record_lap(mut laps: Array[Float], take t: Float) -> () {
+    std::array::push(laps, t);
+    var i = std::array::len(laps) - 1;
+    while i > 0 {
+        let up = (i - 1) / 2;
+        if laps[up] >= laps[i] {
+            break;
+        }
+        let x = laps[up];
+        laps[up] = laps[i];
+        laps[i] = x;
+        i = up;
+    }
+}
+
+/// Removes and returns the fastest lap time, or `None` when no lap is
+/// recorded. Time O(log n). Loop invariant: the heap order holds
+/// everywhere except between slot `i` and its children.
+fn fastest_out(mut laps: Array[Float]) -> Option[Float] {
+    let n = std::array::len(laps);
+    if n == 0 {
+        return None;
+    }
+    let best = laps[0];
+    laps[0] = laps[n - 1];
+    let tail = std::array::pop(laps);
+    let m = n - 1;
+    var i = 0;
+    loop {
+        let l = 2 * i + 1;
+        let r = l + 1;
+        var small = i;
+        if l < m && laps[l] < laps[small] {
+            small = l;
+        }
+        if r < m && laps[r] < laps[small] {
+            small = r;
+        }
+        if small == i {
+            break;
+        }
+        let x = laps[i];
+        laps[i] = laps[small];
+        laps[small] = x;
+        i = small;
+    }
+    Some { value: best }
+}
+
+/// The sum of the `k` fastest of `times`, found by pushing every time onto
+/// a min-heap and popping `k`. Returns -1.0 when `k` is negative or more
+/// than the number of times.
+fn k_fastest_total(in times: Array[Float], take k: Int) -> Float {
+    if k < 0 || k > std::array::len(times) {
+        return -1.0;
+    }
+    var laps: Array[Float] = [];
+    for t in times {
+        record_lap(laps, t);
+    }
+    var total = 0.0;
+    var taken = 0;
+    while taken < k {
+        total = total + float_or(fastest_out(laps), 0.0);
+        taken = taken + 1;
+    }
+    total
+}
+
+spec fastest_out {
+    when var laps: Array[Float] = [];
+    when record_lap(laps, 92.5);
+    when record_lap(laps, 88.25);
+    when record_lap(laps, 95.0);
+    when record_lap(laps, 87.75);
+    when record_lap(laps, 90.5);
+    when let a = fastest_out(laps);
+    when let b = fastest_out(laps);
+    when let c = fastest_out(laps);
+    when let d = fastest_out(laps);
+    when let e = fastest_out(laps);
+    when let f = fastest_out(laps);
+    then float_or(a, 0.0) == 87.75;
+    then float_or(b, 0.0) == 88.25;
+    then float_or(c, 0.0) == 90.5;
+    then float_or(d, 0.0) == 92.5;
+    then float_or(e, 0.0) == 95.0;
+    then float_or(f, -1.0) == -1.0;
+}
+
+spec "fastest_out boundary cases" {
+    when var laps: Array[Float] = [];
+    when let none = fastest_out(laps);
+    then float_or(none, -1.0) == -1.0;
+    when record_lap(laps, 60.0);
+    when record_lap(laps, 60.0);
+    when let a = fastest_out(laps);
+    when let b = fastest_out(laps);
+    then float_or(a, 0.0) == 60.0;
+    then float_or(b, 0.0) == 60.0;
+    then std::array::len(laps) == 0;
+    when record_lap(laps, -0.5);
+    when record_lap(laps, 0.25);
+    when let c = fastest_out(laps);
+    then float_or(c, 0.0) == -0.5;
+}
+
+spec "the lap heap stays ordered through a mixed sequence" {
+    when var laps: Array[Float] = [];
+    when record_lap(laps, 71.5);
+    then laps_ordered(laps);
+    when record_lap(laps, 70.0);
+    then laps_ordered(laps);
+    when record_lap(laps, 73.25);
+    then laps_ordered(laps);
+    when let a = fastest_out(laps);
+    then laps_ordered(laps);
+    when record_lap(laps, 69.5);
+    then laps_ordered(laps);
+    when record_lap(laps, 72.0);
+    then laps_ordered(laps);
+    when let b = fastest_out(laps);
+    then laps_ordered(laps);
+    when let c = fastest_out(laps);
+    then laps_ordered(laps);
+    then float_or(a, 0.0) == 70.0;
+    then float_or(b, 0.0) == 69.5;
+    then float_or(c, 0.0) == 71.5;
+}
+
+spec k_fastest_total {
+    then k_fastest_total([92.5, 88.25, 95.0, 87.75], 2) == 176.0;
+    then k_fastest_total([3.5, 1.25, 2.0], 3) == 6.75;
+    then k_fastest_total([3.5, 1.25, 2.0], 1) == 1.25;
+    then k_fastest_total([3.5, 1.25, 2.0], 0) == 0.0;
+    then k_fastest_total([], 0) == 0.0;
+    then k_fastest_total([1.0], 2) == -1.0;
+    then k_fastest_total([1.0], -1) == -1.0;
+}
+
+spec record_lap {
+    when var laps: Array[Float] = [];
+    when record_lap(laps, 5.5);
+    when record_lap(laps, 4.5);
+    when record_lap(laps, 6.5);
+    then laps[0] == 4.5;
+    then laps[1] == 5.5;
+    then std::array::len(laps) == 3;
+}
+
+spec laps_ordered {
+    then laps_ordered([1.0, 2.0, 1.5]);
+    then laps_ordered([]);
+    then laps_ordered([2.0, 1.0]) == false;
+    then laps_ordered([1.0, 2.0, 3.0, 1.5]) == false;
+}
+
+spec float_or {
+    then float_or(Some { value: 2.5 }, 0.0) == 2.5;
+    then float_or(None, 7.0) == 7.0;
+}

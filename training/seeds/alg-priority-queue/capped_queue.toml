@@ -1,0 +1,24 @@
+task = """
+Harden a binary max-heap priority queue so that no request can trap. The \
+queue is `struct CappedQueue { items: Array[Int], capacity: Int }`. \
+`offer(mut q: CappedQueue, take key: Int) -> Result[Int, Str]` returns \
+the new size, or `Err("full")` when the queue already holds `capacity` \
+keys (any capacity of zero or less is always full); \
+`poll_max(mut q: CappedQueue) -> Option[Int]` returns `None` when empty; \
+`replace_top(mut q: CappedQueue, take key: Int) -> Result[Int, Str]` \
+swaps the largest key for `key` and returns the old one, or \
+`Err("empty")`; `peek_at(in q: CappedQueue, take slot: Int) -> Option[Int]` \
+returns `None` for a slot that does not exist. The helpers are \
+`lift(mut items: Array[Int], take i: Int) -> ()`, \
+`lower(mut items: Array[Int], take i: Int) -> ()`, \
+`heap_valid(in q: CappedQueue) -> Bool` and \
+`error_of(in r: Result[Int, Str]) -> Str` ("" for `Ok`). `main` keeps \
+the three fastest of eight delivery times and exits with their sum, 20."""
+notes = """
+Every request that could index past the end is checked against \
+`std::array::len` first and answered with `None` or `Err`, because an \
+out-of-range `items[i]` is not an error value in tuonelang but a trap \
+that aborts the whole program."""
+run_exit = 20
+tier = "executable"
+difficulty = 3

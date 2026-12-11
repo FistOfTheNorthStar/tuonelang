@@ -1,0 +1,27 @@
+task = """
+Build a min-priority queue as a skew heap, a heap-ordered binary tree of \
+boxed nodes rather than an array: \
+`struct Node { key: Int, left: Option[Box[Node]], right: Option[Box[Node]] }`. \
+Everything rests on \
+`meld(take a: Option[Box[Node]], take b: Option[Box[Node]]) -> Option[Box[Node]]`, \
+which melds the larger-rooted heap into the right subtree of the smaller \
+root and swaps that root's children. Write \
+`push_skew(take h: Option[Box[Node]], take key: Int) -> Option[Box[Node]]`, \
+`peek_skew(in h: Option[Box[Node]]) -> Option[Int]` (`None` when empty), \
+and `pop_skew(take h: Option[Box[Node]]) -> Popped` with \
+`struct Popped { found: Bool, key: Int, rest: Option[Box[Node]] }`, \
+`found` false and `key` 0 for an empty heap. Add the checker \
+`ordered_above(in h: Option[Box[Node]], take floor: Int) -> Bool`, \
+`count_keys(in h: Option[Box[Node]]) -> Int`, and \
+`drain_digits(take h: Option[Box[Node]]) -> Int`, which pops every \
+single-digit key and reads them as one number in the order they leave. \
+`main` drains 1 5 3 and exits 135."""
+notes = """
+A recursive tree needs a `Box` between a node and its children (T0016 \
+otherwise), and the heap is passed by value: `meld` and `pop_skew` take \
+the tree, move its parts out with `std::boxed::into` and a `let Node { \
+.. }` pattern, and return a new tree, so no node is ever shared or \
+mutated in place."""
+run_exit = 135
+tier = "executable"
+difficulty = 4

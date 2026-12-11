@@ -1,0 +1,284 @@
+/// An indexed min-priority queue over the ids `0..capacity`, as a 1-based
+/// binary heap: `pq[1..=count]` holds ids in heap order, `qp[id]` is the
+/// heap slot of `id` (-1 while absent), and `keys[id]` is its key.
+struct IndexMinPq {
+    pq: Array[Int],
+    qp: Array[Int],
+    keys: Array[Int],
+    count: Int,
+}
+
+/// An empty queue for the ids `0..capacity`.
+fn index_pq(take capacity: Int) -> IndexMinPq {
+    IndexMinPq { pq: std::array::filled(capacity + 1, 0), qp: std::array::filled(capacity, -1), keys: std::array::filled(capacity, 0), count: 0 }
+}
+
+/// Whether `id` is a valid id currently in the queue.
+fn contains(in q: IndexMinPq, take id: Int) -> Bool {
+    id >= 0 && id < std::array::len(q.qp) && q.qp[id] != -1
+}
+
+/// Whether the id in slot `i` has a larger key than the id in slot `j`.
+fn greater(in q: IndexMinPq, take i: Int, take j: Int) -> Bool {
+    q.keys[q.pq[i]] > q.keys[q.pq[j]]
+}
+
+/// Exchanges heap slots `i` and `j` and records both ids' new slots.
+fn exch(mut q: IndexMinPq, take i: Int, take j: Int) -> () {
+    let a = q.pq[i];
+    let b = q.pq[j];
+    q.pq[i] = b;
+    q.pq[j] = a;
+}
+
+/// Moves the id in slot `k` up while its parent's key is larger.
+fn swim(mut q: IndexMinPq, take k: Int) -> () {
+    var s = k;
+    while s > 1 && greater(q, s / 2, s) {
+        exch(q, s, s / 2);
+        s = s / 2;
+    }
+}
+
+/// Moves the id in slot `k` down while a child's key is smaller.
+fn sink(mut q: IndexMinPq, take k: Int) -> () {
+    var s = k;
+    while 2 * s <= q.count {
+        var c = 2 * s;
+        if c < q.count && greater(q, c, c + 1) {
+            c = c + 1;
+        }
+        if !greater(q, s, c) {
+            break;
+        }
+        exch(q, s, c);
+        s = c;
+    }
+}
+
+/// Whether every slot and position agree (`qp[pq[i]] == i`) and no parent
+/// has a larger key than its child.
+fn positions_agree(in q: IndexMinPq) -> Bool {
+    var i = 1;
+    while i <= q.count {
+        if q.qp[q.pq[i]] != i {
+            return false;
+        }
+        if i > 1 && greater(q, i / 2, i) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Adds `id` with `key`. Returns false when `id` is out of range or
+/// already queued.
+fn insert_id(mut q: IndexMinPq, take id: Int, take key: Int) -> Bool {
+    if id < 0 || id >= std::array::len(q.qp) || q.qp[id] != -1 {
+        return false;
+    }
+    q.count = q.count + 1;
+    q.pq[q.count] = id;
+    q.qp[id] = q.count;
+    q.keys[id] = key;
+    let slot = q.count;
+    swim(q, slot);
+    true
+}
+
+/// Lowers the key of the queued `id` to `key`, found through the position
+/// table in O(1) and swum up in O(log n). Returns false when `id` is not
+/// queued or `key` is not below its current key.
+fn decrease_key(mut q: IndexMinPq, take id: Int, take key: Int) -> Bool {
+    if !contains(q, id) || key >= q.keys[id] {
+        return false;
+    }
+    q.keys[id] = key;
+    swim(q, q.qp[id]);
+    true
+}
+
+/// Removes the id with the smallest key and returns it, or `None` when the
+/// queue is empty. Time O(log n). Loop invariant of the sink: `qp` and
+/// `pq` are inverse on slots `1..=count`, and only the sinking slot may
+/// hold a larger key than a child.
+fn del_min(mut q: IndexMinPq) -> Option[Int] {
+    if q.count == 0 {
+        return None;
+    }
+    let min = q.pq[1];
+    let last = q.count;
+    exch(q, 1, last);
+    q.count = q.count - 1;
+    sink(q, 1);
+    q.qp[min] = -1;
+    Some { value: min }
+}
+
+spec del_min {
+    when var q = index_pq(6);
+    when let a = insert_id(q, 0, 50);
+    when let b = insert_id(q, 1, 20);
+    when let c = insert_id(q, 2, 40);
+    when let d = insert_id(q, 3, 10);
+    when let e = insert_id(q, 4, 30);
+    when let f = insert_id(q, 5, 60);
+    when let first = del_min(q);
+    when let second = del_min(q);
+    when let third = del_min(q);
+    when let fourth = del_min(q);
+    when let fifth = del_min(q);
+    when let sixth = del_min(q);
+    when let seventh = del_min(q);
+    then std::core::unwrap_or(first, -9) == 3;
+    then std::core::unwrap_or(second, -9) == 1;
+    then std::core::unwrap_or(third, -9) == 4;
+    then std::core::unwrap_or(fourth, -9) == 2;
+    then std::core::unwrap_or(fifth, -9) == 0;
+    then std::core::unwrap_or(sixth, -9) == 5;
+    then std::core::is_none(seventh);
+}
+
+spec "del_min on boundary queues" {
+    when var none = index_pq(0);
+    when let nothing = del_min(none);
+    then std::core::is_none(nothing);
+    when let refused = insert_id(none, 0, 1);
+    then refused == false;
+    when var one = index_pq(3);
+    when let added = insert_id(one, 2, 7);
+    when let twice = insert_id(one, 2, 1);
+    then twice == false;
+    when let out = del_min(one);
+    then std::core::unwrap_or(out, -9) == 2;
+    then contains(one, 2) == false;
+    when let again = insert_id(one, 2, 4);
+    then again;
+}
+
+spec "decrease_key by id through a mixed sequence" {
+    when var q = index_pq(5);
+    when let a = insert_id(q, 0, 9);
+    then positions_agree(q);
+    when let b = insert_id(q, 1, 7);
+    then positions_agree(q);
+    when let c = insert_id(q, 2, 8);
+    then positions_agree(q);
+    when let d = insert_id(q, 3, 6);
+    then positions_agree(q);
+    when let lowered = decrease_key(q, 0, 1);
+    then lowered;
+    then positions_agree(q);
+    when let first = del_min(q);
+    then positions_agree(q);
+    when let e = insert_id(q, 4, 5);
+    then positions_agree(q);
+    when let lowered2 = decrease_key(q, 2, 2);
+    then positions_agree(q);
+    when let second = del_min(q);
+    then positions_agree(q);
+    when let third = del_min(q);
+    then positions_agree(q);
+    then std::core::unwrap_or(first, -9) == 0;
+    then std::core::unwrap_or(second, -9) == 2;
+    then std::core::unwrap_or(third, -9) == 4;
+}
+
+spec decrease_key {
+    when var q = index_pq(3);
+    when let a = insert_id(q, 0, 5);
+    when let b = insert_id(q, 1, 3);
+    when let up = decrease_key(q, 0, 4);
+    then up;
+    then q.pq[1] == 1;
+    when let down = decrease_key(q, 0, 2);
+    then q.pq[1] == 0;
+    when let same = decrease_key(q, 1, 3);
+    then same == false;
+    when let absent = decrease_key(q, 2, 0);
+    then absent == false;
+    when let outside = decrease_key(q, 7, 0);
+    then outside == false;
+}
+
+spec insert_id {
+    when var q = index_pq(4);
+    when let a = insert_id(q, 3, 30);
+    when let b = insert_id(q, 1, 10);
+    then a && b;
+    then q.count == 2;
+    then q.pq[1] == 1;
+    then q.qp[3] == 2;
+    when let bad = insert_id(q, -1, 0);
+    then bad == false;
+}
+
+spec index_pq {
+    when let q = index_pq(3);
+    then q.count == 0;
+    then std::array::len(q.pq) == 4;
+    then q.qp[2] == -1;
+}
+
+spec contains {
+    when var q = index_pq(2);
+    when let a = insert_id(q, 1, 0);
+    then contains(q, 1);
+    then contains(q, 0) == false;
+    then contains(q, 2) == false;
+    then contains(q, -1) == false;
+}
+
+spec greater {
+    when let q = IndexMinPq { pq: [0, 0, 1], qp: [1, 2], keys: [8, 3], count: 2 };
+    then greater(q, 1, 2);
+    then greater(q, 2, 1) == false;
+}
+
+spec exch {
+    when var q = IndexMinPq { pq: [0, 0, 1], qp: [1, 2], keys: [8, 3], count: 2 };
+    when exch(q, 1, 2);
+    then q.pq[1] == 1;
+    then q.qp[1] == 1;
+    then q.qp[0] == 2;
+}
+
+spec swim {
+    when var q = IndexMinPq { pq: [0, 0, 1], qp: [1, 2], keys: [8, 3], count: 2 };
+    when swim(q, 2);
+    then q.pq[1] == 1;
+    then q.qp[0] == 2;
+}
+
+spec sink {
+    when var q = IndexMinPq { pq: [0, 0, 1, 2], qp: [1, 2, 3], keys: [9, 4, 6], count: 3 };
+    when sink(q, 1);
+    then q.pq[1] == 1;
+    then q.pq[2] == 0;
+    then q.qp[0] == 2;
+}
+
+spec positions_agree {
+    then positions_agree(index_pq(2));
+    then positions_agree(IndexMinPq { pq: [0, 1, 0], qp: [2, 1], keys: [5, 2], count: 2 });
+    then positions_agree(IndexMinPq { pq: [0, 1, 0], qp: [1, 2], keys: [5, 2], count: 2 }) == false;
+    then positions_agree(IndexMinPq { pq: [0, 0, 1], qp: [1, 2], keys: [5, 2], count: 2 }) == false;
+}
+
+/// Queues five ids, lowers the key of the last-placed one below all the
+/// others, and exits with the ids of the first two out as `10 * a + b`:
+/// 4 then 2, 42.
+fn main() -> Int {
+    var q = index_pq(5);
+    let keys: Array[Int] = [70, 50, 30, 60, 90];
+    var id = 0;
+    while id < 5 {
+        let added = insert_id(q, id, keys[id]);
+        id = id + 1;
+    }
+    let lowered = decrease_key(q, 4, 10);
+    let a = std::core::unwrap_or(del_min(q), 0);
+    let b = std::core::unwrap_or(del_min(q), 0);
+    10 * a + b
+}

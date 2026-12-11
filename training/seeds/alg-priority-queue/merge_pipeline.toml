@@ -1,0 +1,28 @@
+task = """
+Write a complete program that sorts generated data in runs and merges \
+the runs with a min-priority queue on a binary heap, then checks itself. \
+`lcg_next(take state: Int) -> Int` is `(state * 1103515245 + 12345) mod 2^31`; \
+`make_input(take n: Int, take seed: Int) -> Array[Int]` takes \
+`(state / 65536) mod 1000` from each successive state. Each run is \
+sorted in place by heapsort, `heap_sort_range(mut xs: Array[Int], take lo: Int, take hi: Int) -> ()` \
+over `sift_range(mut xs: Array[Int], take lo: Int, take root: Int, take size: Int) -> ()`. \
+`merge_runs(in xs: Array[Int], in starts: Array[Int]) -> Array[Int]` \
+merges the sorted runs beginning at `starts` through a min-heap of words \
+`value * 64 + run`, kept by `push_word(mut heap: Array[Int], take word: Int) -> ()` \
+and `pop_word(mut heap: Array[Int]) -> Option[Int]` (`None` when empty). \
+`words_ordered(in heap: Array[Int]) -> Bool` checks the heap order and \
+`non_decreasing(in xs: Array[Int]) -> Bool` the merged order, and \
+`pipeline(take n: Int, take runs: Int, take seed: Int) -> Int` runs it \
+all with `runs` near-equal runs and returns the median, the value at \
+`n / 2` of the merged array, or -1 when `n` is below 1, `runs` is \
+outside 1 to min(n, 63), or the merged array is not ascending with the \
+input's length and sum. `main` runs 60 values from seed 2026 in six \
+runs and exits with the median mod 251, 217 (255 if a check fails)."""
+notes = """
+Every run lives in one flat `Array[Int]`, delimited by the `starts` \
+offsets, because arrays do not nest; heapsort works on a range by adding \
+`lo` to every slot index, so `sift_range` can sort `xs[lo..hi]` in \
+place through the same `mut` borrow of the whole array."""
+run_exit = 217
+tier = "executable"
+difficulty = 5

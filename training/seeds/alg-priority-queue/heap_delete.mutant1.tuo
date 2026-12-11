@@ -1,0 +1,186 @@
+/// Whether the max-heap `heap` is well formed: counting the slots whose
+/// key exceeds its parent's finds none.
+fn well_formed(in heap: Array[Int]) -> Bool {
+    var bad = 0;
+    var slot = 0;
+    for key in heap {
+        if slot > 0 && key > heap[(slot - 1) / 2] {
+            bad = bad + 1;
+        }
+        slot = slot + 1;
+    }
+    bad == 0
+}
+
+/// Moves the key at `at` towards the root past every smaller parent.
+fn bubble_up(mut heap: Array[Int], take at: Int) -> () {
+    var i = at;
+    while i > 0 {
+        let p = (i - 1) / 2;
+        if heap[p] >= heap[i] {
+            return;
+        }
+        let k = heap[p];
+        heap[p] = heap[i];
+        heap[i] = k;
+        i = p;
+    }
+}
+
+/// Moves the key at `at` towards the leaves past every larger child.
+fn push_down(mut heap: Array[Int], take at: Int) -> () {
+    let n = std::array::len(heap);
+    var i = at;
+    while 2 * i + 1 < n {
+        let l = 2 * i + 1;
+        let bigger = if l + 1 < n && heap[l + 1] > heap[l] {
+            l + 1
+        } else {
+            l
+        };
+        if heap[i] >= heap[bigger] {
+            return;
+        }
+        let k = heap[i];
+        heap[i] = heap[bigger];
+        heap[bigger] = k;
+        i = bigger;
+    }
+}
+
+/// Adds `key` to the heap.
+fn heap_add(mut heap: Array[Int], take key: Int) -> () {
+    std::array::push(heap, key);
+    bubble_up(heap, std::array::len(heap) - 1);
+}
+
+/// Removes the key in slot `index` and returns it, or `None` when `index`
+/// is not a slot. The last leaf fills the gap, and since it may be larger
+/// than the gap's parent or smaller than its children it is moved up and
+/// then down; only one of the two moves anything. Time O(log n).
+/// Invariant: outside the refilled slot the heap order holds throughout.
+fn heap_delete(mut heap: Array[Int], take index: Int) -> Option[Int] {
+    let n = std::array::len(heap);
+    if index < 0 || index >= n {
+        return None;
+    }
+    let removed = heap[index];
+    let last = match std::array::pop(heap) {
+        Some { value } => value,
+        None => removed,
+    };
+    if index < n - 1 {
+        heap[index] = last;
+        push_down(heap, index);
+    }
+    Some { value: removed }
+}
+
+/// Removes and returns the largest key, or `None` from an empty heap.
+fn pop_largest(mut heap: Array[Int]) -> Option[Int] {
+    heap_delete(heap, 0)
+}
+
+spec heap_delete {
+    when var heap: Array[Int] = [100, 50, 90, 40, 45, 80, 85];
+    when let gone = heap_delete(heap, 3);
+    then std::core::unwrap_or(gone, 0) == 40;
+    then heap[1] == 85;
+    then heap[3] == 50;
+    then std::array::len(heap) == 6;
+    then well_formed(heap);
+    when let root = heap_delete(heap, 0);
+    then std::core::unwrap_or(root, 0) == 100;
+    then heap[0] == 90;
+    then well_formed(heap);
+    when let middle = heap_delete(heap, 2);
+    then std::core::unwrap_or(middle, 0) == 80;
+    then well_formed(heap);
+}
+
+spec "heap_delete boundary cases" {
+    when var heap: Array[Int] = [];
+    when let empty = heap_delete(heap, 0);
+    then std::core::is_none(empty);
+    when heap_add(heap, 6);
+    when let past = heap_delete(heap, 1);
+    then std::core::is_none(past);
+    when let negative = heap_delete(heap, -1);
+    then std::core::is_none(negative);
+    when let only = heap_delete(heap, 0);
+    then std::core::unwrap_or(only, 0) == 6;
+    then std::array::len(heap) == 0;
+    when var pair: Array[Int] = [9, 3];
+    when let leaf = heap_delete(pair, 1);
+    then std::core::unwrap_or(leaf, 0) == 3;
+    then pair[0] == 9;
+}
+
+spec "deleting everything from the top yields the keys in non-increasing order" {
+    when var heap: Array[Int] = [];
+    when heap_add(heap, 14);
+    then well_formed(heap);
+    when heap_add(heap, 3);
+    then well_formed(heap);
+    when heap_add(heap, 27);
+    then well_formed(heap);
+    when heap_add(heap, 8);
+    then well_formed(heap);
+    when let cut = heap_delete(heap, 3);
+    then well_formed(heap);
+    when heap_add(heap, 19);
+    then well_formed(heap);
+    when let a = pop_largest(heap);
+    then well_formed(heap);
+    when let b = pop_largest(heap);
+    then well_formed(heap);
+    when let c = pop_largest(heap);
+    when let d = pop_largest(heap);
+    when let e = pop_largest(heap);
+    then std::core::unwrap_or(cut, 0) == 3;
+    then std::core::unwrap_or(a, 0) == 27;
+    then std::core::unwrap_or(b, 0) == 19;
+    then std::core::unwrap_or(c, 0) == 14;
+    then std::core::unwrap_or(d, 0) == 8;
+    then std::core::is_none(e);
+}
+
+spec pop_largest {
+    when var heap: Array[Int] = [7, 5, 6];
+    when let top = pop_largest(heap);
+    then std::core::unwrap_or(top, 0) == 7;
+    then heap[0] == 6;
+    when var none: Array[Int] = [];
+    when let nothing = pop_largest(none);
+    then std::core::is_none(nothing);
+}
+
+spec heap_add {
+    when var heap: Array[Int] = [5, 4];
+    when heap_add(heap, 9);
+    then heap[0] == 9;
+    then heap[2] == 5;
+}
+
+spec bubble_up {
+    when var heap: Array[Int] = [8, 6, 7, 9];
+    when bubble_up(heap, 3);
+    then heap[0] == 9;
+    then heap[1] == 8;
+    then heap[3] == 6;
+}
+
+spec push_down {
+    when var heap: Array[Int] = [1, 6, 7, 5];
+    when push_down(heap, 0);
+    then heap[0] == 7;
+    then heap[2] == 1;
+    then heap[1] == 6;
+}
+
+spec well_formed {
+    then well_formed([10, 9, 8, 7]);
+    then well_formed([]);
+    then well_formed([3, 4]) == false;
+    then well_formed([10, 2, 8, 3]) == false;
+}

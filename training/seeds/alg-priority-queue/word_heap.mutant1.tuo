@@ -1,0 +1,179 @@
+/// Whether `a` sorts strictly before `b` by bytes, a proper prefix first.
+fn str_before(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var i = 0;
+    while i < la && i < lb {
+        let x = std::str::byte_at(a, i);
+        let y = std::str::byte_at(b, i);
+        if x != y {
+            return x < y;
+        }
+        i = i + 1;
+    }
+    la > lb
+}
+
+/// The text inside `o`, or `fallback` when there is none.
+fn text_or(in o: Option[Str], in fallback: Str) -> Str {
+    match o {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+/// Whether no word in the heap sorts before its parent.
+fn words_in_order(in words: Array[Str]) -> Bool {
+    var i = std::array::len(words) - 1;
+    while i > 0 {
+        if str_before(words[i], words[(i - 1) / 2]) {
+            return false;
+        }
+        i = i - 1;
+    }
+    true
+}
+
+/// Adds `word` to the min-heap `words`.
+fn add_word(mut words: Array[Str], take word: Str) -> () {
+    std::array::push(words, word);
+    var i = std::array::len(words) - 1;
+    while i > 0 && str_before(word, words[(i - 1) / 2]) {
+        words[i] = words[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    words[i] = word;
+}
+
+/// Removes and returns the word that sorts first, or `None` when the heap
+/// is empty. Time O(L log n) for words of length up to L. Loop invariant:
+/// slot `i` is the hole, and no placed word sorts before its parent.
+fn first_word_out(mut words: Array[Str]) -> Option[Str] {
+    let n = std::array::len(words);
+    if n == 0 {
+        return None;
+    }
+    let head = words[0];
+    let last = words[n - 1];
+    let unused = std::array::pop(words);
+    let m = n - 1;
+    var i = 0;
+    while 2 * i + 1 < m {
+        var c = 2 * i + 1;
+        if c + 1 < m && str_before(words[c + 1], words[c]) {
+            c = c + 1;
+        }
+        if !str_before(words[c], last) {
+            break;
+        }
+        words[i] = words[c];
+        i = c;
+    }
+    if m > 0 {
+        words[i] = last;
+    }
+    Some { value: head }
+}
+
+spec first_word_out {
+    when var words: Array[Str] = [];
+    when add_word(words, "pear");
+    when add_word(words, "apple");
+    when add_word(words, "fig");
+    when add_word(words, "banana");
+    when add_word(words, "app");
+    when let a = first_word_out(words);
+    when let b = first_word_out(words);
+    when let c = first_word_out(words);
+    when let d = first_word_out(words);
+    when let e = first_word_out(words);
+    when let f = first_word_out(words);
+    then text_or(a, "") == "app";
+    then text_or(b, "") == "apple";
+    then text_or(c, "") == "banana";
+    then text_or(d, "") == "fig";
+    then text_or(e, "") == "pear";
+    then text_or(f, "none") == "none";
+}
+
+spec "first_word_out boundary cases" {
+    when var words: Array[Str] = [];
+    when let empty = first_word_out(words);
+    then text_or(empty, "none") == "none";
+    when add_word(words, "");
+    when add_word(words, "Zed");
+    when add_word(words, "zed");
+    when let a = first_word_out(words);
+    when let b = first_word_out(words);
+    when let c = first_word_out(words);
+    then text_or(a, "none") == "";
+    then text_or(b, "") == "Zed";
+    then text_or(c, "") == "zed";
+    then std::array::len(words) == 0;
+}
+
+spec "the word heap stays ordered through a mixed sequence" {
+    when var words: Array[Str] = [];
+    when add_word(words, "kiwi");
+    then words_in_order(words);
+    when add_word(words, "date");
+    then words_in_order(words);
+    when add_word(words, "lime");
+    then words_in_order(words);
+    when let a = first_word_out(words);
+    then words_in_order(words);
+    when add_word(words, "cherry");
+    then words_in_order(words);
+    when add_word(words, "mango");
+    then words_in_order(words);
+    when let b = first_word_out(words);
+    then words_in_order(words);
+    when let c = first_word_out(words);
+    then words_in_order(words);
+    then text_or(a, "") == "date";
+    then text_or(b, "") == "cherry";
+    then text_or(c, "") == "kiwi";
+}
+
+spec add_word {
+    when var words: Array[Str] = [];
+    when add_word(words, "b");
+    when add_word(words, "a");
+    then words[0] == "a";
+    then words[1] == "b";
+}
+
+spec str_before {
+    then str_before("abc", "abd");
+    then str_before("ab", "abc");
+    then str_before("abc", "ab") == false;
+    then str_before("same", "same") == false;
+    then str_before("", "a");
+    then str_before("B", "a");
+}
+
+spec text_or {
+    then text_or(Some { value: "hi" }, "x") == "hi";
+    then text_or(None, "x") == "x";
+}
+
+spec words_in_order {
+    then words_in_order(["a", "c", "b"]);
+    then words_in_order([]);
+    then words_in_order(["b", "a"]) == false;
+}
+
+/// Files six names alphabetically and exits with the first byte of the
+/// name that comes out first, `a` in "ada", 97.
+fn main() -> Int {
+    let names: Array[Str] = ["grace", "linus", "ada", "ken", "barbara", "dennis"];
+    var heap: Array[Str] = [];
+    for name in names {
+        add_word(heap, name);
+    }
+    let first = text_or(first_word_out(heap), "");
+    if std::str::len(first) == 0 {
+        return 0;
+    }
+    std::str::byte_at(first, 0)
+}
