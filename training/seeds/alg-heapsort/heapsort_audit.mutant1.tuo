@@ -1,0 +1,257 @@
+/// What one heapsort run cost: element comparisons and element swaps.
+struct Tally {
+    compares: Int,
+    swaps: Int,
+}
+
+/// One step of the linear congruential generator `x * 1103515245 + 12345`
+/// modulo 2^31, for a state in `0..2^31`.
+fn lcg_next(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// `n` pseudo-random values in `0..range` from the generator started at
+/// `seed`; empty when `n` or `range` is not positive.
+fn generate(take n: Int, take seed: Int, take range: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    if range <= 0 {
+        return out;
+    }
+    var state = seed;
+    var i = 0;
+    while i < n {
+        state = lcg_next(state);
+        std::array::push(out, state / 65536 % range);
+        i = i + 1;
+    }
+    out
+}
+
+/// The largest `k` with `2^k <= n`, and 0 for `n` below 2.
+fn log2_floor(take n: Int) -> Int {
+    var k = 0;
+    var p = 2;
+    while p <= n {
+        k = k + 1;
+        p = p * 2;
+    }
+    k
+}
+
+/// Sift-down over `xs[0..size]` from `i` that adds its comparisons and
+/// swaps to `t`.
+fn sift_tallied(mut xs: Array[Int], take size: Int, take i: Int, mut t: Tally) -> () {
+    var at = i;
+    loop {
+        var c = 2 * at + 1;
+        if c >= size {
+            return;
+        }
+        if c + 1 < size {
+            t.compares = t.compares + 1;
+            if xs[c + 1] > xs[c] {
+                c = c + 1;
+            }
+        }
+        t.compares = t.compares + 1;
+        if xs[c] <= xs[at] {
+            return;
+        }
+        let x = xs[c];
+        xs[c] = xs[at];
+        xs[at] = x;
+        t.swaps = t.swaps + 1;
+        at = c;
+    }
+}
+
+/// Sorts `xs` ascending in place by heapsort and reports its work. An
+/// empty or one-element array costs nothing.
+///
+/// Running time: O(n log n); at most `2n + 2n * log2_floor(n)` element
+/// comparisons. Loop invariant: `xs[0..size]` is a max-heap and
+/// `xs[size..n]` holds the `n - size` largest values in ascending order.
+fn heapsort_tallied(mut xs: Array[Int]) -> Tally {
+    var t = Tally { compares: 0, swaps: 0 };
+    let n = std::array::len(xs);
+    var i = (n - 1) / 2 - 1;
+    while i >= 0 {
+        sift_tallied(xs, n, i, t);
+        i = i - 1;
+    }
+    var size = n;
+    while size > 1 {
+        size = size - 1;
+        let top = xs[0];
+        xs[0] = xs[size];
+        xs[size] = top;
+        t.swaps = t.swaps + 1;
+        sift_tallied(xs, size, 0, t);
+    }
+    t
+}
+
+/// How many times each value in `0..range` occurs in `xs`; values outside
+/// the range are not counted.
+fn histogram(in xs: Array[Int], take range: Int) -> Array[Int] {
+    var h = std::array::filled(range, 0);
+    for x in xs {
+        if x >= 0 && x < range {
+            h[x] = h[x] + 1;
+        }
+    }
+    h
+}
+
+/// Whether `xs` never decreases.
+fn is_ascending(in xs: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Sorts `n` generated values in `0..range` and checks the outcome: 0 when
+/// it is ascending, holds the same values, and stays within the
+/// comparison bound; 1 when it is out of order, 2 when values were lost
+/// or invented, 3 when it compared too often.
+fn audit(take n: Int, take seed: Int, take range: Int) -> Int {
+    let input = generate(n, seed, range);
+    var work = generate(n, seed, range);
+    let t = heapsort_tallied(work);
+    if !is_ascending(work) {
+        return 1;
+    }
+    let before = histogram(input, range);
+    let after = histogram(work, range);
+    var v = 0;
+    while v < range {
+        if before[v] != after[v] {
+            return 2;
+        }
+        v = v + 1;
+    }
+    if std::array::len(work) != n || t.compares > 2 * n + 2 * n * log2_floor(n) {
+        return 3;
+    }
+    0
+}
+
+spec heapsort_tallied {
+    when var xs: Array[Int] = [3, 9, 1, 9, 4, 0, 6];
+    when let t = heapsort_tallied(xs);
+    then xs[0] == 0;
+    then xs[1] == 1;
+    then xs[2] == 3;
+    then xs[3] == 4;
+    then xs[4] == 6;
+    then xs[5] == 9;
+    then xs[6] == 9;
+    then t.compares <= 2 * 7 + 2 * 7 * 2;
+    then t.swaps >= 6;
+    then audit(0, 1, 5) == 0;
+    then audit(1, 2, 5) == 0;
+    then audit(2, 3, 5) == 0;
+    then audit(3, 4, 5) == 0;
+    then audit(4, 5, 5) == 0;
+    then audit(5, 6, 5) == 0;
+    then audit(6, 7, 5) == 0;
+    then audit(7, 8, 5) == 0;
+    then audit(8, 9, 5) == 0;
+    then audit(9, 10, 5) == 0;
+}
+
+spec "heapsort_tallied on boundary arrays" {
+    when var none: Array[Int] = [];
+    when let t0 = heapsort_tallied(none);
+    then t0.compares == 0;
+    then t0.swaps == 0;
+    when var one: Array[Int] = [8];
+    when let t1 = heapsort_tallied(one);
+    then t1.compares == 0;
+    then one[0] == 8;
+    when var two: Array[Int] = [8, 3];
+    when let t2 = heapsort_tallied(two);
+    then two[0] == 3;
+    then two[1] == 8;
+    then t2.compares == 1;
+    then t2.swaps == 1;
+}
+
+spec sift_tallied {
+    when var xs: Array[Int] = [1, 5, 4, 2, 3];
+    when var t = Tally { compares: 0, swaps: 0 };
+    when sift_tallied(xs, 5, 0, t);
+    then xs[0] == 5;
+    then xs[1] == 3;
+    then xs[4] == 1;
+    then t.compares == 4;
+    then t.swaps == 2;
+}
+
+spec audit {
+    then audit(64, 42, 10) == 0;
+    then audit(50, 7, 100) == 0;
+    then audit(0, 7, 3) == 0;
+}
+
+spec lcg_next {
+    then lcg_next(0) == 12345;
+    then lcg_next(1) == 1103527590;
+    then lcg_next(2147483647) < 2147483648;
+}
+
+spec generate {
+    when let xs = generate(20, 5, 7);
+    then std::array::len(xs) == 20;
+    then std::core::unwrap_or(std::collections::max_of(xs), 99) < 7;
+    then std::core::unwrap_or(std::collections::min_of(xs), 0 - 1) >= 0;
+    then std::array::len(generate(4, 5, 0)) == 0;
+    then std::array::len(generate(0, 5, 7)) == 0;
+    then generate(1, 0, 1000)[0] == 12345 / 65536 % 1000;
+}
+
+spec log2_floor {
+    then log2_floor(0) == 0;
+    then log2_floor(1) == 0;
+    then log2_floor(2) == 1;
+    then log2_floor(7) == 2;
+    then log2_floor(8) == 3;
+    then log2_floor(1000) == 9;
+}
+
+spec histogram {
+    when let h = histogram([2, 0, 2, 9, 0 - 1], 3);
+    then h[0] == 1;
+    then h[1] == 0;
+    then h[2] == 2;
+    then std::array::len(h) == 3;
+}
+
+spec is_ascending {
+    then is_ascending([0, 0, 3]);
+    then is_ascending([1, 0]) == false;
+    then is_ascending([]);
+}
+
+/// Audits six runs, from empty to 2000 values, and exits with 60 when
+/// every audit passes; otherwise 200 plus the first failing audit's code
+/// (201 out of order, 202 values changed, 203 too many comparisons).
+fn main() -> Int {
+    let sizes: [Int; 6] = [0, 1, 2, 9, 500, 2000];
+    var passed = 0;
+    var k = 0;
+    while k < 6 {
+        let code = audit(sizes[k], 1000 + k, 50);
+        if code != 0 {
+            return 200 + code;
+        }
+        passed = passed + 1;
+        k = k + 1;
+    }
+    passed * 10
+}

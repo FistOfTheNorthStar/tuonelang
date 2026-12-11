@@ -1,0 +1,198 @@
+/// The ascending order: whether `a` goes before `b` because it is smaller.
+fn ascending(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// The descending order: whether `a` is larger than `b`.
+fn descending(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Orders by the last decimal digit, then by the value itself.
+fn by_last_digit(take a: Int, take b: Int) -> Bool {
+    let da = a % 10;
+    let db = b % 10;
+    if da != db {
+        da < db
+    } else {
+        a < b
+    }
+}
+
+/// Sifts `xs[i]` down within `xs[0..size]` so that no parent goes before
+/// either of its children under `before`: the root is whatever belongs
+/// last.
+fn sift_by(mut xs: Array[Int], take size: Int, take i: Int, take before: fn(take Int, take Int) -> Bool) -> () {
+    var at = i;
+    while 2 * at + 1 < size {
+        let l = 2 * at + 1;
+        let r = l + 1;
+        var c = l;
+        if r < size && before(xs[r], xs[l]) {
+            c = r;
+        }
+        if !before(xs[at], xs[c]) {
+            return;
+        }
+        let t = xs[at];
+        xs[at] = xs[c];
+        xs[c] = t;
+        at = c;
+    }
+}
+
+/// Sorts `xs` in place into the order `before` describes, by heapsort;
+/// `before(a, b)` must be a strict order (never true both ways). An empty
+/// or single array is unchanged.
+///
+/// Running time: O(n log n) calls of `before`. Loop invariant: `xs[0..k]`
+/// is a heap whose root belongs last among them, and `xs[k..n]` is already
+/// in final order.
+fn heapsort_by(mut xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> () {
+    let n = std::array::len(xs);
+    var i = n / 2 - 1;
+    while i >= 0 {
+        sift_by(xs, n, i, before);
+        i = i - 1;
+    }
+    var k = n;
+    while k > 1 {
+        k = k - 1;
+        let t = xs[0];
+        xs[0] = xs[k];
+        xs[k] = t;
+        sift_by(xs, k, 0, before);
+    }
+}
+
+/// Whether no element of `xs` should have gone before its predecessor.
+fn ordered_by(in xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if before(xs[i], xs[i - 1]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether `a` and `b` contain the same values equally often.
+fn same_counts(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    for x in a {
+        var in_a = 0;
+        var in_b = 0;
+        for y in a {
+            if y == x {
+                in_a = in_a + 1;
+            }
+        }
+        for y in b {
+            if y == x {
+                in_b = in_b + 1;
+            }
+        }
+        if in_a != in_b {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether `heapsort_by` with `order` sorts one input of each length 0 to
+/// 9, with values repeating.
+fn every_length_by(take order: fn(take Int, take Int) -> Bool) -> Bool {
+    var n = 0;
+    while n <= 9 {
+        var before: Array[Int] = [];
+        var j = 0;
+        while j < n {
+            std::array::push(before, (j * 7 + n) % 6 * 11);
+            j = j + 1;
+        }
+        var after: Array[Int] = [];
+        for v in before {
+            std::array::push(after, v);
+        }
+        heapsort_by(after, order);
+        if !ordered_by(after, order) || !same_counts(before, after) {
+            return false;
+        }
+        n = n + 1;
+    }
+    true
+}
+
+spec heapsort_by {
+    when var up: Array[Int] = [31, 12, 45, 12, 7];
+    when heapsort_by(up, ascending);
+    then up[0] == 7;
+    then up[1] == 12;
+    then up[2] == 12;
+    then up[3] == 31;
+    then up[4] == 45;
+    when var down: Array[Int] = [31, 12, 45, 12, 7];
+    when heapsort_by(down, descending);
+    then down[0] == 45;
+    then down[4] == 7;
+    when var digits: Array[Int] = [31, 12, 45, 22, 7, 11];
+    when heapsort_by(digits, by_last_digit);
+    then digits[0] == 11;
+    then digits[1] == 31;
+    then digits[2] == 12;
+    then digits[3] == 22;
+    then digits[4] == 45;
+    then digits[5] == 7;
+    then every_length_by(ascending);
+    then every_length_by(descending);
+    then every_length_by(by_last_digit);
+}
+
+spec "heapsort_by on boundary arrays" {
+    when var none: Array[Int] = [];
+    when heapsort_by(none, descending);
+    then std::array::len(none) == 0;
+    when var one: Array[Int] = [9];
+    when heapsort_by(one, ascending);
+    then one[0] == 9;
+}
+
+spec sift_by {
+    when var heap: Array[Int] = [1, 5, 3];
+    when sift_by(heap, 3, 0, descending);
+    then heap[0] == 1;
+    when var low: Array[Int] = [1, 5, 3];
+    when sift_by(low, 3, 0, ascending);
+    then low[0] == 5;
+    then low[1] == 1;
+}
+
+spec ascending {
+    then ascending(1, 2);
+    then ascending(2, 2) == false;
+}
+
+spec descending {
+    then descending(3, 2);
+    then descending(2, 3) == false;
+}
+
+spec by_last_digit {
+    then by_last_digit(21, 12);
+    then by_last_digit(11, 21);
+    then by_last_digit(12, 21) == false;
+}
+
+spec ordered_by {
+    then ordered_by([1, 2, 2], ascending);
+    then ordered_by([1, 2, 2], descending) == false;
+    then ordered_by([], descending);
+}
+
+spec same_counts {
+    then same_counts([1, 2, 1], [1, 1, 2]);
+    then same_counts([1, 2, 2], [1, 1, 2]) == false;
+}

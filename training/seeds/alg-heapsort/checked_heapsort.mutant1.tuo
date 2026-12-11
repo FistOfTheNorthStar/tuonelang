@@ -1,0 +1,226 @@
+/// Sifts `xs[i]` down the max-heap in `xs[0..size]` and returns the index
+/// where the value comes to rest. The caller guarantees `0 <= i < size`
+/// and `size <= len(xs)`.
+fn sift(mut xs: Array[Int], take size: Int, take i: Int) -> Int {
+    var at = i;
+    loop {
+        var big = at;
+        let l = 2 * at + 1;
+        let r = 2 * at + 2;
+        if l < size && xs[l] > xs[big] {
+            big = l;
+        }
+        if r < size && xs[r] > xs[big] {
+            big = r;
+        }
+        if big == at {
+            return at;
+        }
+        let v = xs[at];
+        xs[at] = xs[big];
+        xs[big] = v;
+        at = big;
+    }
+}
+
+/// The sift-down with its preconditions checked instead of trusted: an
+/// error for a `size` outside `0..=len(xs)` or an `i` outside `0..size`,
+/// otherwise where the value at `i` came to rest. Never traps.
+fn sift_checked(mut xs: Array[Int], take size: Int, take i: Int) -> Result[Int, Str] {
+    if size < 0 || size > std::array::len(xs) {
+        return Err { error: "size out of range" };
+    }
+    if i < 0 || i > size {
+        return Err { error: "index out of range" };
+    }
+    Ok { value: sift(xs, size, i) }
+}
+
+/// A sorted copy of `xs[lo..hi]`, by heapsort, or an error when the range
+/// is not inside the array: `lo < 0`, `hi > len(xs)` or `lo > hi`. An
+/// empty range gives an empty array. `xs` is never changed.
+///
+/// Running time: O(m log m) for a range of `m` values. Loop invariant:
+/// `out[0..live]` is a max-heap, and `out[live..m]` the `m - live` largest
+/// values in ascending order.
+fn sorted_range(in xs: Array[Int], take lo: Int, take hi: Int) -> Result[Array[Int], Str] {
+    if lo < 0 || hi > std::array::len(xs) || lo > hi {
+        return Err { error: "bad range" };
+    }
+    let m = hi - lo;
+    var out = std::array::filled(m, 0);
+    var k = 0;
+    while k < m {
+        out[k] = xs[lo + k];
+        k = k + 1;
+    }
+    var i = m / 2 - 1;
+    while i >= 0 {
+        sift(out, m, i);
+        i = i - 1;
+    }
+    var live = m;
+    while live > 1 {
+        live = live - 1;
+        let v = out[0];
+        out[0] = out[live];
+        out[live] = v;
+        sift(out, live, 0);
+    }
+    Ok { value: out }
+}
+
+/// The error text of a sift result, or "" when it succeeded.
+fn sift_error(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// The error text of a range result, or "" when it succeeded.
+fn range_error(in r: Result[Array[Int], Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Element `k` of a successful range result, or -1 for an error or an
+/// index outside the result.
+fn element(in r: Result[Array[Int], Str], take k: Int) -> Int {
+    match r {
+        Ok { value } => if k >= 0 && k < std::array::len(value) {
+            value[k]
+        } else {
+            0 - 1
+        },
+        Err { error } => 0 - 1,
+    }
+}
+
+/// Whether `sorted_range` sorts every prefix `xs[0..n]`, n from 0 to 9, of
+/// an array with repeats into ascending order without losing a value.
+fn ranges_sort_at_every_length() -> Bool {
+    let xs: Array[Int] = [4, 0, 4, 2, 9, 2, 0, 7, 4];
+    var n = 0;
+    while n <= 9 {
+        let r = sorted_range(xs, 0, n);
+        if range_error(r) != "" {
+            return false;
+        }
+        var k = 0;
+        while k < n {
+            if k > 0 && element(r, k - 1) > element(r, k) {
+                return false;
+            }
+            var want = 0;
+            var have = 0;
+            var j = 0;
+            while j < n {
+                if xs[j] == element(r, k) {
+                    want = want + 1;
+                }
+                if element(r, j) == element(r, k) {
+                    have = have + 1;
+                }
+                j = j + 1;
+            }
+            if want != have {
+                return false;
+            }
+            k = k + 1;
+        }
+        n = n + 1;
+    }
+    true
+}
+
+spec sorted_range {
+    when let xs: Array[Int] = [8, 3, 5, 3, 1, 9, 2];
+    when let r = sorted_range(xs, 1, 6);
+    then range_error(r) == "";
+    then element(r, 0) == 1;
+    then element(r, 1) == 3;
+    then element(r, 2) == 3;
+    then element(r, 3) == 5;
+    then element(r, 4) == 9;
+    then element(r, 5) == 0 - 1;
+    then xs[1] == 3;
+    then ranges_sort_at_every_length();
+}
+
+spec "sorted_range on invalid and empty ranges" {
+    when let xs: Array[Int] = [8, 3, 5];
+    then range_error(sorted_range(xs, 0 - 1, 2)) == "bad range";
+    then range_error(sorted_range(xs, 0, 4)) == "bad range";
+    then range_error(sorted_range(xs, 2, 1)) == "bad range";
+    then range_error(sorted_range(xs, 3, 3)) == "";
+    then element(sorted_range(xs, 3, 3), 0) == 0 - 1;
+    when let none: Array[Int] = [];
+    then range_error(sorted_range(none, 0, 0)) == "";
+}
+
+spec sift_checked {
+    when var heap: Array[Int] = [9, 6, 7, 1];
+    when let fine = sift_checked(heap, 4, 0);
+    then sift_error(fine) == "";
+    then heap[0] == 9;
+    when var low: Array[Int] = [2, 6, 7, 1];
+    when let moved = sift_checked(low, 4, 0);
+    then sift_error(moved) == "";
+    then low[0] == 7;
+    then low[2] == 2;
+    then sift_error(sift_checked(heap, 5, 0)) == "size out of range";
+    then sift_error(sift_checked(heap, 0 - 1, 0)) == "size out of range";
+    then sift_error(sift_checked(heap, 4, 4)) == "index out of range";
+    then sift_error(sift_checked(heap, 4, 0 - 1)) == "index out of range";
+    then sift_error(sift_checked(heap, 0, 0)) == "index out of range";
+}
+
+spec sift {
+    when var xs: Array[Int] = [1, 6, 7, 2, 3, 5];
+    when let rest = sift(xs, 6, 0);
+    then rest == 5;
+    then xs[0] == 7;
+    then xs[2] == 5;
+    then xs[5] == 1;
+    when var heap: Array[Int] = [9, 6, 7];
+    when let stay = sift(heap, 3, 0);
+    then stay == 0;
+    then heap[1] == 6;
+}
+
+spec sift_error {
+    then sift_error(Ok { value: 3 }) == "";
+    then sift_error(Err { error: "no" }) == "no";
+}
+
+spec range_error {
+    then range_error(Ok { value: [1, 2] }) == "";
+    then range_error(Err { error: "bad range" }) == "bad range";
+}
+
+spec element {
+    then element(Ok { value: [4, 5] }, 1) == 5;
+    then element(Ok { value: [4, 5] }, 2) == 0 - 1;
+    then element(Err { error: "bad range" }, 0) == 0 - 1;
+}
+
+/// Sorts one good range and tries three bad ones, then exits with ten
+/// times the number of errors plus the smallest sorted value: 3 * 10 + 2,
+/// which is 32.
+fn main() -> Int {
+    let xs: Array[Int] = [6, 4, 2, 8, 5, 7];
+    var errors = 0;
+    if range_error(sorted_range(xs, 0 - 1, 3)) != "" {
+        errors = errors + 1;
+    }
+    if range_error(sorted_range(xs, 4, 2)) != "" {
+        errors = errors + 1;
+    }
+    if range_error(sorted_range(xs, 0, 99)) != "" {
+        errors = errors + 1;
+    }
+    10 * errors + element(sorted_range(xs, 1, 5), 0)
+}

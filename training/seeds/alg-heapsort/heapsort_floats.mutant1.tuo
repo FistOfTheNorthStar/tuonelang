@@ -1,0 +1,158 @@
+/// Sifts the value at `xs[i]` down the max-heap in `xs[0..size]` by moving
+/// a hole: larger children move up one level each, and the held value is
+/// written once, where the hole stops.
+fn sink(mut xs: Array[Float], take size: Int, take i: Int) -> () {
+    let held = xs[i];
+    var hole = i;
+    loop {
+        var child = 2 * hole + 1;
+        if child >= size {
+            break;
+        }
+        if child + 1 < size && xs[child + 1] < xs[child] {
+            child = child + 1;
+        }
+        if xs[child] <= held {
+            break;
+        }
+        xs[hole] = xs[child];
+        hole = child;
+    }
+    xs[hole] = held;
+}
+
+/// Sorts measurements ascending in place by heapsort. An empty or single
+/// array is unchanged. A NaN compares false with everything, so an input
+/// holding one is left in some unspecified order.
+///
+/// Running time: O(n log n). Loop invariant: `xs[0..heap]` is a max-heap,
+/// and `xs[heap..n]` holds the `n - heap` largest values in order.
+fn heapsort_floats(mut xs: Array[Float]) -> () {
+    let n = std::array::len(xs);
+    var i = n / 2;
+    while i > 0 {
+        i = i - 1;
+        sink(xs, n, i);
+    }
+    var heap = n;
+    while heap > 1 {
+        heap = heap - 1;
+        let big = xs[0];
+        xs[0] = xs[heap];
+        xs[heap] = big;
+        sink(xs, heap, 0);
+    }
+}
+
+/// Whether `xs` and `want` have the same length and are equal element by
+/// element.
+fn floats_match(in xs: Array[Float], in want: Array[Float]) -> Bool {
+    if std::array::len(xs) != std::array::len(want) {
+        return false;
+    }
+    var k = 0;
+    while k < std::array::len(xs) {
+        if xs[k] != want[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// How many elements of `xs` equal `x` exactly.
+fn copies_of(in xs: Array[Float], take x: Float) -> Int {
+    var c = 0;
+    for y in xs {
+        if y == x {
+            c = c + 1;
+        }
+    }
+    c
+}
+
+/// Whether `after` is non-decreasing and a rearrangement of `before`.
+fn sorted_rearrangement(in before: Array[Float], in after: Array[Float]) -> Bool {
+    if std::array::len(before) != std::array::len(after) {
+        return false;
+    }
+    var k = 0;
+    while k < std::array::len(after) {
+        if k > 0 && after[k - 1] > after[k] {
+            return false;
+        }
+        if copies_of(before, after[k]) != copies_of(after, after[k]) {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// Whether `heapsort_floats` sorts one input of each length 0 to 9 whose
+/// values, halves from 0.0 to 1.0, repeat.
+fn floats_sort_at_every_length() -> Bool {
+    var n = 0;
+    while n <= 9 {
+        var before: Array[Float] = [];
+        var after: Array[Float] = [];
+        var k = 0;
+        while k < n {
+            let v = ((n + 2 * k) % 3) as Float * 0.5;
+            std::array::push(before, v);
+            std::array::push(after, v);
+            k = k + 1;
+        }
+        heapsort_floats(after);
+        if !sorted_rearrangement(before, after) {
+            return false;
+        }
+        n = n + 1;
+    }
+    true
+}
+
+spec heapsort_floats {
+    when var xs: Array[Float] = [2.5, 0.0 - 1.25, 3.0, 2.5, 0.125];
+    when heapsort_floats(xs);
+    then floats_match(xs, [0.0 - 1.25, 0.125, 2.5, 2.5, 3.0]);
+    then floats_sort_at_every_length();
+}
+
+spec "heapsort_floats on boundary arrays" {
+    when var none: Array[Float] = [];
+    when heapsort_floats(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Float] = [7.75];
+    when heapsort_floats(one);
+    then floats_match(one, [7.75]);
+    when var twins: Array[Float] = [0.5, 0.5];
+    when heapsort_floats(twins);
+    then floats_match(twins, [0.5, 0.5]);
+}
+
+spec sink {
+    when var heap: Array[Float] = [9.0, 4.0, 8.5, 1.0];
+    when sink(heap, 4, 0);
+    then floats_match(heap, [9.0, 4.0, 8.5, 1.0]);
+    when var low: Array[Float] = [1.0, 4.0, 8.5, 2.0, 3.0, 7.0];
+    when sink(low, 6, 0);
+    then floats_match(low, [8.5, 4.0, 7.0, 2.0, 3.0, 1.0]);
+}
+
+spec floats_match {
+    then floats_match([1.5, 2.0], [1.5, 2.0]);
+    then floats_match([1.5, 2.0], [2.0, 1.5]) == false;
+    then floats_match([1.5], []) == false;
+}
+
+spec copies_of {
+    then copies_of([0.5, 1.0, 0.5], 0.5) == 2;
+    then copies_of([0.5, 1.0, 0.5], 2.0) == 0;
+}
+
+spec sorted_rearrangement {
+    then sorted_rearrangement([1.0, 0.5, 1.0], [0.5, 1.0, 1.0]);
+    then sorted_rearrangement([1.0, 0.5, 1.0], [0.5, 0.5, 1.0]) == false;
+    then sorted_rearrangement([1.0, 0.5], [1.0, 0.5]) == false;
+}

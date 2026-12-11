@@ -1,0 +1,181 @@
+/// Whether `a` comes strictly before `b` in byte order: the first
+/// differing byte decides, and a proper prefix comes first.
+fn str_before(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var i = 0;
+    while i < la && i < lb {
+        let x = std::str::byte_at(a, i);
+        let y = std::str::byte_at(b, i);
+        if x != y {
+            return x < y;
+        }
+        i = i + 1;
+    }
+    la < lb
+}
+
+/// Sifts `words[i]` down the heap in `words[0..size]`, where a parent
+/// never comes before either child in byte order.
+fn sift_word(mut words: Array[Str], take size: Int, take i: Int) -> () {
+    var p = i;
+    loop {
+        let l = 2 * p + 1;
+        let r = 2 * p + 2;
+        var last = p;
+        if l < size && str_before(words[last], words[l]) {
+            last = l;
+        }
+        if r < size && str_before(words[last], words[r]) {
+            last = r;
+        }
+        if last == p {
+            return;
+        }
+        let w = words[p];
+        words[p] = words[last];
+        words[last] = w;
+        p = last;
+    }
+}
+
+/// Sorts `words` into dictionary (byte) order in place by heapsort; an
+/// empty or one-word array is left unchanged.
+///
+/// Running time: O(n log n) comparisons, each O(length of the shorter
+/// word). Loop invariant: `words[0..n]` is a heap, and `words[n..]` holds
+/// the alphabetically last words in order.
+fn heapsort_words(mut words: Array[Str]) -> () {
+    var n = std::array::len(words);
+    var i = n / 2 - 1;
+    while i >= 0 {
+        sift_word(words, n, i);
+        i = i - 1;
+    }
+    while n > 1 {
+        n = n - 1;
+        let w = words[0];
+        words[0] = words[n];
+        words[n] = w;
+        sift_word(words, n, 0);
+    }
+}
+
+/// How many entries of `words` are exactly `w`.
+fn word_count(in words: Array[Str], in w: Str) -> Int {
+    var c = 0;
+    for x in words {
+        if x == w {
+            c = c + 1;
+        }
+    }
+    c
+}
+
+/// Whether `after` is in byte order and holds the same words as `before`,
+/// each as often.
+fn alphabetised(in before: Array[Str], in after: Array[Str]) -> Bool {
+    if std::array::len(before) != std::array::len(after) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(after) {
+        if i > 0 && str_before(after[i], after[i - 1]) {
+            return false;
+        }
+        if word_count(before, after[i]) != word_count(after, after[i]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether every list of 0 to 9 words drawn with repeats from four short
+/// words sorts correctly.
+fn words_sort_at_every_length() -> Bool {
+    let pool: [Str; 4] = ["b", "ab", "a", "ba"];
+    var n = 0;
+    while n < 10 {
+        var before: Array[Str] = [];
+        var k = 0;
+        while k < n {
+            std::array::push(before, pool[(3 * k + n) % 4]);
+            k = k + 1;
+        }
+        var after: Array[Str] = [];
+        for w in before {
+            std::array::push(after, w);
+        }
+        heapsort_words(after);
+        if !alphabetised(before, after) {
+            return false;
+        }
+        n = n + 1;
+    }
+    true
+}
+
+spec heapsort_words {
+    when var ws: Array[Str] = ["pear", "apple", "fig", "apple", "app", "kiwi"];
+    when heapsort_words(ws);
+    then ws[0] == "app";
+    then ws[1] == "apple";
+    then ws[2] == "apple";
+    then ws[3] == "fig";
+    then ws[4] == "kiwi";
+    then ws[5] == "pear";
+    then words_sort_at_every_length();
+}
+
+spec "heapsort_words on boundary lists" {
+    when var none: Array[Str] = [];
+    when heapsort_words(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Str] = ["solo"];
+    when heapsort_words(one);
+    then one[0] == "solo";
+    when var blank: Array[Str] = ["b", "", "a"];
+    when heapsort_words(blank);
+    then blank[0] == "";
+    then blank[2] == "b";
+}
+
+spec str_before {
+    then str_before("apple", "apply");
+    then str_before("app", "apple");
+    then str_before("apple", "app") == false;
+    then str_before("same", "same") == false;
+    then str_before("", "a");
+    then str_before("Z", "a");
+}
+
+spec sift_word {
+    when var heap: Array[Str] = ["c", "a", "b"];
+    when sift_word(heap, 3, 0);
+    then heap[0] == "c";
+    then heap[1] == "a";
+    when var low: Array[Str] = ["a", "c", "b"];
+    when sift_word(low, 3, 0);
+    then low[0] == "c";
+    then low[1] == "a";
+}
+
+spec word_count {
+    then word_count(["x", "y", "x"], "x") == 2;
+    then word_count(["x", "y", "x"], "z") == 0;
+}
+
+spec alphabetised {
+    then alphabetised(["b", "a"], ["a", "b"]);
+    then alphabetised(["b", "a"], ["b", "a"]) == false;
+    then alphabetised(["b", "a"], ["a", "a"]) == false;
+}
+
+/// Sorts five fruit names and exits with ten times the length of the
+/// last word plus the length of the first: "pear" and "apple", so 45.
+fn main() -> Int {
+    var fruit: Array[Str] = ["pear", "apple", "fig", "apple", "kiwi"];
+    heapsort_words(fruit);
+    10 * std::str::len(fruit[4]) + std::str::len(fruit[0])
+}

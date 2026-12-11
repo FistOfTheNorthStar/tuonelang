@@ -1,0 +1,30 @@
+task = """
+Write a complete program that heapsorts pseudo-random data and audits \
+every run. `struct Tally { compares: Int, swaps: Int }` records the \
+work. `lcg_next(take state: Int) -> Int` is \
+`(state * 1103515245 + 12345) % 2^31`; \
+`generate(take n: Int, take seed: Int, take range: Int) -> Array[Int]` \
+draws `n` values `state / 65536 % range` (empty when `range <= 0` or \
+`n <= 0`); `log2_floor(take n: Int) -> Int` (0 below 2); \
+`sift_tallied(mut xs: Array[Int], take size: Int, take i: Int, mut t: Tally) -> ()` \
+and `heapsort_tallied(mut xs: Array[Int]) -> Tally` sort ascending and \
+count comparisons and swaps (zero for fewer than two elements); \
+`histogram(in xs: Array[Int], take range: Int) -> Array[Int]` ignores \
+values outside `0..range`; `is_ascending(in xs: Array[Int]) -> Bool`; \
+and `audit(take n: Int, take seed: Int, take range: Int) -> Int` returns \
+0 for a good run, 1 if the output is out of order, 2 if its histogram \
+differs from the input's, 3 if it used more than \
+`2n + 2n * log2_floor(n)` comparisons. `main` audits sizes 0, 1, 2, 9, \
+500 and 2000 with seeds 1000 to 1005 and range 50, exiting 60 when all \
+pass and 200 plus the first failing code otherwise."""
+notes = """
+The counters travel as a `mut t: Tally` parameter: `heapsort_tallied` \
+owns one `var t` and lends it exclusively to each `sift_tallied` call, \
+which bumps `t.compares` in place. The generator's product stays below \
+2^62 because the state is kept under 2^31, so the multiplication never \
+overflows and never traps. The mutant starts the build at \
+`(n - 1) / 2 - 1`, which skips the last internal node whenever `n` is \
+even."""
+run_exit = 60
+tier = "executable"
+difficulty = 5

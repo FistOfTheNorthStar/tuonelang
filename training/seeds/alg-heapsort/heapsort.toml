@@ -1,0 +1,24 @@
+task = """
+Implement heapsort on a growable array of integers, sorting it ascending \
+in place. Write the iterative sift-down \
+`max_heapify(mut xs: Array[Int], take size: Int, take i: Int) -> ()`, \
+which restores the max-heap property at index `i` while looking only at \
+the first `size` slots; `build_max_heap(mut xs: Array[Int]) -> ()`, which \
+heapifies the whole array bottom-up from the last internal node \
+`n / 2 - 1` down to the root; and `heapsort(mut xs: Array[Int]) -> ()`. \
+Also write the checkers `is_heap(in xs: Array[Int], take size: Int) -> Bool`, \
+`occurrences(in xs: Array[Int], take value: Int) -> Int` and \
+`is_sorted_permutation(in before: Array[Int], in after: Array[Int]) -> Bool`, \
+the input maker `sample(take n: Int) -> Array[Int]` (element `i` is \
+`(3i + n) % 5`), and `sorts_every_length() -> Bool`, which sorts \
+`sample(n)` for every `n` from 0 to 9. An empty or one-element array is \
+already sorted and is left unchanged."""
+notes = """
+The array is passed `mut`, so all three functions work on the caller's \
+one buffer: `xs[i] = v` writes an `Int` element in place and the sort \
+allocates nothing. The swap needs a `let` temporary because there is \
+no tuple assignment, and `max_heapify` takes the heap size as its own \
+`take` parameter, separate from the array length, so the sorted tail \
+stays out of every sift."""
+tier = "executable"
+difficulty = 3

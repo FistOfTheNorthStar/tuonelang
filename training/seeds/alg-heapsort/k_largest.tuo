@@ -1,0 +1,136 @@
+/// Pushes `h[i]` down the max-heap in `h[0..size]` until both children
+/// are no larger.
+fn push_down(mut h: Array[Int], take size: Int, take i: Int) -> () {
+    var node = i;
+    loop {
+        let a = 2 * node + 1;
+        if a >= size {
+            return;
+        }
+        var pick = a;
+        if a + 1 < size && h[a + 1] > h[a] {
+            pick = a + 1;
+        }
+        if h[pick] <= h[node] {
+            return;
+        }
+        let swap = h[pick];
+        h[pick] = h[node];
+        h[node] = swap;
+        node = pick;
+    }
+}
+
+/// The `k` largest values of `xs`, largest first, by partial heapsort:
+/// heapify a copy, then take the root `k` times. A `k` of 0 or less gives
+/// an empty array; a `k` past the length gives every value.
+///
+/// Running time: O(n + k log n). Loop invariant: `heap[0..size]` is a
+/// max-heap of the values not yet taken, and `top` holds the values taken
+/// so far in descending order, none smaller than anything left.
+fn k_largest(in xs: Array[Int], take k: Int) -> Array[Int] {
+    var top: Array[Int] = [];
+    var heap: Array[Int] = [];
+    for x in xs {
+        std::array::push(heap, x);
+    }
+    var size = std::array::len(heap);
+    var i = size / 2 - 1;
+    while i >= 0 {
+        push_down(heap, size, i);
+        i = i - 1;
+    }
+    while std::array::len(top) < k && size > 0 {
+        std::array::push(top, heap[0]);
+        heap[0] = heap[size - 1];
+        heap[size - 1] = top[std::array::len(top) - 1];
+        size = size - 1;
+        push_down(heap, size, 0);
+    }
+    top
+}
+
+/// Whether `short` is no longer than `long` and agrees with it at every
+/// index `short` has.
+fn is_prefix_of(in short: Array[Int], in long: Array[Int]) -> Bool {
+    if std::array::len(short) > std::array::len(long) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(short) {
+        if short[i] != long[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The sum of the values of `xs`.
+fn total(in xs: Array[Int]) -> Int {
+    var sum = 0;
+    for x in xs {
+        sum = sum + x;
+    }
+    sum
+}
+
+spec k_largest {
+    when let xs: Array[Int] = [12, 3, 47, 8, 47, 19, 5, 30];
+    when let best = k_largest(xs, 3);
+    then std::array::len(best) == 3;
+    then best[0] == 47;
+    then best[1] == 47;
+    then best[2] == 30;
+    then is_prefix_of(k_largest(xs, 5), std::collections::sorted_descending(xs));
+    then is_prefix_of(k_largest(xs, 8), std::collections::sorted_descending(xs));
+    then xs[0] == 12;
+}
+
+spec "k_largest on boundary k" {
+    when let xs: Array[Int] = [4, 1, 4, 2];
+    then std::array::len(k_largest(xs, 0)) == 0;
+    then std::array::len(k_largest(xs, 0 - 2)) == 0;
+    then std::array::len(k_largest(xs, 9)) == 4;
+    then is_prefix_of(k_largest(xs, 9), std::collections::sorted_descending(xs));
+    then k_largest(xs, 1)[0] == 4;
+    when let none: Array[Int] = [];
+    then std::array::len(k_largest(none, 3)) == 0;
+}
+
+spec push_down {
+    when var heap: Array[Int] = [9, 4, 7, 1, 3];
+    when push_down(heap, 5, 0);
+    then heap[0] == 9;
+    then heap[1] == 4;
+    then heap[2] == 7;
+    then heap[3] == 1;
+    then heap[4] == 3;
+    when var root: Array[Int] = [2, 4, 7, 1, 3];
+    when push_down(root, 5, 0);
+    then root[0] == 7;
+    then root[2] == 2;
+    when var short: Array[Int] = [2, 4, 7];
+    when push_down(short, 2, 0);
+    then short[0] == 4;
+    then short[2] == 7;
+}
+
+spec is_prefix_of {
+    then is_prefix_of([5, 4], [5, 4, 1]);
+    then is_prefix_of([5, 3], [5, 4, 1]) == false;
+    then is_prefix_of([5, 4, 1, 0], [5, 4, 1]) == false;
+    then is_prefix_of([], []);
+}
+
+spec total {
+    then total([47, 47, 30]) == 124;
+    then total([]) == 0;
+}
+
+/// Exits with the total of the three highest of eight scores:
+/// 50 + 40 + 35, which is 125.
+fn main() -> Int {
+    let scores: Array[Int] = [40, 35, 22, 50, 35, 11, 27, 18];
+    total(k_largest(scores, 3))
+}
