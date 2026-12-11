@@ -1,0 +1,115 @@
+module app;
+
+/// Partitions the closed range `xs[lo..=hi]` around its FIRST element:
+/// `xs[lo]` is swapped to the end, then a Lomuto pass moves every element
+/// `<=` it to the left. Returns the pivot's final index.
+fn partition_first(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let pivot = xs[lo];
+    xs[lo] = xs[hi];
+    xs[hi] = pivot;
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if xs[j] <= pivot {
+            let held = xs[j];
+            xs[j] = xs[i];
+            xs[i] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// Sorts `xs[lo..=hi]` ascending with first-element pivots; does nothing
+/// when `lo >= hi`.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case, which here is
+/// already sorted or reverse-sorted input. Invariant of the partition
+/// scan: `xs[lo..i]` is `<=` the pivot and `xs[i..j]` is greater.
+fn sort_first_pivot(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    if lo < hi {
+        let p = partition_first(xs, lo, hi);
+        sort_first_pivot(xs, lo, p - 1);
+        sort_first_pivot(xs, p + 1, hi);
+    }
+}
+
+/// How many adjacent pairs of `xs` are out of order (`xs[k] > xs[k + 1]`);
+/// 0 exactly when `xs` is ascending.
+fn descents(in xs: Array[Int]) -> Int {
+    var count = 0;
+    var k = 0;
+    while k + 1 < std::array::len(xs) {
+        if xs[k] > xs[k + 1] {
+            count = count + 1;
+        }
+        k = k + 1;
+    }
+    count
+}
+
+spec partition_first {
+    when var xs: Array[Int] = [5, 9, 2, 7, 1, 6];
+    when let p = partition_first(xs, 0, 5);
+    then p == 2;
+    then xs[2] == 5;
+    then xs[0] <= 5;
+    then xs[1] <= 5;
+    then xs[3] > 5;
+    then xs[4] > 5;
+    then xs[5] > 5;
+    when var lone: Array[Int] = [8];
+    then partition_first(lone, 0, 0) == 0;
+}
+
+spec sort_first_pivot {
+    when var xs: Array[Int] = [3, 0, 3, -2, 8, 1, 5];
+    when let want = std::collections::sorted_ascending(xs);
+    when sort_first_pivot(xs, 0, 6);
+    then descents(xs) == 0;
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+}
+
+spec "sort_first_pivot on ordered and degenerate input" {
+    when var up: Array[Int] = [1, 2, 3, 4];
+    when sort_first_pivot(up, 0, 3);
+    then up[0] == 1;
+    then up[3] == 4;
+    when var down: Array[Int] = [4, 3, 2, 1];
+    when sort_first_pivot(down, 0, 3);
+    then down[0] == 1;
+    then down[1] == 2;
+    then down[2] == 3;
+    then down[3] == 4;
+    when var empty: Array[Int] = [];
+    when sort_first_pivot(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var same: Array[Int] = [6, 6, 6];
+    when sort_first_pivot(same, 0, 2);
+    then descents(same) == 0;
+}
+
+spec descents {
+    then descents([1, 2, 3]) == 0;
+    then descents([3, 1, 2, 0]) == 2;
+    then descents([]) == 0;
+    then descents([7, 7]) == 0;
+}
+
+/// Sorts a shuffled 1..=9 and exits with the descents before (4) times
+/// ten plus the descents after (0), so 40.
+fn main() -> Int {
+    var xs: Array[Int] = [7, 3, 9, 1, 5, 8, 2, 6, 4];
+    let before = descents(xs);
+    sort_first_pivot(xs, 0, std::array::len(xs) - 1);
+    10 * before + descents(xs)
+}

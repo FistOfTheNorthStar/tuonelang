@@ -1,0 +1,21 @@
+task = """
+Write a hardened Lomuto quicksort that reports bad input instead of \
+trapping. `valid_range(take n: Int, take lo: Int, take hi: Int) -> Bool` \
+says whether the closed range `lo..=hi` fits an array of length `n`: \
+`0 <= lo`, `hi < n` and `lo <= hi + 1` (so `lo == hi + 1` is a valid \
+empty range), computed without any arithmetic that could overflow. \
+`place_pivot(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int` is \
+the Lomuto partition around `xs[hi]`, returning the pivot's index, and \
+`sort_range(mut xs: Array[Int], take lo: Int, take hi: Int) -> ()` the \
+unchecked recursive sort. `checked_sort(mut xs: Array[Int], take lo: \
+Int, take hi: Int) -> Option[Int]` validates first and returns `None`, \
+leaving `xs` untouched, for an invalid range; otherwise it sorts \
+`xs[lo..=hi]` ascending and returns `Some` of the range's length, which \
+is 0 for an empty range."""
+notes = """
+Integer overflow traps, so `lo <= hi + 1` would itself abort when `hi` \
+is the largest `Int`. `valid_range` therefore rules out `lo < 0` first \
+and then compares `lo - 1 <= hi`, which cannot overflow once `lo` is \
+known to be non-negative."""
+tier = "executable"
+difficulty = 3

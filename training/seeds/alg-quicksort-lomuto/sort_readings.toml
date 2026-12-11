@@ -1,0 +1,16 @@
+task = """
+Order sensor readings stored as `Float`s using Lomuto quicksort, then \
+report their median. `partition_readings(mut xs: Array[Float], take lo: \
+Int, take hi: Int) -> Int` partitions the closed range `xs[lo..=hi]` \
+around `xs[hi]` and returns the pivot's final index. \
+`sort_readings(mut xs: Array[Float], take lo: Int, take hi: Int) -> ()` \
+sorts that range ascending and leaves it alone when `lo >= hi`. \
+`median_reading(take xs: Array[Float]) -> Float` returns the middle \
+reading of an odd count, the mean of the two middle readings of an even \
+count, and 0.0 when there are no readings."""
+notes = """
+`median_reading` takes its array with `take`, so it owns the readings \
+and may rebind them as `var owned = xs` and sort them in place; with \
+`in` it would have had to build a copy first."""
+tier = "executable"
+difficulty = 2

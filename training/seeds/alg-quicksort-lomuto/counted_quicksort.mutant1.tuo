@@ -1,0 +1,136 @@
+module app;
+
+/// Where a partition left its pivot and how many element comparisons it
+/// made on the way.
+struct Split {
+    at: Int,
+    compared: Int,
+}
+
+/// The ascending array `[1, 2, ..., n]`; empty when `n <= 0`.
+fn ascending(take n: Int) -> Array[Int] {
+    var xs: Array[Int] = [];
+    var v = 1;
+    while v <= n {
+        std::array::push(xs, v);
+        v = v + 1;
+    }
+    xs
+}
+
+/// Lomuto partition of `xs[lo..=hi]` around `xs[hi]`, counting each
+/// comparison of an element with the pivot.
+fn partition_counted(mut xs: Array[Int], take lo: Int, take hi: Int) -> Split {
+    let pivot = xs[hi];
+    var i = lo - 1;
+    var j = lo;
+    var compared = 0;
+    while j < hi {
+        compared = compared + 1;
+        if xs[j] <= pivot {
+            i = i + 1;
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i + 1];
+    xs[i + 1] = pivot;
+    Split { at: i + 1, compared: compared }
+}
+
+/// Sorts `xs[lo..=hi]` ascending and returns the number of element
+/// comparisons made; 0 for a range with `lo >= hi`.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case: on sorted input
+/// every partition peels off only its pivot, so the count is exactly
+/// n(n - 1) / 2. Invariant of the partition scan: `xs[lo..=i]` is `<=`
+/// the pivot and `xs[i + 1..j]` is greater.
+fn comparisons(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if lo >= hi {
+        return 0;
+    }
+    let s = partition_counted(xs, lo, hi);
+    s.compared + comparisons(xs, lo, s.at - 1) + comparisons(xs, s.at, hi)
+}
+
+spec ascending {
+    when let xs = ascending(4);
+    then std::array::len(xs) == 4;
+    then xs[0] == 1;
+    then xs[3] == 4;
+    then std::array::len(ascending(0)) == 0;
+    then std::array::len(ascending(-2)) == 0;
+}
+
+spec partition_counted {
+    when var xs: Array[Int] = [8, 3, 6, 1, 4];
+    when let s = partition_counted(xs, 0, 4);
+    then s.at == 2;
+    then s.compared == 4;
+    then xs[0] <= 4;
+    then xs[1] <= 4;
+    then xs[2] == 4;
+    then xs[3] > 4;
+    then xs[4] > 4;
+}
+
+spec "comparisons on sorted input are quadratic" {
+    when var a2 = ascending(2);
+    when let c2 = comparisons(a2, 0, 1);
+    then c2 == 2 * 1 / 2;
+    when var a3 = ascending(3);
+    when let c3 = comparisons(a3, 0, 2);
+    then c3 == 3 * 2 / 2;
+    when var a4 = ascending(4);
+    when let c4 = comparisons(a4, 0, 3);
+    then c4 == 4 * 3 / 2;
+    when var a6 = ascending(6);
+    when let c6 = comparisons(a6, 0, 5);
+    then c6 == 6 * 5 / 2;
+    then a6[0] == 1;
+    then a6[5] == 6;
+    when var a9 = ascending(9);
+    when let c9 = comparisons(a9, 0, 8);
+    then c9 == 9 * 8 / 2;
+}
+
+spec comparisons {
+    when var down: Array[Int] = [3, 2, 1];
+    when let c = comparisons(down, 0, 2);
+    then c == 3;
+    then down[0] == 1;
+    then down[1] == 2;
+    then down[2] == 3;
+    when var mixed: Array[Int] = [2, 7, 1, 8, 5];
+    when let want = std::collections::sorted_ascending(mixed);
+    when let m = comparisons(mixed, 0, 4);
+    then m == 6;
+    then mixed[0] == want[0];
+    then mixed[1] == want[1];
+    then mixed[2] == want[2];
+    then mixed[3] == want[3];
+    then mixed[4] == want[4];
+}
+
+spec "comparisons boundaries" {
+    when var empty: Array[Int] = [];
+    when let e = comparisons(empty, 0, -1);
+    then e == 0;
+    when var one: Array[Int] = [4];
+    when let o = comparisons(one, 0, 0);
+    then o == 0;
+    then one[0] == 4;
+    when var same: Array[Int] = [2, 2, 2, 2];
+    when let s = comparisons(same, 0, 3);
+    then s == 4 * 3 / 2;
+    then same[3] == 2;
+}
+
+/// Sorts the already ascending 1..=20 and exits with the comparison
+/// count, 20 * 19 / 2 = 190.
+fn main() -> Int {
+    var xs = ascending(20);
+    comparisons(xs, 0, 19)
+}

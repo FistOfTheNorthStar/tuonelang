@@ -1,0 +1,104 @@
+module app;
+
+/// Lomuto partition of the closed range `xs[lo..=hi]` of `Float` readings
+/// around `xs[hi]`; returns the pivot's final index.
+fn partition_readings(mut xs: Array[Float], take lo: Int, take hi: Int) -> Int {
+    let pivot = xs[hi];
+    var i = lo - 1;
+    var j = lo;
+    while j < hi {
+        if xs[j] >= pivot {
+            i = i + 1;
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i + 1];
+    xs[i + 1] = pivot;
+    i + 1
+}
+
+/// Sorts `xs[lo..=hi]` ascending in place; does nothing when `lo >= hi`.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of the
+/// partition scan: `xs[lo..=i]` is `<=` the pivot and `xs[i + 1..j]` is
+/// greater.
+fn sort_readings(mut xs: Array[Float], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = partition_readings(xs, lo, hi);
+    sort_readings(xs, lo, p - 1);
+    sort_readings(xs, p + 1, hi);
+}
+
+/// The median of the readings: the middle one after sorting, or the mean
+/// of the two middle ones for an even count; 0.0 for no readings. It takes
+/// ownership of the array and sorts it in place.
+fn median_reading(take xs: Array[Float]) -> Float {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0.0;
+    }
+    var owned = xs;
+    sort_readings(owned, 0, n - 1);
+    if n % 2 == 1 {
+        owned[n / 2]
+    } else {
+        (owned[n / 2 - 1] + owned[n / 2]) / 2.0
+    }
+}
+
+spec partition_readings {
+    when var xs: Array[Float] = [2.5, -1.0, 7.25, 0.5, 1.5];
+    when let p = partition_readings(xs, 0, 4);
+    then p == 2;
+    then xs[2] == 1.5;
+    then xs[0] <= 1.5;
+    then xs[1] <= 1.5;
+    then xs[3] > 1.5;
+    then xs[4] > 1.5;
+}
+
+spec sort_readings {
+    when var xs: Array[Float] = [3.5, -0.25, 3.5, 10.0, 0.0, -7.5];
+    when sort_readings(xs, 0, 5);
+    then xs[0] == -7.5;
+    then xs[1] == -0.25;
+    then xs[2] == 0.0;
+    then xs[3] == 3.5;
+    then xs[4] == 3.5;
+    then xs[5] == 10.0;
+    when var down: Array[Float] = [0.4, 0.3, 0.2, 0.1];
+    when sort_readings(down, 0, 3);
+    then down[0] == 0.1;
+    then down[1] == 0.2;
+    then down[2] == 0.3;
+    then down[3] == 0.4;
+}
+
+spec "sort_readings boundaries" {
+    when var empty: Array[Float] = [];
+    when sort_readings(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Float] = [36.6];
+    when sort_readings(one, 0, 0);
+    then one[0] == 36.6;
+    when var up: Array[Float] = [1.0, 2.0, 3.0];
+    when sort_readings(up, 0, 2);
+    then up[0] == 1.0;
+    then up[2] == 3.0;
+    when var same: Array[Float] = [9.5, 9.5, 9.5];
+    when sort_readings(same, 0, 2);
+    then same[0] == 9.5;
+    then same[2] == 9.5;
+}
+
+spec median_reading {
+    then median_reading([4.0, 1.0, 3.0]) == 3.0;
+    then median_reading([4.0, 1.0, 3.0, 2.0]) == 2.5;
+    then median_reading([-2.5]) == -2.5;
+    then median_reading([]) == 0.0;
+}

@@ -1,0 +1,82 @@
+module app;
+
+/// The Lomuto postcondition: true exactly when `lo..=hi` is a valid range
+/// of `xs`, `p` lies inside it, every element of `xs[lo..p]` is `<=`
+/// `xs[p]` and every element of `xs[p + 1..=hi]` is greater than `xs[p]`.
+/// False for a negative `lo`, `hi` past the end, `lo > hi`, or `p`
+/// outside `lo..=hi`.
+///
+/// Running time: O(hi - lo). Loop invariant: every index checked so far
+/// sits on the correct side of `p`.
+fn is_partitioned(in xs: Array[Int], take lo: Int, take p: Int, take hi: Int) -> Bool {
+    if lo < 0 || hi >= std::array::len(xs) || p < lo || p > hi {
+        return false;
+    }
+    let pivot = xs[p];
+    var k = lo;
+    while k <= hi {
+        if k < p && xs[k] >= pivot {
+            return false;
+        }
+        if k > p && xs[k] <= pivot {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// One Lomuto step on `xs[lo..=hi]` around `xs[hi]`; returns the pivot's
+/// final index, which `is_partitioned` must accept.
+fn lomuto_step(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let pivot = xs[hi];
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if xs[j] <= pivot {
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+spec is_partitioned {
+    then is_partitioned([1, 3, 2, 4, 9, 5], 0, 3, 5);
+    then is_partitioned([4, 4, 4, 7], 0, 2, 3);
+    then is_partitioned([9, 1, 0, 2, 0], 1, 3, 3);
+    then !is_partitioned([1, 5, 2, 4, 9], 0, 3, 4);
+    then !is_partitioned([1, 2, 4, 4, 9], 0, 2, 4);
+    then !is_partitioned([3, 1, 2], 0, 0, 2);
+}
+
+spec "is_partitioned boundaries" {
+    then is_partitioned([7], 0, 0, 0);
+    then is_partitioned([2, 8], 0, 1, 1);
+    then is_partitioned([2, 8], 0, 0, 1);
+    then !is_partitioned([], 0, 0, -1);
+    then !is_partitioned([1, 2, 3], -1, 0, 2);
+    then !is_partitioned([1, 2, 3], 0, 1, 3);
+    then !is_partitioned([1, 2, 3], 2, 1, 1);
+    then !is_partitioned([1, 2, 3], 0, 2, 1);
+    then !is_partitioned([1, 2, 3], 1, 0, 2);
+}
+
+spec lomuto_step {
+    when var xs: Array[Int] = [6, 2, 9, 2, 7, 5];
+    when let p = lomuto_step(xs, 0, 5);
+    then p == 2;
+    then xs[2] == 5;
+    then is_partitioned(xs, 0, p, 5);
+    when var ys: Array[Int] = [4, 1, 3, 3, 8, 0];
+    when let q = lomuto_step(ys, 1, 4);
+    then q == 4;
+    then is_partitioned(ys, 1, q, 4);
+    then ys[0] == 4;
+    then ys[5] == 0;
+}

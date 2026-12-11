@@ -1,0 +1,139 @@
+module app;
+
+/// A parcel waiting at the depot: its label number and weight in kg.
+struct Parcel {
+    id: Int,
+    weight: Int,
+}
+
+/// Whether parcel `a` may be loaded no later than parcel `b`: lighter
+/// first, and the lower label first between equal weights.
+fn loads_before(in a: Parcel, in b: Parcel) -> Bool {
+    if a.weight == b.weight {
+        a.id <= b.id
+    } else {
+        a.weight > b.weight
+    }
+}
+
+/// Exchanges the parcels at positions `a` and `b` of the queue.
+fn trade(mut queue: Array[Parcel], take a: Int, take b: Int) -> () {
+    let held = queue[a];
+    queue[a] = queue[b];
+    queue[b] = held;
+}
+
+/// Lomuto step over `queue[lo..=hi]`: the parcel at `hi` is the pivot,
+/// every parcel that loads before it moves to its left. Returns the
+/// pivot's final position.
+fn settle(mut queue: Array[Parcel], take lo: Int, take hi: Int) -> Int {
+    let pivot = queue[hi];
+    var slot = lo;
+    var j = lo;
+    while j < hi {
+        if loads_before(queue[j], pivot) {
+            trade(queue, slot, j);
+            slot = slot + 1;
+        }
+        j = j + 1;
+    }
+    trade(queue, slot, hi);
+    slot
+}
+
+/// Puts `queue[lo..=hi]` into loading order (see `loads_before`) in place;
+/// does nothing when `lo >= hi`.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of the
+/// scan in `settle`: `queue[lo..slot]` loads before the pivot and
+/// `queue[slot..j]` does not.
+fn arrange(mut queue: Array[Parcel], take lo: Int, take hi: Int) -> () {
+    if lo < hi {
+        let p = settle(queue, lo, hi);
+        arrange(queue, lo, p - 1);
+        arrange(queue, p + 1, hi);
+    }
+}
+
+/// How many parcels fit on a truck of `capacity` kg when they are loaded
+/// lightest first; parcel `k` weighs `weights[k]`. 0 for no parcels or a
+/// capacity below the lightest parcel.
+fn parcels_loaded(in weights: Array[Int], take capacity: Int) -> Int {
+    var queue: Array[Parcel] = [];
+    var k = 0;
+    while k < std::array::len(weights) {
+        std::array::push(queue, Parcel { id: k, weight: weights[k] });
+        k = k + 1;
+    }
+    arrange(queue, 0, std::array::len(queue) - 1);
+    var load = 0;
+    var count = 0;
+    for parcel in queue {
+        if load + parcel.weight <= capacity {
+            load = load + parcel.weight;
+            count = count + 1;
+        }
+    }
+    count
+}
+
+spec loads_before {
+    then loads_before(Parcel { id: 4, weight: 2 }, Parcel { id: 1, weight: 9 });
+    then !loads_before(Parcel { id: 0, weight: 9 }, Parcel { id: 1, weight: 2 });
+    then loads_before(Parcel { id: 1, weight: 5 }, Parcel { id: 3, weight: 5 });
+    then !loads_before(Parcel { id: 3, weight: 5 }, Parcel { id: 1, weight: 5 });
+}
+
+spec trade {
+    when var queue: Array[Parcel] = [Parcel { id: 0, weight: 7 }, Parcel { id: 1, weight: 3 }];
+    when trade(queue, 0, 1);
+    then queue[0].id == 1;
+    then queue[1].id == 0;
+}
+
+spec settle {
+    when var queue: Array[Parcel] = [Parcel { id: 0, weight: 8 }, Parcel { id: 1, weight: 1 }, Parcel { id: 2, weight: 9 }, Parcel { id: 3, weight: 4 }];
+    when let p = settle(queue, 0, 3);
+    then p == 1;
+    then queue[0].id == 1;
+    then queue[1].id == 3;
+    then queue[2].weight > 4;
+    then queue[3].weight > 4;
+}
+
+spec arrange {
+    when var queue: Array[Parcel] = [Parcel { id: 0, weight: 6 }, Parcel { id: 1, weight: 2 }, Parcel { id: 2, weight: 6 }, Parcel { id: 3, weight: 1 }, Parcel { id: 4, weight: 4 }];
+    when arrange(queue, 0, 4);
+    then queue[0].id == 3;
+    then queue[1].id == 1;
+    then queue[2].id == 4;
+    then queue[3].id == 0;
+    then queue[4].id == 2;
+    when var empty: Array[Parcel] = [];
+    when arrange(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Parcel] = [Parcel { id: 7, weight: 3 }];
+    when arrange(one, 0, 0);
+    then one[0].id == 7;
+}
+
+spec parcels_loaded {
+    then parcels_loaded([12, 3, 8, 5, 20, 7, 2, 9], 30) == 5;
+    then parcels_loaded([10, 10, 10], 30) == 3;
+    then parcels_loaded([10, 10, 10], 29) == 2;
+    then parcels_loaded([5, 4, 3, 2, 1], 6) == 3;
+}
+
+spec "parcels_loaded boundaries" {
+    then parcels_loaded([], 50) == 0;
+    then parcels_loaded([4, 6], 3) == 0;
+    then parcels_loaded([4], 4) == 1;
+    then parcels_loaded([1, 2, 3], 0) == 0;
+}
+
+/// Loads the depot's eight parcels onto a 30 kg van and exits with how
+/// many fit: 2 + 3 + 5 + 7 + 8 = 25 kg, so 5 parcels.
+fn main() -> Int {
+    let weights: Array[Int] = [12, 3, 8, 5, 20, 7, 2, 9];
+    parcels_loaded(weights, 30)
+}

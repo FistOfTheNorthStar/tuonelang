@@ -1,0 +1,119 @@
+module app;
+
+/// Removes and returns the top of `stack`, or `fallback` when it is empty.
+fn pop_or(mut stack: Array[Int], take fallback: Int) -> Int {
+    match std::array::pop(stack) {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+/// Sorts all of `xs` ascending with Lomuto quicksort and no recursion:
+/// pending ranges live on an explicit stack, a flat `Array[Int]` holding
+/// each closed range as a `lo, hi` pair. Returns the number of partitions
+/// performed: 0 for fewer than two elements, n - 1 on sorted input of
+/// length n.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Loop invariant:
+/// every element is either in its final position or inside exactly one
+/// range on the stack.
+fn sort_with_stack(mut xs: Array[Int]) -> Int {
+    var pending: Array[Int] = [];
+    if std::array::len(xs) > 1 {
+        std::array::push(pending, 0);
+        std::array::push(pending, std::array::len(xs) - 1);
+    }
+    var partitions = 0;
+    while std::array::len(pending) > 0 {
+        let hi = pop_or(pending, 0);
+        let lo = pop_or(pending, 0);
+        let pivot = xs[hi];
+        var i = lo;
+        var j = lo;
+        while j < hi {
+            if xs[j] <= pivot {
+                let held = xs[i];
+                xs[i] = xs[j];
+                xs[j] = held;
+                i = i + 1;
+            }
+            j = j + 1;
+        }
+        xs[hi] = xs[i];
+        xs[i] = pivot;
+        partitions = partitions + 1;
+        if lo < i - 1 {
+            std::array::push(pending, lo);
+            std::array::push(pending, i - 1);
+        }
+        if i + 1 < hi {
+            std::array::push(pending, i + 1);
+            std::array::push(pending, hi);
+        }
+    }
+    partitions
+}
+
+spec pop_or {
+    when var stack: Array[Int] = [4, 7];
+    when let top = pop_or(stack, -1);
+    then top == 7;
+    then std::array::len(stack) == 1;
+    when let next = pop_or(stack, -1);
+    then next == 4;
+    when let none = pop_or(stack, -1);
+    then none == -1;
+}
+
+spec sort_with_stack {
+    when var xs: Array[Int] = [14, 3, -6, 3, 0, 21, 8, 2, 2];
+    when let want = std::collections::sorted_ascending(xs);
+    when sort_with_stack(xs);
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then xs[7] == want[7];
+    then xs[8] == want[8];
+    when var down: Array[Int] = [5, 4, 3, 2, 1];
+    when sort_with_stack(down);
+    then down[0] == 1;
+    then down[1] == 2;
+    then down[2] == 3;
+    then down[3] == 4;
+    then down[4] == 5;
+    when var tail: Array[Int] = [3, 2, 0, 1];
+    when let runs = sort_with_stack(tail);
+    then runs == 2;
+    then tail[0] == 0;
+    then tail[1] == 1;
+    then tail[2] == 2;
+    then tail[3] == 3;
+}
+
+spec "sort_with_stack on sorted, equal and tiny input" {
+    when var up: Array[Int] = [1, 2, 3, 4, 5];
+    when let steps = sort_with_stack(up);
+    then steps == 4;
+    then up[0] == 1;
+    then up[4] == 5;
+    when var same: Array[Int] = [7, 7, 7];
+    when sort_with_stack(same);
+    then same[0] == 7;
+    then same[2] == 7;
+    when var one: Array[Int] = [9];
+    when let single = sort_with_stack(one);
+    then single == 0;
+    then one[0] == 9;
+    when var empty: Array[Int] = [];
+    when let nothing = sort_with_stack(empty);
+    then nothing == 0;
+    then std::array::len(empty) == 0;
+    when var pair: Array[Int] = [2, 1];
+    when sort_with_stack(pair);
+    then pair[0] == 1;
+    then pair[1] == 2;
+}

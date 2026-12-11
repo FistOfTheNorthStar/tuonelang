@@ -1,0 +1,21 @@
+task = """
+Implement a quicksort that pivots on the first element of each range, \
+reusing the Lomuto scheme. `partition_first(mut xs: Array[Int], take lo: \
+Int, take hi: Int) -> Int` swaps `xs[lo]` to position `hi`, partitions \
+the closed range `xs[lo..=hi]` around it with Lomuto's single scan, and \
+returns the pivot's final index. `sort_first_pivot(mut xs: Array[Int], \
+take lo: Int, take hi: Int) -> ()` sorts that range ascending and does \
+nothing when `lo >= hi` (an empty or one-element range). Also write \
+`descents(in xs: Array[Int]) -> Int`, the number of indices `k` with \
+`xs[k] > xs[k + 1]`, 0 for an empty array. `main` sorts `[7, 3, 9, 1, 5, \
+8, 2, 6, 4]` and exits with 10 times its descents before sorting plus \
+its descents after, 40."""
+notes = """
+The pivot value is read into a `let` before the swap, so after `xs[lo]` \
+and `xs[hi]` trade places the scan compares against a local `Int`, not an \
+array slot the scan itself may move. `descents` takes its array `in`, so \
+`main` can measure the same `var` array before and after lending it `mut` \
+to the sort."""
+run_exit = 40
+tier = "executable"
+difficulty = 3

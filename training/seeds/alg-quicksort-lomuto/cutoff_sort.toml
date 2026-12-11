@@ -1,0 +1,20 @@
+task = """
+Speed up Lomuto quicksort on small ranges by switching to insertion \
+sort below a size threshold. Declare `const CUTOFF: Int = 5;` and write \
+`insertion_sort(mut xs: Array[Int], take lo: Int, take hi: Int) -> ()` \
+for the closed range `xs[lo..=hi]` (nothing to do when `lo >= hi`), \
+`lomuto(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int`, the \
+partition around `xs[hi]` returning the pivot's index, and \
+`hybrid_sort(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int`, \
+which sorts the range ascending, hands every range of fewer than \
+`CUTOFF` elements (an empty one included) to insertion sort, and returns \
+how many ranges it handed over. `main` sorts the numbers 20 down to 1 \
+and exits with 10 times that count plus 1 if the result is 1 to 20 in \
+order, 171."""
+notes = """
+The insertion sort's inner loop tests `k >= lo && xs[k] > item` in that \
+order: `&&` short-circuits, so `xs[k]` is never read at `k = lo - 1`, \
+which would trap on a negative index when `lo` is 0."""
+run_exit = 171
+tier = "executable"
+difficulty = 3

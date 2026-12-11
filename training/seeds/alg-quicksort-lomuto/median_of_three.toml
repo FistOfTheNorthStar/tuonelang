@@ -1,0 +1,21 @@
+task = """
+Make Lomuto quicksort robust against already-ordered input by choosing \
+each pivot as the median of three. `median_index(in xs: Array[Int], take \
+a: Int, take b: Int, take c: Int) -> Int` returns whichever of the three \
+indices holds the median of `xs[a]`, `xs[b]` and `xs[c]`, preferring `b` \
+and then `a` on ties. `partition_median(mut xs: Array[Int], take lo: Int, \
+take hi: Int) -> Int` takes the median of positions `lo`, `lo + (hi - \
+lo) / 2` and `hi`, swaps it into `xs[hi]`, partitions the closed range \
+`xs[lo..=hi]` Lomuto-style and returns the pivot's index. \
+`sort_median(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int` \
+sorts the range ascending and returns the number of partitions it ran, \
+0 when `lo >= hi`. `main` sorts the ascending numbers 1 to 15 and exits \
+with that count, 7."""
+notes = """
+`median_index` only reads, so it takes the array `in` and returns an \
+index rather than a value: the caller, which holds the array `mut`, \
+does the swap itself. Writing the median test as two ordered chains \
+joined by `||` is needed because comparisons do not chain in tuonelang."""
+run_exit = 7
+tier = "executable"
+difficulty = 3

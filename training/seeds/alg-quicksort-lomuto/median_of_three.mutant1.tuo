@@ -1,0 +1,125 @@
+module app;
+
+/// The index among `a`, `b` and `c` whose element is the median of
+/// `xs[a]`, `xs[b]` and `xs[c]`; on ties any index holding the median
+/// value is a correct answer, and this one prefers `b`, then `a`.
+fn median_index(in xs: Array[Int], take a: Int, take b: Int, take c: Int) -> Int {
+    let x = xs[a];
+    let y = xs[b];
+    let z = xs[c];
+    if x <= y && y <= z {
+        b
+    } else if (y <= x && x <= z) || (z <= x && x <= y) {
+        a
+    } else {
+        c
+    }
+}
+
+/// Moves the median of the first, middle and last elements of
+/// `xs[lo..=hi]` into `xs[hi]`, then runs a Lomuto partition around it.
+/// Returns the pivot's final index.
+fn partition_median(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let m = median_index(xs, lo, lo + (hi - lo) / 2, hi);
+    let pivot = xs[m];
+    xs[m] = xs[hi];
+    xs[hi] = pivot;
+    var i = lo - 1;
+    var j = lo;
+    while j < hi {
+        if xs[j] <= pivot {
+            i = i + 1;
+            let held = xs[j];
+            xs[j] = xs[i];
+            xs[i] = held;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i + 1];
+    xs[i + 1] = pivot;
+    i + 1
+}
+
+/// Sorts `xs[lo..=hi]` ascending with median-of-three pivots, recursing on
+/// both sides; ranges with `lo >= hi` are left alone. Returns how many
+/// partitions it ran.
+///
+/// Running time: O(n log n) expected and on sorted or reverse-sorted
+/// input, where the median of three is the true middle; O(n^2) worst case
+/// on crafted input. Invariant of the partition scan: `xs[lo..=i]` is `<=`
+/// the pivot and `xs[i + 1..j]` is greater.
+fn sort_median(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if lo >= hi {
+        return 0;
+    }
+    let p = partition_median(xs, lo, hi);
+    1 + sort_median(xs, lo, p - 1) + sort_median(xs, p + 1, hi)
+}
+
+spec median_index {
+    then median_index([1, 2, 3], 0, 1, 2) == 1;
+    then median_index([3, 2, 1], 0, 1, 2) == 1;
+    then median_index([2, 1, 3], 0, 1, 2) == 0;
+    then median_index([1, 3, 2], 0, 1, 2) == 2;
+    then median_index([9, 0, 5, 0, 7], 0, 2, 4) == 4;
+    then median_index([4, 4, 4], 0, 1, 2) == 1;
+}
+
+spec partition_median {
+    when var xs: Array[Int] = [1, 2, 3, 4, 5, 6, 7];
+    when let p = partition_median(xs, 0, 6);
+    then p == 3;
+    then xs[3] == 4;
+    then xs[0] <= 4;
+    then xs[1] <= 4;
+    then xs[2] <= 4;
+    then xs[4] > 4;
+    then xs[5] > 4;
+    then xs[6] > 4;
+}
+
+spec sort_median {
+    when var xs: Array[Int] = [10, -1, 4, 4, 22, 0, 8, 3];
+    when let want = std::collections::sorted_ascending(xs);
+    when sort_median(xs, 0, 7);
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then xs[7] == want[7];
+    when var up: Array[Int] = [1, 2, 3, 4, 5, 6, 7];
+    when let runs = sort_median(up, 0, 6);
+    then runs == 3;
+    then up[0] == 1;
+    then up[6] == 7;
+}
+
+spec "sort_median boundaries" {
+    when var empty: Array[Int] = [];
+    then sort_median(empty, 0, -1) == 0;
+    when var one: Array[Int] = [5];
+    when let none = sort_median(one, 0, 0);
+    then none == 0;
+    then one[0] == 5;
+    when var down: Array[Int] = [3, 2, 1];
+    when let once = sort_median(down, 0, 2);
+    then once == 1;
+    then down[0] == 1;
+    then down[1] == 2;
+    then down[2] == 3;
+}
+
+/// Sorts the already ascending 1..=15 and exits with the number of
+/// partitions it took: 7, where a last-element pivot would take 14.
+fn main() -> Int {
+    var xs: Array[Int] = [];
+    var k = 1;
+    while k <= 15 {
+        std::array::push(xs, k);
+        k = k + 1;
+    }
+    sort_median(xs, 0, 14)
+}

@@ -1,0 +1,20 @@
+task = """
+Alphabetize words with Lomuto quicksort. Write `word_le(in a: Str, in b: \
+Str) -> Bool`, true when `a` comes at or before `b` in byte-wise \
+lexicographic order (the first differing byte decides; a proper prefix \
+comes first; uppercase letters sort before lowercase ones); \
+`partition_words(mut words: Array[Str], take lo: Int, take hi: Int) -> \
+Int`, which partitions the closed range `words[lo..=hi]` around \
+`words[hi]` and returns the pivot's final index; and `sort_words(mut \
+words: Array[Str], take lo: Int, take hi: Int) -> ()`, which sorts that \
+range and does nothing when `lo >= hi`. `main` sorts `["pear", \
+"melon", "apple", "grape", "lemon"]` and exits with 10 times \
+the length of the first word plus the length of the last, 54."""
+notes = """
+`Str` is a `Copy` view, so string elements are swapped with plain \
+indexed writes exactly like `Int`s; an owned `String` element would need \
+`std::array::set` instead. There are no comparison operators on strings, \
+so the order is spelled out byte by byte with `std::str::byte_at`."""
+run_exit = 54
+tier = "executable"
+difficulty = 3

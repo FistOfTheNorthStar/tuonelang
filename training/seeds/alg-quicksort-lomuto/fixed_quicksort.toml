@@ -1,0 +1,18 @@
+task = """
+Sort a fixed-size, stack-allocated array with Lomuto quicksort. Using \
+`[Int; 8]` rather than a growable array, write `partition8(mut xs: [Int; \
+8], take lo: Int, take hi: Int) -> Int`, which partitions the closed \
+range `xs[lo..=hi]` around `xs[hi]` and returns the pivot's final \
+index; `sort8(mut xs: [Int; 8], take lo: Int, take hi: Int) -> ()`, \
+which sorts that range ascending and leaves it alone when `lo >= hi`; \
+and `weighted(in xs: [Int; 8]) -> Int`, the sum of `(k + 1) * xs[k]` \
+over all eight slots (204 for 1 to 8 in order). `main` sorts `[6, 3, 8, \
+1, 7, 2, 5, 4]` and exits with its weighted sum minus 100, 104."""
+notes = """
+A `[Int; 8]` is a value, so `sort8` must take it `mut` to sort the \
+caller's array; a `take` parameter would sort a copy the caller never \
+sees. Indexed writes work on it as on a growable array, and `for x in \
+xs` walks it in `weighted` without moving it."""
+run_exit = 104
+tier = "executable"
+difficulty = 2

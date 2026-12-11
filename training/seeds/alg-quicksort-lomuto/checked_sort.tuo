@@ -1,0 +1,133 @@
+module app;
+
+/// Whether `lo..=hi` names a range of an array of length `n`: `lo` and
+/// `hi` inside it, or the empty range `lo == hi + 1` with `0 <= lo <= n`.
+/// Written so that no arithmetic can overflow, whatever the inputs.
+fn valid_range(take n: Int, take lo: Int, take hi: Int) -> Bool {
+    if lo < 0 || lo > n || hi >= n {
+        return false;
+    }
+    lo - 1 <= hi
+}
+
+/// Lomuto partition of `xs[lo..=hi]` around `xs[hi]`, for a range already
+/// known to be valid and non-empty; returns the pivot's final index.
+fn place_pivot(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let pivot = xs[hi];
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if xs[j] <= pivot {
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// Unchecked recursive quicksort of the valid range `xs[lo..=hi]`.
+fn sort_range(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    if lo < hi {
+        let p = place_pivot(xs, lo, hi);
+        sort_range(xs, lo, p - 1);
+        sort_range(xs, p + 1, hi);
+    }
+}
+
+/// Sorts `xs[lo..=hi]` ascending and returns `Some` of the number of
+/// elements sorted, or `None` without touching `xs` when the range is
+/// invalid (negative `lo`, `hi` past the end, or `lo > hi + 1`). It never
+/// traps on any `lo` and `hi`.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of the
+/// partition scan: `xs[lo..i]` is `<=` the pivot and `xs[i..j]` is greater.
+fn checked_sort(mut xs: Array[Int], take lo: Int, take hi: Int) -> Option[Int] {
+    if !valid_range(std::array::len(xs), lo, hi) {
+        return None;
+    }
+    sort_range(xs, lo, hi);
+    Some { value: hi - lo + 1 }
+}
+
+spec valid_range {
+    then valid_range(5, 0, 4);
+    then valid_range(5, 2, 2);
+    then valid_range(5, 3, 2);
+    then valid_range(0, 0, -1);
+    then valid_range(5, 5, 4);
+    then !valid_range(5, 4, 2);
+    then !valid_range(5, -1, 3);
+    then !valid_range(5, 0, 5);
+    then !valid_range(5, 6, 5);
+    then !valid_range(3, 9223372036854775807, 0);
+    then !valid_range(3, 1, -9223372036854775807 - 1);
+}
+
+spec place_pivot {
+    when var xs: Array[Int] = [7, 0, 5, 9, 3, 4];
+    when let p = place_pivot(xs, 0, 5);
+    then p == 2;
+    then xs[2] == 4;
+    then xs[0] <= 4;
+    then xs[1] <= 4;
+    then xs[3] > 4;
+    then xs[4] > 4;
+    then xs[5] > 4;
+}
+
+spec sort_range {
+    when var xs: Array[Int] = [6, 6, 1, -8, 2];
+    when sort_range(xs, 0, 4);
+    then xs[0] == -8;
+    then xs[1] == 1;
+    then xs[2] == 2;
+    then xs[3] == 6;
+    then xs[4] == 6;
+}
+
+spec checked_sort {
+    when var xs: Array[Int] = [9, 4, 7, 1, 8, 2];
+    when let want = std::collections::sorted_ascending(xs);
+    when let n = checked_sort(xs, 0, 5);
+    then std::core::unwrap_or(n, -99) == 6;
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    when var down: Array[Int] = [3, 2, 1];
+    when let three = checked_sort(down, 0, 2);
+    then std::core::unwrap_or(three, -99) == 3;
+    then down[0] == 1;
+    then down[2] == 3;
+}
+
+spec "checked_sort boundaries and invalid ranges" {
+    when var xs: Array[Int] = [5, 3, 1];
+    when let bad_lo = checked_sort(xs, -1, 2);
+    then std::core::is_none(bad_lo);
+    when let bad_hi = checked_sort(xs, 0, 3);
+    then std::core::is_none(bad_hi);
+    when let crossed = checked_sort(xs, 2, 0);
+    then std::core::is_none(crossed);
+    then xs[0] == 5;
+    then xs[2] == 1;
+    when let empty = checked_sort(xs, 1, 0);
+    then std::core::unwrap_or(empty, -99) == 0;
+    when let one = checked_sort(xs, 1, 1);
+    then std::core::unwrap_or(one, -99) == 1;
+    then xs[0] == 5;
+    then xs[1] == 3;
+    then xs[2] == 1;
+    when var none: Array[Int] = [];
+    when let nothing = checked_sort(none, 0, -1);
+    then std::core::unwrap_or(nothing, -99) == 0;
+    when let huge = checked_sort(none, 9223372036854775807, 0);
+    then std::core::is_none(huge);
+}

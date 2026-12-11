@@ -1,0 +1,18 @@
+task = """
+Bound the stack of a Lomuto quicksort: after each partition, recurse \
+only into the smaller side and handle the larger side by looping. Write \
+`split(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int`, a Lomuto \
+partition of the closed range `xs[lo..=hi]` around `xs[hi]` that returns \
+the pivot's final index, and `sort_bounded(mut xs: Array[Int], take lo: \
+Int, take hi: Int, take depth: Int) -> Int`, which sorts that range \
+ascending; `depth` is the caller's depth for this call (pass 1 at the \
+top) and the result is the greatest depth any call reached. A range \
+with `lo >= hi` returns `depth` unchanged and touches nothing. Sorting 16 \
+already ascending numbers must not go deeper than 5."""
+notes = """
+A `take` parameter is an immutable binding, so the loop narrows its \
+range through `var a = lo; var b = hi;` copies. Returning the depth \
+makes the stack bound observable: recursing into the larger side still \
+sorts correctly, and only the depth shows the difference."""
+tier = "executable"
+difficulty = 4

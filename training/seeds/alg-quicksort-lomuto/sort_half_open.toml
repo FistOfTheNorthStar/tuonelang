@@ -1,0 +1,19 @@
+task = """
+Write Lomuto quicksort for half-open ranges, where `lo..hi` covers \
+indices `lo` up to but excluding `hi`. Provide `swap_at(mut xs: \
+Array[Int], take a: Int, take b: Int) -> ()`; `partition_half(mut xs: \
+Array[Int], take lo: Int, take hi: Int) -> Int`, which partitions \
+`xs[lo..hi]` around the pivot `xs[hi - 1]` and returns where the pivot \
+ends up; and `sort_half(mut xs: Array[Int], take lo: Int, take hi: Int) \
+-> ()`, which sorts `xs[lo..hi]` ascending and leaves a range with fewer \
+than two elements (including an empty array with `lo == hi == 0`) \
+untouched. `main` sorts `[31, 4, 15, 9, 26, 5, 3]` and exits with ten \
+times the median plus the minimum, 93."""
+notes = """
+With a half-open range the recursive calls are `(lo, s)` and `(s + 1, \
+hi)`: the pivot slot `s` is the exclusive end of the left side, so \
+neither call can include it and no `- 1` can drive an index negative. \
+The whole array is `sort_half(xs, 0, std::array::len(xs))`."""
+run_exit = 93
+tier = "executable"
+difficulty = 3

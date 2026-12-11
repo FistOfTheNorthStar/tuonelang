@@ -1,0 +1,19 @@
+task = """
+Write the checker for the postcondition of a Lomuto partition step. \
+`is_partitioned(in xs: Array[Int], take lo: Int, take p: Int, take hi: \
+Int) -> Bool` is true exactly when every element at an index in `lo..p` \
+is `<=` `xs[p]` and every element at an index in `p + 1..=hi` is \
+strictly greater; elements outside `lo..=hi` are ignored. It returns \
+false, without trapping, when the range is invalid (`lo < 0`, `hi` at or \
+past the end, or `lo > hi`) or `p` is not inside it. Also write \
+`lomuto_step(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int`, \
+one Lomuto partition of `xs[lo..=hi]` around `xs[hi]` that returns the \
+pivot's index, and use the checker in its spec."""
+notes = """
+The checker validates `lo`, `hi` and `p` before it reads `xs[p]`: a \
+negative or out-of-range index traps in tuonelang, so a predicate meant \
+to answer `false` on bad input has to reject it first. It takes the \
+array `in`, so a spec can call it on the same `var` array that \
+`lomuto_step` just borrowed `mut`."""
+tier = "executable"
+difficulty = 2

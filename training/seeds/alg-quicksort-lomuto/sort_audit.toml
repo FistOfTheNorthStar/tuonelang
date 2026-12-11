@@ -1,0 +1,30 @@
+task = """
+Write a complete program that tests a Lomuto quicksort against \
+generated data and reports the outcome as its exit status. Use `const \
+RANGE: Int = 100;` and write: `next_state(take state: Int) -> Int`, the \
+generator step `(state * 1103515245 + 12345) % 2147483648`; \
+`random_values(take n: Int, take seed: Int) -> Array[Int]`, `n` values \
+`(state / 65536) % RANGE` from successive states after `seed` (empty for \
+`n <= 0`); `lomuto_pass(mut xs: Array[Int], take lo: Int, take hi: Int) \
+-> Int` and `sort_in_place(mut xs: Array[Int], take lo: Int, take hi: \
+Int) -> ()`, the partition around `xs[hi]` and the recursive sort of the \
+closed range (nothing to do when `lo >= hi`); `is_ascending(in xs: \
+Array[Int]) -> Bool`; `same_values(in a: Array[Int], in b: Array[Int]) \
+-> Bool`, a multiset comparison through a `RANGE`-slot tally that is \
+false for unequal lengths or any value outside `0..RANGE`; and \
+`audit(take n: Int, take seed: Int) -> Int`, which sorts `n` generated \
+values and returns 0 if the result is ascending and a permutation of the \
+input, 1 if it is not ascending, 2 if values were lost or invented, and \
+-1 for negative `n`. `main` audits sizes 0, 1, 2, 10, 100 and 1000 with \
+seed 1000 plus the size's position and exits 42 if all pass, otherwise \
+100 plus the position of the first failure."""
+notes = """
+The audit needs the input twice, once to sort and once to compare \
+against, and a growable array cannot be copied by assignment without \
+moving it. Because the generator is deterministic, `audit` simply builds \
+the same array twice from the same seed. The generator's state stays \
+below 2^31, so `state * 1103515245` stays below 2^61 and the \
+multiplication never trips the overflow trap."""
+run_exit = 42
+tier = "executable"
+difficulty = 5
