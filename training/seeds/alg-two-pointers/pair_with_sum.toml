@@ -1,0 +1,21 @@
+task = """
+Find two entries of a sorted array that add up to a target with the \
+two-pointer technique. Write `pair_with_sum(in sorted: Array[Int], take \
+target: Int) -> Option[Int]`: start one index at each end of the \
+ascending array, move the left one right when the pair is too small and \
+the right one left when it is too large, and return `Some` with the left \
+index of the first pair that hits `target`. The two positions must \
+differ, so an empty or one-element array, or one with no such pair, \
+returns `None`. Also write the quadratic check `has_pair_brute(in \
+values: Array[Int], take target: Int) -> Bool` that tries every pair. \
+`main` exits with the left index of the pair summing to 22 in [1, 2, 4, \
+7, 11, 15], which is 3."""
+notes = """
+`std::array::len` of an empty array is 0, so `right` starts at -1 and \
+the `left < right` test fails before any index is read; no separate \
+empty-array guard is needed, and an `Int` cursor indexes the array \
+directly without a cast."""
+run_exit = 3
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

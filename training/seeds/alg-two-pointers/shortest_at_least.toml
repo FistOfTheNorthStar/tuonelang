@@ -1,0 +1,18 @@
+task = """
+Find the minimum-length contiguous subarray whose sum reaches a \
+threshold, with a sliding window over positive integers. Write \
+`shortest_at_least(in values: Array[Int], take k: Int) -> Int`: extend \
+the window on the right, and while its sum is at least `k`, record its \
+length and drop the leftmost entry. Return 0 if the array is empty or no \
+window reaches `k`, and -1 if `k` is not positive or some entry is not \
+positive. Write `shortest_brute(in values: Array[Int], take k: Int) -> \
+Int`, the nested-loop answer the specs compare against. `main` exits \
+with the answer for [2, 3, 1, 2, 4, 3] and `k` = 7, which is 2."""
+notes = """
+The answer 0 doubles as "no window yet", so the update tests \
+`best == 0 || right - left < best` instead of starting from a large \
+sentinel; the language brief lists no largest-`Int` constant to start \
+from, and an `Option[Int]` would cost a `match` on every shrink."""
+run_exit = 2
+tier = "executable"
+difficulty = 3

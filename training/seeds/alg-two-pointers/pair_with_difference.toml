@@ -1,0 +1,22 @@
+task = """
+Harden a two-pointer search so that no input can make it trap. In an \
+ascending array, find two positions `i < j` whose values differ by \
+exactly `gap`, moving a trailing and a leading index in the same \
+direction. Write `pair_with_difference(in sorted: Array[Int], take gap: \
+Int) -> Result[Int, Str]`, returning `Ok` with `i`, or an `Err` whose \
+text is \"negative gap\" for `gap < 0`, \"not sorted\" for an array that \
+ever decreases, \"overflow\" when a difference does not fit in an `Int` \
+(take it with `std::int::checked_sub`), or \"no pair\" when nothing \
+matches, including for empty and one-element arrays. Write `reason(in r: \
+Result[Int, Str]) -> Str`, the error text or \"\" for `Ok`. `main` exits \
+with the answer for [1, 3, 6, 10, 15, 21] and a gap of 11, which is 3."""
+notes = """
+`std::int::checked_sub` answers `None` exactly where `-` would trap, so \
+the extreme pair [-9223372036854775807, 9223372036854775807] becomes the \
+error \"overflow\" instead of aborting the program; the same-direction \
+scan must also step the leading index whenever the two meet, or a gap of \
+0 would pair an entry with itself."""
+run_exit = 3
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

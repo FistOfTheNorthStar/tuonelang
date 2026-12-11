@@ -1,0 +1,89 @@
+module app;
+
+/// The largest sum of `width` consecutive entries of `values`, by a
+/// fixed-size window that adds the entry entering on the right and
+/// subtracts the one leaving on the left. `None` when `width` is below 1
+/// or larger than the array, so an empty array always gives `None`. The
+/// first window costs `width` additions and each later one two more, so
+/// the time is O(n). Loop invariant: at the top of the sliding loop `sum`
+/// is the sum of `values[i - width..i]`, exactly `width` entries, and
+/// `best` is the largest such sum seen so far.
+fn max_window_sum(in values: Array[Int], take width: Int) -> Option[Int] {
+    let n = std::array::len(values);
+    if width < 1 || width > n {
+        return None;
+    }
+    var sum = 0;
+    var i = 0;
+    while i < width {
+        sum = sum + values[i];
+        i = i + 1;
+    }
+    var best = sum;
+    while i < n {
+        sum = sum + values[i] - values[i - width + 1];
+        best = std::core::max(best, sum);
+        i = i + 1;
+    }
+    Some { value: best }
+}
+
+/// The same largest window sum found by adding up every window of the
+/// given width separately: the O(n * width) oracle, -1 when no window of
+/// that width fits.
+fn window_brute(in values: Array[Int], take width: Int) -> Int {
+    let n = std::array::len(values);
+    if width < 1 || width > n {
+        return -1;
+    }
+    var best = 0;
+    var start = 0;
+    while start + width <= n {
+        var total = 0;
+        var k = start;
+        while k < start + width {
+            total = total + values[k];
+            k = k + 1;
+        }
+        if start == 0 || total > best {
+            best = total;
+        }
+        start = start + 1;
+    }
+    best
+}
+
+spec max_window_sum {
+    then std::core::unwrap_or(max_window_sum([2, 1, 5, 1, 3, 2], 3), -1) == 9;
+    then std::core::unwrap_or(max_window_sum([2, 3, 4, 1, 5], 2), -1) == 7;
+    then std::core::unwrap_or(max_window_sum([1, 9, -9, 1, 9], 2), -1) == 10;
+    then std::core::unwrap_or(max_window_sum([-4, -2, -7, -1], 2), -100) == -6;
+    then std::core::unwrap_or(max_window_sum([3, 3, 3, 3], 3), -1) == 9;
+}
+
+spec "max_window_sum at the size limits" {
+    then std::core::is_none(max_window_sum([], 1));
+    then std::core::is_none(max_window_sum([1, 2], 0));
+    then std::core::is_none(max_window_sum([1, 2], 3));
+    then std::core::unwrap_or(max_window_sum([1, 2], 2), -1) == 3;
+    then std::core::unwrap_or(max_window_sum([4, 8, 1], 1), -1) == 8;
+}
+
+spec "max_window_sum agrees with the brute force" {
+    then std::core::unwrap_or(max_window_sum([5, -1, 4, 0, 6, -3, 2], 3), -1) == window_brute([5, -1, 4, 0, 6, -3, 2], 3);
+    then std::core::unwrap_or(max_window_sum([5, -1, 4, 0, 6, -3, 2], 4), -1) == window_brute([5, -1, 4, 0, 6, -3, 2], 4);
+    then std::core::unwrap_or(max_window_sum([0, 0, 7, 0, 0], 2), -1) == window_brute([0, 0, 7, 0, 0], 2);
+    then std::core::unwrap_or(max_window_sum([1, 2, 3, 4, 5, 6], 5), -1) == window_brute([1, 2, 3, 4, 5, 6], 5);
+}
+
+spec window_brute {
+    then window_brute([1, 4, 2], 2) == 6;
+    then window_brute([1, 4, 2], 4) == -1;
+    then window_brute([-3, -5], 1) == -3;
+}
+
+/// Exits with the largest sum of three neighbours in
+/// [2, 1, 5, 1, 3, 2], which is 9 (5 + 1 + 3).
+fn main() -> Int {
+    std::core::unwrap_or(max_window_sum([2, 1, 5, 1, 3, 2], 3), 0)
+}

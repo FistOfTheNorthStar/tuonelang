@@ -1,0 +1,135 @@
+module app;
+
+/// What one counting run reports: the number of windows found, how many
+/// times the right edge advanced, and how many times the left edge did.
+struct Tally {
+    windows: Int,
+    grows: Int,
+    shrinks: Int,
+}
+
+/// Counts the contiguous windows of the non-negative `values` whose sum
+/// is at most `k`, with the sliding window instrumented: every advance of
+/// the right edge is a grow and every advance of the left edge a shrink.
+/// Each right edge `right` contributes the `right - left + 1` qualifying
+/// windows that end there. An empty array gives all three counts 0, and
+/// a negative `k` or entry gives all three -1. Each edge moves at most n
+/// times, so the time is O(n). Loop invariant: after the shrink, the sum
+/// of `values[left..=right]` is at most `k`, or `left == right + 1` and
+/// the window is empty, and `windows` counts the qualifying windows that
+/// end at or before `right`.
+fn window_tally(in values: Array[Int], take k: Int) -> Tally {
+    let refused = Tally { windows: -1, grows: -1, shrinks: -1 };
+    if k < 0 {
+        return refused;
+    }
+    let n = std::array::len(values);
+    var windows = 0;
+    var grows = 0;
+    var shrinks = 0;
+    var sum = 0;
+    var left = 0;
+    var right = 0;
+    while right < n {
+        if values[right] < 0 {
+            return refused;
+        }
+        sum = sum + values[right];
+        grows = grows + 1;
+        while sum > k {
+            sum = sum - values[left];
+            left = left + 1;
+            shrinks = shrinks + 1;
+        }
+        windows = windows + right - left + 1;
+        right = right + 1;
+    }
+    Tally { windows, grows, shrinks }
+}
+
+/// Whether a tally for an input of length `n` respects the bounds of the
+/// sliding window: exactly `n` grows, at most `n` shrinks, and at most
+/// n(n + 1)/2 windows, the number of non-empty ranges.
+fn within_bounds(in t: Tally, take n: Int) -> Bool {
+    t.grows == n && t.shrinks >= 0 && t.shrinks <= n && t.windows >= 0 && t.windows <= n * (n + 1) / 2
+}
+
+/// The number of windows with sum at most `k`, found by summing every
+/// range: the quadratic oracle.
+fn windows_brute(in values: Array[Int], take k: Int) -> Int {
+    let n = std::array::len(values);
+    var count = 0;
+    var start = 0;
+    while start < n {
+        var total = 0;
+        var end = start;
+        while end < n {
+            total = total + values[end];
+            if total <= k {
+                count = count + 1;
+            }
+            end = end + 1;
+        }
+        start = start + 1;
+    }
+    count
+}
+
+spec window_tally {
+    when let a = window_tally([1, 2, 3], 3);
+    when let b = window_tally([2, 2, 2, 2], 5);
+    when let c = window_tally([4, 1, 1, 4], 2);
+    then a.windows == 4;
+    then a.grows == 3;
+    then a.shrinks == 2;
+    then within_bounds(a, 3);
+    then b.windows == 7;
+    then b.shrinks == 2;
+    then within_bounds(b, 4);
+    then c.windows == 3;
+    then within_bounds(c, 4);
+}
+
+spec "window_tally on empty, hopeless and invalid input" {
+    when let none = window_tally([], 4);
+    when let hopeless = window_tally([5, 6, 7], 4);
+    when let negative = window_tally([1, -2], 4);
+    then none.windows == 0;
+    then none.grows == 0;
+    then within_bounds(none, 0);
+    then hopeless.windows == 0;
+    then hopeless.shrinks == 3;
+    then within_bounds(hopeless, 3);
+    then negative.windows == -1;
+    then window_tally([1], -1).grows == -1;
+}
+
+spec "window_tally agrees with the brute force" {
+    then window_tally([3, 1, 0, 2, 5, 1], 4).windows == windows_brute([3, 1, 0, 2, 5, 1], 4);
+    then window_tally([0, 0, 0], 0).windows == windows_brute([0, 0, 0], 0);
+    then window_tally([6, 1, 6, 1, 1], 7).windows == windows_brute([6, 1, 6, 1, 1], 7);
+}
+
+spec within_bounds {
+    then within_bounds(Tally { windows: 6, grows: 3, shrinks: 3 }, 3);
+    then !within_bounds(Tally { windows: 7, grows: 3, shrinks: 0 }, 3);
+    then !within_bounds(Tally { windows: 1, grows: 2, shrinks: 0 }, 3);
+    then !within_bounds(Tally { windows: 1, grows: 3, shrinks: 4 }, 3);
+}
+
+spec windows_brute {
+    then windows_brute([1, 1], 2) == 3;
+    then windows_brute([9], 2) == 0;
+}
+
+/// Counts the windows of [3, 1, 0, 2, 5, 1] with sum at most 4 and exits
+/// with that count, 10, or with 0 if a bound is broken.
+fn main() -> Int {
+    let input: Array[Int] = [3, 1, 0, 2, 5, 1];
+    let t = window_tally(input, 4);
+    if within_bounds(t, std::array::len(input)) {
+        t.windows
+    } else {
+        0
+    }
+}

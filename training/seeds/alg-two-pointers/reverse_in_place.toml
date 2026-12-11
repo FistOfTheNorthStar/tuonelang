@@ -1,0 +1,15 @@
+task = """
+Reverse an integer array in place by swapping from both ends toward the \
+middle. Write `reverse_in_place(mut values: Array[Int]) -> Int`, which \
+reverses the caller's array without allocating another one and returns \
+how many swaps it made, half the length rounded down. An empty or \
+one-element array is unchanged and returns 0. The specs check the result \
+against `std::collections::reversed`, which may serve only as that \
+oracle."""
+notes = """
+`Int` elements are `Copy`, so the swap is a read into a `let` and two \
+indexed writes on the `mut` parameter; no `std::array::set` is needed, \
+which the cheat sheet reserves for elements that own memory, such as \
+`String`."""
+tier = "executable"
+difficulty = 1

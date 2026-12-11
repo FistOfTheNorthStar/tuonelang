@@ -1,0 +1,22 @@
+task = """
+Merge two ascending integer arrays into one ascending array, the merge \
+step of merge sort, walking one index through each input. Write \
+`merge_sorted(in left: Array[Int], in right: Array[Int]) -> Array[Int]`; \
+it keeps every value of both inputs, duplicates included, and puts a \
+value from `left` ahead of an equal one from `right`. If one input is \
+empty the result is a copy of the other, and two empty inputs give an \
+empty array. Write `same_values(in xs: Array[Int], in ys: Array[Int]) -> \
+Bool` for element-by-element equality, so the specs can compare a merge \
+against `std::collections::sorted_ascending` of the concatenated inputs. \
+`main` exits with element 5 of the merge of [1, 4, 9] and [2, 4, 7, 10], \
+which is 9."""
+notes = """
+The result is a new growable `Array[Int]` built with `std::array::push`, \
+returned by value to the caller, while both inputs are only borrowed \
+`in`. Specs compare scalars, so an array result is checked through its \
+length and its elements, or through a `Bool` helper such as \
+`same_values`."""
+run_exit = 9
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["collections"]

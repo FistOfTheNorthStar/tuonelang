@@ -1,0 +1,26 @@
+task = """
+Build a complete program around a two-pointer pair count. It generates \
+its own data, sorts it, counts with two pointers, checks the count \
+against a brute force, and reports through its exit status. Write \
+`lcg_values(take seed: Int, take count: Int) -> Array[Int]`: `count` \
+values `x % 100` from x' = (1103515245 x + 12345) mod 2^31, starting \
+from `std::math::modulo(seed, 2^31)`, and empty for `count` below 1. \
+Write `insertion_sort(mut xs: Array[Int])`, then `count_pairs_at_most(in \
+sorted: Array[Int], take target: Int) -> Int`, the number of position \
+pairs `i < j` of an ascending array with sum at most `target` (0 for \
+fewer than two entries), adding `right - left` pairs at once whenever \
+the two ends fit. Also write `count_pairs_brute(in xs: Array[Int], take \
+target: Int) -> Int` and `census_byte(take pairs: Int) -> Int`, the \
+count modulo 251. `main` counts 40 values from seed 42 against 100 and \
+exits with `census_byte` of the count, 235 (the count is 486), or 255 \
+if the two counts differ."""
+notes = """
+Every intermediate fits in an `Int` by design: x stays below 2^31 and \
+the multiplier below 2^31, so the product stays under 2^62 and the LCG \
+never reaches the overflow trap that plain `*` would raise. The exit \
+byte uses modulo 251 so that a real count can never collide with the \
+255 that reports a disagreement."""
+run_exit = 235
+tier = "executable"
+difficulty = 5
+stdlib_deps = ["math"]

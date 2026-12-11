@@ -1,0 +1,18 @@
+task = """
+Two sensors each log `Float` readings in ascending order. Find how close \
+the two logs ever come with a two-pointer sweep across both arrays: at \
+each step compare the current pair, then advance the index whose reading \
+is smaller. Write `closest_gap(in a: Array[Float], in b: Array[Float]) \
+-> Float`, the minimum of `|a[i] - b[j]|` over all pairs, or -1.0 when \
+either log is empty. Write `gap_brute(in a: Array[Float], in b: \
+Array[Float]) -> Float`, which measures every pair, and `near(take x: \
+Float, take y: Float) -> Bool`, true when two floats differ by less than \
+0.000001, which the specs use instead of comparing floats exactly."""
+notes = """
+`Float` arithmetic has its own library functions, `std::math::fabs` and \
+`std::math::fmin`, since `std::core::abs` and `std::core::min` take \
+`Int`; and because 0.1 + 0.2 is not exactly 0.3 in binary, every spec \
+goes through the `near` tolerance check rather than `==`."""
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["math"]
