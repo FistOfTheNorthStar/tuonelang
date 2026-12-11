@@ -1,0 +1,336 @@
+/// Heap words pack a value with the run it came from, so runs number
+/// below this.
+const RUN_SLOTS: Int = 64;
+
+/// The next state of the linear congruential generator, modulo 2^31.
+fn lcg_next(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// `n` pseudo-random values in `0..1000` from the generator seeded with
+/// `seed`.
+fn make_input(take n: Int, take seed: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var state = seed;
+    var i = 0;
+    while i < n {
+        state = lcg_next(state);
+        std::array::push(out, (state / 65536) % 1000);
+        i = i + 1;
+    }
+    out
+}
+
+/// Restores max-heap order below `root` in the heap stored at
+/// `xs[lo..lo + size]`, whose slot `k` is `xs[lo + k]`.
+fn sift_range(mut xs: Array[Int], take lo: Int, take root: Int, take size: Int) -> () {
+    var k = root;
+    loop {
+        let c = 2 * k + 1;
+        if c >= size {
+            break;
+        }
+        var big = c;
+        if c + 1 < size && xs[lo + c + 1] > xs[lo + c] {
+            big = c + 1;
+        }
+        if xs[lo + k] >= xs[lo + big] {
+            break;
+        }
+        let t = xs[lo + k];
+        xs[lo + k] = xs[lo + big];
+        xs[lo + big] = t;
+        k = big;
+    }
+}
+
+/// Sorts `xs[lo..hi]` ascending in place by heapsort: heapify the range,
+/// then move the root to the end of the shrinking heap.
+fn heap_sort_range(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    let n = hi - lo;
+    var i = n / 2 - 1;
+    while i >= 0 {
+        sift_range(xs, lo, i, n);
+        i = i - 1;
+    }
+    var size = n;
+    while size > 1 {
+        size = size - 1;
+        let t = xs[lo];
+        xs[lo] = xs[lo + size];
+        xs[lo + size] = t;
+        sift_range(xs, lo, 0, size);
+    }
+}
+
+/// Whether no word in the min-heap `heap` is smaller than its parent.
+fn words_ordered(in heap: Array[Int]) -> Bool {
+    var i = std::array::len(heap) - 1;
+    while i > 0 {
+        if heap[i] < heap[(i - 1) / 2] {
+            return false;
+        }
+        i = i - 1;
+    }
+    true
+}
+
+/// Adds a word to the min-heap `heap`.
+fn push_word(mut heap: Array[Int], take word: Int) -> () {
+    std::array::push(heap, word);
+    var i = std::array::len(heap) - 1;
+    while 2 * i + 1 < std::array::len(heap) && heap[2 * i + 1] < word {
+        heap[i] = heap[2 * i + 1];
+        i = 2 * i + 1;
+    }
+    heap[i] = word;
+}
+
+/// Removes and returns the smallest word, or `None` from an empty heap.
+fn pop_word(mut heap: Array[Int]) -> Option[Int] {
+    let n = std::array::len(heap);
+    if n == 0 {
+        return None;
+    }
+    let least = heap[0];
+    let last = heap[n - 1];
+    let shrunk = std::array::pop(heap);
+    let m = n - 1;
+    if m == 0 {
+        return Some { value: least };
+    }
+    var i = 0;
+    while 2 * i + 1 < m {
+        var c = 2 * i + 1;
+        if c + 1 < m && heap[c + 1] < heap[c] {
+            c = c + 1;
+        }
+        if heap[c] >= last {
+            break;
+        }
+        heap[i] = heap[c];
+        i = c;
+    }
+    heap[i] = last;
+    Some { value: least }
+}
+
+/// Merges the sorted runs of `xs` that begin at `starts` (ascending, the
+/// last run ending at the end of `xs`) into one ascending array, through a
+/// min-heap holding the front of each run. Values must be non-negative.
+/// Time O(n log k) for k runs. Loop invariant: `out` is the smallest
+/// `len(out)` values in order, and the heap holds the next unmerged value
+/// of every run that has one.
+fn merge_runs(in xs: Array[Int], in starts: Array[Int]) -> Array[Int] {
+    let k = std::array::len(starts);
+    var ends = std::array::filled(k, std::array::len(xs));
+    var r = 0;
+    while r + 1 < k {
+        ends[r] = starts[r + 1];
+        r = r + 1;
+    }
+    var next = std::collections::concat(starts, []);
+    var heap: Array[Int] = [];
+    r = 0;
+    while r < k {
+        if next[r] < ends[r] {
+            push_word(heap, xs[next[r]] * RUN_SLOTS + r);
+        }
+        r = r + 1;
+    }
+    var out: Array[Int] = [];
+    loop {
+        let word = match pop_word(heap) {
+            Some { value } => value,
+            None => break,
+        };
+        let run = word % RUN_SLOTS;
+        std::array::push(out, word / RUN_SLOTS);
+        next[run] = next[run] + 1;
+        if next[run] < ends[run] {
+            push_word(heap, xs[next[run]] * RUN_SLOTS + run);
+        }
+    }
+    out
+}
+
+/// Whether `xs` never decreases.
+fn non_decreasing(in xs: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i] < xs[i - 1] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Generates `n` values from `seed`, splits them into `runs` runs of
+/// near-equal length, heapsorts each run, merges the runs through a
+/// min-heap, and checks that the result is ascending with the same length
+/// and sum as the input. Returns the median (the value at `n / 2`), or -1
+/// when `n` is below 1, `runs` is outside `1..=min(n, 63)`, or a check
+/// fails.
+fn pipeline(take n: Int, take runs: Int, take seed: Int) -> Int {
+    if n < 1 || runs < 1 || runs > n || runs >= RUN_SLOTS {
+        return -1;
+    }
+    var xs = make_input(n, seed);
+    let total = std::collections::sum(xs);
+    var starts: Array[Int] = [];
+    var r = 0;
+    while r < runs {
+        std::array::push(starts, r * n / runs);
+        r = r + 1;
+    }
+    r = 0;
+    while r < runs {
+        let hi = if r + 1 < runs {
+            starts[r + 1]
+        } else {
+            n
+        };
+        heap_sort_range(xs, starts[r], hi);
+        r = r + 1;
+    }
+    let merged = merge_runs(xs, starts);
+    if std::array::len(merged) != n || std::collections::sum(merged) != total || !non_decreasing(merged) {
+        return -1;
+    }
+    merged[n / 2]
+}
+
+spec pipeline {
+    then pipeline(40, 5, 7) == 531;
+    then pipeline(40, 5, 7) == std::collections::sorted_ascending(make_input(40, 7))[20];
+    then pipeline(40, 1, 7) == pipeline(40, 5, 7);
+    then pipeline(40, 40, 7) == pipeline(40, 5, 7);
+    then pipeline(25, 4, 99) == 529;
+    then pipeline(25, 4, 99) == std::collections::sorted_ascending(make_input(25, 99))[12];
+}
+
+spec "pipeline boundary cases" {
+    then pipeline(1, 1, 3) == make_input(1, 3)[0];
+    then pipeline(2, 2, 3) == std::core::unwrap_or(std::collections::max_of(make_input(2, 3)), -1);
+    then pipeline(0, 1, 3) == -1;
+    then pipeline(5, 0, 3) == -1;
+    then pipeline(5, 6, 3) == -1;
+    then pipeline(100, 64, 3) == -1;
+}
+
+spec "the merge heap pops words in order through a mixed sequence" {
+    when var heap: Array[Int] = [];
+    when push_word(heap, 50);
+    then words_ordered(heap);
+    when push_word(heap, 20);
+    then words_ordered(heap);
+    when push_word(heap, 40);
+    then words_ordered(heap);
+    when let a = pop_word(heap);
+    then words_ordered(heap);
+    when push_word(heap, 10);
+    then words_ordered(heap);
+    when push_word(heap, 30);
+    then words_ordered(heap);
+    when let b = pop_word(heap);
+    then words_ordered(heap);
+    when let c = pop_word(heap);
+    then words_ordered(heap);
+    when let d = pop_word(heap);
+    then words_ordered(heap);
+    when let e = pop_word(heap);
+    when let f = pop_word(heap);
+    then std::core::unwrap_or(a, 0) == 20;
+    then std::core::unwrap_or(b, 0) == 10;
+    then std::core::unwrap_or(c, 0) == 30;
+    then std::core::unwrap_or(d, 0) == 40;
+    then std::core::unwrap_or(e, 0) == 50;
+    then std::core::is_none(f);
+}
+
+spec merge_runs {
+    when let merged = merge_runs([2, 9, 1, 5, 7, 3, 4], [0, 2, 5]);
+    then std::array::len(merged) == 7;
+    then merged[0] == 1;
+    then merged[3] == 4;
+    then merged[6] == 9;
+    then non_decreasing(merged);
+    then std::array::len(merge_runs([], [0])) == 0;
+}
+
+spec heap_sort_range {
+    when var xs: Array[Int] = [9, 4, 8, 1, 7, 3, 0];
+    when heap_sort_range(xs, 1, 6);
+    then xs[0] == 9;
+    then xs[1] == 1;
+    then xs[2] == 3;
+    then xs[5] == 8;
+    then xs[6] == 0;
+}
+
+spec sift_range {
+    when var xs: Array[Int] = [0, 2, 9, 5];
+    when sift_range(xs, 1, 0, 3);
+    then xs[1] == 9;
+    then xs[2] == 2;
+    then xs[0] == 0;
+}
+
+spec push_word {
+    when var heap: Array[Int] = [];
+    when push_word(heap, 6);
+    when push_word(heap, 2);
+    then heap[0] == 2;
+    then heap[1] == 6;
+}
+
+spec pop_word {
+    when var heap: Array[Int] = [];
+    when let none = pop_word(heap);
+    then std::core::is_none(none);
+    when push_word(heap, 4);
+    when let one = pop_word(heap);
+    then std::core::unwrap_or(one, 0) == 4;
+    then std::array::len(heap) == 0;
+}
+
+spec make_input {
+    when let xs = make_input(5, 7);
+    then std::array::len(xs) == 5;
+    then xs[0] == 564;
+    then xs[4] == 531;
+    then std::core::unwrap_or(std::collections::max_of(xs), 1000) < 1000;
+    then std::core::unwrap_or(std::collections::min_of(xs), -1) >= 0;
+    then std::array::len(make_input(0, 7)) == 0;
+    then make_input(3, 7)[2] == xs[2];
+}
+
+spec lcg_next {
+    then lcg_next(0) == 12345;
+    then lcg_next(1) == 1103527590;
+}
+
+spec words_ordered {
+    then words_ordered([1, 4, 2, 9]);
+    then words_ordered([]);
+    then words_ordered([3, 1]) == false;
+    then words_ordered([1, 4, 2, 3]) == false;
+}
+
+spec non_decreasing {
+    then non_decreasing([1, 1, 2]);
+    then non_decreasing([]);
+    then non_decreasing([2, 1]) == false;
+}
+
+/// Sorts and merges 60 values generated from seed 2026 in six runs and
+/// exits with their median mod 251: 468 mod 251 = 217, or 255 when a check
+/// fails.
+fn main() -> Int {
+    let median = pipeline(60, 6, 2026);
+    if median < 0 {
+        return 255;
+    }
+    median % 251
+}

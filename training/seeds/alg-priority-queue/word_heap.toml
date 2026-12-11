@@ -1,0 +1,20 @@
+task = """
+Keep words in a min-priority queue that releases them in byte order, as \
+a binary heap in an `Array[Str]`. Compare words yourself with \
+`str_before(in a: Str, in b: Str) -> Bool`, true when `a` sorts strictly \
+before `b` byte by byte with a proper prefix first (so "Zed" before \
+"zed" and "app" before "apple"). Write \
+`add_word(mut words: Array[Str], take word: Str) -> ()`, \
+`first_word_out(mut words: Array[Str]) -> Option[Str]` (`None` when the \
+heap is empty), \
+`text_or(in o: Option[Str], in fallback: Str) -> Str` and the checker \
+`words_in_order(in words: Array[Str]) -> Bool`. `main` files six names \
+and exits with the first byte of the first one out, 97 for "ada"."""
+notes = """
+`Str` is a borrowed view and `Copy`, so a heap of words is an \
+`Array[Str]` written with plain `words[i] = words[c]`; an owned `String` \
+element would instead need `std::array::set` and a deep copy on every \
+move."""
+run_exit = 97
+tier = "executable"
+difficulty = 3

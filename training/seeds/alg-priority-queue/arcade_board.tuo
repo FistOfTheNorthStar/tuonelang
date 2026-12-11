@@ -1,0 +1,203 @@
+/// Whether every score on the board is at least the score it hangs from,
+/// so the lowest score on the board is always in slot 0.
+fn board_sound(in board: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(board) {
+        if board[i] < board[(i - 1) / 2] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The lowest score still on the board, the one a new score must beat, or
+/// `None` while the board is empty.
+fn cutoff(in board: Array[Int]) -> Option[Int] {
+    if std::array::len(board) == 0 {
+        return None;
+    }
+    Some { value: board[0] }
+}
+
+/// Moves the score in slot `i` towards slot 0 past every higher score.
+fn climb(mut board: Array[Int], take i: Int) -> () {
+    var at = i;
+    while at > 0 && board[at] < board[(at - 1) / 2] {
+        let s = board[at];
+        board[at] = board[(at - 1) / 2];
+        board[(at - 1) / 2] = s;
+        at = (at - 1) / 2;
+    }
+}
+
+/// Moves the score in slot `i` away from slot 0 past every lower score.
+fn settle_low(mut board: Array[Int], take i: Int) -> () {
+    let n = std::array::len(board);
+    var at = i;
+    loop {
+        let a = 2 * at + 1;
+        let b = a + 1;
+        var low = at;
+        if a < n && board[a] < board[low] {
+            low = a;
+        }
+        if b < n && board[b] < board[low] {
+            low = b;
+        }
+        if low == at {
+            return;
+        }
+        let s = board[at];
+        board[at] = board[low];
+        board[low] = s;
+        at = low;
+    }
+}
+
+/// Offers a new score to a board that shows at most `limit` scores. While
+/// there is room every score goes on; once it is full a score goes on only
+/// if it beats the cutoff, which then falls off. Returns whether the score
+/// is now on the board, and false for a `limit` below 1. Time O(log k)
+/// for a board of `k` scores. Invariant: the board always holds the
+/// `limit` best scores offered so far, lowest at slot 0.
+fn record_score(mut board: Array[Int], take limit: Int, take score: Int) -> Bool {
+    if limit < 1 {
+        return false;
+    }
+    if std::array::len(board) < limit {
+        std::array::push(board, score);
+        climb(board, std::array::len(board) - 1);
+        return true;
+    }
+    if score <= board[0] {
+        return false;
+    }
+    board[0] = score;
+    settle_low(board, 0);
+    true
+}
+
+/// Removes the lowest score from the board and returns it, or `None` when
+/// the board is empty; repeated, it reads the board from lowest to highest.
+fn drop_lowest(mut board: Array[Int]) -> Option[Int] {
+    let n = std::array::len(board);
+    if n == 0 {
+        return None;
+    }
+    let low = board[0];
+    board[0] = board[n - 1];
+    let last = std::array::pop(board);
+    settle_low(board, 0);
+    Some { value: low }
+}
+
+/// The total of the `limit` best scores of a whole session, or of all of
+/// them when there are fewer; -1 for a `limit` below 1.
+fn best_total(in scores: Array[Int], take limit: Int) -> Int {
+    if limit < 1 {
+        return -1;
+    }
+    var board: Array[Int] = [];
+    for s in scores {
+        record_score(board, limit, s);
+    }
+    std::collections::sum(board)
+}
+
+spec best_total {
+    then best_total([120, 450, 300, 90, 610, 275], 3) == 1360;
+    then best_total([120, 450, 300, 90, 610, 275], 1) == 610;
+    then best_total([5, 4, 3, 2, 1], 2) == 9;
+    then best_total([1, 2, 3, 4, 5], 2) == 9;
+}
+
+spec "best_total boundary cases" {
+    then best_total([], 3) == 0;
+    then best_total([40, 10], 5) == 50;
+    then best_total([7, 7, 7, 7], 2) == 14;
+    then best_total([3, 9], 0) == -1;
+    then best_total([3, 9], -2) == -1;
+}
+
+spec "the board stays sound and reads back in order" {
+    when var board: Array[Int] = [];
+    when let a = record_score(board, 4, 500);
+    then board_sound(board);
+    when let b = record_score(board, 4, 200);
+    then board_sound(board);
+    when let c = record_score(board, 4, 800);
+    then board_sound(board);
+    when let d = record_score(board, 4, 350);
+    then board_sound(board);
+    when let e = record_score(board, 4, 100);
+    then board_sound(board);
+    when let f = record_score(board, 4, 650);
+    then board_sound(board);
+    when let lowest = drop_lowest(board);
+    then board_sound(board);
+    when let next = drop_lowest(board);
+    when let third = drop_lowest(board);
+    when let top = drop_lowest(board);
+    when let gone = drop_lowest(board);
+    then e == false;
+    then f;
+    then std::core::unwrap_or(lowest, 0) == 350;
+    then std::core::unwrap_or(next, 0) == 500;
+    then std::core::unwrap_or(third, 0) == 650;
+    then std::core::unwrap_or(top, 0) == 800;
+    then std::core::is_none(gone);
+}
+
+spec record_score {
+    when var board: Array[Int] = [];
+    when let a = record_score(board, 2, 10);
+    when let b = record_score(board, 2, 30);
+    when let tie = record_score(board, 2, 10);
+    when let better = record_score(board, 2, 20);
+    then a && b;
+    then tie == false;
+    then better;
+    then board[0] == 20;
+    then std::array::len(board) == 2;
+    when let none = record_score(board, 0, 99);
+    then none == false;
+}
+
+spec drop_lowest {
+    when var board: Array[Int] = [2, 5, 3];
+    when let a = drop_lowest(board);
+    then std::core::unwrap_or(a, 0) == 2;
+    then board[0] == 3;
+    when var empty: Array[Int] = [];
+    when let none = drop_lowest(empty);
+    then std::core::is_none(none);
+}
+
+spec cutoff {
+    then std::core::is_none(cutoff([]));
+    then std::core::unwrap_or(cutoff([4, 9, 6]), 0) == 4;
+}
+
+spec climb {
+    when var board: Array[Int] = [3, 8, 5, 1];
+    when climb(board, 3);
+    then board[0] == 1;
+    then board[1] == 3;
+    then board[3] == 8;
+}
+
+spec settle_low {
+    when var board: Array[Int] = [9, 4, 6, 5];
+    when settle_low(board, 0);
+    then board[0] == 4;
+    then board[1] == 5;
+    then board[3] == 9;
+}
+
+spec board_sound {
+    then board_sound([1, 4, 2]);
+    then board_sound([]);
+    then board_sound([4, 1]) == false;
+    then board_sound([1, 4, 2, 3]) == false;
+}

@@ -1,0 +1,224 @@
+/// A min-priority queue on a binary heap stored level by level in `keys`.
+struct MinQueue {
+    keys: Array[Int],
+}
+
+/// Whether the subtree rooted at slot `i` keeps every parent at or below
+/// its children, checked recursively.
+fn ordered_from(in keys: Array[Int], take i: Int) -> Bool {
+    let n = std::array::len(keys);
+    let left = 2 * i + 1;
+    let right = 2 * i + 2;
+    if left < n && (keys[left] < keys[i] || !ordered_from(keys, left)) {
+        return false;
+    }
+    if right < n && (keys[right] < keys[i] || !ordered_from(keys, right)) {
+        return false;
+    }
+    true
+}
+
+/// Exchanges slots `a` and `b`.
+fn trade(mut keys: Array[Int], take a: Int, take b: Int) -> () {
+    let kept = keys[a];
+    keys[a] = keys[b];
+    keys[b] = kept;
+}
+
+/// Floats the key in slot `i` towards the root, one recursive call per
+/// level, while it is smaller than its parent.
+fn rise(mut keys: Array[Int], take i: Int) -> () {
+    if i == 0 {
+        return;
+    }
+    let parent = (i - 1) / 2;
+    if keys[i] < keys[parent] {
+        trade(keys, i, parent);
+        rise(keys, parent);
+    }
+}
+
+/// Sinks the key in slot `i` below its smaller child, recursively, while
+/// that child is smaller.
+fn sink(mut keys: Array[Int], take i: Int) -> () {
+    let n = std::array::len(keys);
+    let left = 2 * i + 1;
+    if left >= n {
+        return;
+    }
+    var child = left;
+    if left + 1 < n && keys[left + 1] < keys[left] {
+        child = left + 1;
+    }
+    if keys[child] < keys[i] {
+        trade(keys, i, child);
+        sink(keys, child);
+    }
+}
+
+/// Adds `key` to the queue.
+fn push_key(mut q: MinQueue, take key: Int) -> () {
+    std::array::push(q.keys, key);
+    rise(q.keys, std::array::len(q.keys) - 1);
+}
+
+/// The smallest key without removing it, or `None` when the queue is empty.
+fn peek_min(in q: MinQueue) -> Option[Int] {
+    if std::array::len(q.keys) == 0 {
+        None
+    } else {
+        Some { value: q.keys[0] }
+    }
+}
+
+/// Lowers the key in slot `index` to `key` and lets it rise. Returns false,
+/// changing nothing, when `index` is not a slot or `key` is larger than
+/// the key already there.
+fn decrease_key(mut q: MinQueue, take index: Int, take key: Int) -> Bool {
+    if index < 0 || index >= std::array::len(q.keys) {
+        return false;
+    }
+    if key > q.keys[index] {
+        return false;
+    }
+    q.keys[index] = key;
+    rise(q.keys, index);
+    true
+}
+
+/// Removes and returns the smallest key, or `None` when the queue is
+/// empty. Time O(log n): the last leaf moves to the root and sinks one
+/// level per recursive call. Invariant of the sink: every subtree not
+/// rooted at the sinking slot is already heap-ordered.
+fn extract_min(mut q: MinQueue) -> Option[Int] {
+    let n = std::array::len(q.keys);
+    if n == 0 {
+        return None;
+    }
+    let least = q.keys[0];
+    trade(q.keys, 0, n - 1);
+    let gone = std::array::pop(q.keys);
+    sink(q.keys, 0);
+    Some { value: least }
+}
+
+spec extract_min {
+    when var q = MinQueue { keys: [] };
+    when push_key(q, 40);
+    when push_key(q, 10);
+    when push_key(q, 30);
+    when push_key(q, 20);
+    when push_key(q, 50);
+    when let a = extract_min(q);
+    when let b = extract_min(q);
+    when let c = extract_min(q);
+    when let d = extract_min(q);
+    when let e = extract_min(q);
+    when let f = extract_min(q);
+    then std::core::unwrap_or(a, 0) == 10;
+    then std::core::unwrap_or(b, 0) == 20;
+    then std::core::unwrap_or(c, 0) == 30;
+    then std::core::unwrap_or(d, 0) == 40;
+    then std::core::unwrap_or(e, 0) == 50;
+    then std::core::is_none(f);
+}
+
+spec "extract_min on boundary queues" {
+    when var empty = MinQueue { keys: [] };
+    when let nothing = extract_min(empty);
+    then std::core::is_none(nothing);
+    when var twins = MinQueue { keys: [] };
+    when push_key(twins, 7);
+    when push_key(twins, 7);
+    when let x = extract_min(twins);
+    when let y = extract_min(twins);
+    then std::core::unwrap_or(x, 0) == 7;
+    then std::core::unwrap_or(y, 0) == 7;
+    then std::array::len(twins.keys) == 0;
+}
+
+spec "decrease_key inside a mixed sequence" {
+    when var q = MinQueue { keys: [] };
+    when push_key(q, 8);
+    then ordered_from(q.keys, 0);
+    when push_key(q, 12);
+    then ordered_from(q.keys, 0);
+    when push_key(q, 15);
+    then ordered_from(q.keys, 0);
+    when push_key(q, 20);
+    then ordered_from(q.keys, 0);
+    when let moved = decrease_key(q, 3, 1);
+    then moved;
+    then ordered_from(q.keys, 0);
+    when let first = extract_min(q);
+    then ordered_from(q.keys, 0);
+    when let lowered = decrease_key(q, 2, 9);
+    then ordered_from(q.keys, 0);
+    when let second = extract_min(q);
+    then ordered_from(q.keys, 0);
+    then std::core::unwrap_or(first, 0) == 1;
+    then std::core::unwrap_or(second, 0) == 8;
+}
+
+spec decrease_key {
+    when var q = MinQueue { keys: [2, 6, 9] };
+    when let ok = decrease_key(q, 2, 1);
+    then ok;
+    then q.keys[0] == 1;
+    then q.keys[2] == 2;
+    when let higher = decrease_key(q, 1, 99);
+    then higher == false;
+    then q.keys[1] == 6;
+    when let outside = decrease_key(q, 3, 0);
+    then outside == false;
+    when let negative = decrease_key(q, 0 - 1, 0);
+    then negative == false;
+}
+
+spec push_key {
+    when var q = MinQueue { keys: [] };
+    when push_key(q, 5);
+    when push_key(q, 3);
+    when push_key(q, 4);
+    then q.keys[0] == 3;
+    then std::array::len(q.keys) == 3;
+}
+
+spec peek_min {
+    when var q = MinQueue { keys: [] };
+    then std::core::is_none(peek_min(q));
+    when push_key(q, 9);
+    when push_key(q, 2);
+    then std::core::unwrap_or(peek_min(q), 0) == 2;
+    then std::array::len(q.keys) == 2;
+}
+
+spec ordered_from {
+    then ordered_from([1, 3, 2, 7, 4], 0);
+    then ordered_from([], 0);
+    then ordered_from([1, 3, 2, 0], 0) == false;
+    then ordered_from([5, 3], 1);
+}
+
+spec trade {
+    when var keys: Array[Int] = [1, 2, 3];
+    when trade(keys, 0, 2);
+    then keys[0] == 3;
+    then keys[2] == 1;
+}
+
+spec rise {
+    when var keys: Array[Int] = [2, 5, 6, 9, 1];
+    when rise(keys, 4);
+    then keys[0] == 1;
+    then keys[1] == 2;
+    then keys[4] == 5;
+}
+
+spec sink {
+    when var keys: Array[Int] = [9, 3, 4, 5, 8];
+    when sink(keys, 0);
+    then keys[0] == 3;
+    then keys[1] == 5;
+    then keys[3] == 9;
+}

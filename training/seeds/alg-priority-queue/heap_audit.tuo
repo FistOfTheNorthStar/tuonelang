@@ -1,0 +1,187 @@
+/// The first slot, in level order, whose key is larger than its parent's,
+/// or -1 when `xs` is a valid max-heap.
+fn first_violation(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    var i = 1;
+    while i < n {
+        if xs[i] > xs[(i - 1) / 2] {
+            return i;
+        }
+        i = i + 1;
+    }
+    -1
+}
+
+/// Restores max-heap order below slot `i` in the first `size` slots,
+/// recursively, assuming both subtrees of `i` are already heaps.
+fn settle(mut xs: Array[Int], take i: Int, take size: Int) -> () {
+    let l = 2 * i + 1;
+    let r = 2 * i + 2;
+    var top = i;
+    if l < size && xs[l] > xs[top] {
+        top = l;
+    }
+    if r < size && xs[r] > xs[top] {
+        top = r;
+    }
+    if top != i {
+        let k = xs[i];
+        xs[i] = xs[top];
+        xs[top] = k;
+        settle(xs, top, size);
+    }
+}
+
+/// Turns `xs` into a max-heap in place, bottom-up: every slot from the last
+/// parent back to the root is settled. Time O(n). Loop invariant: every
+/// slot after `i` roots a valid max-heap.
+fn heapify(take xs: Array[Int]) -> Array[Int] {
+    var heap = xs;
+    let n = std::array::len(heap);
+    var i = n / 2 - 1;
+    while i >= 0 {
+        settle(heap, i, n);
+        i = i - 1;
+    }
+    heap
+}
+
+/// Removes and returns the largest key of the heap, or `None` when it is
+/// empty.
+fn take_top(mut heap: Array[Int]) -> Option[Int] {
+    let n = std::array::len(heap);
+    if n == 0 {
+        return None;
+    }
+    let top = heap[0];
+    heap[0] = heap[n - 1];
+    let extra = std::array::pop(heap);
+    settle(heap, 0, n - 1);
+    Some { value: top }
+}
+
+/// Every key of `xs`, largest first, by heapifying a copy and taking the
+/// top until it is empty.
+fn ranked(in xs: Array[Int]) -> Array[Int] {
+    var heap = heapify(std::collections::concat(xs, []));
+    var out: Array[Int] = [];
+    loop {
+        match take_top(heap) {
+            Some { value } => std::array::push(out, value),
+            None => break,
+        }
+    }
+    out
+}
+
+/// Whether `a` and `b` hold the same keys in the same order.
+fn same_keys(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec heapify {
+    when let clrs = heapify([4, 1, 3, 2, 16, 9, 10, 14, 8, 7]);
+    then first_violation(clrs) == -1;
+    then clrs[0] == 16;
+    then same_keys(clrs, [16, 14, 10, 8, 7, 9, 3, 2, 4, 1]);
+    when let rising = heapify([1, 2, 3, 4, 5, 6, 7]);
+    then first_violation(rising) == -1;
+    then rising[0] == 7;
+}
+
+spec "heapify and ranked on boundary inputs" {
+    then std::array::len(heapify([])) == 0;
+    then same_keys(heapify([5]), [5]);
+    then same_keys(heapify([2, 9]), [9, 2]);
+    then same_keys(heapify([3, 3, 3]), [3, 3, 3]);
+    then std::array::len(ranked([])) == 0;
+    when var empty: Array[Int] = [];
+    when let none = take_top(empty);
+    then std::core::is_none(none);
+}
+
+spec ranked {
+    then same_keys(ranked([5, -2, 9, 0, 9, 4]), [9, 9, 5, 4, 0, -2]);
+    then same_keys(ranked([5, -2, 9, 0, 9, 4]), std::collections::sorted_descending([5, -2, 9, 0, 9, 4]));
+    then same_keys(ranked([31, 7, 18, 2, 25, 11, 40, 3]), std::collections::sorted_descending([31, 7, 18, 2, 25, 11, 40, 3]));
+}
+
+spec "the heap stays valid through a mixed sequence" {
+    when var heap = heapify([6, 2, 8, 5, 1]);
+    then first_violation(heap) == -1;
+    when let a = take_top(heap);
+    then first_violation(heap) == -1;
+    when std::array::push(heap, 7);
+    then first_violation(heap) == 4;
+    when var rebuilt = heapify(heap);
+    then first_violation(rebuilt) == -1;
+    when let b = take_top(rebuilt);
+    then first_violation(rebuilt) == -1;
+    when let c = take_top(rebuilt);
+    then first_violation(rebuilt) == -1;
+    then std::core::unwrap_or(a, 0) == 8;
+    then std::core::unwrap_or(b, 0) == 7;
+    then std::core::unwrap_or(c, 0) == 6;
+}
+
+spec first_violation {
+    then first_violation([9, 5, 8, 1]) == -1;
+    then first_violation([]) == -1;
+    then first_violation([1, 5]) == 1;
+    then first_violation([9, 5, 8, 6, 1, 9]) == 3;
+}
+
+spec settle {
+    when var xs: Array[Int] = [1, 9, 8, 4, 7];
+    when settle(xs, 0, 5);
+    then same_keys(xs, [9, 7, 8, 4, 1]);
+    when var part: Array[Int] = [1, 9, 8];
+    when settle(part, 0, 1);
+    then part[0] == 1;
+}
+
+spec take_top {
+    when var heap = heapify([3, 10, 6]);
+    when let a = take_top(heap);
+    when let b = take_top(heap);
+    then std::core::unwrap_or(a, 0) == 10;
+    then std::core::unwrap_or(b, 0) == 6;
+    then same_keys(heap, [3]);
+}
+
+spec same_keys {
+    then same_keys([1, 2], [1, 2]);
+    then same_keys([], []);
+    then same_keys([1, 2], [2, 1]) == false;
+    then same_keys([1], [1, 1]) == false;
+}
+
+/// Audits a ranking of twelve scores: exits with the largest score when the
+/// heap built from them is valid and the ranking matches a full sort
+/// check, and with 1 otherwise. The largest score is 98.
+fn main() -> Int {
+    let scores: Array[Int] = [55, 98, 12, 67, 43, 81, 29, 74, 90, 3, 61, 36];
+    let heap = heapify(std::collections::concat(scores, []));
+    if first_violation(heap) != -1 {
+        return 1;
+    }
+    let order = ranked(scores);
+    var i = 1;
+    while i < std::array::len(order) {
+        if order[i] > order[i - 1] {
+            return 1;
+        }
+        i = i + 1;
+    }
+    order[0]
+}

@@ -1,0 +1,23 @@
+task = """
+Write the textbook `increase_key` of a max-priority queue kept as a \
+binary heap in a plain `Array[Int]`: \
+`increase_key(mut q: Array[Int], take index: Int, take key: Int) -> Bool` \
+raises the key in slot `index` to `key` and sifts it up in O(log n), \
+returning false without touching the heap when `index` is outside the \
+array or `key` is smaller than the key already there. Insert through it \
+with `heap_insert(mut q: Array[Int], take key: Int) -> ()`, which appends \
+the smallest `Int` and raises it. Also write \
+`fill_root(mut q: Array[Int], take moving: Int) -> ()`, \
+`heap_extract_max(mut q: Array[Int]) -> Option[Int]` (`None` when the \
+heap is empty) and the checker \
+`parent_dominates(in q: Array[Int]) -> Bool`. `main` raises slot 8 of \
+the CLRS heap 16 14 10 8 7 9 3 2 4 1 to 15 and exits with the root's \
+new left child, 15."""
+notes = """
+The placeholder key is the smallest `Int`, and integer overflow traps, \
+so the code only ever compares against `FLOOR` and never computes with \
+it: one `FLOOR - 1` or `key - FLOOR` would abort the program rather than \
+wrap."""
+run_exit = 15
+tier = "executable"
+difficulty = 2

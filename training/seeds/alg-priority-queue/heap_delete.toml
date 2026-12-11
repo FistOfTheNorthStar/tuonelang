@@ -1,0 +1,19 @@
+task = """
+Delete a key from any position of a binary max-heap stored in an \
+`Array[Int]`. `heap_delete(mut heap: Array[Int], take index: Int) -> Option[Int]` \
+removes the key in slot `index` and returns it, or returns `None` and \
+leaves the heap alone when `index` is negative or past the end. The last \
+leaf refills the slot and must be moved up or down, so write \
+`bubble_up(mut heap: Array[Int], take at: Int) -> ()` and \
+`push_down(mut heap: Array[Int], take at: Int) -> ()`, plus \
+`heap_add(mut heap: Array[Int], take key: Int) -> ()`, \
+`pop_largest(mut heap: Array[Int]) -> Option[Int]` (`None` when empty) \
+and `well_formed(in heap: Array[Int]) -> Bool`. Each operation runs in \
+O(log n) and the checker in O(n)."""
+notes = """
+`well_formed` walks the heap with `for key in heap` and also reads \
+`heap[(slot - 1) / 2]` inside the loop: `for` only freezes the array \
+against writes, so indexed reads of the array being walked are allowed, \
+while a write would be refused (O0013)."""
+tier = "executable"
+difficulty = 3

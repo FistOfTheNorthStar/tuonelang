@@ -1,0 +1,23 @@
+task = """
+Write a binary-heap priority queue whose order is a function value, so \
+one implementation serves as a max-queue, a min-queue or anything else. \
+The queue is `struct OrderedQueue { items: Array[Int] }` and the order \
+is `before: fn(take Int, take Int) -> Bool`, true when its first key \
+must leave before its second. Write \
+`push_by(mut q: OrderedQueue, take x: Int, take before: fn(take Int, take Int) -> Bool) -> ()`, \
+`pop_by(mut q: OrderedQueue, take before: fn(take Int, take Int) -> Bool) -> Option[Int]` \
+(`None` on an empty queue), the checker \
+`ordered_by(in items: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Bool`, \
+and three orders: `larger_first(take a: Int, take b: Int) -> Bool`, \
+`smaller_first(take a: Int, take b: Int) -> Bool` and \
+`nearer_zero(take a: Int, take b: Int) -> Bool` (by absolute value, the \
+negative key first on a tie). `main` drains -7 3 -2 8 5 nearest to zero \
+first and exits with the first three distances as digits, 235."""
+notes = """
+The order is a parameter of every operation rather than a field of the \
+queue: a function value is `Copy`, so passing `before` to each call is \
+free, and the struct stays a plain `Array[Int]` that a spec can build \
+and read without naming a function."""
+run_exit = 235
+tier = "executable"
+difficulty = 3

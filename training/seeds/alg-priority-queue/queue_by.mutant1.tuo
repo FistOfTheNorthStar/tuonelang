@@ -1,0 +1,210 @@
+/// A priority queue whose order is supplied by the caller: a binary heap in
+/// which no key comes `before` its parent.
+struct OrderedQueue {
+    items: Array[Int],
+}
+
+/// Order for a max-queue: `a` leaves first when it is larger.
+fn larger_first(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Order for a min-queue: `a` leaves first when it is smaller.
+fn smaller_first(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// Order by distance from zero, the negative key first on a tie.
+fn nearer_zero(take a: Int, take b: Int) -> Bool {
+    let da = std::core::abs(a);
+    let db = std::core::abs(b);
+    da < db || (da == db && a < b)
+}
+
+/// Whether no key in `items` comes `before` its parent.
+fn ordered_by(in items: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Bool {
+    var i = 1;
+    while i < std::array::len(items) {
+        if before(items[i], items[(i - 1) / 2]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Adds `x`, moving it up while it comes `before` its parent.
+fn push_by(mut q: OrderedQueue, take x: Int, take before: fn(take Int, take Int) -> Bool) -> () {
+    std::array::push(q.items, x);
+    var i = std::array::len(q.items) - 1;
+    while i > 0 && before(x, q.items[(i - 1) / 2]) {
+        q.items[i] = q.items[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    q.items[i] = x;
+}
+
+/// Removes and returns the key that comes first under `before`, or `None`
+/// when the queue is empty. Time O(log n) calls of `before`. Loop
+/// invariant: the hole at `i` is the only slot whose key is not yet
+/// placed, and every placed key is in order with its parent.
+fn pop_by(mut q: OrderedQueue, take before: fn(take Int, take Int) -> Bool) -> Option[Int] {
+    let tail = match std::array::pop(q.items) {
+        Some { value } => value,
+        None => return None,
+    };
+    let n = std::array::len(q.items);
+    if n == 0 {
+        return Some { value: tail };
+    }
+    let head = q.items[0];
+    var i = 0;
+    loop {
+        var c = 2 * i + 1;
+        if c >= n {
+            break;
+        }
+        if c + 1 < n && before(q.items[c], q.items[c + 1]) {
+            c = c + 1;
+        }
+        if !before(q.items[c], tail) {
+            break;
+        }
+        q.items[i] = q.items[c];
+        i = c;
+    }
+    q.items[i] = tail;
+    Some { value: head }
+}
+
+spec pop_by {
+    when var big = OrderedQueue { items: [] };
+    when push_by(big, 4, larger_first);
+    when push_by(big, 11, larger_first);
+    when push_by(big, 7, larger_first);
+    when push_by(big, 1, larger_first);
+    when let b1 = pop_by(big, larger_first);
+    when let b2 = pop_by(big, larger_first);
+    when let b3 = pop_by(big, larger_first);
+    when let b4 = pop_by(big, larger_first);
+    when let b5 = pop_by(big, larger_first);
+    then std::core::unwrap_or(b1, 0) == 11;
+    then std::core::unwrap_or(b2, 0) == 7;
+    then std::core::unwrap_or(b3, 0) == 4;
+    then std::core::unwrap_or(b4, 0) == 1;
+    then std::core::is_none(b5);
+    when var near = OrderedQueue { items: [] };
+    when push_by(near, -7, nearer_zero);
+    when push_by(near, 3, nearer_zero);
+    when push_by(near, -2, nearer_zero);
+    when push_by(near, 8, nearer_zero);
+    when push_by(near, 2, nearer_zero);
+    when let n1 = pop_by(near, nearer_zero);
+    when let n2 = pop_by(near, nearer_zero);
+    when let n3 = pop_by(near, nearer_zero);
+    when let n4 = pop_by(near, nearer_zero);
+    when let n5 = pop_by(near, nearer_zero);
+    then std::core::unwrap_or(n1, 0) == -2;
+    then std::core::unwrap_or(n2, 0) == 2;
+    then std::core::unwrap_or(n3, 0) == 3;
+    then std::core::unwrap_or(n4, 0) == -7;
+    then std::core::unwrap_or(n5, 0) == 8;
+}
+
+spec "pop_by on boundary queues" {
+    when var q = OrderedQueue { items: [] };
+    when let nothing = pop_by(q, smaller_first);
+    then std::core::is_none(nothing);
+    when push_by(q, 5, smaller_first);
+    when let five = pop_by(q, smaller_first);
+    when let after = pop_by(q, smaller_first);
+    then std::core::unwrap_or(five, 0) == 5;
+    then std::core::is_none(after);
+    when var flat = OrderedQueue { items: [] };
+    when push_by(flat, 3, larger_first);
+    when push_by(flat, 3, larger_first);
+    when let one = pop_by(flat, larger_first);
+    then std::core::unwrap_or(one, 0) == 3;
+    then std::array::len(flat.items) == 1;
+}
+
+spec "a min order holds through a mixed sequence" {
+    when var q = OrderedQueue { items: [] };
+    when push_by(q, 9, smaller_first);
+    then ordered_by(q.items, smaller_first);
+    when push_by(q, 2, smaller_first);
+    then ordered_by(q.items, smaller_first);
+    when push_by(q, 6, smaller_first);
+    then ordered_by(q.items, smaller_first);
+    when let a = pop_by(q, smaller_first);
+    then ordered_by(q.items, smaller_first);
+    when push_by(q, 1, smaller_first);
+    then ordered_by(q.items, smaller_first);
+    when push_by(q, 8, smaller_first);
+    then ordered_by(q.items, smaller_first);
+    when let b = pop_by(q, smaller_first);
+    then ordered_by(q.items, smaller_first);
+    when let c = pop_by(q, smaller_first);
+    then ordered_by(q.items, smaller_first);
+    when let d = pop_by(q, smaller_first);
+    when let e = pop_by(q, smaller_first);
+    then std::core::unwrap_or(a, 0) == 2;
+    then std::core::unwrap_or(b, 0) == 1;
+    then std::core::unwrap_or(c, 0) == 6;
+    then std::core::unwrap_or(d, 0) == 8;
+    then std::core::unwrap_or(e, 0) == 9;
+}
+
+spec push_by {
+    when var q = OrderedQueue { items: [] };
+    when push_by(q, 5, larger_first);
+    when push_by(q, 8, larger_first);
+    then q.items[0] == 8;
+    then q.items[1] == 5;
+    when var r = OrderedQueue { items: [] };
+    when push_by(r, 5, smaller_first);
+    when push_by(r, 8, smaller_first);
+    then r.items[0] == 5;
+}
+
+spec ordered_by {
+    then ordered_by([9, 4, 6], larger_first);
+    then ordered_by([9, 4, 6], smaller_first) == false;
+    then ordered_by([3, -2, 1], nearer_zero) == false;
+    then ordered_by([], nearer_zero);
+}
+
+spec larger_first {
+    then larger_first(3, 2);
+    then larger_first(2, 2) == false;
+}
+
+spec smaller_first {
+    then smaller_first(2, 3);
+    then smaller_first(3, 3) == false;
+}
+
+spec nearer_zero {
+    then nearer_zero(-1, 5);
+    then nearer_zero(-4, 4);
+    then nearer_zero(4, -4) == false;
+    then nearer_zero(6, 6) == false;
+}
+
+/// Drains five keys in order of distance from zero and exits with the
+/// first three distances as digits: -2, 3, 5 gives 235.
+fn main() -> Int {
+    let keys: Array[Int] = [-7, 3, -2, 8, 5];
+    var q = OrderedQueue { items: [] };
+    for k in keys {
+        push_by(q, k, nearer_zero);
+    }
+    var code = 0;
+    var taken = 0;
+    while taken < 3 {
+        let k = std::core::unwrap_or(pop_by(q, nearer_zero), 0);
+        code = code * 10 + std::core::abs(k);
+        taken = taken + 1;
+    }
+    code
+}

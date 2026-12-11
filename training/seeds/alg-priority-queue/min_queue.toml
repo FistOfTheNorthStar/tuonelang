@@ -1,0 +1,20 @@
+task = """
+Build a min-priority queue on a binary heap, \
+`struct MinQueue { keys: Array[Int] }`, whose sifting is recursive in \
+both directions: `rise(mut keys: Array[Int], take i: Int) -> ()` and \
+`sink(mut keys: Array[Int], take i: Int) -> ()`, using \
+`trade(mut keys: Array[Int], take a: Int, take b: Int) -> ()` to swap \
+two slots. Provide `push_key(mut q: MinQueue, take key: Int) -> ()`, \
+`peek_min(in q: MinQueue) -> Option[Int]`, \
+`extract_min(mut q: MinQueue) -> Option[Int]` (both `None` when empty) \
+and `decrease_key(mut q: MinQueue, take index: Int, take key: Int) -> Bool`, \
+which returns false and leaves the queue alone when `index` is not a slot \
+or `key` exceeds the current key. Check heap order with the recursive \
+`ordered_from(in keys: Array[Int], take i: Int) -> Bool`."""
+notes = """
+A recursive helper that reorders the heap takes the array as `mut` and \
+passes the same borrow on to its own recursive call, so every level of \
+the recursion writes into the caller's one array and nothing is copied \
+or returned."""
+tier = "executable"
+difficulty = 2

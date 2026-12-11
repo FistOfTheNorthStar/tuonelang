@@ -1,0 +1,212 @@
+/// How many keys the heap can hold.
+const CAPACITY: Int = 8;
+
+/// A max-heap in a fixed block of eight slots, of which the first `count`
+/// are in use.
+struct BoundedHeap {
+    slots: [Int; 8],
+    count: Int,
+}
+
+/// An empty heap.
+fn bounded() -> BoundedHeap {
+    BoundedHeap { slots: [0; 8], count: 0 }
+}
+
+/// How many more keys fit.
+fn room(in h: BoundedHeap) -> Int {
+    CAPACITY - h.count
+}
+
+/// Whether the slots in use form a max-heap.
+fn bounded_ok(in h: BoundedHeap) -> Bool {
+    var j = 1;
+    while j < h.count {
+        if h.slots[j] > h.slots[(j - 1) / 2] {
+            return false;
+        }
+        j = j + 1;
+    }
+    true
+}
+
+/// The largest key, or `None` when the heap is empty.
+fn peek(in h: BoundedHeap) -> Option[Int] {
+    if h.count == 0 {
+        return None;
+    }
+    Some { value: h.slots[0] }
+}
+
+/// Adds `key` and returns true, or returns false and changes nothing when
+/// all eight slots are in use.
+fn try_push(mut h: BoundedHeap, take key: Int) -> Bool {
+    if h.count == CAPACITY {
+        return false;
+    }
+    var j = h.count;
+    h.count = h.count + 1;
+    while j > 0 && h.slots[(j - 1) / 2] < key {
+        h.slots[j] = h.slots[(j - 1) / 2];
+        j = (j - 1) / 2;
+    }
+    h.slots[j] = key;
+    true
+}
+
+/// Removes and returns the largest key, or `None` when the heap is empty.
+/// The last key in use is re-placed from the root down. Time O(log n),
+/// at most three levels here. Loop invariant: slot `j` is the hole, and
+/// every key above it is at least `moving`.
+fn try_pop(mut h: BoundedHeap) -> Option[Int] {
+    if h.count == 0 {
+        return None;
+    }
+    let top = h.slots[0];
+    h.count = h.count - 1;
+    let moving = h.slots[h.count];
+    var j = 0;
+    while 2 * j + 1 < h.count {
+        var k = 2 * j + 1;
+        if h.slots[k] <= moving {
+            break;
+        }
+        h.slots[j] = h.slots[k];
+        j = k;
+    }
+    h.slots[j] = moving;
+    Some { value: top }
+}
+
+spec try_pop {
+    when var h = bounded();
+    when let a = try_push(h, 21);
+    when let b = try_push(h, 5);
+    when let c = try_push(h, 34);
+    when let d = try_push(h, 13);
+    when let e = try_push(h, 8);
+    when let f = try_push(h, 2);
+    when let p1 = try_pop(h);
+    when let p2 = try_pop(h);
+    when let p3 = try_pop(h);
+    when let p4 = try_pop(h);
+    when let p5 = try_pop(h);
+    when let p6 = try_pop(h);
+    when let p7 = try_pop(h);
+    then std::core::unwrap_or(p1, 0) == 34;
+    then std::core::unwrap_or(p2, 0) == 21;
+    then std::core::unwrap_or(p3, 0) == 13;
+    then std::core::unwrap_or(p4, 0) == 8;
+    then std::core::unwrap_or(p5, 0) == 5;
+    then std::core::unwrap_or(p6, 0) == 2;
+    then std::core::is_none(p7);
+}
+
+spec "try_push and try_pop at the capacity bounds" {
+    when var h = bounded();
+    when let empty = try_pop(h);
+    then std::core::is_none(empty);
+    when let a = try_push(h, 1);
+    when let b = try_push(h, 2);
+    when let c = try_push(h, 3);
+    when let d = try_push(h, 4);
+    when let e = try_push(h, 5);
+    when let f = try_push(h, 6);
+    when let g = try_push(h, 7);
+    when let full = try_push(h, 8);
+    then full;
+    then room(h) == 0;
+    when let over = try_push(h, 99);
+    then over == false;
+    then h.count == 8;
+    when let top = try_pop(h);
+    then std::core::unwrap_or(top, 0) == 8;
+    when let again = try_push(h, 99);
+    then again;
+    when let big = try_pop(h);
+    then std::core::unwrap_or(big, 0) == 99;
+}
+
+spec "the heap order holds through a mixed sequence" {
+    when var h = bounded();
+    when let a = try_push(h, 6);
+    then bounded_ok(h);
+    when let b = try_push(h, 9);
+    then bounded_ok(h);
+    when let c = try_push(h, 4);
+    then bounded_ok(h);
+    when let d = try_push(h, 7);
+    then bounded_ok(h);
+    when let x = try_pop(h);
+    then bounded_ok(h);
+    when let e = try_push(h, 1);
+    then bounded_ok(h);
+    when let y = try_pop(h);
+    then bounded_ok(h);
+    when let z = try_pop(h);
+    then bounded_ok(h);
+    then std::core::unwrap_or(x, 0) == 9;
+    then std::core::unwrap_or(y, 0) == 7;
+    then std::core::unwrap_or(z, 0) == 6;
+    then h.count == 2;
+}
+
+spec try_push {
+    when var h = bounded();
+    when let a = try_push(h, 3);
+    when let b = try_push(h, 7);
+    then a && b;
+    then h.slots[0] == 7;
+    then h.slots[1] == 3;
+    then h.count == 2;
+}
+
+spec peek {
+    when var h = bounded();
+    then std::core::is_none(peek(h));
+    when let a = try_push(h, 12);
+    when let b = try_push(h, 40);
+    then std::core::unwrap_or(peek(h), 0) == 40;
+    then h.count == 2;
+}
+
+spec room {
+    then room(bounded()) == 8;
+    then room(BoundedHeap { slots: [9, 3, 0, 0, 0, 0, 0, 0], count: 2 }) == 6;
+}
+
+spec bounded {
+    then bounded().count == 0;
+    then room(bounded()) == CAPACITY;
+}
+
+spec bounded_ok {
+    then bounded_ok(BoundedHeap { slots: [9, 3, 5, 0, 0, 0, 0, 0], count: 3 });
+    then bounded_ok(BoundedHeap { slots: [9, 3, 5, 0, 0, 0, 0, 0], count: 0 });
+    then bounded_ok(BoundedHeap { slots: [3, 9, 5, 0, 0, 0, 0, 0], count: 3 }) == false;
+    then bounded_ok(BoundedHeap { slots: [9, 3, 5, 0, 0, 0, 0, 0], count: 1 });
+}
+
+/// Offers ten readings to the eight-slot heap, of which the last two are
+/// refused, and exits with the three largest kept, summed: 90 + 77 + 64 =
+/// 231.
+fn main() -> Int {
+    let readings: [Int; 10] = [64, 12, 90, 33, 77, 5, 41, 28, 95, 99];
+    var h = bounded();
+    var refused = 0;
+    for r in readings {
+        if !try_push(h, r) {
+            refused = refused + 1;
+        }
+    }
+    if refused != 2 {
+        return 0;
+    }
+    var sum = 0;
+    var k = 0;
+    while k < 3 {
+        sum = sum + std::core::unwrap_or(try_pop(h), 0);
+        k = k + 1;
+    }
+    sum
+}

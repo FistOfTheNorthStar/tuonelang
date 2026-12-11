@@ -1,0 +1,23 @@
+task = """
+Drive a small discrete-event simulation of a bank with one teller from a \
+min-priority queue of events. An event is one word, \
+`event_word(take time: Int, take kind: Int, take who: Int) -> Int` = \
+`time * 1024 + kind * 512 + who`, so departures (kind 0) at a time come \
+before arrivals (kind 1), and `event_time(take word: Int) -> Int` reads \
+the time back. The calendar is a binary min-heap of words in an \
+`Array[Int]`: `schedule(mut events: Array[Int], take word: Int) -> ()`, \
+`next_event(mut events: Array[Int]) -> Option[Int]` (`None` when empty) \
+and the checker `calendar_ok(in events: Array[Int]) -> Bool`. \
+`total_wait(in arrivals: Array[Int], in service: Array[Int]) -> Int` \
+returns the total time customers stand in line when served first come, \
+first served: 0 for no customers, and -1 when the arrays differ in \
+length, there are 512 or more customers, or a time is negative. `main` \
+simulates eight customers and exits with their total wait, 35."""
+notes = """
+The arrival times are only ever lent: `total_wait` takes `arrivals` and \
+`service` as `in` borrows and turns them into event words in a calendar \
+it owns, so the caller's arrays are unchanged when the simulation \
+returns and a spec can pass the same list literals to several runs."""
+run_exit = 35
+tier = "executable"
+difficulty = 4

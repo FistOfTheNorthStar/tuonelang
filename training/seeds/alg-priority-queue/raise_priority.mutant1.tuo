@@ -1,0 +1,182 @@
+/// The smallest `Int`, the placeholder key a new slot starts from.
+const FLOOR: Int = -9223372036854775808;
+
+/// Whether no slot of the max-heap `q` holds a larger key than its parent.
+fn parent_dominates(in q: Array[Int]) -> Bool {
+    var ok = true;
+    var i = std::array::len(q) - 1;
+    while i > 0 && ok {
+        ok = q[(i - 1) / 2] >= q[i];
+        i = i - 1;
+    }
+    ok
+}
+
+/// Raises the key in slot `index` to `key` and restores heap order by
+/// moving the hole up: each smaller parent slides down into it, and `key`
+/// is written once where the hole stops. Returns false, changing nothing,
+/// when `index` is not a slot or `key` is below the current key. Time
+/// O(log n). Loop invariant: every slot except the hole satisfies the
+/// heap order, and `key` is larger than every key below the hole.
+fn increase_key(mut q: Array[Int], take index: Int, take key: Int) -> Bool {
+    if index < 0 || index >= std::array::len(q) || key < q[index] {
+        return false;
+    }
+    var hole = index;
+    if hole > 0 && q[(hole - 1) / 2] < key {
+        q[hole] = q[(hole - 1) / 2];
+        hole = (hole - 1) / 2;
+    }
+    q[hole] = key;
+    true
+}
+
+/// Adds `key` as a new leaf holding `FLOOR` and raises it to `key`, the
+/// textbook way to insert through `increase_key`.
+fn heap_insert(mut q: Array[Int], take key: Int) -> () {
+    std::array::push(q, FLOOR);
+    let raised = increase_key(q, std::array::len(q) - 1, key);
+}
+
+/// Pushes the hole at the root down to where the key `moving` fits, sliding
+/// the larger child up at each level.
+fn fill_root(mut q: Array[Int], take moving: Int) -> () {
+    let n = std::array::len(q);
+    var hole = 0;
+    var child = 1;
+    while child < n {
+        if child + 1 < n && q[child + 1] > q[child] {
+            child = child + 1;
+        }
+        if q[child] <= moving {
+            break;
+        }
+        q[hole] = q[child];
+        hole = child;
+        child = 2 * hole + 1;
+    }
+    q[hole] = moving;
+}
+
+/// Removes and returns the largest key, or `None` from an empty heap.
+fn heap_extract_max(mut q: Array[Int]) -> Option[Int] {
+    match std::array::pop(q) {
+        None => None,
+        Some { value } => {
+            if std::array::len(q) == 0 {
+                Some { value: value }
+            } else {
+                let top = q[0];
+                fill_root(q, value);
+                Some { value: top }
+            }
+        },
+    }
+}
+
+spec increase_key {
+    when var q: Array[Int] = [16, 14, 10, 8, 7, 9, 3, 2, 4, 1];
+    when let raised = increase_key(q, 8, 15);
+    then raised;
+    then q[0] == 16;
+    then q[1] == 15;
+    then q[3] == 14;
+    then q[8] == 8;
+    then parent_dominates(q);
+    when let top = increase_key(q, 9, 20);
+    then q[0] == 20;
+    then q[4] == 15;
+    then parent_dominates(q);
+}
+
+spec "increase_key boundary cases" {
+    when var q: Array[Int] = [9, 5, 4];
+    when let lower = increase_key(q, 1, 2);
+    then lower == false;
+    then q[1] == 5;
+    when let same = increase_key(q, 2, 4);
+    then same;
+    then q[2] == 4;
+    when let past = increase_key(q, 3, 50);
+    then past == false;
+    when let before = increase_key(q, 0 - 1, 50);
+    then before == false;
+    when var empty: Array[Int] = [];
+    when let none = increase_key(empty, 0, 1);
+    then none == false;
+}
+
+spec "a mixed sequence keeps the heap order" {
+    when var q: Array[Int] = [];
+    when heap_insert(q, 4);
+    then parent_dominates(q);
+    when heap_insert(q, 1);
+    then parent_dominates(q);
+    when heap_insert(q, 6);
+    then parent_dominates(q);
+    when heap_insert(q, 2);
+    then parent_dominates(q);
+    when let bumped = increase_key(q, 3, 9);
+    then parent_dominates(q);
+    when let a = heap_extract_max(q);
+    then parent_dominates(q);
+    when let b = heap_extract_max(q);
+    then parent_dominates(q);
+    when let c = heap_extract_max(q);
+    when let d = heap_extract_max(q);
+    when let e = heap_extract_max(q);
+    then std::core::unwrap_or(a, 0) == 9;
+    then std::core::unwrap_or(b, 0) == 6;
+    then std::core::unwrap_or(c, 0) == 4;
+    then std::core::unwrap_or(d, 0) == 2;
+    then std::core::is_none(e);
+}
+
+spec heap_insert {
+    when var q: Array[Int] = [];
+    when heap_insert(q, 3);
+    when heap_insert(q, 8);
+    when heap_insert(q, 5);
+    then q[0] == 8;
+    then std::array::len(q) == 3;
+    when heap_insert(q, FLOOR);
+    then q[3] == FLOOR;
+}
+
+spec fill_root {
+    when var q: Array[Int] = [0, 7, 6, 5, 4];
+    when fill_root(q, 3);
+    then q[0] == 7;
+    then q[1] == 5;
+    then q[3] == 3;
+}
+
+spec heap_extract_max {
+    when var q: Array[Int] = [];
+    when let empty = heap_extract_max(q);
+    then std::core::is_none(empty);
+    when heap_insert(q, 2);
+    when heap_insert(q, 11);
+    when let first = heap_extract_max(q);
+    when let second = heap_extract_max(q);
+    then std::core::unwrap_or(first, 0) == 11;
+    then std::core::unwrap_or(second, 0) == 2;
+    then std::array::len(q) == 0;
+}
+
+spec parent_dominates {
+    then parent_dominates([8, 8, 3]);
+    then parent_dominates([]);
+    then parent_dominates([1]);
+    then parent_dominates([8, 3, 9]) == false;
+}
+
+/// Builds the CLRS heap, raises slot 8 from 4 to 15 and exits with the
+/// new left child of the root, 15.
+fn main() -> Int {
+    var q: Array[Int] = [16, 14, 10, 8, 7, 9, 3, 2, 4, 1];
+    if !increase_key(q, 8, 15) {
+        return 0;
+    }
+    q[1]
+}
