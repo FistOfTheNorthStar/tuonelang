@@ -1,0 +1,16 @@
+task = """
+Intersect two sorted integer arrays by advancing two cursors in step. \
+Write `intersect_sorted(in a: Array[Int], in b: Array[Int]) -> \
+Array[Int]`: both inputs are ascending, the result is ascending, and a \
+value appears as many times as it occurs in both inputs (the multiset \
+intersection). When either input is empty, or they share nothing, the \
+result is empty. Write `common_brute(in a: Array[Int], in b: Array[Int]) \
+-> Int`, the size of that intersection found by pairing values with a \
+nested loop, as the quadratic reference."""
+notes = """
+`for x in a` reads the borrowed `a` in place, so the `in` parameter can \
+be walked without a copy, while `used` is a separate local `Array[Bool]` \
+the loop body is free to write; the cheat sheet freezes only the array \
+being walked."""
+tier = "executable"
+difficulty = 2

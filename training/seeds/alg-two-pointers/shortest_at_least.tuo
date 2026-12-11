@@ -1,0 +1,92 @@
+module app;
+
+/// The length of the shortest run of consecutive entries of `values`
+/// whose sum is at least `k`, by a window that grows until it qualifies
+/// and then shrinks from the left for as long as it still qualifies.
+/// Returns 0 when the array is empty or no window reaches `k`, and -1
+/// when `k` or any entry is not positive. Each index enters and leaves
+/// the window at most once, so the time is O(n). Loop invariant: at the
+/// top of the outer loop `sum` is the sum of `values[left..right]`, that
+/// sum is below `k`, and `best` is the shortest qualifying window that
+/// ends before `right` (0 if none).
+fn shortest_at_least(in values: Array[Int], take k: Int) -> Int {
+    if k <= 0 {
+        return -1;
+    }
+    let n = std::array::len(values);
+    var best = 0;
+    var sum = 0;
+    var left = 0;
+    var right = 0;
+    while right < n {
+        if values[right] <= 0 {
+            return -1;
+        }
+        sum = sum + values[right];
+        right = right + 1;
+        while sum >= k {
+            if best == 0 || right - left < best {
+                best = right - left;
+            }
+            sum = sum - values[left];
+            left = left + 1;
+        }
+    }
+    best
+}
+
+/// The shortest qualifying length found by extending every start until
+/// its sum reaches `k`: the quadratic oracle, 0 when nothing qualifies.
+fn shortest_brute(in values: Array[Int], take k: Int) -> Int {
+    let n = std::array::len(values);
+    var best = 0;
+    var start = 0;
+    while start < n {
+        var total = 0;
+        var end = start;
+        while end < n && total < k {
+            total = total + values[end];
+            end = end + 1;
+        }
+        if total >= k && (best == 0 || end - start < best) {
+            best = end - start;
+        }
+        start = start + 1;
+    }
+    best
+}
+
+spec shortest_at_least {
+    then shortest_at_least([2, 3, 1, 2, 4, 3], 7) == 2;
+    then shortest_at_least([1, 1, 1, 10], 10) == 1;
+    then shortest_at_least([1, 4, 4], 4) == 1;
+    then shortest_at_least([1, 2, 3, 4, 5], 11) == 3;
+    then shortest_at_least([5, 1, 1, 1, 1, 1, 5], 7) == 3;
+}
+
+spec "shortest_at_least when no window qualifies" {
+    then shortest_at_least([], 3) == 0;
+    then shortest_at_least([1, 1, 1], 4) == 0;
+    then shortest_at_least([1, 1, 1], 3) == 3;
+    then shortest_at_least([2, 0, 2], 3) == -1;
+    then shortest_at_least([2, 2], 0) == -1;
+}
+
+spec "shortest_at_least agrees with the brute force" {
+    then shortest_at_least([3, 1, 4, 1, 5, 9, 2, 6], 15) == shortest_brute([3, 1, 4, 1, 5, 9, 2, 6], 15);
+    then shortest_at_least([1, 1, 1, 1, 8], 9) == shortest_brute([1, 1, 1, 1, 8], 9);
+    then shortest_at_least([4, 4, 4], 13) == shortest_brute([4, 4, 4], 13);
+    then shortest_at_least([7, 1, 1, 7], 8) == shortest_brute([7, 1, 1, 7], 8);
+}
+
+spec shortest_brute {
+    then shortest_brute([1, 2, 3], 5) == 2;
+    then shortest_brute([1, 2, 3], 7) == 0;
+    then shortest_brute([6], 6) == 1;
+}
+
+/// Exits with the shortest window of [2, 3, 1, 2, 4, 3] summing to at
+/// least 7, which is 2 (the window [4, 3]).
+fn main() -> Int {
+    shortest_at_least([2, 3, 1, 2, 4, 3], 7)
+}

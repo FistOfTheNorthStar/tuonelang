@@ -1,0 +1,86 @@
+module app;
+
+/// The length of the longest run of consecutive entries of `values` whose
+/// sum is at most `k`, by a sliding window that grows on the right and
+/// shrinks from the left. Returns 0 for an empty array or when every
+/// entry alone exceeds `k`, and -1 when `k` or any entry is negative,
+/// since a shrinking window only lowers the sum when entries are
+/// non-negative. Each index enters and leaves the window once, so the
+/// time is O(n). Loop invariant: after the shrink, `sum` is the sum of
+/// `values[left..=right]`, it is at most `k`, and `best` is the longest
+/// qualifying window ending at or before `right`.
+fn longest_at_most(in values: Array[Int], take k: Int) -> Int {
+    if k < 0 {
+        return -1;
+    }
+    for v in values {
+        if v < 0 {
+            return -1;
+        }
+    }
+    var best = 0;
+    var sum = 0;
+    var left = 0;
+    var right = 0;
+    while right < std::array::len(values) {
+        sum = sum + values[right];
+        while sum > k {
+            sum = sum - values[left];
+            left = left + 1;
+        }
+        best = std::core::max(best, right - left + 1);
+        right = right + 1;
+    }
+    best
+}
+
+/// The same longest length found by summing every window from scratch:
+/// the quadratic reference for non-negative input, 0 when no window
+/// qualifies.
+fn longest_brute(in values: Array[Int], take k: Int) -> Int {
+    let n = std::array::len(values);
+    var best = 0;
+    var start = 0;
+    while start < n {
+        var total = 0;
+        var end = start;
+        while end < n {
+            total = total + values[end];
+            if total <= k && end - start + 1 > best {
+                best = end - start + 1;
+            }
+            end = end + 1;
+        }
+        start = start + 1;
+    }
+    best
+}
+
+spec longest_at_most {
+    then longest_at_most([3, 1, 2, 1, 1, 4], 4) == 3;
+    then longest_at_most([1, 2, 3, 4, 5], 9) == 3;
+    then longest_at_most([2, 2, 2, 2], 8) == 4;
+    then longest_at_most([5, 0, 0, 0, 5], 0) == 3;
+    then longest_at_most([9, 1, 9, 1, 1, 9], 2) == 2;
+}
+
+spec "longest_at_most on empty, hopeless and invalid input" {
+    then longest_at_most([], 10) == 0;
+    then longest_at_most([7, 8, 9], 6) == 0;
+    then longest_at_most([4], 4) == 1;
+    then longest_at_most([1, -1, 1], 3) == -1;
+    then longest_at_most([1, 2], -1) == -1;
+}
+
+spec "longest_at_most agrees with the brute force" {
+    then longest_at_most([4, 1, 1, 3, 0, 2], 5) == longest_brute([4, 1, 1, 3, 0, 2], 5);
+    then longest_at_most([6, 6, 1, 6], 6) == longest_brute([6, 6, 1, 6], 6);
+    then longest_at_most([0, 0, 3, 0], 2) == longest_brute([0, 0, 3, 0], 2);
+    then longest_at_most([2, 3, 5, 1, 1, 1, 1], 7) == longest_brute([2, 3, 5, 1, 1, 1, 1], 7);
+}
+
+spec longest_brute {
+    then longest_brute([1, 1, 1], 2) == 2;
+    then longest_brute([3], 2) == 0;
+    then longest_brute([], 2) == 0;
+}

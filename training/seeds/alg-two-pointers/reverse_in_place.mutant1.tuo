@@ -1,0 +1,74 @@
+module app;
+
+/// Reverses `values` in place by swapping the entries at two indices that
+/// start at both ends and meet in the middle, and returns the number of
+/// swaps made, `len / 2`; an empty or one-element array is left as it is
+/// and gives 0. The time is O(n) with n / 2 swaps. Loop invariant: the
+/// entries outside `left..=right` already sit at their reversed
+/// positions, and those inside are untouched.
+fn reverse_in_place(mut values: Array[Int]) -> Int {
+    var left = 0;
+    var right = std::array::len(values) - 1;
+    var swaps = 0;
+    while left <= right {
+        let held = values[left];
+        values[left] = values[right];
+        values[right] = held;
+        swaps = swaps + 1;
+        left = left + 1;
+        right = right - 1;
+    }
+    swaps
+}
+
+spec reverse_in_place {
+    when var xs: Array[Int] = [1, 2, 3, 4, 5];
+    when let swaps = reverse_in_place(xs);
+    then swaps == 2;
+    then xs[0] == 5;
+    then xs[1] == 4;
+    then xs[2] == 3;
+    then xs[3] == 2;
+    then xs[4] == 1;
+}
+
+spec "reverse_in_place on short and even arrays" {
+    when var none: Array[Int] = [];
+    when var one: Array[Int] = [8];
+    when var two: Array[Int] = [8, -8];
+    when var even: Array[Int] = [1, 1, 2, 2];
+    when let a = reverse_in_place(none);
+    when let b = reverse_in_place(one);
+    when let c = reverse_in_place(two);
+    when let d = reverse_in_place(even);
+    then a == 0;
+    then b == 0;
+    then one[0] == 8;
+    then c == 1;
+    then two[0] == -8;
+    then d == 2;
+    then even[0] == 2;
+    then even[3] == 1;
+}
+
+spec "reverse_in_place matches std::collections::reversed" {
+    when var xs: Array[Int] = [6, 0, -2, 9, 4, 4, 1];
+    when let expected = std::collections::reversed([6, 0, -2, 9, 4, 4, 1]);
+    when let swaps = reverse_in_place(xs);
+    then swaps == 3;
+    then xs[0] == expected[0];
+    then xs[2] == expected[2];
+    then xs[3] == expected[3];
+    then xs[5] == expected[5];
+    then xs[6] == expected[6];
+}
+
+spec "reverse_in_place twice restores the array" {
+    when var xs: Array[Int] = [3, 1, 4, 1, 5, 9];
+    when let first = reverse_in_place(xs);
+    when let second = reverse_in_place(xs);
+    then first + second == 6;
+    then xs[0] == 3;
+    then xs[2] == 4;
+    then xs[5] == 9;
+}

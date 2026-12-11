@@ -1,0 +1,21 @@
+task = """
+Using a hash map from value to last-seen index, find the longest \
+contiguous stretch of an integer array with no repeated value. Write \
+`longest_distinct_run(in values: Array[Int]) -> Int` as a sliding window: \
+when the entry entering on the right was last seen inside the window, \
+move the left edge just past that position. An empty array gives 0. For \
+the specs, write `all_distinct(in values: Array[Int], take start: Int, \
+take end: Int) -> Bool` (no value twice in `values[start..end]`) and \
+`distinct_run_brute(in values: Array[Int]) -> Int`, which tries every \
+range with it. `main` exits with the answer for the first eleven digits \
+of pi, [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5], which is 6."""
+notes = """
+`std::map::get` returns an `Option[Int]`, and \
+`std::core::unwrap_or(..., -1)` turns "never seen" into a position no \
+window can contain, so a single `seen >= left` test covers both the \
+unseen value and the stale entry left of the window; \
+`std::map::insert` returns the old value, which `let _ =` discards."""
+run_exit = 6
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

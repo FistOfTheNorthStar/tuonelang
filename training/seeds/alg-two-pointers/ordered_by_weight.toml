@@ -1,0 +1,22 @@
+task = """
+Given an ascending array and a weight function that first falls and \
+then rises along it, such as squaring numbers of both signs, produce the \
+weights in ascending order in linear time with two pointers instead of \
+sorting. Write `ordered_by_weight(in sorted: Array[Int], take weigh: \
+fn(take Int) -> Int) -> Array[Int]`: compare the weights at both ends, \
+write the larger into the last free slot of the result, and step that \
+end inward. An empty input gives an empty array. Also write `square(take \
+x: Int) -> Int`, `distance_from_ten(take x: Int) -> Int` (the absolute \
+difference from 10) and `is_nondecreasing(in xs: Array[Int]) -> Bool`. \
+The specs check the result against \
+`std::collections::sorted_ascending` of `std::collections::map_into`, \
+used only as an oracle."""
+notes = """
+The order is passed as a function value: `weigh` has the type \
+`fn(take Int) -> Int`, a caller passes a top-level function by its bare \
+name (`square`), and the body calls it like any function. Function \
+values capture nothing, so "distance from 10" is its own named function \
+rather than a closure over 10."""
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core", "collections"]

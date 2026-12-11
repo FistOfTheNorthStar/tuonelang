@@ -1,0 +1,105 @@
+module app;
+
+/// The length of the longest stretch of consecutive entries of `values`
+/// in which no value repeats, by a sliding window whose left edge jumps
+/// past the previous occurrence of the entry entering on the right. A
+/// `Map[Int, Int]` remembers the last position of every value seen. An
+/// empty array gives 0. Each entry costs one map lookup and one insert,
+/// so the time is O(n) expected. Loop invariant: `values[left..right]`
+/// holds no value twice, `last` maps every value of `values[0..right]`
+/// to its latest position, and `best` is the longest repeat-free window
+/// ending before `right`.
+fn longest_distinct_run(in values: Array[Int]) -> Int {
+    var last: Map[Int, Int] = std::map::empty();
+    var left = 0;
+    var best = 0;
+    var right = 0;
+    while right < std::array::len(values) {
+        let v = values[right];
+        let seen = std::core::unwrap_or(std::map::get(last, v), -1);
+        if seen >= left {
+            left = seen + 1;
+        }
+        let _ = std::map::insert(last, v, right);
+        best = std::core::max(best, right - left + 1);
+        right = right + 1;
+    }
+    best
+}
+
+/// Whether `values[start..end]` holds no value twice, by comparing every
+/// pair in the range.
+fn all_distinct(in values: Array[Int], take start: Int, take end: Int) -> Bool {
+    var i = start;
+    while i < end {
+        var j = i + 1;
+        while j < end {
+            if values[i] == values[j] {
+                return false;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The longest repeat-free stretch found by testing every range with
+/// `all_distinct`: the brute-force oracle, cubic in the length.
+fn distinct_run_brute(in values: Array[Int]) -> Int {
+    let n = std::array::len(values);
+    var best = 0;
+    var start = 0;
+    while start < n {
+        var end = start + 1;
+        while end <= n {
+            if all_distinct(values, start, end) && end - start > best {
+                best = end - start;
+            }
+            end = end + 1;
+        }
+        start = start + 1;
+    }
+    best
+}
+
+spec longest_distinct_run {
+    then longest_distinct_run([1, 2, 3, 1, 2, 3, 4]) == 4;
+    then longest_distinct_run([5, 5, 5]) == 1;
+    then longest_distinct_run([1, 2, 2, 1]) == 2;
+    then longest_distinct_run([3, 1, 4, 1, 5, 9, 2, 6, 5]) == 6;
+    then longest_distinct_run([7, 8, 9, 7]) == 3;
+}
+
+spec "longest_distinct_run at the edges" {
+    then longest_distinct_run([]) == 0;
+    then longest_distinct_run([42]) == 1;
+    then longest_distinct_run([-1, 0, 1]) == 3;
+    then longest_distinct_run([2, 1, 2, 1, 2]) == 2;
+}
+
+spec "longest_distinct_run agrees with the brute force" {
+    then longest_distinct_run([4, 2, 4, 3, 2, 1]) == distinct_run_brute([4, 2, 4, 3, 2, 1]);
+    then longest_distinct_run([1, 1, 2, 3, 3]) == distinct_run_brute([1, 1, 2, 3, 3]);
+    then longest_distinct_run([9, 8, 7, 9, 8, 7, 6]) == distinct_run_brute([9, 8, 7, 9, 8, 7, 6]);
+    then longest_distinct_run([0, 1, 0, 2, 0, 3]) == distinct_run_brute([0, 1, 0, 2, 0, 3]);
+}
+
+spec all_distinct {
+    then all_distinct([1, 2, 3], 0, 3);
+    then !all_distinct([1, 2, 1], 0, 3);
+    then all_distinct([1, 2, 1], 1, 3);
+    then all_distinct([4], 0, 0);
+}
+
+spec distinct_run_brute {
+    then distinct_run_brute([1, 2, 1, 3]) == 3;
+    then distinct_run_brute([]) == 0;
+}
+
+/// Exits with the longest repeat-free stretch of the digits of pi,
+/// [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5], which is 6, the stretch
+/// [4, 1, 5, 9, 2, 6].
+fn main() -> Int {
+    longest_distinct_run([3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5])
+}

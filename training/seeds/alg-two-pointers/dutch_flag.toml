@@ -1,0 +1,19 @@
+task = """
+Partition an array in place into three bands around a pivot value, the \
+Dutch national flag problem, with Dijkstra's three-index scheme (`low`, \
+`mid`, `high`). Write `dutch_flag(mut values: Array[Int], take pivot: \
+Int) -> Int`: afterwards every entry below `pivot` comes first, then \
+every entry equal to it, then every entry above it, and the return value \
+is how many entries are below `pivot` (0 for an empty array). Helpers: \
+`swap(mut values: Array[Int], take a: Int, take b: Int)` exchanges two \
+positions, and `is_three_way(in values: Array[Int], take pivot: Int) -> \
+Bool` checks the three-band order. `main` partitions [4, 9, 4, 1, 7, 4, \
+2, 8] around 4 and exits with 2, or 0 if the check fails."""
+notes = """
+`swap` borrows the array `mut` and returns nothing, so a spec that wants \
+to watch it binds the unit result with `when let _ = swap(xs, 0, 2);` \
+and then reads `xs` back; the `mut` borrow lasts only for the call, so \
+`dutch_flag` can lend the same array to `swap` again on every step."""
+run_exit = 2
+tier = "executable"
+difficulty = 3

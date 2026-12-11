@@ -1,0 +1,86 @@
+module app;
+
+/// The left index `i` of a pair of positions `i < j` in the ascending
+/// array `sorted` with `sorted[j] - sorted[i] == gap`, found by two
+/// indices that both move rightward, the trailing one `i` and the leading
+/// one `j`. Every bad input comes back as an `Err`, never a trap:
+/// "negative gap" when `gap < 0`, "not sorted" when an entry is smaller
+/// than the one before it, "overflow" when a difference does not fit in
+/// an `Int`, and "no pair" when no pair has that difference, which covers
+/// arrays shorter than two. Each step advances one index and neither
+/// moves back, so the time is O(n). Loop invariant: `i <= j`, and no pair
+/// with its left index below `i`, or with left index `i` and right index
+/// below `j`, has difference `gap`.
+fn pair_with_difference(in sorted: Array[Int], take gap: Int) -> Result[Int, Str] {
+    if gap < 0 {
+        return Err { error: "negative gap" };
+    }
+    let n = std::array::len(sorted);
+    var k = 1;
+    while k < n {
+        if sorted[k] < sorted[k - 1] {
+            return Err { error: "not sorted" };
+        }
+        k = k + 1;
+    }
+    var i = 0;
+    var j = 1;
+    while j < n {
+        if i == j {
+            j = j + 1;
+        } else {
+            let checked = std::int::checked_sub(sorted[j], sorted[i]);
+            if std::core::is_none(checked) {
+                return Err { error: "overflow" };
+            }
+            let d = std::core::unwrap_or(checked, 0);
+            if d == gap {
+                return Ok { value: i };
+            }
+            if d < gap {
+                j = j + 1;
+            } else {
+                i = i + 1;
+            }
+        }
+    }
+    Err { error: "no pair" }
+}
+
+/// The error text of `r`, or "" when it is `Ok`.
+fn reason(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+spec pair_with_difference {
+    then std::core::ok_or(pair_with_difference([1, 3, 6, 10, 15], 9), -1) == 0;
+    then std::core::ok_or(pair_with_difference([1, 3, 6, 10, 15], 12), -1) == 1;
+    then std::core::ok_or(pair_with_difference([1, 3, 6, 10, 15], 14), -1) == 0;
+    then std::core::ok_or(pair_with_difference([2, 2, 5], 0), -1) == 0;
+    then std::core::ok_or(pair_with_difference([-7, -2, 4, 9], 6), -1) == 1;
+    then reason(pair_with_difference([1, 3, 6, 10, 15], 8)) == "no pair";
+}
+
+spec "pair_with_difference turns bad input into errors" {
+    then reason(pair_with_difference([], 3)) == "no pair";
+    then reason(pair_with_difference([5], 0)) == "no pair";
+    then reason(pair_with_difference([1, 2, 3], 0)) == "no pair";
+    then reason(pair_with_difference([1, 2, 3], -1)) == "negative gap";
+    then reason(pair_with_difference([3, 2, 1], 1)) == "not sorted";
+    then reason(pair_with_difference([-9223372036854775807, 9223372036854775807], 1)) == "overflow";
+    then reason(pair_with_difference([1, 2], 1)) == "";
+}
+
+spec reason {
+    then reason(Ok { value: 4 }) == "";
+    then reason(Err { error: "no pair" }) == "no pair";
+}
+
+/// Exits with the left index of the pair in [1, 3, 6, 10, 15, 21] that
+/// differs by 11, which is 3 (10 and 21).
+fn main() -> Int {
+    std::core::ok_or(pair_with_difference([1, 3, 6, 10, 15, 21], 11), 0)
+}

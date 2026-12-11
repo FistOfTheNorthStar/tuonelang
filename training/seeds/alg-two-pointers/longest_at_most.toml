@@ -1,0 +1,17 @@
+task = """
+Use a variable-size sliding window to find how long a stretch of \
+consecutive entries can be while its total stays within a budget. Write \
+`longest_at_most(in values: Array[Int], take k: Int) -> Int`, the length \
+of the longest contiguous window with sum at most `k`, for non-negative \
+entries. An empty array, or one where no single entry fits, gives 0; a \
+negative `k` or a negative entry gives -1. Write `longest_brute(in \
+values: Array[Int], take k: Int) -> Int`, which sums every window and is \
+the quadratic oracle for the specs."""
+notes = """
+The validation pass uses `for v in values`, which only reads the \
+borrowed array, and the window itself uses explicit `while` indices \
+because the window needs two positions at once; there is no `+=`, so \
+each grow and shrink is a full `sum = sum + ...` assignment."""
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

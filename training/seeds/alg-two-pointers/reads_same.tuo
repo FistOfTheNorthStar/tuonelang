@@ -1,0 +1,109 @@
+module app;
+
+/// Whether the byte `b` is an ASCII letter, `A`-`Z` or `a`-`z`.
+fn is_letter(take b: Int) -> Bool {
+    (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+}
+
+/// The byte `b` with an upper-case ASCII letter turned lower-case; every
+/// other byte is returned unchanged.
+fn folded(take b: Int) -> Int {
+    if b >= 65 && b <= 90 {
+        b + 32
+    } else {
+        b
+    }
+}
+
+/// Whether the letters of `text[lo..=hi]` read the same in both
+/// directions, ignoring case and every byte that is not a letter, by
+/// recursion on two indices: a non-letter at either end is skipped by
+/// moving that index alone, and two letters must match before both
+/// indices move inward. A range with `lo >= hi` is a palindrome. Each
+/// call moves at least one index, so the time and the recursion depth are
+/// O(hi - lo). Invariant of the recursion: the letters outside
+/// `lo..=hi` already pair up.
+fn mirror_from(in text: Str, take lo: Int, take hi: Int) -> Bool {
+    if lo >= hi {
+        return true;
+    }
+    let a = std::str::byte_at(text, lo);
+    if !is_letter(a) {
+        return mirror_from(text, lo + 1, hi);
+    }
+    let b = std::str::byte_at(text, hi);
+    if !is_letter(b) {
+        return mirror_from(text, lo, hi - 1);
+    }
+    if folded(a) != folded(b) {
+        return false;
+    }
+    mirror_from(text, lo + 1, hi - 1)
+}
+
+/// Whether the phrase `text` is a palindrome once case, spaces and
+/// punctuation are ignored; the empty phrase, and one with no letters,
+/// count as palindromes.
+fn reads_same(in text: Str) -> Bool {
+    mirror_from(text, 0, std::str::len(text) - 1)
+}
+
+spec reads_same {
+    then reads_same("A man, a plan, a canal: Panama");
+    then reads_same("No lemon, no melon");
+    then reads_same("Was it a car or a cat I saw?");
+    then !reads_same("Hello, world");
+    then !reads_same("ab, ca");
+    then reads_same(", aba");
+}
+
+spec "reads_same on short and letterless phrases" {
+    then reads_same("");
+    then reads_same("x");
+    then reads_same("!!");
+    then reads_same("Aa");
+    then !reads_same("ab");
+    then reads_same("..a..");
+}
+
+spec mirror_from {
+    then mirror_from("xabay", 1, 3);
+    then !mirror_from("xabay", 0, 4);
+    then mirror_from("abc", 2, 1);
+}
+
+spec is_letter {
+    then is_letter(65);
+    then is_letter(122);
+    then !is_letter(32);
+    then !is_letter(91);
+}
+
+spec folded {
+    then folded(65) == 97;
+    then folded(97) == 97;
+    then folded(44) == 44;
+}
+
+/// Exits with how many of five phrases read the same both ways: three
+/// do ("Step on no pets", "Never odd or even", "Madam, I'm Adam"), and
+/// "Two pointers" and "Window" do not.
+fn main() -> Int {
+    var count = 0;
+    if reads_same("Step on no pets") {
+        count = count + 1;
+    }
+    if reads_same("Two pointers") {
+        count = count + 1;
+    }
+    if reads_same("Never odd or even") {
+        count = count + 1;
+    }
+    if reads_same("Madam, I'm Adam") {
+        count = count + 1;
+    }
+    if reads_same("Window") {
+        count = count + 1;
+    }
+    count
+}
