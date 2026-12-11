@@ -1,0 +1,25 @@
+task = """
+A loading dock gets a manifest of parcel weights, where parcel `i` \
+weighs `weights[i]`, and must load the heaviest parcels first; parcels \
+of equal weight go in ascending parcel number. Solve it with heapsort \
+over parcel numbers, without naming the algorithm in the functions. \
+`outranks(in weights: Array[Int], take a: Int, take b: Int) -> Bool` \
+says whether parcel `a` goes before parcel `b`; \
+`settle_down(mut slots: Array[Int], in weights: Array[Int], take count: Int, take at: Int) -> ()` \
+is the sift-down over parcel numbers; \
+`loading_order(in weights: Array[Int]) -> Array[Int]` returns the parcel \
+numbers in loading order, and an empty array when the manifest is empty \
+or any weight is negative. Also write \
+`is_valid_plan(in weights: Array[Int], in order: Array[Int]) -> Bool` and \
+`plans_for_every_size() -> Bool` for manifests of 0 to 9 parcels. `main` \
+plans `[12, 40, 7, 40, 25, 3, 18, 25]` and exits with \
+`100 * first + 10 * second + last` of the plan, 135."""
+notes = """
+The heap holds parcel numbers, not weights, and the weights are lent \
+`in` to every `outranks` and `settle_down` call: the sort moves small \
+`Int` handles around while the one weight table stays with the caller, \
+unchanged and never copied. `&&` binds tighter than `||`, so the tie \
+rule in `outranks` needs no parentheses."""
+run_exit = 135
+tier = "executable"
+difficulty = 3

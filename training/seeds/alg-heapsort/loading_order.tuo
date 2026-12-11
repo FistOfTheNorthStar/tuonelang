@@ -1,0 +1,175 @@
+/// Whether parcel `a` must be loaded before parcel `b`: it is heavier, or
+/// equally heavy with a lower parcel number.
+fn outranks(in weights: Array[Int], take a: Int, take b: Int) -> Bool {
+    weights[a] > weights[b] || weights[a] == weights[b] && a < b
+}
+
+/// Lets the parcel number at `slots[at]` drop below any child that
+/// outranks it, within the first `count` slots.
+fn settle_down(mut slots: Array[Int], in weights: Array[Int], take count: Int, take at: Int) -> () {
+    var here = at;
+    loop {
+        var first = here;
+        let one = 2 * here + 1;
+        let two = 2 * here + 2;
+        if one < count && outranks(weights, slots[one], slots[first]) {
+            first = one;
+        }
+        if two < count && outranks(weights, slots[two], slots[first]) {
+            first = two;
+        }
+        if first == here {
+            break;
+        }
+        let parcel = slots[here];
+        slots[here] = slots[first];
+        slots[first] = parcel;
+        here = first;
+    }
+}
+
+/// The order in which to load the parcels whose weights are `weights`:
+/// parcel numbers, heaviest first, equal weights by parcel number. A
+/// negative weight makes the manifest invalid and the result empty, as
+/// is an empty manifest's.
+///
+/// Running time: O(n log n). Loop invariant: `slots[0..left]` is a heap
+/// whose root outranks every other parcel still waiting, and `order`
+/// lists the parcels already loaded, each outranking all that wait.
+fn loading_order(in weights: Array[Int]) -> Array[Int] {
+    var order: Array[Int] = [];
+    let n = std::array::len(weights);
+    for w in weights {
+        if w < 0 {
+            return order;
+        }
+    }
+    var slots = std::array::filled(n, 0);
+    var p = 0;
+    while p < n {
+        slots[p] = p;
+        p = p + 1;
+    }
+    var at = n / 2 - 1;
+    while at >= 0 {
+        settle_down(slots, weights, n, at);
+        at = at - 1;
+    }
+    var left = n;
+    while left > 0 {
+        std::array::push(order, slots[0]);
+        left = left - 1;
+        slots[0] = slots[left];
+        settle_down(slots, weights, left, 0);
+    }
+    order
+}
+
+/// Whether `order` names every parcel exactly once and loads none before
+/// a parcel that outranks it.
+fn is_valid_plan(in weights: Array[Int], in order: Array[Int]) -> Bool {
+    let n = std::array::len(weights);
+    if std::array::len(order) != n {
+        return false;
+    }
+    var named = std::array::filled(n, false);
+    var i = 0;
+    while i < n {
+        let p = order[i];
+        if p < 0 || p >= n || named[p] {
+            return false;
+        }
+        named[p] = true;
+        if i > 0 && outranks(weights, p, order[i - 1]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether `loading_order` gives a valid plan for manifests of 0 to 9
+/// parcels with repeated weights.
+fn plans_for_every_size() -> Bool {
+    var n = 0;
+    while n <= 9 {
+        var weights: Array[Int] = [];
+        var k = 0;
+        while k < n {
+            std::array::push(weights, (k * 5 + n) % 4 * 10);
+            k = k + 1;
+        }
+        if !is_valid_plan(weights, loading_order(weights)) {
+            return false;
+        }
+        n = n + 1;
+    }
+    true
+}
+
+spec loading_order {
+    when let weights: Array[Int] = [12, 40, 7, 40, 25, 3, 18, 25];
+    when let plan = loading_order(weights);
+    then plan[0] == 1;
+    then plan[1] == 3;
+    then plan[2] == 4;
+    then plan[3] == 7;
+    then plan[4] == 6;
+    then plan[5] == 0;
+    then plan[6] == 2;
+    then plan[7] == 5;
+    then plans_for_every_size();
+}
+
+spec "loading_order on boundary manifests" {
+    when let none: Array[Int] = [];
+    then std::array::len(loading_order(none)) == 0;
+    when let one: Array[Int] = [9];
+    then loading_order(one)[0] == 0;
+    when let bad: Array[Int] = [5, 0 - 1, 3];
+    then std::array::len(loading_order(bad)) == 0;
+    when let same: Array[Int] = [4, 4, 4];
+    when let flat = loading_order(same);
+    then flat[0] == 0;
+    then flat[1] == 1;
+    then flat[2] == 2;
+}
+
+spec outranks {
+    when let w: Array[Int] = [5, 9, 5];
+    then outranks(w, 1, 0);
+    then outranks(w, 0, 2);
+    then outranks(w, 2, 0) == false;
+    then outranks(w, 0, 1) == false;
+}
+
+spec settle_down {
+    when let w: Array[Int] = [1, 8, 6];
+    when var slots: Array[Int] = [0, 1, 2];
+    when settle_down(slots, w, 3, 0);
+    then slots[0] == 1;
+    then slots[1] == 0;
+    then slots[2] == 2;
+    when var ready: Array[Int] = [1, 2, 0];
+    when settle_down(ready, w, 3, 0);
+    then ready[0] == 1;
+    then ready[1] == 2;
+    then ready[2] == 0;
+}
+
+spec is_valid_plan {
+    when let w: Array[Int] = [3, 7, 3];
+    then is_valid_plan(w, [1, 0, 2]);
+    then is_valid_plan(w, [1, 2, 0]) == false;
+    then is_valid_plan(w, [1, 0, 0]) == false;
+    then is_valid_plan(w, [1, 0]) == false;
+}
+
+/// Plans the loading of eight parcels and exits with the first two
+/// parcel numbers and the last one as three decimal digits: 1, 3 and 5,
+/// so 135.
+fn main() -> Int {
+    let weights: Array[Int] = [12, 40, 7, 40, 25, 3, 18, 25];
+    let plan = loading_order(weights);
+    100 * plan[0] + 10 * plan[1] + plan[7]
+}

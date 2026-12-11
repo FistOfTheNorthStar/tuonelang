@@ -1,0 +1,22 @@
+task = """
+Use a partial heapsort to pick the `k` largest values out of an \
+unsorted integer array. \
+`push_down(mut h: Array[Int], take size: Int, take i: Int) -> ()` is \
+the sift-down over `h[0..size]`. \
+`k_largest(in xs: Array[Int], take k: Int) -> Array[Int]` copies `xs`, \
+heapifies the copy and moves the root out `k` times, returning a new \
+array in descending order; it returns an empty array when `k <= 0` and \
+all `n` values, sorted descending, when `k > n`. The input is never \
+modified. Helpers: `is_prefix_of(in short: Array[Int], in long: Array[Int]) -> Bool` \
+for comparing against `std::collections::sorted_descending` in the \
+specs, and `total(in xs: Array[Int]) -> Int`. `main` exits with the sum \
+of the three highest of `[40, 35, 22, 50, 35, 11, 27, 18]`, which is \
+125."""
+notes = """
+`total(k_largest(scores, 3))` passes a temporary straight into an `in` \
+parameter: the array `k_largest` returns is owned by the call \
+expression, lent to `total` for the call and dropped right after, so \
+there is no binding to name or free by hand."""
+run_exit = 125
+tier = "executable"
+difficulty = 3

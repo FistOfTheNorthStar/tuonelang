@@ -1,0 +1,22 @@
+task = """
+Instrument the bottom-up build of heapsort's max-heap to show that it \
+is linear. `sift_counted(mut xs: Array[Int], take size: Int, take i: Int) -> Int` \
+sifts `xs[i]` down within `xs[0..size]` and returns the number of \
+element comparisons it made (choosing between two children counts one, \
+testing the chosen child against the parent counts one). \
+`build_counted(mut xs: Array[Int]) -> Int` heapifies the whole array \
+from index `n / 2 - 1` down to 0 and returns the total, which is 0 for \
+an array of fewer than two elements. Also write \
+`heap_ordered(in xs: Array[Int]) -> Bool`, \
+`rising(take n: Int) -> Array[Int]` (the values 0 to n - 1 in order, the \
+worst case) and `linear_on_rising(take n: Int) -> Bool`, which builds a \
+heap from `rising(n)` and checks the result is a heap made with at \
+most `2 * n` comparisons."""
+notes = """
+Each sift returns its own count as an `Int` and the build adds them up, \
+so the counter is an ordinary return value rather than a shared \
+`mut` parameter or global; the specs can then compare the count as a \
+scalar with `<=`. The mutant's loop stops at `i > 0` and never sifts \
+the root."""
+tier = "executable"
+difficulty = 3

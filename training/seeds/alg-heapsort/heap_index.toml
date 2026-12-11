@@ -1,0 +1,19 @@
+task = """
+Write the index arithmetic of a zero-based array heap as small specced \
+functions: `parent(take i: Int) -> Int` is `(i - 1) / 2`, \
+`left(take i: Int) -> Int` is `2 * i + 1` and \
+`right(take i: Int) -> Int` is `2 * i + 2`. Add \
+`depth(take i: Int) -> Int`, the number of parent steps from `i` to the \
+root, and `last_internal(take n: Int) -> Int`, the last node with a \
+child in an `n`-node heap, where heapsort's build begins. The root has \
+no parent, so `parent(0)` is -1; every function returns -1 for a \
+negative node, and `last_internal` returns -1 when `n` is less than 2. \
+`main` exits with `parent(9) + left(3) + right(3) + depth(14)`, 22."""
+notes = """
+Integer division truncates towards zero, so `(0 - 1) / 2` is 0, not -1: \
+written bare, the root would name itself as its own parent and a walk \
+up the tree would never stop. `parent` therefore answers -1 for the \
+root explicitly instead of relying on the arithmetic."""
+run_exit = 22
+tier = "executable"
+difficulty = 1

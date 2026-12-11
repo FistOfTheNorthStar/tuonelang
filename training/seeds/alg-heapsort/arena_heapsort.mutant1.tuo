@@ -1,0 +1,234 @@
+/// A binary tree kept in an index arena: node `v` holds `key[v]`, its
+/// children are `lo[v]` and `hi[v]`, its parent `up[v]`, and -1 marks a
+/// missing link.
+struct Arena {
+    key: Array[Int],
+    lo: Array[Int],
+    hi: Array[Int],
+    up: Array[Int],
+}
+
+/// The complete tree over `xs` in level order: node `v` holds `xs[v]` and
+/// is linked to nodes `2v + 1` and `2v + 2` when they exist.
+fn plant(in xs: Array[Int]) -> Arena {
+    let n = std::array::len(xs);
+    var a = Arena { key: std::array::filled(n, 0), lo: std::array::filled(n, 0 - 1), hi: std::array::filled(n, 0 - 1), up: std::array::filled(n, 0 - 1) };
+    var v = 0;
+    while v < n {
+        a.key[v] = xs[v];
+        if 2 * v + 1 < n {
+            a.lo[v] = 2 * v + 1;
+            a.up[2 * v + 1] = v;
+        }
+        if 2 * v + 2 < n {
+            a.hi[v] = 2 * v + 2;
+            a.up[2 * v + 2] = v;
+        }
+        v = v + 1;
+    }
+    a
+}
+
+/// Moves the key at `node` down the links, swapping it with its larger
+/// linked child until no linked child has a larger key. Only keys move;
+/// the links stay where they are.
+fn sink_node(mut a: Arena, take node: Int) -> () {
+    var v = node;
+    loop {
+        var big = v;
+        let l = a.lo[v];
+        let h = a.hi[v];
+        if l >= 0 && a.key[l] > a.key[big] {
+            big = l;
+        }
+        if h >= 0 && a.key[h] > a.key[big] {
+            big = h;
+        }
+        if big == v {
+            break;
+        }
+        let k = a.key[v];
+        a.key[v] = a.key[big];
+        a.key[big] = k;
+        v = big;
+    }
+}
+
+/// Cuts `node` out of the tree by clearing its parent's link to it.
+fn detach(mut a: Arena, take node: Int) -> () {
+    let p = a.up[node];
+    if p >= 0 {
+        if a.lo[p] == node {
+            a.lo[p] = 0 - 1;
+        }
+        if a.hi[p] == node {
+            a.hi[p] = 0 - 1;
+        }
+        a.up[node] = 0 - 1;
+    }
+}
+
+/// Whether the subtree linked below `node` is a max-heap: no linked child
+/// has a larger key than its parent. Recursive, depth O(log n).
+fn linked_heap_ok(in a: Arena, take node: Int) -> Bool {
+    let l = a.lo[node];
+    let h = a.hi[node];
+    if l >= 0 && (a.key[l] > a.key[node] || !linked_heap_ok(a, l)) {
+        return false;
+    }
+    if h >= 0 && (a.key[h] > a.key[node] || !linked_heap_ok(a, h)) {
+        return false;
+    }
+    true
+}
+
+/// A new array with the values of `xs` ascending, by heapsort over a
+/// linked tree in an arena: heapify the tree, then repeatedly take the
+/// root key, move the last node's key to the root, cut the last node off
+/// and sink the root. An empty `xs` gives an empty array.
+///
+/// Running time: O(n log n). Loop invariant: the nodes still linked to
+/// the root, `0..=last`, form a max-heap, and `out[last + 1..n]` holds the
+/// largest values in ascending order.
+fn arena_heapsort(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var out = std::array::filled(n, 0);
+    var a = plant(xs);
+    var v = n / 2 - 1;
+    while v >= 0 {
+        sink_node(a, v);
+        v = v - 1;
+    }
+    var last = n - 1;
+    while last >= 0 {
+        out[last] = a.key[0];
+        a.key[0] = a.key[last];
+        sink_node(a, 0);
+        last = last - 1;
+    }
+    out
+}
+
+/// How many times `x` occurs in `xs`.
+fn multiplicity(in xs: Array[Int], take x: Int) -> Int {
+    var m = 0;
+    for y in xs {
+        if y == x {
+            m = m + 1;
+        }
+    }
+    m
+}
+
+/// Whether `arena_heapsort` returns an ascending rearrangement of its
+/// input for one input of each length 0 to 9, values repeating.
+fn arena_sorts_every_length() -> Bool {
+    var n = 0;
+    while n <= 9 {
+        var xs: Array[Int] = [];
+        var i = 0;
+        while i < n {
+            std::array::push(xs, (i * 4 + n * 3) % 7 % 4);
+            i = i + 1;
+        }
+        let ys = arena_heapsort(xs);
+        if std::array::len(ys) != n {
+            return false;
+        }
+        i = 0;
+        while i < n {
+            if i > 0 && ys[i - 1] > ys[i] {
+                return false;
+            }
+            if multiplicity(xs, ys[i]) != multiplicity(ys, ys[i]) {
+                return false;
+            }
+            i = i + 1;
+        }
+        n = n + 1;
+    }
+    true
+}
+
+spec arena_heapsort {
+    when let xs: Array[Int] = [5, 13, 2, 25, 7, 17, 20, 8, 4, 7];
+    when let ys = arena_heapsort(xs);
+    then ys[0] == 2;
+    then ys[1] == 4;
+    then ys[2] == 5;
+    then ys[3] == 7;
+    then ys[4] == 7;
+    then ys[5] == 8;
+    then ys[9] == 25;
+    then arena_sorts_every_length();
+}
+
+spec "arena_heapsort on boundary inputs" {
+    when let none: Array[Int] = [];
+    then std::array::len(arena_heapsort(none)) == 0;
+    when let one: Array[Int] = [0 - 6];
+    then arena_heapsort(one)[0] == 0 - 6;
+    when let two: Array[Int] = [3, 1];
+    when let sorted_two = arena_heapsort(two);
+    then sorted_two[0] == 1;
+    then sorted_two[1] == 3;
+}
+
+spec plant {
+    when let a = plant([4, 1, 3, 2, 16]);
+    then a.lo[0] == 1;
+    then a.hi[0] == 2;
+    then a.lo[1] == 3;
+    then a.hi[1] == 4;
+    then a.lo[2] == 0 - 1;
+    then a.up[4] == 1;
+    then a.up[0] == 0 - 1;
+    then a.key[4] == 16;
+}
+
+spec sink_node {
+    when var heap = plant([9, 4, 7, 1, 3]);
+    when sink_node(heap, 0);
+    then heap.key[0] == 9;
+    then heap.key[1] == 4;
+    then heap.key[2] == 7;
+    then heap.key[3] == 1;
+    then heap.key[4] == 3;
+    when var low = plant([2, 4, 7, 1, 3]);
+    when sink_node(low, 0);
+    then low.key[0] == 7;
+    then low.key[2] == 2;
+    then linked_heap_ok(low, 0);
+}
+
+spec detach {
+    when var a = plant([3, 2, 1]);
+    when detach(a, 2);
+    then a.hi[0] == 0 - 1;
+    then a.lo[0] == 1;
+    then a.up[2] == 0 - 1;
+    when detach(a, 0);
+    then a.lo[0] == 1;
+}
+
+spec linked_heap_ok {
+    then linked_heap_ok(plant([9, 4, 7, 1, 3]), 0);
+    then linked_heap_ok(plant([9, 4, 7, 1, 5]), 0) == false;
+    then linked_heap_ok(plant([9, 4, 7, 1, 5]), 2);
+    when var cut = plant([9, 4, 7, 1, 5]);
+    when detach(cut, 4);
+    then linked_heap_ok(cut, 0);
+}
+
+spec multiplicity {
+    then multiplicity([7, 1, 7], 7) == 2;
+    then multiplicity([], 7) == 0;
+}
+
+/// Sorts ten values through the arena and exits with the largest minus
+/// the smallest: 25 - 2, which is 23.
+fn main() -> Int {
+    let xs: Array[Int] = [5, 13, 2, 25, 7, 17, 20, 8, 4, 7];
+    let ys = arena_heapsort(xs);
+    ys[9] - ys[0]
+}

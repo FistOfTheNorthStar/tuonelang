@@ -1,0 +1,132 @@
+/// Sifts `xs[i]` down the max-heap in `xs[0..size]` and returns how many
+/// element comparisons it made: one to pick the larger of two children
+/// and one against the parent, at each level it visits.
+fn sift_counted(mut xs: Array[Int], take size: Int, take i: Int) -> Int {
+    var compares = 0;
+    var at = i;
+    while 2 * at + 1 < size {
+        var c = 2 * at + 1;
+        if c + 1 < size {
+            compares = compares + 1;
+            if xs[c + 1] > xs[c] {
+                c = c + 1;
+            }
+        }
+        compares = compares + 1;
+        if xs[c] <= xs[at] {
+            return compares;
+        }
+        let held = xs[c];
+        xs[c] = xs[at];
+        xs[at] = held;
+        at = c;
+    }
+    compares
+}
+
+/// Builds a max-heap from all of `xs` bottom-up and returns the number of
+/// element comparisons, which never exceeds `2 * n`: a node at height `h`
+/// costs at most `2h`, and the heights of an `n`-node heap sum to less
+/// than `n`.
+///
+/// Running time: O(n). Loop invariant: every node after `i` roots a
+/// max-heap.
+fn build_counted(mut xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    var total = 0;
+    var i = n / 2 - 1;
+    while i >= 0 {
+        total = total + sift_counted(xs, n, i);
+        i = i - 1;
+    }
+    total
+}
+
+/// Whether no element of `xs` is larger than its parent.
+fn heap_ordered(in xs: Array[Int]) -> Bool {
+    var c = std::array::len(xs) - 1;
+    while c >= 1 {
+        if xs[(c - 1) / 2] < xs[c] {
+            return false;
+        }
+        c = c - 1;
+    }
+    true
+}
+
+/// The ascending run `0, 1, ..., n - 1`, the input that makes every sift
+/// travel all the way down.
+fn rising(take n: Int) -> Array[Int] {
+    var xs = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        xs[i] = i;
+        i = i + 1;
+    }
+    xs
+}
+
+/// Whether building a heap from `rising(n)` yields a heap within `2 * n`
+/// comparisons.
+fn linear_on_rising(take n: Int) -> Bool {
+    var xs = rising(n);
+    let used = build_counted(xs);
+    heap_ordered(xs) && used <= 2 * n
+}
+
+spec build_counted {
+    when var three: Array[Int] = [1, 2, 3];
+    when let c3 = build_counted(three);
+    then c3 == 2;
+    then three[0] == 3;
+    then heap_ordered(three);
+    when var seven = rising(7);
+    when let c7 = build_counted(seven);
+    then c7 == 8;
+    then heap_ordered(seven);
+    then c7 <= 2 * 7;
+    when var flat: Array[Int] = [5, 5, 5, 5, 5, 5];
+    then build_counted(flat) == 5;
+}
+
+spec "build_counted stays under 2n comparisons" {
+    then linear_on_rising(1);
+    then linear_on_rising(2);
+    then linear_on_rising(15);
+    then linear_on_rising(16);
+    then linear_on_rising(100);
+    then linear_on_rising(511);
+    when var none: Array[Int] = [];
+    then build_counted(none) == 0;
+}
+
+spec sift_counted {
+    when var heap: Array[Int] = [9, 4, 8];
+    then sift_counted(heap, 3, 0) == 2;
+    then heap[0] == 9;
+    when var deep = [0, 2, 1, 5, 3, 0, 0];
+    when let c = sift_counted(deep, 7, 0);
+    then c == 4;
+    then deep[0] == 2;
+    then deep[1] == 5;
+    then deep[3] == 0;
+    when var lone: Array[Int] = [1, 7];
+    then sift_counted(lone, 2, 0) == 1;
+}
+
+spec heap_ordered {
+    then heap_ordered([6, 5, 4, 3]);
+    then heap_ordered([6, 5, 4, 7]) == false;
+    then heap_ordered([]);
+}
+
+spec rising {
+    then std::array::len(rising(4)) == 4;
+    then rising(4)[3] == 3;
+    then std::array::len(rising(0)) == 0;
+}
+
+spec linear_on_rising {
+    then linear_on_rising(31);
+    then linear_on_rising(0);
+}

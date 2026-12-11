@@ -1,0 +1,135 @@
+/// The index of the largest of `xs[i]` and those of its two children that
+/// lie inside the heap, the first `size` slots. Ties keep `i`.
+fn largest_of_three(in xs: Array[Int], take size: Int, take i: Int) -> Int {
+    let l = 2 * i + 1;
+    let r = 2 * i + 2;
+    var best = i;
+    if l < size && xs[l] > xs[best] {
+        best = l;
+    }
+    if r < std::array::len(xs) && xs[r] > xs[best] {
+        best = r;
+    }
+    best
+}
+
+/// The textbook MAX-HEAPIFY: when a child of `i` is larger, swaps it up
+/// and recurses into that child's subtree. The recursion depth is the
+/// height of the heap, O(log size).
+fn max_heapify(mut xs: Array[Int], take size: Int, take i: Int) -> () {
+    let best = largest_of_three(xs, size, i);
+    if best != i {
+        let held = xs[i];
+        xs[i] = xs[best];
+        xs[best] = held;
+        max_heapify(xs, size, best);
+    }
+}
+
+/// A sorted copy of `xs`, ascending, made by heapsort on a fresh buffer;
+/// `xs` itself is not changed. An empty input gives an empty array.
+///
+/// Running time: O(n log n). Loop invariant: `out[0..heap]` is a max-heap
+/// and `out[heap..n]` holds the `n - heap` largest values, ascending.
+fn sorted_by_heap(in xs: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for x in xs {
+        std::array::push(out, x);
+    }
+    let n = std::array::len(out);
+    var i = n / 2 - 1;
+    while i >= 0 {
+        max_heapify(out, n, i);
+        i = i - 1;
+    }
+    var heap = n;
+    while heap > 1 {
+        heap = heap - 1;
+        let first = out[0];
+        out[0] = out[heap];
+        out[heap] = first;
+        max_heapify(out, heap, 0);
+    }
+    out
+}
+
+/// Whether `a` and `b` have the same length and the same element at
+/// every index.
+fn same_values(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var k = 0;
+    while k < std::array::len(a) {
+        if a[k] != b[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec sorted_by_heap {
+    when let xs: Array[Int] = [16, 4, 10, 14, 7, 9, 3, 2, 8, 1];
+    when let out = sorted_by_heap(xs);
+    then out[0] == 1;
+    then out[9] == 16;
+    then xs[0] == 16;
+    then same_values(out, std::collections::sorted_ascending(xs));
+}
+
+spec "sorted_by_heap sorts every length from 0 to 9" {
+    when let l0: Array[Int] = [];
+    when let l1: Array[Int] = [5];
+    when let l2: Array[Int] = [2, 2];
+    when let l3: Array[Int] = [3, 1, 3];
+    when let l4: Array[Int] = [0, 4, 4, 0];
+    when let l5: Array[Int] = [9, 8, 9, 7, 8];
+    when let l6: Array[Int] = [1, 6, 2, 6, 1, 3];
+    when let l7: Array[Int] = [5, 5, 5, 5, 5, 5, 5];
+    when let l8: Array[Int] = [8, 7, 6, 5, 4, 3, 2, 2];
+    when let l9: Array[Int] = [0 - 3, 4, 0, 4, 0 - 3, 9, 1, 0, 2];
+    then same_values(sorted_by_heap(l0), std::collections::sorted_ascending(l0));
+    then same_values(sorted_by_heap(l1), std::collections::sorted_ascending(l1));
+    then same_values(sorted_by_heap(l2), std::collections::sorted_ascending(l2));
+    then same_values(sorted_by_heap(l3), std::collections::sorted_ascending(l3));
+    then same_values(sorted_by_heap(l4), std::collections::sorted_ascending(l4));
+    then same_values(sorted_by_heap(l5), std::collections::sorted_ascending(l5));
+    then same_values(sorted_by_heap(l6), std::collections::sorted_ascending(l6));
+    then same_values(sorted_by_heap(l7), std::collections::sorted_ascending(l7));
+    then same_values(sorted_by_heap(l8), std::collections::sorted_ascending(l8));
+    then same_values(sorted_by_heap(l9), std::collections::sorted_ascending(l9));
+}
+
+spec max_heapify {
+    when var clrs: Array[Int] = [16, 4, 10, 14, 7, 9, 3, 2, 8, 1];
+    when max_heapify(clrs, 10, 1);
+    then clrs[1] == 14;
+    then clrs[3] == 8;
+    then clrs[8] == 4;
+    when var heap: Array[Int] = [8, 5, 6, 1, 2];
+    when max_heapify(heap, 5, 0);
+    then heap[0] == 8;
+    then heap[1] == 5;
+    then heap[2] == 6;
+    then heap[3] == 1;
+    then heap[4] == 2;
+    when var leaf: Array[Int] = [1, 9];
+    when max_heapify(leaf, 1, 0);
+    then leaf[0] == 1;
+}
+
+spec largest_of_three {
+    then largest_of_three([1, 5, 3], 3, 0) == 1;
+    then largest_of_three([1, 5, 7], 3, 0) == 2;
+    then largest_of_three([1, 5, 7], 2, 0) == 1;
+    then largest_of_three([9, 5, 7], 3, 0) == 0;
+    then largest_of_three([4, 4, 4], 3, 0) == 0;
+}
+
+spec same_values {
+    then same_values([1, 2], [1, 2]);
+    then same_values([1, 2], [2, 1]) == false;
+    then same_values([1], [1, 1]) == false;
+    then same_values([], []);
+}

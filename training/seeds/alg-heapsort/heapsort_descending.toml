@@ -1,0 +1,23 @@
+task = """
+Sort an integer array from largest to smallest with heapsort built on a \
+min-heap. `sift_min(mut xs: Array[Int], take size: Int, take start: Int) -> ()` \
+pushes `xs[start]` down past any smaller child within the first `size` \
+slots; `build_min_heap(mut xs: Array[Int]) -> ()` runs it from the last \
+internal node back to index 0; \
+`heapsort_descending(mut xs: Array[Int]) -> ()` repeatedly moves the \
+current minimum to the end of the heap, so the array ends descending. \
+For the specs write `is_min_heap(in xs: Array[Int], take size: Int) -> Bool`, \
+`is_descending(in xs: Array[Int]) -> Bool`, \
+`same_multiset(in a: Array[Int], in b: Array[Int]) -> Bool` (equal \
+frequency tables from `std::collections::counts`) and \
+`descending_every_length() -> Bool` covering lengths 0 to 9. Empty and \
+single-element arrays come back unchanged."""
+notes = """
+The mutant starts the build at `n / 2 - 2`, one below the last internal \
+node, so that node is never sifted and the heap is wrong before sorting \
+begins. In the solution `same_multiset` reads `std::map::get`, which \
+returns an `Option[Int]`, and unwraps it with `std::core::unwrap_or` and \
+a 0 default rather than matching, since a key missing from the other \
+table simply counts zero times."""
+tier = "executable"
+difficulty = 3
