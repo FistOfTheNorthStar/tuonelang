@@ -1,0 +1,23 @@
+task = """
+Order a day's temperature readings, stored as `Float`s, with a \
+quicksort whose pivot is picked at random, then find the widest jump \
+between neighbouring readings. Random picks come from `struct Rng { \
+state: U64 }`: `next(mut rng: Rng) -> Int` moves the state to `state * \
+3202034522624059733 + 1013904223` mod 2^64 and returns `state >> 33`, \
+and `below(mut rng: Rng, take n: Int) -> Int` gives `next(rng) % n` for \
+`n >= 1`, or 0 with no step for `n < 1`. `split_readings(mut temps: \
+Array[Float], mut rng: Rng, take lo: Int, take hi: Int) -> Int` swaps \
+the reading at `lo + below(rng, hi - lo + 1)` into `hi`, partitions \
+`temps[lo..=hi]` so that readings `<=` it come first, and returns its \
+final index. `sort_temperatures(mut temps: Array[Float], mut rng: Rng, \
+take lo: Int, take hi: Int) -> ()` sorts that closed range ascending, \
+doing nothing when `lo >= hi`. `widest_gap(in temps: Array[Float]) -> \
+Float` returns the largest difference between consecutive readings of \
+a sorted array, and 0.0 for fewer than two readings."""
+notes = """
+`Float` is a `Copy` element, so readings are swapped with plain indexed \
+writes, and the generator still yields `Int`s: indices and floats never \
+mix. The partition reads `temps[k]` into a local before writing, so one \
+temporary serves the whole swap."""
+tier = "executable"
+difficulty = 2

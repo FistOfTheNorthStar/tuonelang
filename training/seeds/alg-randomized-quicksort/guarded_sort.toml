@@ -1,0 +1,28 @@
+task = """
+Harden a randomized quicksort so that no bad argument can make it trap: \
+every invalid input comes back as `None` or `Err`. The generator is \
+`struct Rng { state: U64 }` with `next(mut rng: Rng) -> Int` (state \
+becomes `state * 6364136223846793005 + 1442695040888963407` mod 2^64; \
+return `state >> 33`), and here `below(mut rng: Rng, take n: Int) -> \
+Option[Int]` returns `Some` of `next(rng) % n` for `n >= 1` and `None`, \
+without a step, for `n <= 0`. `check_range(take len: Int, take lo: Int, \
+take hi: Int) -> Result[Int, Str]` gives `Ok` of the size of the closed \
+range `lo..=hi` in an array of length `len`, and `Err` when `lo < 0`, \
+`hi >= len` or `lo > hi + 1`; `lo == hi + 1` is a valid empty range of \
+size 0. `split_inside(mut xs: Array[Int], mut rng: Rng, take lo: Int, \
+take hi: Int) -> Int` and `sort_inside(mut xs: Array[Int], mut rng: \
+Rng, take lo: Int, take hi: Int) -> ()` are the unchecked random-pivot \
+Lomuto partition (pivot drawn from `lo..=hi`, swapped to `hi`, index \
+returned) and recursive sort. `guarded_split(mut xs: Array[Int], mut \
+rng: Rng, take lo: Int, take hi: Int) -> Result[Int, Str]` partitions \
+only a valid non-empty range and otherwise returns `Err`. \
+`guarded_sort(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: \
+Int) -> Result[Int, Str]` sorts a valid range and returns `Ok` of its \
+size, or returns the `Err` and leaves `xs` as it was."""
+notes = """
+`lo > hi + 1` could itself trap if `hi` were the largest `Int`, but \
+`check_range` tests `hi >= len` first, and once `hi` is below an array \
+length the `+ 1` cannot overflow. The order of the checks is what makes \
+the function total, not an extra guard."""
+tier = "executable"
+difficulty = 4

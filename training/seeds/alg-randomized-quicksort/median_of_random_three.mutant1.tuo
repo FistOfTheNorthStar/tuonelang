@@ -1,0 +1,197 @@
+module app;
+
+/// A linear congruential generator's state.
+struct Rng {
+    state: U64,
+}
+
+/// The next output: the state becomes `state * 6364136223846793005 +
+/// 1442695040888963407` modulo 2^64, and its top 31 bits are returned.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 6364136223846793005), 1442695040888963407);
+    (rng.state >> 33) as Int
+}
+
+/// A number in `0..n` drawn as `next(rng) % n`; for `n <= 0` the answer is
+/// 0 and the generator keeps its state.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n <= 0 {
+        return 0;
+    }
+    next(rng) % n
+}
+
+/// Which of the three indices `a`, `b`, `c` holds the median of their
+/// values. On ties `b` wins over `a`, and `a` over `c`.
+fn median_slot(in xs: Array[Int], take a: Int, take b: Int, take c: Int) -> Int {
+    let va = xs[a];
+    let vb = xs[b];
+    let vc = xs[c];
+    if (va <= vb && vb <= vc) || (vc <= vb && vb <= va) {
+        return b;
+    }
+    if (vb <= va && va <= vc) || (vc <= va && va <= vb) {
+        return c;
+    }
+    a
+}
+
+/// Draws three indices from `lo..=hi`, in the order `a`, `b`, `c`, moves
+/// the one holding the median value to `xs[lo]`, and partitions the
+/// closed range around it: smaller elements before the pivot, the rest
+/// after. Returns the pivot's final index.
+fn sampled_partition(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    let n = hi - lo + 1;
+    let a = lo + below(rng, n);
+    let b = lo + below(rng, n);
+    let c = lo + below(rng, n);
+    let m = median_slot(xs, a, b, c);
+    let pivot = xs[m];
+    xs[m] = xs[lo];
+    xs[lo] = pivot;
+    var last_small = lo;
+    var j = lo + 1;
+    while j <= hi {
+        if xs[j] < pivot {
+            last_small = last_small + 1;
+            let held = xs[j];
+            xs[j] = xs[last_small];
+            xs[last_small] = held;
+        }
+        j = j + 1;
+    }
+    xs[lo] = xs[last_small];
+    xs[last_small] = pivot;
+    last_small
+}
+
+/// Sorts `xs[lo..=hi]` ascending, each pivot the median of three random
+/// samples of its range; leaves a range with `lo >= hi` alone.
+///
+/// Running time: O(n log n) expected and O(n^2) in the worst case, with a
+/// smaller constant than a single random pivot, since the median of three
+/// is rarely extreme. Invariant of the partition loop: the slots after
+/// `lo` up to `last_small` hold values below the pivot, and the slots
+/// from `last_small + 1` up to `j - 1` hold values that are not.
+fn sampled_sort(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = sampled_partition(xs, rng, lo, hi);
+    sampled_sort(xs, rng, lo, p - 1);
+    sampled_sort(xs, rng, p + 1, hi);
+}
+
+spec next {
+    when var rng = Rng { state: 5 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 1724882992;
+    then b == 301167773;
+    then c == 1762018234;
+}
+
+spec below {
+    when var rng = Rng { state: 5 };
+    when let a = below(rng, 8);
+    when let b = below(rng, 8);
+    when let c = below(rng, 8);
+    when let d = below(rng, 8);
+    when let e = below(rng, 8);
+    then a == 0;
+    then b == 5;
+    then c == 2;
+    then d >= 0 && d < 8;
+    then e >= 0 && e < 8;
+    then below(rng, 0) == 0;
+}
+
+spec median_slot {
+    when let xs: Array[Int] = [3, 1, 2, 5, 5, 1, 1, 9, 4];
+    then median_slot(xs, 0, 1, 2) == 2;
+    then median_slot(xs, 3, 4, 5) == 4;
+    then median_slot(xs, 6, 7, 8) == 8;
+    then median_slot(xs, 1, 0, 2) == 2;
+    then median_slot(xs, 2, 1, 0) == 2;
+    then median_slot(xs, 7, 6, 3) == 3;
+    then median_slot(xs, 4, 4, 4) == 4;
+}
+
+spec sampled_partition {
+    when var xs: Array[Int] = [40, 10, 70, 30, 80, 20, 60, 50];
+    when var rng = Rng { state: 5 };
+    when let p = sampled_partition(xs, rng, 0, 7);
+    then p == 3;
+    then xs[3] == 40;
+    then xs[0] < 40;
+    then xs[1] < 40;
+    then xs[2] < 40;
+    then xs[4] > 40;
+    then xs[7] > 40;
+    when var other: Array[Int] = [40, 10, 70, 30, 80, 20, 60, 50];
+    when var third = Rng { state: 13 };
+    then sampled_partition(other, third, 0, 7) == 1;
+}
+
+spec sampled_sort {
+    when var first: Array[Int] = [14, 3, 9, 27, 3, 18, 0, 11, 6];
+    when let want = std::collections::sorted_ascending(first);
+    when var rng = Rng { state: 5 };
+    when sampled_sort(first, rng, 0, 8);
+    then first[0] == want[0];
+    then first[1] == want[1];
+    then first[2] == want[2];
+    then first[3] == want[3];
+    then first[4] == want[4];
+    then first[5] == want[5];
+    then first[6] == want[6];
+    then first[7] == want[7];
+    then first[8] == want[8];
+    when var second: Array[Int] = [14, 3, 9, 27, 3, 18, 0, 11, 6];
+    when var other = Rng { state: 77 };
+    when sampled_sort(second, other, 0, 8);
+    then second[0] == want[0];
+    then second[1] == want[1];
+    then second[2] == want[2];
+    then second[3] == want[3];
+    then second[4] == want[4];
+    then second[5] == want[5];
+    then second[6] == want[6];
+    then second[7] == want[7];
+    then second[8] == want[8];
+}
+
+spec "sampled_sort boundaries" {
+    when var rng = Rng { state: 9 };
+    when var empty: Array[Int] = [];
+    when sampled_sort(empty, rng, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [1];
+    when sampled_sort(one, rng, 0, 0);
+    then one[0] == 1;
+    when var same: Array[Int] = [7, 7, 7, 7, 7];
+    when sampled_sort(same, rng, 0, 4);
+    then same[0] == 7;
+    then same[4] == 7;
+    when var up: Array[Int] = [100, 1, 2, 3, 4, -1];
+    when sampled_sort(up, rng, 1, 4);
+    then up[0] == 100;
+    then up[1] == 1;
+    then up[2] == 2;
+    then up[3] == 3;
+    then up[4] == 4;
+    then up[5] == -1;
+}
+
+/// Sorts a fixed array and exits with ten times its middle value plus
+/// its largest one, or 1 if it is not in order.
+fn main() -> Int {
+    var xs: Array[Int] = [14, 3, 9, 27, 3, 18, 0, 11, 6];
+    var rng = Rng { state: 5 };
+    sampled_sort(xs, rng, 0, 8);
+    if !std::collections::is_sorted(xs) {
+        return 1;
+    }
+    xs[4] * 10 + xs[8]
+}

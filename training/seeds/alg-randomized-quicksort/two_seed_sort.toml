@@ -1,0 +1,26 @@
+task = """
+Show that a random pivot changes the work a quicksort does but never \
+its answer. Carry a generator `struct Rng { state: U64 }`: `next(mut \
+rng: Rng) -> Int` sets `state` to `state * 2862933555777941757 + \
+3037000493` mod 2^64 and returns the new `state >> 33`; `below(mut rng: \
+Rng, take n: Int) -> Int` is `next(rng) % n` for `n > 0` and 0, with no \
+step, otherwise. Define `struct Split { at: Int, compares: Int }`. \
+`split_counted(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: \
+Int) -> Split` picks `r = lo + below(rng, hi - lo + 1)`, swaps `xs[r]` \
+to `xs[hi]`, Lomuto-partitions the closed range around it and reports \
+the pivot's index and the number of element-versus-pivot comparisons. \
+`sort_counted(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: \
+Int) -> Int` sorts `xs[lo..=hi]` ascending and returns the total \
+comparisons, 0 for a range with `lo >= hi`. `sort_from_seed(mut xs: \
+Array[Int], take seed: Int) -> Int` sorts all of `xs` from a generator \
+whose state starts at `seed` and returns the count (0 for an empty \
+array). The specs sort one input from states 3 and 40: the arrays come \
+out equal, after 22 and 25 comparisons."""
+notes = """
+The generator is a `mut` parameter, so the two recursive calls share it \
+and the right half's pivots depend on how many draws the left half \
+made. `sort_from_seed` turns an `Int` seed into the `U64` state with \
+`seed as U64`, an integer cast that wraps and so never traps, even for \
+a negative seed."""
+tier = "executable"
+difficulty = 3

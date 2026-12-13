@@ -1,0 +1,184 @@
+module app;
+
+/// The state of the pivot generator.
+struct Rng {
+    state: U64,
+}
+
+/// One step of the generator `state * 1181783497276652981 + 7` modulo
+/// 2^64; the result is the new state's top 31 bits.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 1181783497276652981), 7);
+    (rng.state >> 33) as Int
+}
+
+/// `next(rng) % n`, a value in `0..n`, for `n > 0`; for any other `n` it
+/// is 0, and no step is taken.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n > 0 {
+        return next(rng) % n;
+    }
+    0
+}
+
+/// Partitions the slots `lo..=hi` of the eight rolls around a randomly
+/// chosen roll, which is first swapped to slot `hi`. Rolls `<=` the pivot
+/// end up before it. Returns the pivot's final slot.
+fn split_rolls(mut rolls: [Int; 8], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    let pick = lo + below(rng, hi - lo + 1);
+    let pivot = rolls[pick];
+    rolls[pick] = rolls[hi];
+    rolls[hi] = pivot;
+    var low = lo;
+    var scan = lo;
+    while scan < hi {
+        if rolls[scan] <= pivot {
+            let held = rolls[low];
+            rolls[low] = rolls[scan];
+            rolls[scan] = held;
+            low = low + 1;
+        }
+        scan = scan + 1;
+    }
+    rolls[low] = pivot;
+    low
+}
+
+/// Sorts the slots `lo..=hi` of a fixed batch of eight dice rolls into
+/// ascending order with a random pivot; does nothing when `lo >= hi`.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case, here with
+/// n <= 8. Invariant of the partition loop: `rolls[lo..low]` are `<=` the
+/// pivot and `rolls[low..scan]` are greater.
+fn sort_rolls(mut rolls: [Int; 8], mut rng: Rng, take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = split_rolls(rolls, rng, lo, hi);
+    sort_rolls(rolls, rng, lo, p - 1);
+    sort_rolls(rolls, rng, p + 1, hi);
+}
+
+/// How many different faces appear in rolls that are already sorted: one
+/// for the first roll and one more at every change of value.
+fn distinct_faces(in rolls: [Int; 8]) -> Int {
+    var count = 1;
+    var k = 1;
+    while k < 8 {
+        if rolls[k] != rolls[k - 1] {
+            count = count + 1;
+        }
+        k = k + 1;
+    }
+    count
+}
+
+spec next {
+    when var rng = Rng { state: 6 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 825466236;
+    then b == 1305409011;
+    then c == 1807147573;
+}
+
+spec below {
+    when var rng = Rng { state: 6 };
+    when let a = below(rng, 6);
+    when let b = below(rng, 6);
+    when let c = below(rng, 6);
+    when let d = below(rng, 6);
+    then a == 0;
+    then b == 3;
+    then c == 1;
+    then d == 4;
+    then a >= 0 && a < 6;
+    then b >= 0 && b < 6;
+    then c >= 0 && c < 6;
+    then d >= 0 && d < 6;
+    then below(rng, -2) == 0;
+}
+
+spec split_rolls {
+    when var rolls: [Int; 8] = [5, 2, 6, 2, 1, 4, 6, 3];
+    when var rng = Rng { state: 10 };
+    when let p = split_rolls(rolls, rng, 0, 7);
+    then p == 4;
+    then rolls[4] == 4;
+    then rolls[0] <= 4;
+    then rolls[3] <= 4;
+    then rolls[5] > 4;
+    then rolls[6] > 4;
+    then rolls[7] > 4;
+}
+
+spec sort_rolls {
+    when var first: [Int; 8] = [5, 2, 6, 2, 1, 4, 6, 3];
+    when var rng = Rng { state: 6 };
+    when sort_rolls(first, rng, 0, 7);
+    then first[0] == 1;
+    then first[1] == 2;
+    then first[2] == 2;
+    then first[3] == 3;
+    then first[4] == 4;
+    then first[5] == 5;
+    then first[6] == 6;
+    then first[7] == 6;
+    when var second: [Int; 8] = [5, 2, 6, 2, 1, 4, 6, 3];
+    when var other = Rng { state: 31 };
+    when sort_rolls(second, other, 0, 7);
+    then second[0] == 1;
+    then second[1] == 2;
+    then second[2] == 2;
+    then second[3] == 3;
+    then second[4] == 4;
+    then second[5] == 5;
+    then second[6] == 6;
+    then second[7] == 6;
+}
+
+spec "sort_rolls boundaries" {
+    when var rng = Rng { state: 6 };
+    when var rolls: [Int; 8] = [5, 2, 6, 2, 1, 4, 6, 3];
+    when sort_rolls(rolls, rng, 3, 2);
+    then rolls[2] == 6;
+    then rolls[3] == 2;
+    when sort_rolls(rolls, rng, 4, 4);
+    then rolls[4] == 1;
+    when sort_rolls(rolls, rng, 2, 5);
+    then rolls[0] == 5;
+    then rolls[1] == 2;
+    then rolls[2] == 1;
+    then rolls[3] == 2;
+    then rolls[4] == 4;
+    then rolls[5] == 6;
+    then rolls[6] == 6;
+    then rolls[7] == 3;
+    when var same: [Int; 8] = [3, 3, 3, 3, 3, 3, 3, 3];
+    when sort_rolls(same, rng, 0, 7);
+    then same[0] == 3;
+    then same[7] == 3;
+    when var up: [Int; 8] = [1, 1, 2, 3, 4, 5, 5, 6];
+    when sort_rolls(up, rng, 0, 7);
+    then up[0] == 1;
+    then up[2] == 2;
+    then up[5] == 5;
+    then up[7] == 6;
+}
+
+spec distinct_faces {
+    then distinct_faces([1, 2, 2, 3, 4, 5, 6, 6]) == 6;
+    then distinct_faces([3, 3, 3, 3, 3, 3, 3, 3]) == 1;
+    then distinct_faces([1, 2, 3, 4, 5, 6, 6, 6]) == 6;
+    then distinct_faces([1, 1, 1, 1, 6, 6, 6, 6]) == 2;
+}
+
+/// Sorts eight rolls and exits with ten times the distinct faces plus
+/// the highest roll.
+fn main() -> Int {
+    var rolls: [Int; 8] = [5, 2, 6, 2, 1, 4, 6, 3];
+    var rng = Rng { state: 6 };
+    sort_rolls(rolls, rng, 0, 7);
+    distinct_faces(rolls) * 10 + rolls[7]
+}

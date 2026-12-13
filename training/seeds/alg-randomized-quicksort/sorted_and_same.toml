@@ -1,0 +1,26 @@
+task = """
+A sort is correct when its output is ascending and is a rearrangement \
+of its input; write that check as its own function and use it on a \
+randomized quicksort. `count_of(in xs: Array[Int], take v: Int) -> Int` \
+counts the occurrences of `v`. `is_sorted_permutation(in result: \
+Array[Int], in original: Array[Int]) -> Bool` is true exactly when \
+`result` is non-decreasing and every value occurs in it as often as in \
+`original`; when the two lengths differ it returns false. The sort \
+draws pivots from `struct Rng { state: U64 }` with `next(mut rng: Rng) \
+-> Int` (`state = state * 2862933555777941757 + 1` mod 2^64, returning \
+`state >> 33`) and `below(mut rng: Rng, take n: Int) -> Int` \
+(`next(rng) % n` for `n >= 1`, else 0 with no step). \
+`split_random(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: \
+Int) -> Int` swaps `xs[lo + below(rng, hi - lo + 1)]` into `xs[lo]` and \
+runs Hoare's partition around it, returning the split `j` (`lo <= j < \
+hi`, left part `<=` right part). `sort_random(mut xs: Array[Int], mut \
+rng: Rng, take lo: Int, take hi: Int) -> ()` sorts the closed range by \
+recursing on `lo..=j` and `j + 1..=hi`, and does nothing when `lo >= \
+hi`."""
+notes = """
+The checker borrows both arrays `in` and only reads them, so a spec can \
+keep the untouched `original` next to the array it sorted and ask \
+about both after the sort. `count_of` walks its array with `for`, which \
+reads an `in` parameter without moving it."""
+tier = "executable"
+difficulty = 3

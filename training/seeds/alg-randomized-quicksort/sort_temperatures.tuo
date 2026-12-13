@@ -1,0 +1,167 @@
+module app;
+
+/// A 64-bit linear congruential generator's state.
+struct Rng {
+    state: U64,
+}
+
+/// Steps to `state * 3202034522624059733 + 1013904223` modulo 2^64 and
+/// returns the top 31 bits of the result.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 3202034522624059733), 1013904223);
+    (rng.state >> 33) as Int
+}
+
+/// A random index in `0..n` for `n >= 1`; 0, without a step, for smaller
+/// `n`.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n < 1 {
+        return 0;
+    }
+    next(rng) % n
+}
+
+/// Partitions the readings `temps[lo..=hi]` around one picked at random
+/// from the whole range and swapped to `hi`: readings `<=` the pivot move
+/// in front of it. Returns the pivot's final index.
+fn split_readings(mut temps: Array[Float], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    let pick = lo + below(rng, hi - lo + 1);
+    let pivot = temps[pick];
+    temps[pick] = temps[hi];
+    temps[hi] = pivot;
+    var fill = lo;
+    var k = lo;
+    while k < hi {
+        let t = temps[k];
+        if t <= pivot {
+            temps[k] = temps[fill];
+            temps[fill] = t;
+            fill = fill + 1;
+        }
+        k = k + 1;
+    }
+    temps[hi] = temps[fill];
+    temps[fill] = pivot;
+    fill
+}
+
+/// Sorts the temperature readings `temps[lo..=hi]` from coldest to
+/// warmest with a randomly chosen pivot at each level; a range with
+/// `lo >= hi` needs no work.
+///
+/// Running time: O(n log n) expected, O(n^2) in the worst case.
+/// Invariant of the partition loop: `temps[lo..fill]` are `<=` the pivot
+/// and `temps[fill..k]` are warmer than it.
+fn sort_temperatures(mut temps: Array[Float], mut rng: Rng, take lo: Int, take hi: Int) -> () {
+    if lo < hi {
+        let p = split_readings(temps, rng, lo, hi);
+        sort_temperatures(temps, rng, lo, p - 1);
+        sort_temperatures(temps, rng, p + 1, hi);
+    }
+}
+
+/// The largest difference between neighbouring readings of a sorted
+/// array; 0.0 when there are fewer than two readings.
+fn widest_gap(in temps: Array[Float]) -> Float {
+    var widest = 0.0;
+    var k = 1;
+    while k < std::array::len(temps) {
+        let gap = temps[k] - temps[k - 1];
+        if gap > widest {
+            widest = gap;
+        }
+        k = k + 1;
+    }
+    widest
+}
+
+spec next {
+    when var rng = Rng { state: 12 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 178223257;
+    then b == 1377360542;
+    then c == 299445977;
+}
+
+spec below {
+    when var rng = Rng { state: 12 };
+    when let a = below(rng, 5);
+    when let b = below(rng, 5);
+    when let c = below(rng, 5);
+    when let d = below(rng, 5);
+    when let e = below(rng, 5);
+    then a == 2;
+    then d == 4;
+    then a >= 0 && a < 5;
+    then b >= 0 && b < 5;
+    then c >= 0 && c < 5;
+    then d >= 0 && d < 5;
+    then e >= 0 && e < 5;
+    then below(rng, 0) == 0;
+}
+
+spec split_readings {
+    when var temps: Array[Float] = [21.5, 18.25, 25.0, 19.75, 23.5, 17.0];
+    when var rng = Rng { state: 3 };
+    when let p = split_readings(temps, rng, 0, 5);
+    then p == 4;
+    then temps[4] == 23.5;
+    then temps[5] == 25.0;
+    then temps[0] <= 23.5;
+    then temps[3] <= 23.5;
+}
+
+spec sort_temperatures {
+    when var first: Array[Float] = [21.5, 18.25, 25.0, 19.75, -3.5, 23.5, 17.0];
+    when var rng = Rng { state: 12 };
+    when sort_temperatures(first, rng, 0, 6);
+    then first[0] == -3.5;
+    then first[1] == 17.0;
+    then first[2] == 18.25;
+    then first[3] == 19.75;
+    then first[4] == 21.5;
+    then first[5] == 23.5;
+    then first[6] == 25.0;
+    when var second: Array[Float] = [21.5, 18.25, 25.0, 19.75, -3.5, 23.5, 17.0];
+    when var other = Rng { state: 19 };
+    when sort_temperatures(second, other, 0, 6);
+    then second[0] == -3.5;
+    then second[1] == 17.0;
+    then second[2] == 18.25;
+    then second[3] == 19.75;
+    then second[4] == 21.5;
+    then second[5] == 23.5;
+    then second[6] == 25.0;
+}
+
+spec "sort_temperatures boundaries" {
+    when var rng = Rng { state: 12 };
+    when var empty: Array[Float] = [];
+    when sort_temperatures(empty, rng, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Float] = [0.5];
+    when sort_temperatures(one, rng, 0, 0);
+    then one[0] == 0.5;
+    when var same: Array[Float] = [2.25, 2.25, 2.25];
+    when sort_temperatures(same, rng, 0, 2);
+    then same[0] == 2.25;
+    then same[2] == 2.25;
+    when var up: Array[Float] = [9.0, -1.0, 0.0, 1.0, -9.0];
+    when sort_temperatures(up, rng, 1, 3);
+    then up[0] == 9.0;
+    then up[1] == -1.0;
+    then up[2] == 0.0;
+    then up[3] == 1.0;
+    then up[4] == -9.0;
+}
+
+spec widest_gap {
+    when let sorted: Array[Float] = [-3.5, 17.0, 18.25, 19.75, 21.5, 23.5, 25.0];
+    then widest_gap(sorted) == 20.5;
+    when let close: Array[Float] = [1.0, 1.5, 2.25];
+    then widest_gap(close) == 0.75;
+    when let single: Array[Float] = [4.0];
+    then widest_gap(single) == 0.0;
+}

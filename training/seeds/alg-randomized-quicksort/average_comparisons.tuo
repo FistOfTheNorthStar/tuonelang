@@ -1,0 +1,201 @@
+module app;
+
+/// The state of a 64-bit linear congruential generator.
+struct Rng {
+    state: U64,
+}
+
+/// Moves the generator to `state * 3935559000370003845 +
+/// 2691343689449507681` (mod 2^64) and returns the new state's top 31
+/// bits.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 3935559000370003845), 2691343689449507681);
+    (rng.state >> 33) as Int
+}
+
+/// A draw from `0..n` when `n` is at least 1; otherwise 0, and the
+/// generator does not move.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n >= 1 {
+        return next(rng) % n;
+    }
+    0
+}
+
+/// Swaps a randomly chosen element of `xs[lo..=hi]` to `hi`, partitions
+/// the range around it, adds one to `compares` for every element compared
+/// with the pivot, and returns the pivot's final index.
+fn pick_and_split(mut xs: Array[Int], mut rng: Rng, mut compares: Int, take lo: Int, take hi: Int) -> Int {
+    let r = lo + below(rng, hi - lo + 1);
+    let chosen = xs[r];
+    xs[r] = xs[hi];
+    xs[hi] = chosen;
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        compares = compares + 1;
+        if xs[j] <= chosen {
+            let held = xs[j];
+            xs[j] = xs[i];
+            xs[i] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = chosen;
+    i
+}
+
+/// Randomized quicksort of `xs[lo..=hi]` that adds its comparisons to
+/// `compares`; a range with `lo >= hi` adds nothing.
+///
+/// Running time: O(n log n) expected on every input, sorted input
+/// included, and O(n^2) in the worst case. Invariant of the partition
+/// loop: `xs[lo..i]` is `<=` the pivot and `xs[i..j]` is greater.
+fn count_sort(mut xs: Array[Int], mut rng: Rng, mut compares: Int, take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = pick_and_split(xs, rng, compares, lo, hi);
+    count_sort(xs, rng, compares, lo, p - 1);
+    count_sort(xs, rng, compares, p + 1, hi);
+}
+
+/// The comparisons randomized quicksort makes on the already-sorted array
+/// `0, 1, ..., n - 1`, with the generator started at `seed`; 0 for
+/// `n <= 1`.
+fn cost_on_sorted(take n: Int, take seed: Int) -> Int {
+    var xs: Array[Int] = [];
+    var k = 0;
+    while k < n {
+        std::array::push(xs, k);
+        k = k + 1;
+    }
+    var rng = Rng { state: seed as U64 };
+    var compares = 0;
+    count_sort(xs, rng, compares, 0, n - 1);
+    compares
+}
+
+/// The mean of `cost_on_sorted(n, seed)` over the seeds `1..=k`, rounded
+/// down; 0 when `k <= 0`.
+fn average_cost(take n: Int, take k: Int) -> Int {
+    if k <= 0 {
+        return 0;
+    }
+    var total = 0;
+    var seed = 1;
+    while seed <= k {
+        total = total + cost_on_sorted(n, seed);
+        seed = seed + 1;
+    }
+    total / k
+}
+
+spec next {
+    when var rng = Rng { state: 1 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 771473009;
+    then b == 2133167186;
+    then c == 1402751302;
+}
+
+spec below {
+    when var rng = Rng { state: 1 };
+    when let a = below(rng, 7);
+    when let b = below(rng, 7);
+    when let c = below(rng, 7);
+    when let d = below(rng, 7);
+    then a == 6;
+    then b == 3;
+    then c >= 0 && c < 7;
+    then d >= 0 && d < 7;
+    then below(rng, 0) == 0;
+}
+
+spec pick_and_split {
+    when var xs: Array[Int] = [9, 4, 7, 1, 8, 2, 6];
+    when var rng = Rng { state: 4 };
+    when var compares = 0;
+    when let p = pick_and_split(xs, rng, compares, 0, 6);
+    then p == 5;
+    then xs[5] == 8;
+    then xs[6] == 9;
+    then xs[0] < 8;
+    then xs[4] < 8;
+    then compares == 6;
+}
+
+spec count_sort {
+    when var xs: Array[Int] = [9, 4, 7, 1, 8, 2, 6];
+    when let want = std::collections::sorted_ascending(xs);
+    when var rng = Rng { state: 1 };
+    when var c = 0;
+    when count_sort(xs, rng, c, 0, 6);
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then c == 11;
+    when var ys: Array[Int] = [9, 4, 7, 1, 8, 2, 6];
+    when var other = Rng { state: 6 };
+    when var d = 0;
+    when count_sort(ys, other, d, 0, 6);
+    then ys[0] == want[0];
+    then ys[1] == want[1];
+    then ys[2] == want[2];
+    then ys[3] == want[3];
+    then ys[4] == want[4];
+    then ys[5] == want[5];
+    then ys[6] == want[6];
+    then d == 12;
+}
+
+spec "count_sort boundaries" {
+    when var rng = Rng { state: 1 };
+    when var c = 0;
+    when var empty: Array[Int] = [];
+    when count_sort(empty, rng, c, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [3];
+    when count_sort(one, rng, c, 0, 0);
+    then one[0] == 3;
+    then c == 0;
+    when var same: Array[Int] = [5, 5, 5];
+    when count_sort(same, rng, c, 0, 2);
+    then same[0] == 5;
+    then same[2] == 5;
+    then c == 3;
+}
+
+spec cost_on_sorted {
+    then cost_on_sorted(0, 1) == 0;
+    then cost_on_sorted(1, 1) == 0;
+    then cost_on_sorted(2, 1) == 1;
+    then cost_on_sorted(5, 1) == 8;
+    then cost_on_sorted(5, 2) == 7;
+    then cost_on_sorted(32, 1) == 123;
+    then cost_on_sorted(32, 4) == 115;
+}
+
+spec average_cost {
+    when let n = 32;
+    when let avg = average_cost(n, 4);
+    then avg == 129;
+    then avg < n * (n - 1) / 2;
+    then average_cost(48, 6) == 260;
+    then average_cost(48, 6) < 48 * 47 / 2;
+    then average_cost(32, 0) == 0;
+}
+
+/// Exits with the average comparison count on sorted input of 32
+/// elements over seeds 1 to 4.
+fn main() -> Int {
+    average_cost(32, 4)
+}

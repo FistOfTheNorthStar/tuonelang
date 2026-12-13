@@ -1,0 +1,26 @@
+task = """
+Make randomized quicksort take its ordering as an argument. An order is \
+a function value `fn(take Int, take Int) -> Bool` answering "may the \
+first come before the second?". Provide `ascending(take a: Int, take b: \
+Int) -> Bool` (`a <= b`), `descending(take a: Int, take b: Int) -> \
+Bool` (`a >= b`) and `by_last_digit(take a: Int, take b: Int) -> Bool` \
+(by the last digit of the absolute value, then by value). Random pivots \
+come from `struct Rng { state: U64 }`, `next(mut rng: Rng) -> Int` \
+(state to `state * 6364136223846793005 + 1013904223` modulo 2^64, \
+result `state >> 33`) and `below(mut rng: Rng, take n: Int) -> Int` \
+(`next(rng) % n`, or 0 and no step for `n <= 0`). `split_by(mut xs: \
+Array[Int], mut rng: Rng, take lo: Int, take hi: Int, take before: \
+fn(take Int, take Int) -> Bool) -> Int` swaps `xs[lo + below(rng, hi - \
+lo + 1)]` to `hi`, moves each `x` with `before(x, pivot)` to the front \
+of the closed range, and returns the pivot's index. `sort_by_order(mut \
+xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int, take before: \
+fn(take Int, take Int) -> Bool) -> ()` sorts `xs[lo..=hi]` by `before` \
+and returns immediately for `lo >= hi`."""
+notes = """
+Function values are non-capturing top-level `fn`s passed by name, and \
+they are `Copy`, so `take before` hands the same order to both \
+recursive calls without moving anything. The order and the generator \
+travel down the recursion in different modes: the order by value, the \
+generator `mut`, since every level must advance the caller's state."""
+tier = "executable"
+difficulty = 3

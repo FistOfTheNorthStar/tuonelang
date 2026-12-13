@@ -1,0 +1,24 @@
+task = """
+Alphabetize a list of first names with randomized quicksort. Names are \
+`Str`s, which have no ordering operators, so write the order yourself: \
+`name_before(in a: Str, in b: Str) -> Bool` is true when `a` sorts at \
+or before `b`, deciding by the first byte that differs and, when one \
+name is a prefix of the other, putting the shorter first (so `\"ann\"` \
+precedes `\"anna\"` and `\"Kalle\"` precedes `\"aino\"`). The pivot \
+generator is `struct Rng { state: U64 }` with `next(mut rng: Rng) -> \
+Int` (state becomes `state * 6364136223846793005 + \
+1442695040888963407` mod 2^64; the result is `state >> 33`) and \
+`below(mut rng: Rng, take n: Int) -> Int` (`next(rng) % n`, or 0 and no \
+step for `n <= 0`). `split_names(mut names: Array[Str], mut rng: Rng, \
+take lo: Int, take hi: Int) -> Int` moves the name at `lo + below(rng, \
+hi - lo + 1)` to `hi`, partitions the closed range around it with \
+`name_before`, and returns its index. `sort_names(mut names: \
+Array[Str], mut rng: Rng, take lo: Int, take hi: Int) -> ()` sorts \
+`names[lo..=hi]`; an empty or one-name range is left as it is."""
+notes = """
+A `Str` is a `Copy` view of its bytes, so names are swapped with plain \
+indexed writes and `names[j]` can be handed to an `in` parameter \
+directly. An owned `String` element would have needed \
+`std::array::set` for every write."""
+tier = "executable"
+difficulty = 3

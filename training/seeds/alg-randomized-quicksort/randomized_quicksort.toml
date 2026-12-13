@@ -1,0 +1,26 @@
+task = """
+Implement randomized quicksort, the quicksort whose pivot is drawn at \
+random so that no fixed input is its worst case. The randomness comes \
+from a deterministic generator the program carries itself: `struct Rng \
+{ state: U64 }`. `next(mut rng: Rng) -> Int` replaces the state with \
+`state * 6364136223846793005 + 1442695040888963407` modulo 2^64 and \
+returns `state >> 33` of the new state as an `Int`. `below(mut rng: \
+Rng, take n: Int) -> Int` returns `next(rng) % n` for `n >= 1`, and 0 \
+without touching the generator for `n <= 0`. \
+`randomized_partition(mut xs: Array[Int], mut rng: Rng, take lo: Int, \
+take hi: Int) -> Int` draws `r = lo + below(rng, hi - lo + 1)`, swaps \
+`xs[r]` into `xs[hi]`, runs a Lomuto partition of the closed range \
+`xs[lo..=hi]` around that pivot and returns its final index. \
+`randomized_quicksort(mut xs: Array[Int], mut rng: Rng, take lo: Int, \
+take hi: Int) -> ()` sorts `xs[lo..=hi]` ascending in place, does \
+nothing when `lo >= hi` (so an empty array is sorted with `lo = 0, hi = \
+-1`) and never touches an element outside the range."""
+notes = """
+The generator is threaded as a `mut` parameter, exactly like the array: \
+every call advances the caller's own `Rng`, so a spec that starts from \
+a stated state replays the same pivots every run. The step is written \
+with `std::int::wrapping_mul` and `wrapping_add` on `U64` because plain \
+`*` and `+` trap on overflow, and the final `as Int` cannot trap: after \
+`>> 33` only 31 bits are left."""
+tier = "executable"
+difficulty = 3

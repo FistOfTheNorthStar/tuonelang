@@ -1,0 +1,183 @@
+module app;
+
+/// The whole state of a 64-bit linear congruential generator.
+struct Rng {
+    state: U64,
+}
+
+/// Advances `rng` by one step, `state * 6364136223846793005 +
+/// 1442695040888963407` modulo 2^64, and returns the top 31 bits of the
+/// new state, a value in `0..2^31`.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 6364136223846793005), 1442695040888963407);
+    (rng.state >> 33) as Int
+}
+
+/// A draw in `0..n`, `next(rng) % n`, when `n >= 1`; 0 without advancing
+/// the generator when `n <= 0`.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n <= 0 {
+        return 0;
+    }
+    next(rng) % n
+}
+
+/// Partitions the closed range `xs[lo..=hi]` around a pivot chosen at
+/// random: the index `r` drawn from `lo..=hi` is swapped into `xs[hi]`,
+/// then a Lomuto pass moves every element `<=` the pivot to the front of
+/// the range. Returns the pivot's final index.
+fn randomized_partition(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    let r = lo + below(rng, hi - lo + 1);
+    let pivot = xs[hi];
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if xs[j] <= pivot {
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// Sorts the closed range `xs[lo..=hi]` ascending in place, choosing every
+/// pivot at random; a range with `lo >= hi` is left alone, and nothing
+/// outside the range is touched.
+///
+/// Running time: O(n log n) expected for every input, O(n^2) in the worst
+/// case, which no fixed input forces. Invariant of the partition loop:
+/// `xs[lo..i]` holds elements `<=` the pivot and `xs[i..j]` holds elements
+/// greater than it.
+fn randomized_quicksort(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = randomized_partition(xs, rng, lo, hi);
+    randomized_quicksort(xs, rng, lo, p - 1);
+    randomized_quicksort(xs, rng, p + 1, hi);
+}
+
+spec next {
+    when var rng = Rng { state: 7 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 1059165278;
+    then b == 2052263231;
+    then c == 1946856753;
+    when var other = Rng { state: 1 };
+    when let d = next(other);
+    when let e = next(other);
+    then d == 908834774;
+    then e == 1093944153;
+}
+
+spec below {
+    when var rng = Rng { state: 7 };
+    when let a = below(rng, 10);
+    when let b = below(rng, 10);
+    when let c = below(rng, 10);
+    when let d = below(rng, 10);
+    then a == 8;
+    then b == 1;
+    then a >= 0 && a < 10;
+    then b >= 0 && b < 10;
+    then c >= 0 && c < 10;
+    then d >= 0 && d < 10;
+    then below(rng, 1) == 0;
+    when var still = Rng { state: 7 };
+    when let zero = below(still, 0);
+    when let negative = below(still, -4);
+    when let after = next(still);
+    then zero == 0;
+    then negative == 0;
+    then after == 1059165278;
+}
+
+spec randomized_partition {
+    when var xs: Array[Int] = [7, 2, 9, 4, 3, 8, 5];
+    when var rng = Rng { state: 7 };
+    when let p = randomized_partition(xs, rng, 0, 6);
+    then p == 2;
+    then xs[2] == 4;
+    then xs[0] <= 4;
+    then xs[1] <= 4;
+    then xs[3] > 4;
+    then xs[4] > 4;
+    then xs[5] > 4;
+    then xs[6] > 4;
+}
+
+spec "randomized_partition inside a larger array" {
+    when var xs: Array[Int] = [50, 7, 2, 9, 4, 3, 8, 5, -1];
+    when var rng = Rng { state: 7 };
+    when let p = randomized_partition(xs, rng, 1, 7);
+    then p == 3;
+    then xs[3] == 4;
+    then xs[0] == 50;
+    then xs[8] == -1;
+    then xs[1] <= 4;
+    then xs[2] <= 4;
+    then xs[4] > 4;
+    then xs[7] > 4;
+}
+
+spec randomized_quicksort {
+    when var first: Array[Int] = [5, -3, 8, 0, 5, 1, -7, 12];
+    when let want = std::collections::sorted_ascending(first);
+    when var rng = Rng { state: 7 };
+    when randomized_quicksort(first, rng, 0, 7);
+    then first[0] == want[0];
+    then first[1] == want[1];
+    then first[2] == want[2];
+    then first[3] == want[3];
+    then first[4] == want[4];
+    then first[5] == want[5];
+    then first[6] == want[6];
+    then first[7] == want[7];
+    when var second: Array[Int] = [5, -3, 8, 0, 5, 1, -7, 12];
+    when var other = Rng { state: 2024 };
+    when randomized_quicksort(second, other, 0, 7);
+    then second[0] == want[0];
+    then second[1] == want[1];
+    then second[2] == want[2];
+    then second[3] == want[3];
+    then second[4] == want[4];
+    then second[5] == want[5];
+    then second[6] == want[6];
+    then second[7] == want[7];
+}
+
+spec "randomized_quicksort boundaries" {
+    when var rng = Rng { state: 11 };
+    when var empty: Array[Int] = [];
+    when randomized_quicksort(empty, rng, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [42];
+    when randomized_quicksort(one, rng, 0, 0);
+    then one[0] == 42;
+    when var same: Array[Int] = [4, 4, 4, 4];
+    when randomized_quicksort(same, rng, 0, 3);
+    then same[0] == 4;
+    then same[3] == 4;
+    when var up: Array[Int] = [1, 2, 3, 4, 5];
+    when randomized_quicksort(up, rng, 0, 4);
+    then up[0] == 1;
+    then up[1] == 2;
+    then up[2] == 3;
+    then up[3] == 4;
+    then up[4] == 5;
+    when var part: Array[Int] = [9, 3, 1, 2, 0, 6];
+    when randomized_quicksort(part, rng, 1, 4);
+    then part[0] == 9;
+    then part[1] == 0;
+    then part[2] == 1;
+    then part[3] == 2;
+    then part[4] == 3;
+    then part[5] == 6;
+}

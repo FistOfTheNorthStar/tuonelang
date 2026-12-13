@@ -1,0 +1,29 @@
+task = """
+An elevator collects floor requests in the order people press the \
+buttons, then rides up and serves them; it stops once at each floor \
+that was asked for, however many people asked. Order the requests with \
+randomized quicksort, dividing each stretch of the list at a request \
+picked at random, and count the stops. The random picks come from \
+`struct Rng { state: U64 }`: `next(mut rng: Rng) -> Int` steps the \
+state to `state * 3935559000370003845 + 1` mod 2^64 and returns `state \
+>> 33`, and `below(mut rng: Rng, take n: Int) -> Int` returns \
+`next(rng) % n` for `n >= 1` and 0, leaving the state alone, for `n < \
+1`. `gather_lower(mut floors: Array[Int], mut rng: Rng, take lo: Int, \
+take hi: Int) -> Int` moves the request at `lo + below(rng, hi - lo + \
+1)` to `hi`, gathers the requests for floors not above it at the front \
+of `floors[lo..=hi]`, and returns the slot it ends in. \
+`order_requests(mut floors: Array[Int], mut rng: Rng, take lo: Int, \
+take hi: Int) -> ()` orders the stretch ascending and does nothing when \
+`lo >= hi`. `stops_made(in floors: Array[Int]) -> Int` counts the \
+different floors in an ordered list, 0 for no requests. `main` orders \
+`[12, 3, 7, 3, 15, 1, 7, 9, 11]` from state 20 and exits with ten times \
+the stops plus the highest floor requested, 85."""
+notes = """
+The request list and the generator are both `mut` parameters, so every \
+level of the recursion rearranges the caller's one list and draws from \
+the caller's one generator. `stops_made` only reads, so it borrows the \
+list `in`, and its first-request test `k == 0 ||` comes before the \
+`floors[k - 1]` read, which `||` then never evaluates at `k == 0`."""
+run_exit = 85
+tier = "executable"
+difficulty = 3

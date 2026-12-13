@@ -1,0 +1,229 @@
+module app;
+
+/// The generator's state word.
+struct Rng {
+    state: U64,
+}
+
+/// Advances to `state * 6364136223846793005 + 1442695040888963407`
+/// modulo 2^64 and returns the new state's top 31 bits.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 6364136223846793005), 1442695040888963407);
+    (rng.state >> 33) as Int
+}
+
+/// `Some` of a draw in `0..n` when `n >= 1`; `None` when `n <= 0`, which
+/// has no valid draw, and then the generator does not move.
+fn below(mut rng: Rng, take n: Int) -> Option[Int] {
+    if n <= 0 {
+        return None;
+    }
+    Some { value: next(rng) % n }
+}
+
+/// `Ok` of the number of elements in the closed range `lo..=hi` of an
+/// array of length `len`, or `Err` naming what is wrong: a negative `lo`,
+/// a `hi` past the end, or `lo > hi + 1`. `lo == hi + 1` is the valid
+/// empty range. No comparison here can overflow.
+fn check_range(take len: Int, take lo: Int, take hi: Int) -> Result[Int, Str] {
+    if lo < 0 {
+        return Err { error: "lo is negative" };
+    }
+    if hi >= len {
+        return Err { error: "hi is past the end" };
+    }
+    if lo > hi {
+        return Err { error: "lo is past hi + 1" };
+    }
+    Ok { value: hi - lo + 1 }
+}
+
+/// Lomuto partition of the valid, non-empty range `xs[lo..=hi]` around a
+/// random element swapped to `hi`; returns the pivot's final index.
+fn split_inside(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    let r = match below(rng, hi - lo + 1) {
+        Some { value } => lo + value,
+        None => hi,
+    };
+    let pivot = xs[r];
+    xs[r] = xs[hi];
+    xs[hi] = pivot;
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if xs[j] <= pivot {
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// The recursive randomized quicksort of a range already known to be
+/// valid; nothing to do when `lo >= hi`.
+fn sort_inside(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = split_inside(xs, rng, lo, hi);
+    sort_inside(xs, rng, lo, p - 1);
+    sort_inside(xs, rng, p + 1, hi);
+}
+
+/// `split_inside` behind a check: `Ok` of the pivot's index for a valid
+/// range of at least one element, `Err` for an invalid or empty one, with
+/// `xs` and the generator untouched.
+fn guarded_split(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> Result[Int, Str] {
+    match check_range(std::array::len(xs), lo, hi) {
+        Ok { value } => {
+            if value == 0 {
+                return Err { error: "the range is empty" };
+            }
+            Ok { value: split_inside(xs, rng, lo, hi) }
+        },
+        Err { error } => Err { error: error },
+    }
+}
+
+/// Sorts `xs[lo..=hi]` ascending with randomized quicksort when the range
+/// is valid and returns `Ok` of its length (0 for an empty range);
+/// returns the range check's `Err`, without touching `xs`, otherwise. It
+/// never traps on a bad range.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of the
+/// partition loop: `xs[lo..i]` is `<=` the pivot and `xs[i..j]` is
+/// greater.
+fn guarded_sort(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> Result[Int, Str] {
+    let checked = check_range(std::array::len(xs), lo, hi);
+    if std::core::is_ok(checked) {
+        sort_inside(xs, rng, lo, hi);
+    }
+    checked
+}
+
+spec next {
+    when var rng = Rng { state: 13 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 1209495781;
+    then b == 863098661;
+    then c == 353888662;
+}
+
+spec below {
+    when var rng = Rng { state: 13 };
+    when let a = std::core::unwrap_or(below(rng, 6), -1);
+    when let b = std::core::unwrap_or(below(rng, 6), -1);
+    when let c = std::core::unwrap_or(below(rng, 6), -1);
+    when let d = std::core::unwrap_or(below(rng, 6), -1);
+    then a == 1;
+    then b == 5;
+    then a >= 0 && a < 6;
+    then b >= 0 && b < 6;
+    then c >= 0 && c < 6;
+    then d >= 0 && d < 6;
+    then std::core::is_none(below(rng, 0));
+    then std::core::is_none(below(rng, -9));
+}
+
+spec check_range {
+    then std::core::ok_or(check_range(5, 0, 4), -1) == 5;
+    then std::core::ok_or(check_range(5, 3, 2), -1) == 0;
+    then std::core::ok_or(check_range(0, 0, -1), -1) == 0;
+    then std::core::is_err(check_range(5, -1, 2));
+    then std::core::is_err(check_range(5, 1, 5));
+    then std::core::is_err(check_range(5, 4, 2));
+    then std::core::is_err(check_range(5, 0, 9223372036854775807));
+}
+
+spec split_inside {
+    when var xs: Array[Int] = [44, -6, 19, 0, 27, -6, 3];
+    when var rng = Rng { state: 36 };
+    when let p = split_inside(xs, rng, 0, 6);
+    then p == 3;
+    then xs[3] == 3;
+    then xs[0] <= 3;
+    then xs[2] <= 3;
+    then xs[4] > 3;
+    then xs[6] > 3;
+}
+
+spec sort_inside {
+    when var xs: Array[Int] = [9, 3, 1, 2, 0];
+    when var rng = Rng { state: 1 };
+    when sort_inside(xs, rng, 1, 3);
+    then xs[0] == 9;
+    then xs[1] == 1;
+    then xs[2] == 2;
+    then xs[3] == 3;
+    then xs[4] == 0;
+}
+
+spec guarded_split {
+    when var xs: Array[Int] = [100, 44, -6, 19, 0, 27, -1];
+    when var rng = Rng { state: 13 };
+    then std::core::ok_or(guarded_split(xs, rng, 1, 5), -1) == 1;
+    then std::core::is_err(guarded_split(xs, rng, 3, 2));
+    then std::core::is_err(guarded_split(xs, rng, 0, 7));
+    then std::core::is_err(guarded_split(xs, rng, -2, 3));
+}
+
+spec guarded_sort {
+    when var first: Array[Int] = [44, -6, 19, 0, 27, -6, 3];
+    when let want = std::collections::sorted_ascending(first);
+    when var rng = Rng { state: 13 };
+    when let r1 = guarded_sort(first, rng, 0, 6);
+    then std::core::ok_or(r1, -1) == 7;
+    then first[0] == want[0];
+    then first[1] == want[1];
+    then first[2] == want[2];
+    then first[3] == want[3];
+    then first[4] == want[4];
+    then first[5] == want[5];
+    then first[6] == want[6];
+    when var second: Array[Int] = [44, -6, 19, 0, 27, -6, 3];
+    when var other = Rng { state: 25 };
+    when let r2 = guarded_sort(second, other, 0, 6);
+    then std::core::ok_or(r2, -1) == 7;
+    then second[0] == want[0];
+    then second[1] == want[1];
+    then second[2] == want[2];
+    then second[3] == want[3];
+    then second[4] == want[4];
+    then second[5] == want[5];
+    then second[6] == want[6];
+}
+
+spec "guarded_sort boundaries and bad ranges" {
+    when var rng = Rng { state: 13 };
+    when var empty: Array[Int] = [];
+    then std::core::ok_or(guarded_sort(empty, rng, 0, -1), -1) == 0;
+    when var one: Array[Int] = [4];
+    then std::core::ok_or(guarded_sort(one, rng, 0, 0), -1) == 1;
+    when var same: Array[Int] = [2, 2, 2];
+    when let s = guarded_sort(same, rng, 0, 2);
+    then std::core::ok_or(s, -1) == 3;
+    then same[0] == 2;
+    then same[2] == 2;
+    when var up: Array[Int] = [3, 1, 2];
+    when let bad = guarded_sort(up, rng, 1, 3);
+    then std::core::is_err(bad);
+    then up[0] == 3;
+    then up[1] == 1;
+    then up[2] == 2;
+    when let inverted = guarded_sort(up, rng, 3, 1);
+    then std::core::is_err(inverted);
+    when let negative = guarded_sort(up, rng, -1, 1);
+    then std::core::is_err(negative);
+    when let middle = guarded_sort(up, rng, 2, 1);
+    then std::core::ok_or(middle, -1) == 0;
+    when let sorted_up = guarded_sort(up, rng, 1, 2);
+    then up[1] == 1;
+    then up[2] == 2;
+}

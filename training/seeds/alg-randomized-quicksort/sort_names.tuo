@@ -1,0 +1,169 @@
+module app;
+
+/// Everything the generator remembers between draws.
+struct Rng {
+    state: U64,
+}
+
+/// Advances the state to `state * 6364136223846793005 +
+/// 1442695040888963407` modulo 2^64 and returns its upper 31 bits.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 6364136223846793005), 1442695040888963407);
+    (rng.state >> 33) as Int
+}
+
+/// A draw in `0..n` when `n` is positive; 0, leaving the generator as it
+/// was, when it is not.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n <= 0 {
+        return 0;
+    }
+    next(rng) % n
+}
+
+/// True when `a` sorts at or before `b` byte by byte: the first differing
+/// byte decides, and when one name is a prefix of the other the shorter
+/// one comes first. Uppercase letters sort before lowercase ones.
+fn name_before(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var k = 0;
+    while k < la && k < lb {
+        let x = std::str::byte_at(a, k);
+        let y = std::str::byte_at(b, k);
+        if x != y {
+            return x < y;
+        }
+        k = k + 1;
+    }
+    la <= lb
+}
+
+/// Partitions `names[lo..=hi]` around a name chosen at random and swapped
+/// to `hi`: names that `name_before` the pivot go to the front. Returns
+/// the pivot's final index.
+fn split_names(mut names: Array[Str], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    let r = lo + below(rng, hi - lo + 1);
+    let pivot = names[r];
+    names[r] = names[hi];
+    names[hi] = pivot;
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if name_before(names[j], pivot) {
+            let held = names[i];
+            names[i] = names[j];
+            names[j] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    names[hi] = names[i];
+    names[i] = pivot;
+    i
+}
+
+/// Puts `names[lo..=hi]` in byte order with randomized quicksort; a range
+/// with `lo >= hi` is already in order.
+///
+/// Running time: O(n log n) expected and O(n^2) at worst, name
+/// comparisons, each up to the shorter name's length. Invariant of the
+/// partition loop: `names[lo..i]` come at or before the pivot and
+/// `names[i..j]` after it.
+fn sort_names(mut names: Array[Str], mut rng: Rng, take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = split_names(names, rng, lo, hi);
+    sort_names(names, rng, lo, p - 1);
+    sort_names(names, rng, p + 1, hi);
+}
+
+spec next {
+    when var rng = Rng { state: 8 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 1800048244;
+    then b == 780327312;
+    then c == 2039276012;
+}
+
+spec below {
+    when var rng = Rng { state: 8 };
+    when let a = below(rng, 4);
+    when let b = below(rng, 4);
+    when let c = below(rng, 4);
+    when let d = below(rng, 4);
+    then a == 0;
+    then d == 3;
+    then a >= 0 && a < 4;
+    then b >= 0 && b < 4;
+    then c >= 0 && c < 4;
+    then d >= 0 && d < 4;
+    then below(rng, -1) == 0;
+}
+
+spec name_before {
+    then name_before("aino", "anna");
+    then !name_before("anna", "aino");
+    then name_before("ann", "anna");
+    then !name_before("anna", "ann");
+    then name_before("Kalle", "aino");
+    then name_before("eero", "eero");
+    then name_before("", "otso");
+    then !name_before("otso", "");
+}
+
+spec split_names {
+    when var names: Array[Str] = ["otso", "aino", "ilmari", "anna", "ann", "eero", "Kalle"];
+    when var rng = Rng { state: 26 };
+    when let p = split_names(names, rng, 0, 6);
+    then p == 4;
+    then names[4] == "eero";
+    then names[5] == "otso";
+    then names[6] == "ilmari";
+}
+
+spec sort_names {
+    when var first: Array[Str] = ["otso", "aino", "ilmari", "anna", "ann", "eero", "Kalle"];
+    when var rng = Rng { state: 8 };
+    when sort_names(first, rng, 0, 6);
+    then first[0] == "Kalle";
+    then first[1] == "aino";
+    then first[2] == "ann";
+    then first[3] == "anna";
+    then first[4] == "eero";
+    then first[5] == "ilmari";
+    then first[6] == "otso";
+    when var second: Array[Str] = ["otso", "aino", "ilmari", "anna", "ann", "eero", "Kalle"];
+    when var other = Rng { state: 15 };
+    when sort_names(second, other, 0, 6);
+    then second[0] == "Kalle";
+    then second[1] == "aino";
+    then second[2] == "ann";
+    then second[3] == "anna";
+    then second[4] == "eero";
+    then second[5] == "ilmari";
+    then second[6] == "otso";
+}
+
+spec "sort_names boundaries" {
+    when var rng = Rng { state: 8 };
+    when var empty: Array[Str] = [];
+    when sort_names(empty, rng, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Str] = ["väinö"];
+    when sort_names(one, rng, 0, 0);
+    then one[0] == "väinö";
+    when var same: Array[Str] = ["aa", "aa", "aa"];
+    when sort_names(same, rng, 0, 2);
+    then same[0] == "aa";
+    then same[2] == "aa";
+    when var up: Array[Str] = ["a", "b", "c", "d"];
+    when sort_names(up, rng, 0, 3);
+    then up[0] == "a";
+    then up[1] == "b";
+    then up[2] == "c";
+    then up[3] == "d";
+}

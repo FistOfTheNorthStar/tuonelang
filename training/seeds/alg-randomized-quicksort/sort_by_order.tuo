@@ -1,0 +1,209 @@
+module app;
+
+/// A pseudo-random generator, nothing but its 64-bit state.
+struct Rng {
+    state: U64,
+}
+
+/// Steps the state to `state * 6364136223846793005 + 1013904223` mod 2^64
+/// and returns the top 31 bits of the new value.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 6364136223846793005), 1013904223);
+    (rng.state >> 33) as Int
+}
+
+/// `next(rng) % n` when `n > 0`; 0 for `n <= 0`, where no step is taken.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n <= 0 {
+        return 0;
+    }
+    next(rng) % n
+}
+
+/// The order "smaller first": may `a` come before `b`?
+fn ascending(take a: Int, take b: Int) -> Bool {
+    a <= b
+}
+
+/// The order "larger first".
+fn descending(take a: Int, take b: Int) -> Bool {
+    a >= b
+}
+
+/// Orders by the last decimal digit of the magnitude, and by value among
+/// numbers that share it.
+fn by_last_digit(take a: Int, take b: Int) -> Bool {
+    let da = std::core::abs(a) % 10;
+    let db = std::core::abs(b) % 10;
+    if da != db {
+        return da < db;
+    }
+    a <= b
+}
+
+/// Partitions `xs[lo..=hi]` around a randomly chosen element moved to
+/// `hi`, putting first every `x` with `before(x, pivot)`. Returns the
+/// pivot's final index.
+fn split_by(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int, take before: fn(take Int, take Int) -> Bool) -> Int {
+    let r = lo + below(rng, hi - lo + 1);
+    let pivot = xs[r];
+    xs[r] = xs[hi];
+    xs[hi] = pivot;
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if before(xs[j], pivot) {
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// Sorts `xs[lo..=hi]` into the order `before` describes, using a random
+/// pivot at each level; a range with `lo >= hi` stays as it is.
+///
+/// Running time: O(n log n) calls of `before` expected, O(n^2) at worst.
+/// Invariant of the partition loop: every `x` in `xs[lo..i]` has
+/// `before(x, pivot)` and no `x` in `xs[i..j]` has.
+fn sort_by_order(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int, take before: fn(take Int, take Int) -> Bool) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = split_by(xs, rng, lo, hi, before);
+    sort_by_order(xs, rng, lo, p - 1, before);
+    sort_by_order(xs, rng, p + 1, hi, before);
+}
+
+spec next {
+    when var rng = Rng { state: 21 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 526156763;
+    then b == 1429801451;
+    then c == 78019763;
+}
+
+spec below {
+    when var rng = Rng { state: 21 };
+    when let a = below(rng, 9);
+    when let b = below(rng, 9);
+    when let c = below(rng, 9);
+    when let d = below(rng, 9);
+    then a == 5;
+    then b == 8;
+    then a >= 0 && a < 9;
+    then b >= 0 && b < 9;
+    then c >= 0 && c < 9;
+    then d >= 0 && d < 9;
+    then below(rng, 0) == 0;
+}
+
+spec ascending {
+    then ascending(1, 2);
+    then ascending(2, 2);
+    then !ascending(3, 2);
+}
+
+spec descending {
+    then descending(2, 1);
+    then descending(2, 2);
+    then !descending(2, 3);
+}
+
+spec by_last_digit {
+    then by_last_digit(30, 41);
+    then !by_last_digit(41, 30);
+    then by_last_digit(-17, 8);
+    then by_last_digit(-8, 8);
+    then !by_last_digit(8, -8);
+    then by_last_digit(6, 6);
+}
+
+spec split_by {
+    when var up: Array[Int] = [23, -8, 41, 15, 30, 8, -17, 52, 6];
+    when var rng = Rng { state: 33 };
+    when let p = split_by(up, rng, 0, 8, ascending);
+    then p == 7;
+    then up[7] == 41;
+    then up[8] == 52;
+    when var down: Array[Int] = [23, -8, 41, 15, 30, 8, -17, 52, 6];
+    when var again = Rng { state: 33 };
+    when let q = split_by(down, again, 0, 8, descending);
+    then q == 1;
+    then down[0] == 52;
+    then down[1] == 41;
+}
+
+spec sort_by_order {
+    when var a: Array[Int] = [23, -8, 41, 15, 30, 8, -17, 52, 6];
+    when let up = std::collections::sorted_ascending(a);
+    when let down = std::collections::sorted_descending(a);
+    when var r1 = Rng { state: 21 };
+    when sort_by_order(a, r1, 0, 8, ascending);
+    then a[0] == up[0];
+    then a[1] == up[1];
+    then a[2] == up[2];
+    then a[3] == up[3];
+    then a[4] == up[4];
+    then a[5] == up[5];
+    then a[6] == up[6];
+    then a[7] == up[7];
+    then a[8] == up[8];
+    when var b: Array[Int] = [23, -8, 41, 15, 30, 8, -17, 52, 6];
+    when var r2 = Rng { state: 33 };
+    when sort_by_order(b, r2, 0, 8, ascending);
+    then b[0] == up[0];
+    then b[1] == up[1];
+    then b[2] == up[2];
+    then b[3] == up[3];
+    then b[4] == up[4];
+    then b[5] == up[5];
+    then b[6] == up[6];
+    then b[7] == up[7];
+    then b[8] == up[8];
+    when var c: Array[Int] = [23, -8, 41, 15, 30, 8, -17, 52, 6];
+    when var r3 = Rng { state: 21 };
+    when sort_by_order(c, r3, 0, 8, descending);
+    then c[0] == down[0];
+    then c[4] == down[4];
+    then c[8] == down[8];
+    when var d: Array[Int] = [23, -8, 41, 15, 30, 8, -17, 52, 6];
+    when var r4 = Rng { state: 33 };
+    when sort_by_order(d, r4, 0, 8, by_last_digit);
+    then d[0] == 30;
+    then d[1] == 41;
+    then d[2] == 52;
+    then d[3] == 23;
+    then d[4] == 15;
+    then d[5] == 6;
+    then d[6] == -17;
+    then d[7] == -8;
+    then d[8] == 8;
+}
+
+spec "sort_by_order boundaries" {
+    when var rng = Rng { state: 21 };
+    when var empty: Array[Int] = [];
+    when sort_by_order(empty, rng, 0, -1, descending);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [-1];
+    when sort_by_order(one, rng, 0, 0, ascending);
+    then one[0] == -1;
+    when var same: Array[Int] = [3, 3, 3];
+    when sort_by_order(same, rng, 0, 2, descending);
+    then same[0] == 3;
+    then same[2] == 3;
+    when var up: Array[Int] = [1, 2, 3, 4];
+    when sort_by_order(up, rng, 0, 3, ascending);
+    then up[0] == 1;
+    then up[1] == 2;
+    then up[2] == 3;
+    then up[3] == 4;
+}

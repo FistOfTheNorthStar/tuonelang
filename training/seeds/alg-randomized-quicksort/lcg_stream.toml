@@ -1,0 +1,28 @@
+task = """
+Write only the random number generator that a randomized quicksort \
+draws its pivots from, with no sort: a linear congruential generator \
+over `U64`, reproducible from its starting state. Declare `struct Rng { \
+state: U64 }` and the constants `MULTIPLIER = 6364136223846793005` and \
+`INCREMENT = 1442695040888963407`. `next(mut rng: Rng) -> Int` sets the \
+state to `state * MULTIPLIER + INCREMENT` modulo 2^64 and returns the \
+new state shifted right by 33. `below(mut rng: Rng, take n: Int) -> \
+Int` returns `next(rng) % n` for `n >= 1` and 0, without stepping, for \
+`n <= 0`. `all_below(mut rng: Rng, take n: Int, take draws: Int) -> \
+Bool` draws `below(rng, n)` `draws` times and is true when every draw \
+lay in `0..n` (vacuously true for `draws <= 0`, false for `n <= 0` \
+otherwise). `nth_output(take seed: Int, take k: Int) -> Int` is the \
+`k`-th value of `next` from state `seed`, 0 for `k < 1`. From state 42 \
+the outputs begin 1220265334, 484179026, 886563538, 1353769503, \
+1460606294. `main` checks 100 draws of `below(rng, 6)` from state 42 \
+(exit 1 on failure) and exits with the tenth output from 42 modulo 100, \
+25."""
+notes = """
+The step must wrap modulo 2^64, and plain `*` and `+` trap on overflow, \
+so it is `std::int::wrapping_mul` and `std::int::wrapping_add` on `U64` \
+operands; the typed `U64` constants make both operands the same \
+integer type, which the wrapping builtins require. Casting the shifted \
+state with `as Int` cannot trap: integer casts wrap, and 31 bits fit \
+anyway."""
+run_exit = 25
+tier = "executable"
+difficulty = 2
