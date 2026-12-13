@@ -1,0 +1,19 @@
+task = """
+Write a postcondition checker for merging. `is_merge_of(in a: \
+Array[Int], in b: Array[Int], in merged: Array[Int]) -> Bool` is true \
+exactly when `merged` is ascending and contains the values of the \
+ascending inputs `a` and `b` with the same multiplicities. Check it in \
+one linear pass that follows `merged` with a cursor in each input, \
+consuming the input whose next value matches. If `a` or `b` is not \
+ascending the input is invalid and the answer is false; three empty \
+arrays give true. Helpers: `ascending(in xs: Array[Int]) -> Bool`, \
+`occurrences(in xs: Array[Int], take x: Int) -> Int`, and \
+`merge_brute(in a: Array[Int], in b: Array[Int], in merged: Array[Int]) \
+-> Bool`, the quadratic counting version of the same check."""
+notes = """
+A checker takes all three arrays `in`, so a spec can hand it a merge \
+from anywhere without giving up ownership, and `for v in merged` may \
+call `occurrences(merged, v)` on the very array it is walking, because \
+both only read it."""
+tier = "executable"
+difficulty = 3

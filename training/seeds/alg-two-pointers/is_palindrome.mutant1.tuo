@@ -1,0 +1,82 @@
+module app;
+
+/// Whether `values` reads the same forwards and backwards, by comparing
+/// the entries at two indices that start at both ends and step toward
+/// each other, stopping at the first mismatch. An empty or one-element
+/// array is a palindrome. At most n / 2 comparisons, so the time is
+/// O(n). Loop invariant: `values[k] == values[n - 1 - k]` for every
+/// `k < left`, and `right == n - 1 - left`.
+fn is_palindrome(in values: Array[Int]) -> Bool {
+    var left = 0;
+    var right = std::array::len(values) - 1;
+    while left < right - 1 {
+        if values[left] != values[right] {
+            return false;
+        }
+        left = left + 1;
+        right = right - 1;
+    }
+    true
+}
+
+/// Whether `values` equals its own reversal, built in full with
+/// `std::collections::reversed` and compared entry by entry: the oracle
+/// the two-index scan must agree with.
+fn equals_reversal(in values: Array[Int]) -> Bool {
+    let flipped = std::collections::reversed(values);
+    var k = 0;
+    var same = true;
+    while k < std::array::len(values) {
+        same = same && values[k] == flipped[k];
+        k = k + 1;
+    }
+    same
+}
+
+spec is_palindrome {
+    then is_palindrome([1, 2, 3, 2, 1]);
+    then is_palindrome([4, 7, 7, 4]);
+    then !is_palindrome([1, 2, 3, 1]);
+    then !is_palindrome([1, 2, 1, 1]);
+    then !is_palindrome([5, 6]);
+    then is_palindrome([-3, 0, -3]);
+}
+
+spec "is_palindrome on tiny arrays" {
+    then is_palindrome([]);
+    then is_palindrome([9]);
+    then is_palindrome([2, 2]);
+    then is_palindrome([0, 0, 0, 0, 0, 0]);
+}
+
+spec "is_palindrome agrees with the full reversal" {
+    then is_palindrome([1, 3, 1, 3]) == equals_reversal([1, 3, 1, 3]);
+    then is_palindrome([1, 3, 3, 1]) == equals_reversal([1, 3, 3, 1]);
+    then is_palindrome([8, 1, 2, 1, 9]) == equals_reversal([8, 1, 2, 1, 9]);
+    then is_palindrome([6, 5, 4, 5, 6]) == equals_reversal([6, 5, 4, 5, 6]);
+}
+
+spec equals_reversal {
+    then equals_reversal([1, 2, 1]);
+    then !equals_reversal([1, 2]);
+    then equals_reversal([]);
+}
+
+/// Exits with how many of four sample rows are palindromes: [1, 2, 1],
+/// [3, 4] no, [5, 5] and [6, 7, 7, 6], so 3.
+fn main() -> Int {
+    var count = 0;
+    if is_palindrome([1, 2, 1]) {
+        count = count + 1;
+    }
+    if is_palindrome([3, 4]) {
+        count = count + 1;
+    }
+    if is_palindrome([5, 5]) {
+        count = count + 1;
+    }
+    if is_palindrome([6, 7, 7, 6]) {
+        count = count + 1;
+    }
+    count
+}

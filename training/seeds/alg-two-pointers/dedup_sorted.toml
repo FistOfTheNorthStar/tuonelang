@@ -1,0 +1,18 @@
+task = """
+Compact a sorted array so each value appears once, in place, using a \
+slow write index that trails a fast read index. Write \
+`dedup_sorted(mut sorted: Array[Int]) -> Int`, which returns the number \
+`k` of distinct values and leaves them in ascending order in \
+`sorted[0..k]`; what the slots from `k` on hold afterwards is \
+unspecified. An empty array returns 0. Also write \
+`distinct_brute(in values: Array[Int]) -> Int`, a quadratic count of \
+distinct values that does not rely on the order, for the specs to \
+compare against."""
+notes = """
+The array is passed `mut`, so the function rewrites the caller's own \
+storage and the caller reads the compacted prefix back afterwards; a \
+spec does the same by declaring the input with `when var` and indexing \
+it after the call. `sorted[write] = sorted[read]` is a plain indexed \
+write because `Int` is `Copy`."""
+tier = "executable"
+difficulty = 2

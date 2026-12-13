@@ -1,0 +1,105 @@
+module app;
+
+/// The square of `x`.
+fn square(take x: Int) -> Int {
+    x * x
+}
+
+/// How far `x` lies from 10.
+fn distance_from_ten(take x: Int) -> Int {
+    std::core::abs(x - 10)
+}
+
+/// Whether no entry of `xs` is smaller than the one before it.
+fn is_nondecreasing(in xs: Array[Int]) -> Bool {
+    var k = 1;
+    while k < std::array::len(xs) {
+        if xs[k] < xs[k - 1] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// The weights `weigh(x)` of every entry of the ascending array `sorted`,
+/// returned in ascending order, for a `weigh` that falls and then rises
+/// along the input (such as `square` on numbers of both signs). The
+/// heaviest remaining weight is always at one of the two ends, so two
+/// indices close in from the ends and fill the result from the back. An
+/// empty input gives an empty result. One call of `weigh` per end per
+/// step, so the time is O(n). Loop invariant: `out[slot + 1..n]` holds
+/// the weights of the entries outside `left..=right` in ascending order,
+/// and each is at least the weight of every entry still inside.
+fn ordered_by_weight(in sorted: Array[Int], take weigh: fn(take Int) -> Int) -> Array[Int] {
+    let n = std::array::len(sorted);
+    var out = std::array::filled(n, 0);
+    var left = 0;
+    var right = n - 1;
+    var slot = n - 1;
+    while left <= right {
+        let a = weigh(sorted[left]);
+        let b = weigh(sorted[right]);
+        if a > b {
+            out[slot] = a;
+            left = left + 1;
+        } else {
+            out[slot] = b;
+            right = right - 1;
+        }
+        slot = slot - 1;
+    }
+    out
+}
+
+spec ordered_by_weight {
+    when let sq = ordered_by_weight([-7, -3, 2, 3, 11], square);
+    then std::array::len(sq) == 5;
+    then sq[0] == 4;
+    then sq[1] == 9;
+    then sq[2] == 9;
+    then sq[3] == 49;
+    then sq[4] == 121;
+}
+
+spec "ordered_by_weight with another weight and small inputs" {
+    when let near = ordered_by_weight([1, 8, 9, 12, 20], distance_from_ten);
+    when let one = ordered_by_weight([-6], square);
+    when let same = ordered_by_weight([5, 5, 5], distance_from_ten);
+    then near[0] == 1;
+    then near[1] == 2;
+    then near[2] == 2;
+    then near[4] == 10;
+    then std::array::len(ordered_by_weight([], square)) == 0;
+    then one[0] == 36;
+    then same[0] == 5;
+    then same[2] == 5;
+}
+
+spec "ordered_by_weight agrees with map then sort" {
+    when let got = ordered_by_weight([-5, -4, -1, 0, 2, 6], square);
+    when let want = std::collections::sorted_ascending(std::collections::map_into([-5, -4, -1, 0, 2, 6], square));
+    then is_nondecreasing(got);
+    then got[0] == want[0];
+    then got[1] == want[1];
+    then got[2] == want[2];
+    then got[3] == want[3];
+    then got[4] == want[4];
+    then got[5] == want[5];
+}
+
+spec square {
+    then square(-4) == 16;
+    then square(0) == 0;
+}
+
+spec distance_from_ten {
+    then distance_from_ten(3) == 7;
+    then distance_from_ten(14) == 4;
+}
+
+spec is_nondecreasing {
+    then is_nondecreasing([1, 1, 2]);
+    then !is_nondecreasing([2, 1]);
+    then is_nondecreasing([]);
+}

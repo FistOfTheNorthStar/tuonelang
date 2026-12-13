@@ -1,0 +1,22 @@
+task = """
+Check whether a phrase is a palindrome when only its letters count, \
+ignoring case, spaces and punctuation, with two indices written as a \
+recursion rather than a loop. Write `mirror_from(in text: Str, take lo: \
+Int, take hi: Int) -> Bool`, which skips a non-letter at either end by \
+moving only that index, compares two letters case-insensitively, and \
+recurses inward; `lo >= hi` is true. `reads_same(in text: Str) -> Bool` \
+calls it on the whole text, so the empty string and a string with no \
+letters are palindromes. Helpers over ASCII bytes: `is_letter(take b: \
+Int) -> Bool` and `folded(take b: Int) -> Int` (lower-case). `main` \
+exits with how many of \"Step on no pets\", \"Two pointers\", \"Never \
+odd or even\", \"Madam, I'm Adam\" and \"Window\" read the same, which \
+is 3."""
+notes = """
+A `Str` is read a byte at a time with `std::str::byte_at`, which yields \
+an `Int`, so letter tests and case folding are plain integer ranges and \
+arithmetic; the recursion carries the two indices as `take` parameters \
+and borrows the text `in` all the way down, so no slice is ever \
+copied."""
+run_exit = 3
+tier = "executable"
+difficulty = 3

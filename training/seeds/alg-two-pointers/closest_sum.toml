@@ -1,0 +1,21 @@
+task = """
+A batch of exactly eight integers arrives in ascending order as a fixed \
+array. Find the pair sum closest to a target with two pointers closing in \
+from the ends. Write `closest_sum(in sorted: [Int; 8], take target: Int) \
+-> Option[Int]`, the sum of two entries at different positions nearest \
+to `target`, the smaller sum when two are equally near, stopping early on \
+an exact hit; a batch that is not ascending is invalid and gives `None`. \
+Helpers: `ascending(in xs: [Int; 8]) -> Bool`, `nearer(take candidate: \
+Int, take held: Int, take target: Int) -> Bool` (strictly nearer, or as \
+near and smaller), and the all-pairs oracle `closest_brute(in xs: [Int; \
+8], take target: Int) -> Int`. `main` exits with the answer for [-8, -3, \
+0, 2, 5, 9, 11, 20] and 15, which is 14."""
+notes = """
+With a `[Int; 8]` parameter the length is part of the type, so the right \
+index starts at the literal 7 and no empty-input case exists; the caller \
+binds `let batch: [Int; 8] = [...]` because a value already typed as a \
+fixed array never converts to an `Array[Int]`."""
+run_exit = 14
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

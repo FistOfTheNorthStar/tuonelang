@@ -1,0 +1,80 @@
+module app;
+
+/// The smallest distance `|a[i] - b[j]|` between a reading of the
+/// ascending log `a` and a reading of the ascending log `b`, by one index
+/// in each log, always advancing the one at the smaller reading, since
+/// only that can bring the two closer. Returns -1.0 when either log is
+/// empty, as no pair exists. Each step advances one index, so the time is
+/// O(n + m). Loop invariant: every pair with `a`'s index below `i` or
+/// `b`'s index below `j` is no closer than `best`.
+fn closest_gap(in a: Array[Float], in b: Array[Float]) -> Float {
+    let n = std::array::len(a);
+    let m = std::array::len(b);
+    if n == 0 || m == 0 {
+        return -1.0;
+    }
+    var best = std::math::fabs(a[0] - b[0]);
+    var i = 0;
+    var j = 0;
+    while i < n && j < m {
+        best = std::math::fmin(best, std::math::fabs(a[i] - b[j]));
+        if a[i] < b[j] {
+            i = i + 1;
+        } else {
+            j = j + 1;
+        }
+    }
+    best
+}
+
+/// The same smallest distance found by measuring every pair: the
+/// quadratic oracle, -1.0 when either log is empty.
+fn gap_brute(in a: Array[Float], in b: Array[Float]) -> Float {
+    if std::array::len(a) == 0 || std::array::len(b) == 0 {
+        return -1.0;
+    }
+    var best = std::math::fabs(a[0] - b[0]);
+    for x in a {
+        for y in b {
+            best = std::math::fmin(best, std::math::fabs(x - y));
+        }
+    }
+    best
+}
+
+/// Whether `x` and `y` differ by less than one millionth.
+fn near(take x: Float, take y: Float) -> Bool {
+    std::math::fabs(x - y) < 0.000001
+}
+
+spec closest_gap {
+    then near(closest_gap([1.0, 4.5, 9.0], [2.5, 6.0, 8.75]), 0.25);
+    then near(closest_gap([0.5, 3.25], [3.0, 7.0]), 0.25);
+    then near(closest_gap([-2.0, 10.0], [-2.0, 10.0]), 0.0);
+    then near(closest_gap([1.0, 2.0, 3.0], [10.0, 20.0]), 7.0);
+    then near(closest_gap([15.0, 16.0], [1.0, 2.0, 14.5]), 0.5);
+}
+
+spec "closest_gap with an empty or single-reading log" {
+    then near(closest_gap([], [1.0]), -1.0);
+    then near(closest_gap([1.0], []), -1.0);
+    then near(closest_gap([], []), -1.0);
+    then near(closest_gap([4.0], [1.5]), 2.5);
+    then near(closest_gap([4.0, 4.0], [4.0]), 0.0);
+}
+
+spec "closest_gap agrees with the brute force" {
+    then near(closest_gap([0.1, 0.7, 2.2, 5.9], [1.0, 1.4, 6.2]), gap_brute([0.1, 0.7, 2.2, 5.9], [1.0, 1.4, 6.2]));
+    then near(closest_gap([-8.0, -3.5, 12.0], [-1.0, 11.25]), gap_brute([-8.0, -3.5, 12.0], [-1.0, 11.25]));
+    then near(closest_gap([3.0], [-4.0, 0.0, 2.0, 9.0]), gap_brute([3.0], [-4.0, 0.0, 2.0, 9.0]));
+}
+
+spec gap_brute {
+    then near(gap_brute([1.0, 5.0], [3.5]), 1.5);
+    then near(gap_brute([], [3.5]), -1.0);
+}
+
+spec near {
+    then near(0.1 + 0.2, 0.3);
+    then !near(0.1, 0.2);
+}

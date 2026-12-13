@@ -1,0 +1,21 @@
+task = """
+A river crossing has canoes that each take at most two people and at \
+most `limit` kilograms between them. The hikers' weights arrive sorted \
+from lightest to heaviest. Write `boats_needed(in weights: Array[Int], \
+take limit: Int) -> Int`, the smallest number of canoes that gets \
+everyone across, using the greedy two-pointer rule: send the heaviest \
+waiting hiker next, with the lightest waiting hiker if both fit. Nobody \
+waiting needs 0 canoes; a `limit` below 1, any weight below 1 or above \
+`limit`, or a list that is not lightest first gives -1. Also write \
+`boats_at_least(in weights: Array[Int], take limit: Int) -> Int`, the \
+lower bound max(ceil(n / 2), hikers heavier than half the limit). `main` \
+exits with the canoes for [45, 52, 58, 61, 70, 77, 83, 95] and 130, \
+which is 5."""
+notes = """
+The validation loop checks range and order in one `while` with \
+`(k > 0 && weights[k] < weights[k - 1])`; `&&` short-circuits, so \
+`weights[k - 1]` is never read at `k == 0`, where index -1 would trap."""
+run_exit = 5
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

@@ -1,0 +1,19 @@
+task = """
+Decide whether a sequence of integers is a palindrome by walking inward \
+from both ends with two indices. Write `is_palindrome(in values: \
+Array[Int]) -> Bool`, true when the array reads the same in both \
+directions; the empty array and any single entry count as palindromes. \
+It must stop at the first mismatched pair and must not build a reversed \
+copy. Write `equals_reversal(in values: Array[Int]) -> Bool`, which does \
+build the reversal with `std::collections::reversed` and compares it \
+entry by entry, as the oracle. `main` exits with how many of [1, 2, 1], \
+[3, 4], [5, 5] and [6, 7, 7, 6] are palindromes, which is 3."""
+notes = """
+The scan returns `false` from inside the loop the moment a pair \
+differs, while the oracle folds every comparison into one `Bool` with \
+`&&`; both read `values` through an `in` borrow, and only the oracle \
+pays for a second array."""
+run_exit = 3
+tier = "executable"
+difficulty = 1
+stdlib_deps = ["collections"]

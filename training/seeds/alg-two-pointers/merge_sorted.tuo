@@ -1,0 +1,96 @@
+module app;
+
+/// The ascending merge of the ascending arrays `left` and `right`: every
+/// value of both, duplicates kept, with a value from `left` placed before
+/// an equal value from `right`. Either input may be empty. Each step
+/// copies one value and advances one index, so the time is O(n + m).
+/// Loop invariant: `out` holds `left[0..i]` and `right[0..j]` merged in
+/// ascending order, and every value in it is at most `left[i]` and at
+/// most `right[j]`.
+fn merge_sorted(in left: Array[Int], in right: Array[Int]) -> Array[Int] {
+    let n = std::array::len(left);
+    let m = std::array::len(right);
+    var out: Array[Int] = [];
+    var i = 0;
+    var j = 0;
+    while i < n && j < m {
+        if right[j] < left[i] {
+            std::array::push(out, right[j]);
+            j = j + 1;
+        } else {
+            std::array::push(out, left[i]);
+            i = i + 1;
+        }
+    }
+    while i < n {
+        std::array::push(out, left[i]);
+        i = i + 1;
+    }
+    while j < m {
+        std::array::push(out, right[j]);
+        j = j + 1;
+    }
+    out
+}
+
+/// Whether `xs` and `ys` have the same length and the same value at every
+/// position.
+fn same_values(in xs: Array[Int], in ys: Array[Int]) -> Bool {
+    if std::array::len(xs) != std::array::len(ys) {
+        return false;
+    }
+    var k = 0;
+    while k < std::array::len(xs) {
+        if xs[k] != ys[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec merge_sorted {
+    when let a = merge_sorted([1, 4, 9], [2, 4, 7, 10]);
+    then std::array::len(a) == 7;
+    then a[0] == 1;
+    then a[1] == 2;
+    then a[2] == 4;
+    then a[3] == 4;
+    then a[4] == 7;
+    then a[5] == 9;
+    then a[6] == 10;
+}
+
+spec "merge_sorted with empty or uneven sides" {
+    when let both = merge_sorted([], []);
+    when let first = merge_sorted([3, 5], []);
+    when let second = merge_sorted([], [-2, 8]);
+    when let after = merge_sorted([1, 2], [6, 7, 8]);
+    then std::array::len(both) == 0;
+    then std::array::len(first) == 2;
+    then first[1] == 5;
+    then std::array::len(second) == 2;
+    then second[0] == -2;
+    then std::array::len(after) == 5;
+    then after[2] == 6;
+}
+
+spec "merge_sorted agrees with sorting the concatenation" {
+    then same_values(merge_sorted([2, 2, 2], [2, 2]), std::collections::sorted_ascending([2, 2, 2, 2, 2]));
+    then same_values(merge_sorted([-3, 0, 5], [-4, 0, 6]), std::collections::sorted_ascending([-3, 0, 5, -4, 0, 6]));
+    then same_values(merge_sorted([1, 3, 5, 7], [2, 4]), std::collections::sorted_ascending([1, 3, 5, 7, 2, 4]));
+}
+
+spec same_values {
+    then same_values([1, 2], [1, 2]);
+    then !same_values([1, 2], [1, 3]);
+    then !same_values([1, 2], [1, 2, 3]);
+    then same_values([], []);
+}
+
+/// Merges [1, 4, 9] with [2, 4, 7, 10] and exits with the value at
+/// index 5 of the result [1, 2, 4, 4, 7, 9, 10], which is 9.
+fn main() -> Int {
+    let merged = merge_sorted([1, 4, 9], [2, 4, 7, 10]);
+    merged[5]
+}

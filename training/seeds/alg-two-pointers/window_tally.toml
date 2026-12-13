@@ -1,0 +1,22 @@
+task = """
+Count how many contiguous windows of a non-negative integer array have \
+a sum of at most `k`, using a sliding window, and instrument it so a \
+spec can hold it to its linear bound. Write `window_tally(in values: \
+Array[Int], take k: Int) -> Tally`, returning `struct Tally { windows: \
+Int, grows: Int, shrinks: Int }`: the number of qualifying windows, the \
+advances of the right edge, and the advances of the left edge. An empty \
+array gives three zeros; a negative `k` or a negative entry gives three \
+-1s. Write `within_bounds(in t: Tally, take n: Int) -> Bool` (exactly \
+`n` grows, at most `n` shrinks, at most n(n + 1)/2 windows) and the \
+quadratic `windows_brute(in values: Array[Int], take k: Int) -> Int`. \
+`main` exits with the count for [3, 1, 0, 2, 5, 1] and `k` = 4, which is \
+10, or 0 if a bound fails."""
+notes = """
+The counters come back together in one struct built with field \
+shorthand, `Tally { windows, grows, shrinks }`, so the algorithm stays a \
+pure function; specs compare scalars, so they read `a.windows` and \
+`a.shrinks` off a `when let` binding rather than comparing whole \
+records."""
+run_exit = 10
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,119 @@
+module app;
+
+/// Whether the eight entries of `xs` never decrease from left to right.
+fn ascending(in xs: [Int; 8]) -> Bool {
+    var k = 1;
+    while k < 8 {
+        if xs[k - 1] > xs[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// Whether `candidate` is a better answer than `held` for `target`:
+/// strictly nearer, or equally near and smaller.
+fn nearer(take candidate: Int, take held: Int, take target: Int) -> Bool {
+    let a = candidate - target;
+    let b = held - target;
+    a < b || (a == b && candidate < held)
+}
+
+/// The sum of two entries at different positions of the ascending batch
+/// `sorted` that lies nearest to `target`, the smaller sum on a tie, by
+/// two indices moving inward from both ends; `None` when the batch is
+/// not ascending. An exact hit stops the scan early. At most seven steps
+/// after the O(8) order check, so the time is O(n) for a batch of n.
+/// Loop invariant: every pair with its left index below `left` or its
+/// right index above `right` has a sum that is no better than `best`.
+fn closest_sum(in sorted: [Int; 8], take target: Int) -> Option[Int] {
+    if !ascending(sorted) {
+        return None;
+    }
+    var left = 0;
+    var right = 7;
+    var best = sorted[0] + sorted[7];
+    while left < right {
+        let sum = sorted[left] + sorted[right];
+        if nearer(sum, best, target) {
+            best = sum;
+        }
+        if sum == target {
+            return Some { value: sum };
+        }
+        if sum < target {
+            left = left + 1;
+        } else {
+            right = right - 1;
+        }
+    }
+    Some { value: best }
+}
+
+/// The nearest pair sum found by trying all 28 pairs of positions: the
+/// quadratic oracle, with the same tie rule.
+fn closest_brute(in xs: [Int; 8], take target: Int) -> Int {
+    var best = xs[0] + xs[1];
+    var i = 0;
+    while i < 8 {
+        var j = i + 1;
+        while j < 8 {
+            if nearer(xs[i] + xs[j], best, target) {
+                best = xs[i] + xs[j];
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    best
+}
+
+spec closest_sum {
+    then std::core::unwrap_or(closest_sum([-8, -3, 0, 2, 5, 9, 11, 20], 15), 0) == 14;
+    then std::core::unwrap_or(closest_sum([-8, -3, 0, 2, 5, 9, 11, 20], 1), 0) == 1;
+    then std::core::unwrap_or(closest_sum([1, 2, 3, 4, 5, 6, 7, 8], 100), 0) == 15;
+    then std::core::unwrap_or(closest_sum([1, 2, 3, 4, 5, 6, 7, 8], -100), 0) == 3;
+    then std::core::unwrap_or(closest_sum([0, 10, 20, 30, 40, 50, 60, 70], 45), 0) == 40;
+}
+
+spec "closest_sum with duplicates and unordered input" {
+    then std::core::unwrap_or(closest_sum([4, 4, 4, 4, 4, 4, 4, 4], 9), 0) == 8;
+    then std::core::unwrap_or(closest_sum([-5, -5, 0, 0, 0, 0, 5, 5], 0), 1) == 0;
+    then std::core::unwrap_or(closest_sum([1, 1, 2, 2, 3, 3, 9, 9], 18), 0) == 18;
+    then std::core::is_none(closest_sum([1, 2, 3, 4, 5, 6, 8, 7], 10));
+    then std::core::is_none(closest_sum([9, 1, 1, 1, 1, 1, 1, 1], 2));
+}
+
+spec "closest_sum agrees with the brute force" {
+    then std::core::unwrap_or(closest_sum([-9, -4, -4, 1, 3, 6, 12, 15], 7), 0) == closest_brute([-9, -4, -4, 1, 3, 6, 12, 15], 7);
+    then std::core::unwrap_or(closest_sum([-9, -4, -4, 1, 3, 6, 12, 15], -10), 0) == closest_brute([-9, -4, -4, 1, 3, 6, 12, 15], -10);
+    then std::core::unwrap_or(closest_sum([2, 3, 5, 7, 11, 13, 17, 19], 23), 0) == closest_brute([2, 3, 5, 7, 11, 13, 17, 19], 23);
+    then std::core::unwrap_or(closest_sum([2, 3, 5, 7, 11, 13, 17, 19], 27), 0) == closest_brute([2, 3, 5, 7, 11, 13, 17, 19], 27);
+}
+
+spec ascending {
+    then ascending([1, 1, 2, 3, 5, 8, 13, 21]);
+    then !ascending([2, 1, 2, 3, 5, 8, 13, 21]);
+    then !ascending([1, 1, 2, 3, 5, 8, 21, 13]);
+}
+
+spec nearer {
+    then nearer(9, 12, 10);
+    then !nearer(12, 9, 10);
+    then nearer(8, 12, 10);
+    then !nearer(12, 8, 10);
+}
+
+spec closest_brute {
+    then closest_brute([1, 2, 3, 4, 5, 6, 7, 8], 4) == 4;
+    then closest_brute([0, 0, 0, 0, 0, 0, 0, 10], 7) == 10;
+}
+
+/// Exits with the pair sum of [-8, -3, 0, 2, 5, 9, 11, 20] nearest to 15,
+/// which is 14: 5 + 9 and 5 + 11 are both one away, and the tie goes to
+/// the smaller sum.
+fn main() -> Int {
+    let batch: [Int; 8] = [-8, -3, 0, 2, 5, 9, 11, 20];
+    std::core::unwrap_or(closest_sum(batch, 15), 0)
+}

@@ -1,0 +1,87 @@
+module app;
+
+/// The fewest boats that carry everyone across when a boat holds at most
+/// two people and at most `limit` kilograms, for the weights `weights`
+/// listed lightest first. The heaviest person still waiting always
+/// leaves next, taking the lightest waiting person along when the two
+/// fit, so two indices close in from both ends. No people need 0 boats;
+/// a `limit` below 1, a weight below 1 or above `limit`, or a list that
+/// is not lightest first gives -1. Each boat removes the heaviest person,
+/// so the time is O(n). Loop invariant: everyone outside
+/// `light..=heavy` has crossed in `boats` boats, and no seating of them
+/// uses fewer.
+fn boats_needed(in weights: Array[Int], take limit: Int) -> Int {
+    if limit < 1 {
+        return -1;
+    }
+    let n = std::array::len(weights);
+    var k = 0;
+    while k < n {
+        if weights[k] < 1 || weights[k] > limit || (k > 0 && weights[k] < weights[k - 1]) {
+            return -1;
+        }
+        k = k + 1;
+    }
+    var boats = 0;
+    var light = 0;
+    var heavy = n - 1;
+    while light <= heavy {
+        if light < heavy && weights[light] + weights[heavy] < limit {
+            light = light + 1;
+        }
+        heavy = heavy - 1;
+        boats = boats + 1;
+    }
+    boats
+}
+
+/// A floor no seating can beat: half the people rounded up, since a boat
+/// holds two, and at least one boat for every person heavier than half
+/// the limit, since no two of them can share.
+fn boats_at_least(in weights: Array[Int], take limit: Int) -> Int {
+    let n = std::array::len(weights);
+    var heavy = 0;
+    for w in weights {
+        if w * 2 > limit {
+            heavy = heavy + 1;
+        }
+    }
+    std::core::max((n + 1) / 2, heavy)
+}
+
+spec boats_needed {
+    then boats_needed([1, 2, 2, 3], 3) == 3;
+    then boats_needed([3, 3, 4, 5], 5) == 4;
+    then boats_needed([1, 2], 3) == 1;
+    then boats_needed([50, 60, 70, 80, 90, 100], 150) == 3;
+    then boats_needed([40, 40, 40, 40, 40], 80) == 3;
+    then boats_needed([10, 20, 95, 99], 100) == 3;
+}
+
+spec "boats_needed with nobody or bad lists" {
+    then boats_needed([], 100) == 0;
+    then boats_needed([7], 7) == 1;
+    then boats_needed([5, 3], 10) == -1;
+    then boats_needed([5, 11], 10) == -1;
+    then boats_needed([0, 4], 10) == -1;
+    then boats_needed([4], 0) == -1;
+}
+
+spec "boats_needed meets the floor where the floor is tight" {
+    then boats_needed([1, 1, 1, 1, 1, 1], 2) == boats_at_least([1, 1, 1, 1, 1, 1], 2);
+    then boats_needed([30, 60, 61, 62, 90], 100) == boats_at_least([30, 60, 61, 62, 90], 100);
+    then boats_needed([2, 4, 6, 8, 9], 10) >= boats_at_least([2, 4, 6, 8, 9], 10);
+}
+
+spec boats_at_least {
+    then boats_at_least([1, 2, 3], 4) == 2;
+    then boats_at_least([3, 3, 3], 4) == 3;
+    then boats_at_least([], 4) == 0;
+}
+
+/// Seats a group of eight hikers, [45, 52, 58, 61, 70, 77, 83, 95]
+/// kilograms, in canoes that take 130 kilograms, and exits with the
+/// number of canoes, 5.
+fn main() -> Int {
+    boats_needed([45, 52, 58, 61, 70, 77, 83, 95], 130)
+}
