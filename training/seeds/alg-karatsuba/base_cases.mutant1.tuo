@@ -1,0 +1,230 @@
+/// A product together with how many one-digit multiplications made it.
+struct Counted {
+    digits: Array[Int],
+    base_mults: Int,
+}
+
+/// The smallest power of two that is at least `n`, and 1 for `n <= 1`.
+fn next_pow2(take n: Int) -> Int {
+    var p = 1;
+    while p < n {
+        p = p * 2;
+    }
+    p
+}
+
+/// Exactly `n` entries: those of `a` from `from` on, then zeros.
+fn pad_to(in a: Array[Int], take from: Int, take n: Int) -> Array[Int] {
+    var out = std::array::filled(n, 0);
+    var i = 0;
+    while i < n && from + i < std::array::len(a) {
+        out[i] = a[from + i];
+        i = i + 1;
+    }
+    out
+}
+
+/// Carries little-endian columns of any non-negative size into decimal
+/// digits with no high zeros; zero is empty.
+fn carry_digits(in raw: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var carry = 0;
+    for c in raw {
+        std::array::push(out, (c + carry) % 10);
+        carry = (c + carry) / 10;
+    }
+    while carry > 0 {
+        std::array::push(out, carry % 10);
+        carry = carry / 10;
+    }
+    while std::array::len(out) > 0 && out[std::array::len(out) - 1] == 0 {
+        let _ = std::array::pop(out);
+    }
+    out
+}
+
+/// Karatsuba on two coefficient arrays of the same power-of-two length
+/// n, without carrying (sums of digits may exceed 9), adding one to
+/// `count` for every one-coefficient product. Returns 2n - 1 columns.
+/// Time O(n^1.585): exactly 3^log2(n) base multiplications. Recursion
+/// invariant: both operands always have the same power-of-two length, so
+/// every split is exact and every branch reaches length 1.
+fn split_count(in a: Array[Int], in b: Array[Int], mut count: Int) -> Array[Int] {
+    let n = std::array::len(a);
+    count = count + 1;
+    if n == 1 {
+        return [a[0] * b[0]];
+    }
+    let h = n / 2;
+    let a0 = pad_to(a, 0, h);
+    let a1 = pad_to(a, h, h);
+    let b0 = pad_to(b, 0, h);
+    let b1 = pad_to(b, h, h);
+    var sa = pad_to(a0, 0, h);
+    var sb = pad_to(b0, 0, h);
+    var i = 0;
+    while i < h {
+        sa[i] = sa[i] + a1[i];
+        sb[i] = sb[i] + b1[i];
+        i = i + 1;
+    }
+    let z0 = split_count(a0, b0, count);
+    let z2 = split_count(a1, b1, count);
+    let mid = split_count(sa, sb, count);
+    var out = std::array::filled(2 * n - 1, 0);
+    var k = 0;
+    while k < 2 * h - 1 {
+        out[k] = out[k] + z0[k];
+        out[k + n] = out[k + n] + z2[k];
+        out[k + h] = out[k + h] + mid[k] - z0[k] - z2[k];
+        k = k + 1;
+    }
+    out
+}
+
+/// Multiplies little-endian decimal digit arrays with Karatsuba, padding
+/// both to the next power of two of the longer length, and reports how
+/// many one-digit multiplications the recursion performed: 3^k for a
+/// padded length of 2^k, against the 4^k a schoolbook product needs.
+/// Time O(n^1.585). Invariant: the padded operands equal the inputs as
+/// numbers. An empty operand gives no digits (zero is empty) and zero
+/// multiplications.
+fn counted_multiply(in a: Array[Int], in b: Array[Int]) -> Counted {
+    let longer = std::core::max(std::array::len(a), std::array::len(b));
+    if std::array::len(a) == 0 || std::array::len(b) == 0 {
+        return Counted { digits: [], base_mults: 0 };
+    }
+    let n = next_pow2(longer);
+    var count = 0;
+    let raw = split_count(pad_to(a, 0, n), pad_to(b, 0, n), count);
+    Counted { digits: carry_digits(raw), base_mults: count }
+}
+
+/// Schoolbook product of digit arrays, the reference result.
+fn reference(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var raw = std::array::filled(std::array::len(a) + std::array::len(b), 0);
+    var i = 0;
+    while i < std::array::len(a) {
+        var j = 0;
+        while j < std::array::len(b) {
+            raw[i + j] = raw[i + j] + a[i] * b[j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    carry_digits(raw)
+}
+
+/// The value of digits that fit in an `Int`.
+fn digit_value(in d: Array[Int]) -> Int {
+    var total = 0;
+    var i = std::array::len(d);
+    while i > 0 {
+        i = i - 1;
+        total = total * 10 + d[i];
+    }
+    total
+}
+
+/// Whether two digit arrays hold the same digits.
+fn equal_digits(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec counted_multiply {
+    when let four = counted_multiply([4, 3, 2, 1], [8, 7, 6, 5]);
+    then digit_value(four.digits) == 7006652;
+    then four.base_mults == 9;
+    when let two = counted_multiply([9, 9], [9, 9]);
+    then digit_value(two.digits) == 9801;
+    then two.base_mults == 3;
+    when let eight = counted_multiply([1, 2, 3, 4, 5, 6, 7, 8], [8, 7, 6, 5, 4, 3, 2, 1]);
+    then digit_value(eight.digits) == 87654321 * 12345678;
+    then eight.base_mults == 27;
+    when let sixteen = counted_multiply([9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9], [1]);
+    then sixteen.base_mults == 81;
+    then sixteen.base_mults < 16 * 16;
+}
+
+spec "counted_multiply at the boundaries" {
+    when let one = counted_multiply([7], [6]);
+    then digit_value(one.digits) == 42;
+    then one.base_mults == 1;
+    when let empty = counted_multiply([], [5, 5]);
+    then std::array::len(empty.digits) == 0;
+    then empty.base_mults == 0;
+    when let zero = counted_multiply([0, 0, 0], [3, 2, 1]);
+    then std::array::len(zero.digits) == 0;
+    then zero.base_mults == 9;
+    when let unit = counted_multiply([1], [5, 4, 3, 2, 1]);
+    then digit_value(unit.digits) == 12345;
+    then unit.base_mults == 27;
+    when let wide = counted_multiply([9, 9, 9, 9, 9, 9, 9, 9, 9], [9, 9, 9, 9, 9, 9, 9, 9, 9]);
+    then digit_value(wide.digits) == 999999999 * 999999999;
+    then wide.base_mults == 81;
+}
+
+spec "counted_multiply agrees with schoolbook on unequal lengths" {
+    when let a: Array[Int] = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6];
+    when let b: Array[Int] = [2, 7, 1, 8, 2];
+    when let c = counted_multiply(a, b);
+    then equal_digits(c.digits, reference(a, b));
+    then c.base_mults == 243;
+    then equal_digits(counted_multiply(b, a).digits, c.digits);
+}
+
+spec split_count {
+    when var count = 0;
+    when let raw = split_count([9, 9], [9, 9], count);
+    then count == 3;
+    then std::array::len(raw) == 3;
+    then raw[0] == 81;
+    then raw[1] == 162;
+    then raw[2] == 81;
+}
+
+spec next_pow2 {
+    then next_pow2(0) == 1;
+    then next_pow2(1) == 1;
+    then next_pow2(5) == 8;
+    then next_pow2(16) == 16;
+}
+
+spec pad_to {
+    when let p = pad_to([1, 2, 3], 1, 4);
+    then std::array::len(p) == 4;
+    then p[0] == 2;
+    then p[2] == 0;
+}
+
+spec carry_digits {
+    then digit_value(carry_digits([81, 162, 81])) == 9801;
+    then std::array::len(carry_digits([0, 0])) == 0;
+    then std::array::len(carry_digits([100])) == 3;
+}
+
+spec reference {
+    then digit_value(reference([4, 3, 2, 1], [8, 7, 6, 5])) == 7006652;
+    then std::array::len(reference([], [1])) == 0;
+}
+
+spec digit_value {
+    then digit_value([2, 1]) == 12;
+    then digit_value([]) == 0;
+}
+
+spec equal_digits {
+    then equal_digits([1, 2], [1, 2]);
+    then equal_digits([1, 2], [1]) == false;
+    then equal_digits([2, 2], [1, 2]) == false;
+}

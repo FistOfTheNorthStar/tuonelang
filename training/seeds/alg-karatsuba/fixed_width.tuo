@@ -1,0 +1,187 @@
+/// Karatsuba on two-digit operands: three digit products give the three
+/// uncarried columns of the product.
+fn mul2(in a: [Int; 2], in b: [Int; 2]) -> [Int; 3] {
+    let z0 = a[0] * b[0];
+    let z2 = a[1] * b[1];
+    let z1 = (a[0] + a[1]) * (b[0] + b[1]) - z0 - z2;
+    [z0, z1, z2]
+}
+
+/// Karatsuba on four-digit operands through three `mul2` calls on the
+/// halves and the sums of halves, returning seven uncarried columns.
+fn mul4(in a: [Int; 4], in b: [Int; 4]) -> [Int; 7] {
+    let z0 = mul2([a[0], a[1]], [b[0], b[1]]);
+    let z2 = mul2([a[2], a[3]], [b[2], b[3]]);
+    let mid = mul2([a[0] + a[2], a[1] + a[3]], [b[0] + b[2], b[1] + b[3]]);
+    var out = [0; 7];
+    var k = 0;
+    while k < 3 {
+        out[k] = out[k] + z0[k];
+        out[k + 4] = out[k + 4] + z2[k];
+        out[k + 2] = out[k + 2] + mid[k] - z0[k] - z2[k];
+        k = k + 1;
+    }
+    out
+}
+
+/// Karatsuba on eight-digit operands through three `mul4` calls,
+/// returning fifteen uncarried columns.
+fn mul8(in a: [Int; 8], in b: [Int; 8]) -> [Int; 15] {
+    let z0 = mul4([a[0], a[1], a[2], a[3]], [b[0], b[1], b[2], b[3]]);
+    let z2 = mul4([a[4], a[5], a[6], a[7]], [b[4], b[5], b[6], b[7]]);
+    let mid = mul4([a[0] + a[4], a[1] + a[5], a[2] + a[6], a[3] + a[7]], [b[0] + b[4], b[1] + b[5], b[2] + b[6], b[3] + b[7]]);
+    var out = [0; 15];
+    var k = 0;
+    while k < 7 {
+        out[k] = out[k] + z0[k];
+        out[k + 8] = out[k + 8] + z2[k];
+        out[k + 4] = out[k + 4] + mid[k] - z0[k] - z2[k];
+        k = k + 1;
+    }
+    out
+}
+
+/// Carries fifteen non-negative columns into sixteen decimal digits.
+fn carry16(in cols: [Int; 15]) -> [Int; 16] {
+    var out = [0; 16];
+    var carry = 0;
+    var k = 0;
+    while k < 15 {
+        let t = cols[k] + carry;
+        out[k] = t % 10;
+        carry = t / 10;
+        k = k + 1;
+    }
+    out[15] = carry;
+    out
+}
+
+/// The product of two eight-digit little-endian decimal numbers as a
+/// fixed sixteen-digit array, high zeros kept, by Karatsuba unrolled into
+/// three levels of fixed-size functions. Time: 27 digit multiplications,
+/// against 64 for schoolbook. Invariant: each level returns the exact
+/// uncarried columns of its operands' product, so only the last step
+/// carries. Inputs must be digits 0 to 9; zero is sixteen zeros.
+fn multiply8(in a: [Int; 8], in b: [Int; 8]) -> [Int; 16] {
+    carry16(mul8(a, b))
+}
+
+/// Schoolbook product of two eight-digit numbers, the reference.
+fn school8(in a: [Int; 8], in b: [Int; 8]) -> [Int; 16] {
+    var cols = [0; 15];
+    var i = 0;
+    while i < 8 {
+        var j = 0;
+        while j < 8 {
+            cols[i + j] = cols[i + j] + a[i] * b[j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    carry16(cols)
+}
+
+/// The value of a sixteen-digit little-endian array.
+fn value16(in d: [Int; 16]) -> Int {
+    var total = 0;
+    var i = 16;
+    while i > 0 {
+        i = i - 1;
+        total = total * 10 + d[i];
+    }
+    total
+}
+
+/// The eight little-endian digits of `n`, for `0 <= n < 10^8`.
+fn eight_digits(take n: Int) -> [Int; 8] {
+    var out = [0; 8];
+    var rest = n;
+    var i = 0;
+    while i < 8 {
+        out[i] = rest % 10;
+        rest = rest / 10;
+        i = i + 1;
+    }
+    out
+}
+
+spec multiply8 {
+    then value16(multiply8(eight_digits(12345678), eight_digits(87654321))) == 12345678 * 87654321;
+    then value16(multiply8(eight_digits(99999999), eight_digits(99999999))) == 9999999800000001;
+    then value16(multiply8(eight_digits(10203040), eight_digits(50607080))) == 10203040 * 50607080;
+    then multiply8(eight_digits(99999999), eight_digits(99999999))[15] == 9;
+}
+
+spec "multiply8 at the boundaries" {
+    then value16(multiply8(eight_digits(0), eight_digits(76543210))) == 0;
+    then value16(multiply8(eight_digits(76543210), eight_digits(0))) == 0;
+    then value16(multiply8(eight_digits(1), eight_digits(76543210))) == 76543210;
+    then value16(multiply8(eight_digits(76543210), eight_digits(1))) == 76543210;
+    then multiply8(eight_digits(1), eight_digits(1))[15] == 0;
+}
+
+spec "multiply8 agrees with schoolbook on unequal lengths" {
+    then value16(multiply8(eight_digits(98765432), eight_digits(57))) == value16(school8(eight_digits(98765432), eight_digits(57)));
+    then value16(multiply8(eight_digits(3), eight_digits(31415926))) == value16(school8(eight_digits(3), eight_digits(31415926)));
+    then value16(multiply8(eight_digits(1234), eight_digits(9876543))) == 1234 * 9876543;
+}
+
+spec mul2 {
+    then mul2([9, 9], [9, 9])[0] == 81;
+    then mul2([9, 9], [9, 9])[1] == 162;
+    then mul2([9, 9], [9, 9])[2] == 81;
+    then mul2([3, 0], [0, 4])[1] == 12;
+}
+
+spec mul4 {
+    when let c = mul4([4, 3, 2, 1], [8, 7, 6, 5]);
+    then c[0] == 32;
+    then c[3] == 60;
+    then c[6] == 5;
+}
+
+spec mul8 {
+    when let c = mul8([1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1]);
+    then c[0] == 1;
+    then c[7] == 8;
+    then c[14] == 1;
+}
+
+spec carry16 {
+    when let d = carry16([81, 162, 81, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    then value16(d) == 9801;
+    then carry16([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25])[15] == 2;
+}
+
+spec school8 {
+    then value16(school8(eight_digits(1234), eight_digits(5678))) == 7006652;
+    then value16(school8(eight_digits(0), eight_digits(5678))) == 0;
+}
+
+spec value16 {
+    then value16([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) == 21;
+    then value16([0; 16]) == 0;
+}
+
+spec eight_digits {
+    then eight_digits(12345678)[0] == 8;
+    then eight_digits(12345678)[7] == 1;
+    then eight_digits(5)[1] == 0;
+}
+
+/// Multiplies 31415926 by 27182818 through the fixed-width tower and
+/// exits with the sum of the sixteen digits of 853973398759468, 94, or
+/// 255 if it disagrees with schoolbook.
+fn main() -> Int {
+    let a = eight_digits(31415926);
+    let b = eight_digits(27182818);
+    let p = multiply8(a, b);
+    if value16(p) != value16(school8(a, b)) {
+        return 255;
+    }
+    var sum = 0;
+    for d in p {
+        sum = sum + d;
+    }
+    sum
+}

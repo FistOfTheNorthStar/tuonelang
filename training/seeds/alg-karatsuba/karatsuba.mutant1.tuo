@@ -1,0 +1,274 @@
+/// Removes high zero digits in place, so the length of a little-endian
+/// digit array is its number of significant digits and zero is empty.
+fn trim(mut d: Array[Int]) -> () {
+    while std::array::len(d) > 0 && d[std::array::len(d) - 1] == 0 {
+        let _ = std::array::pop(d);
+    }
+}
+
+/// The little-endian decimal digits of a non-negative `n`; zero is empty.
+fn digits(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var rest = n;
+    while rest > 0 {
+        std::array::push(out, rest % 10);
+        rest = rest / 10;
+    }
+    out
+}
+
+/// The value of little-endian digits whose number fits in an `Int`.
+fn value(in d: Array[Int]) -> Int {
+    var total = 0;
+    var i = std::array::len(d);
+    while i > 0 {
+        i = i - 1;
+        total = total * 10 + d[i];
+    }
+    total
+}
+
+/// Whether two trimmed digit arrays hold the same number.
+fn same(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The digits `lo` up to (not including) `hi` of `a`, as a trimmed number;
+/// positions past the end of `a` read as zero.
+fn part(in a: Array[Int], take lo: Int, take hi: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = lo;
+    while i < hi && i < std::array::len(a) {
+        std::array::push(out, a[i]);
+        i = i + 1;
+    }
+    trim(out);
+    out
+}
+
+/// The sum `a + b` of two digit arrays, trimmed.
+fn add(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var carry = 0;
+    var i = 0;
+    while i < std::array::len(a) || i < std::array::len(b) || carry > 0 {
+        var s = carry;
+        if i < std::array::len(a) {
+            s = s + a[i];
+        }
+        if i < std::array::len(b) {
+            s = s + b[i];
+        }
+        std::array::push(out, s % 10);
+        carry = s / 10;
+        i = i + 1;
+    }
+    trim(out);
+    out
+}
+
+/// The difference `a - b` of two digit arrays, trimmed; requires `a >= b`.
+fn sub(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var borrow = 0;
+    var i = 0;
+    while i < std::array::len(a) {
+        var d = a[i] - borrow;
+        if i < std::array::len(b) {
+            d = d - b[i];
+        }
+        if d < 0 {
+            d = d + 10;
+            borrow = 1;
+        } else {
+            borrow = 0;
+        }
+        std::array::push(out, d);
+        i = i + 1;
+    }
+    trim(out);
+    out
+}
+
+/// `a` times 10^`k`: `k` zero digits put below it. Zero stays empty.
+fn shift(in a: Array[Int], take k: Int) -> Array[Int] {
+    if std::array::len(a) == 0 {
+        return [];
+    }
+    var out = std::array::filled(k, 0);
+    for d in a {
+        std::array::push(out, d);
+    }
+    out
+}
+
+/// Schoolbook multiplication, the O(n*m) reference the specs compare with.
+fn schoolbook(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var cols = std::array::filled(std::array::len(a) + std::array::len(b), 0);
+    var i = 0;
+    while i < std::array::len(a) {
+        var j = 0;
+        while j < std::array::len(b) {
+            cols[i + j] = cols[i + j] + a[i] * b[j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    var carry = 0;
+    var k = 0;
+    while k < std::array::len(cols) {
+        let s = cols[k] + carry;
+        cols[k] = s % 10;
+        carry = s / 10;
+        k = k + 1;
+    }
+    trim(cols);
+    cols
+}
+
+/// Karatsuba multiplication of little-endian decimal digit arrays. With n
+/// the longer length and m = n / 2, both operands split at digit m into a
+/// low and a high half, and three recursive products replace four: z0 =
+/// low * low, z2 = high * high, and z1 = (low + high) * (low + high) - z0 -
+/// z2, the middle term. The result is z0 + z1 * 10^m + z2 * 10^(2m).
+/// Time O(n^1.585). Recursion invariant: each call returns the trimmed
+/// product of its trimmed operands, and the value of the product it is
+/// asked for strictly shrinks, so the recursion ends at one-digit operands
+/// or a zero. An empty operand is zero, and a zero product is empty.
+fn karatsuba(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    let x = part(a, 0, std::array::len(a));
+    let y = part(b, 0, std::array::len(b));
+    let lx = std::array::len(x);
+    let ly = std::array::len(y);
+    if lx == 0 || ly == 0 {
+        return [];
+    }
+    if lx == 1 && ly == 1 {
+        return digits(x[0] * y[0]);
+    }
+    let n = std::core::max(lx, ly);
+    let m = n / 2;
+    let x0 = part(x, 0, m);
+    let x1 = part(x, m, n);
+    let y0 = part(y, 0, m);
+    let y1 = part(y, m, n);
+    let z0 = karatsuba(x0, y0);
+    let z2 = karatsuba(x1, y1);
+    let both = karatsuba(add(x0, x1), add(y0, y1));
+    let z1 = sub(both, z0);
+    add(add(z0, shift(z1, m)), shift(z2, 2 * m))
+}
+
+spec karatsuba {
+    then value(karatsuba(digits(1234), digits(5678))) == 7006652;
+    then value(karatsuba(digits(99), digits(99))) == 9801;
+    then value(karatsuba(digits(12345), digits(678))) == 12345 * 678;
+    then value(karatsuba(digits(31415926), digits(27182818))) == 31415926 * 27182818;
+    then value(karatsuba(digits(7), digits(8))) == 56;
+}
+
+spec "karatsuba at the boundaries" {
+    then std::array::len(karatsuba(digits(987654321), [])) == 0;
+    then std::array::len(karatsuba([0, 0, 0], digits(42))) == 0;
+    then value(karatsuba(digits(987654321), [1])) == 987654321;
+    then value(karatsuba([1], digits(10203))) == 10203;
+    then value(karatsuba([5, 0, 0], [2])) == 10;
+    then value(karatsuba(digits(999999999), digits(999999999))) == 999999999 * 999999999;
+}
+
+spec "karatsuba agrees with schoolbook on unequal lengths" {
+    when let a: Array[Int] = [4, 8, 3, 2, 3, 9, 7, 9, 8, 5, 3, 5, 6, 2, 9, 5, 1, 4, 1, 3, 7, 7];
+    when let b: Array[Int] = [3, 5, 3, 2, 5, 4, 0, 9, 5];
+    when let p = karatsuba(a, b);
+    then same(p, schoolbook(a, b));
+    then same(karatsuba(b, a), p);
+    then std::array::len(p) == 31;
+    then same(karatsuba(a, [9]), schoolbook(a, [9]));
+}
+
+spec trim {
+    when var d: Array[Int] = [3, 0, 1, 0, 0];
+    when trim(d);
+    then std::array::len(d) == 3;
+    then d[2] == 1;
+    when var z: Array[Int] = [0, 0];
+    when trim(z);
+    then std::array::len(z) == 0;
+}
+
+spec digits {
+    then std::array::len(digits(0)) == 0;
+    then std::array::len(digits(1000)) == 4;
+    then digits(1203)[0] == 3;
+    then digits(1203)[3] == 1;
+}
+
+spec value {
+    then value([3, 0, 2, 1]) == 1203;
+    then value([]) == 0;
+    then value(digits(9876543210)) == 9876543210;
+}
+
+spec same {
+    then same([1, 2], [1, 2]);
+    then same([1, 2], [1, 3]) == false;
+    then same([1, 2], [1, 2, 3]) == false;
+    then same([], []);
+}
+
+spec part {
+    then value(part(digits(123456), 0, 3)) == 456;
+    then value(part(digits(123456), 3, 6)) == 123;
+    then std::array::len(part(digits(1000005), 1, 4)) == 0;
+    then value(part(digits(42), 1, 9)) == 4;
+}
+
+spec add {
+    then value(add(digits(999), digits(1))) == 1000;
+    then value(add(digits(123), [])) == 123;
+    then value(add(digits(45678), digits(987))) == 46665;
+}
+
+spec sub {
+    then value(sub(digits(1000), digits(1))) == 999;
+    then std::array::len(sub(digits(4321), digits(4321))) == 0;
+    then value(sub(digits(50003), digits(4))) == 49999;
+}
+
+spec shift {
+    then value(shift(digits(37), 3)) == 37000;
+    then value(shift(digits(37), 0)) == 37;
+    then std::array::len(shift([], 4)) == 0;
+}
+
+spec schoolbook {
+    then value(schoolbook(digits(1234), digits(5678))) == 7006652;
+    then std::array::len(schoolbook(digits(1234), [])) == 0;
+    then value(schoolbook(digits(98765), digits(43))) == 98765 * 43;
+}
+
+/// Multiplies two 20-digit numbers and exits with the digit sum of their
+/// 39-digit product, 204, or 255 if Karatsuba and schoolbook disagree.
+fn main() -> Int {
+    let a: Array[Int] = [4, 8, 3, 2, 3, 9, 7, 9, 8, 5, 3, 5, 6, 2, 9, 5, 1, 4, 1, 3];
+    let b: Array[Int] = [3, 5, 3, 2, 5, 4, 0, 9, 5, 4, 8, 2, 8, 1, 8, 2, 8, 1, 7, 2];
+    let p = karatsuba(a, b);
+    if !same(p, schoolbook(a, b)) {
+        return 255;
+    }
+    var sum = 0;
+    for d in p {
+        sum = sum + d;
+    }
+    sum
+}

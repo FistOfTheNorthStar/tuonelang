@@ -1,0 +1,25 @@
+task = """
+Write a complete program that multiplies non-negative integers with \
+Karatsuba's algorithm over little-endian base-10 digit arrays (`d[0]` is \
+the ones digit). Write `trim(mut d: Array[Int]) -> ()` (drop high zero \
+digits), `digits(take n: Int) -> Array[Int]`, \
+`value(in d: Array[Int]) -> Int`, `same(in a: Array[Int], in b: Array[Int]) -> Bool`, \
+`part(in a: Array[Int], take lo: Int, take hi: Int) -> Array[Int]`, \
+`add(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, \
+`sub(in a: Array[Int], in b: Array[Int]) -> Array[Int]` (requires a >= b), \
+`shift(in a: Array[Int], take k: Int) -> Array[Int]` (times 10^k), a \
+reference `schoolbook(in a: Array[Int], in b: Array[Int]) -> Array[Int]` \
+and `karatsuba(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, which \
+splits at m = n / 2 and makes three recursive products. Every result is \
+trimmed: zero is the empty array, so an empty or all-zero operand gives \
+`[]`. `main` multiplies two fixed 20-digit numbers and exits with the \
+digit sum of the product, 204, or 255 if Karatsuba and schoolbook \
+disagree."""
+notes = """
+`std::array::pop` returns an `Option`, so trimming high zeros binds it to \
+`_` and keeps looping on the length. Specs compare scalars only, so a \
+product is checked through `value` when it fits in an `Int` and through a \
+`same` helper against `schoolbook` when it does not."""
+run_exit = 204
+tier = "executable"
+difficulty = 4

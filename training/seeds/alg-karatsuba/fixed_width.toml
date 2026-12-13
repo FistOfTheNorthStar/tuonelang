@@ -1,0 +1,25 @@
+task = """
+Write a complete program that multiplies two eight-digit numbers with \
+Karatsuba's algorithm on fixed-size arrays instead of growable ones, \
+unrolling the recursion into one function per level. Digits are \
+little-endian, 0 to 9. Write `mul2(in a: [Int; 2], in b: [Int; 2]) -> [Int; 3]`, \
+`mul4(in a: [Int; 4], in b: [Int; 4]) -> [Int; 7]` and \
+`mul8(in a: [Int; 8], in b: [Int; 8]) -> [Int; 15]` (each three calls to \
+the level below, returning uncarried columns), \
+`carry16(in cols: [Int; 15]) -> [Int; 16]`, \
+`multiply8(in a: [Int; 8], in b: [Int; 8]) -> [Int; 16]` (high zeros \
+kept; zero operands give sixteen zeros), a schoolbook \
+`school8(in a: [Int; 8], in b: [Int; 8]) -> [Int; 16]`, \
+`value16(in d: [Int; 16]) -> Int` and \
+`eight_digits(take n: Int) -> [Int; 8]` for 0 <= n < 10^8. `main` \
+multiplies 31415926 by 27182818 and exits with the digit sum of the \
+product, 94, or 255 if it disagrees with schoolbook."""
+notes = """
+A fixed array's length is part of its type and is written as a literal, \
+so `[Int; 4]` and `[Int; 2]` are different types and each halving step \
+is its own function. Halves are built as array literals such as \
+`[a[0], a[1]]`, and accumulators start from `[0; 7]` on the stack, with \
+no allocation anywhere."""
+run_exit = 94
+tier = "executable"
+difficulty = 3

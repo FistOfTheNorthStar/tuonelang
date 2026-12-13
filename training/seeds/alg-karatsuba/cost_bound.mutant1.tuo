@@ -1,0 +1,273 @@
+/// One multiplication's digits and the work it took: one-digit products
+/// and calls of the recursion.
+struct Run {
+    digits: Array[Int],
+    mults: Int,
+    calls: Int,
+}
+
+/// The least k with 2^k >= n, for n >= 1.
+fn ceil_log2(take n: Int) -> Int {
+    var k = 0;
+    var p = 1;
+    while p < n {
+        p = p * 2;
+        k = k + 1;
+    }
+    k
+}
+
+/// Three to the power `k`.
+fn pow3(take k: Int) -> Int {
+    var p = 1;
+    var i = 0;
+    while i < k {
+        p = p * 3;
+        i = i + 1;
+    }
+    p
+}
+
+/// The known bound on one-digit products for n-digit operands:
+/// 3^ceil(log2 n), which is n^log2(3) when n is a power of two.
+fn mult_bound(take n: Int) -> Int {
+    pow3(ceil_log2(n))
+}
+
+/// The exact count the recursion below performs on n-digit operands:
+/// T(1) = 1 and T(n) = T(n / 2) + 2 T(n - n / 2).
+fn predicted_mults(take n: Int) -> Int {
+    if n <= 1 {
+        return 1;
+    }
+    predicted_mults(n / 2) + 2 * predicted_mults(n - n / 2)
+}
+
+/// Exactly `len` entries of `a` from `from`, zero past its end.
+fn take_part(in a: Array[Int], take from: Int, take len: Int) -> Array[Int] {
+    var out = std::array::filled(len, 0);
+    var i = 0;
+    while i < len && from + i < std::array::len(a) {
+        out[i] = a[from + i];
+        i = i + 1;
+    }
+    out
+}
+
+/// Karatsuba on two equal-length operands, returning 2n - 1 uncarried
+/// columns and counting into `r`. The low halves have m = n / 2 entries,
+/// the high halves and the sums n - m, so z0 recurses on m and the other
+/// two products on n - m. Time O(n^1.585). Recursion invariant: both
+/// operands of every call have the same length, and that length halves
+/// (rounding up) on each level.
+fn measure(in a: Array[Int], in b: Array[Int], mut r: Run) -> Array[Int] {
+    r.calls = r.calls + 1;
+    let n = std::array::len(a);
+    if n == 1 {
+        r.mults = r.mults + 1;
+        return [a[0] * b[0]];
+    }
+    let m = (n + 1) / 2;
+    let h = n - m;
+    let a0 = take_part(a, 0, m);
+    let b0 = take_part(b, 0, m);
+    let a1 = take_part(a, m, h);
+    let b1 = take_part(b, m, h);
+    var sa = take_part(a0, 0, h);
+    var sb = take_part(b0, 0, h);
+    var i = 0;
+    while i < h {
+        sa[i] = sa[i] + a1[i];
+        sb[i] = sb[i] + b1[i];
+        i = i + 1;
+    }
+    let z0 = measure(a0, b0, r);
+    let z2 = measure(a1, b1, r);
+    let mid = measure(sa, sb, r);
+    var out = std::array::filled(2 * n - 1, 0);
+    i = 0;
+    while i < std::array::len(z0) {
+        out[i] = out[i] + z0[i];
+        out[i + m] = out[i + m] - z0[i];
+        i = i + 1;
+    }
+    i = 0;
+    while i < std::array::len(z2) {
+        out[i + 2 * m] = out[i + 2 * m] + z2[i];
+        out[i + m] = out[i + m] + mid[i] - z2[i];
+        i = i + 1;
+    }
+    out
+}
+
+/// Multiplies little-endian decimal digit arrays with `measure`, padding
+/// the shorter to the longer length, and reports the product (carried,
+/// no high zeros, zero empty) with its counts. An empty operand gives
+/// empty digits and no work. Time O(n^1.585); the counts satisfy
+/// `mults == predicted_mults(n) <= mult_bound(n)`. Loop invariant of the
+/// carry pass: the digits pushed so far plus `carry` times 10^i equal the
+/// first i columns.
+fn karatsuba_run(in a: Array[Int], in b: Array[Int]) -> Run {
+    var r = Run { digits: [], mults: 0, calls: 0 };
+    if std::array::len(a) == 0 || std::array::len(b) == 0 {
+        return r;
+    }
+    let n = std::core::max(std::array::len(a), std::array::len(b));
+    let cols = measure(take_part(a, 0, n), take_part(b, 0, n), r);
+    var carry = 0;
+    for c in cols {
+        std::array::push(r.digits, (c + carry) % 10);
+        carry = (c + carry) / 10;
+    }
+    while carry > 0 {
+        std::array::push(r.digits, carry % 10);
+        carry = carry / 10;
+    }
+    while std::array::len(r.digits) > 0 && r.digits[std::array::len(r.digits) - 1] == 0 {
+        let _ = std::array::pop(r.digits);
+    }
+    r
+}
+
+/// Whether a run on n-digit operands stayed within the bound: at most
+/// 3^ceil(log2 n) one-digit products and (3^(ceil(log2 n) + 1) - 1) / 2
+/// calls, the size of a full ternary recursion tree.
+fn within_bound(in r: Run, take n: Int) -> Bool {
+    r.mults <= mult_bound(n) && r.calls <= (3 * mult_bound(n) - 1) / 2
+}
+
+/// The number a digit array holds, when it fits in an `Int`.
+fn worth(in d: Array[Int]) -> Int {
+    var total = 0;
+    var i = std::array::len(d);
+    while i > 0 {
+        i = i - 1;
+        total = total * 10 + d[i];
+    }
+    total
+}
+
+/// Schoolbook product as a number, digit by digit, for operands whose
+/// product fits in an `Int`.
+fn school_worth(in a: Array[Int], in b: Array[Int]) -> Int {
+    var total = 0;
+    var i = 0;
+    var pa = 1;
+    while i < std::array::len(a) {
+        var j = 0;
+        var pb = 1;
+        while j < std::array::len(b) {
+            total = total + a[i] * b[j] * pa * pb;
+            j = j + 1;
+            if j < std::array::len(b) {
+                pb = pb * 10;
+            }
+        }
+        i = i + 1;
+        if i < std::array::len(a) {
+            pa = pa * 10;
+        }
+    }
+    total
+}
+
+spec karatsuba_run {
+    when let r = karatsuba_run([4, 3, 2, 1], [8, 7, 6, 5]);
+    then worth(r.digits) == 7006652;
+    then r.mults == 9;
+    then r.calls == 13;
+    then within_bound(r, 4);
+    when let seven = karatsuba_run([1, 2, 3, 4, 5, 6, 7], [7, 6, 5, 4, 3, 2, 1]);
+    then worth(seven.digits) == 7654321 * 1234567;
+    then seven.mults == predicted_mults(7);
+    then seven.mults == 25;
+    then within_bound(seven, 7);
+    then seven.mults < 7 * 7;
+}
+
+spec "karatsuba_run at the boundaries" {
+    when let one = karatsuba_run([9], [8]);
+    then worth(one.digits) == 72;
+    then one.mults == 1;
+    then one.calls == 1;
+    when let none = karatsuba_run([], [1, 2]);
+    then std::array::len(none.digits) == 0;
+    then none.mults == 0;
+    then none.calls == 0;
+    then std::array::len(karatsuba_run([0, 0], [5, 6]).digits) == 0;
+    then worth(karatsuba_run([1], [9, 8, 7, 6, 5, 4, 3, 2, 1]).digits) == 123456789;
+    then worth(karatsuba_run([5, 6, 7], [1]).digits) == 765;
+    then worth(karatsuba_run([9, 9, 9, 9, 9, 9, 9, 9, 9], [9, 9, 9, 9, 9, 9, 9, 9, 9]).digits) == 999999999 * 999999999;
+}
+
+spec "karatsuba_run agrees with schoolbook and its bound on unequal lengths" {
+    when let a: Array[Int] = [2, 7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5, 9];
+    when let b: Array[Int] = [3, 1, 4];
+    when let r = karatsuba_run(a, b);
+    then worth(r.digits) == school_worth(a, b);
+    then worth(karatsuba_run(b, a).digits) == school_worth(a, b);
+    then r.mults == predicted_mults(13);
+    then within_bound(r, 13);
+    when let wide = karatsuba_run([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [3]);
+    then wide.mults == 81;
+    then wide.calls == 121;
+    then within_bound(wide, 16);
+}
+
+spec measure {
+    when var r = Run { digits: [], mults: 0, calls: 0 };
+    when let cols = measure([9, 9], [9, 9], r);
+    then r.mults == 3;
+    then r.calls == 4;
+    then cols[0] == 81;
+    then cols[1] == 162;
+    then cols[2] == 81;
+}
+
+spec predicted_mults {
+    then predicted_mults(1) == 1;
+    then predicted_mults(2) == 3;
+    then predicted_mults(3) == 7;
+    then predicted_mults(8) == 27;
+    then predicted_mults(1024) == 59049;
+}
+
+spec mult_bound {
+    then mult_bound(1) == 1;
+    then mult_bound(5) == 27;
+    then mult_bound(1024) == 59049;
+    then predicted_mults(1000) <= mult_bound(1000);
+}
+
+spec ceil_log2 {
+    then ceil_log2(1) == 0;
+    then ceil_log2(2) == 1;
+    then ceil_log2(9) == 4;
+}
+
+spec pow3 {
+    then pow3(0) == 1;
+    then pow3(4) == 81;
+}
+
+spec take_part {
+    then std::array::len(take_part([1, 2], 1, 3)) == 3;
+    then take_part([1, 2], 1, 3)[0] == 2;
+    then take_part([1, 2], 1, 3)[2] == 0;
+}
+
+spec within_bound {
+    then within_bound(Run { digits: [], mults: 9, calls: 13 }, 4);
+    then within_bound(Run { digits: [], mults: 10, calls: 13 }, 4) == false;
+    then within_bound(Run { digits: [], mults: 9, calls: 14 }, 4) == false;
+}
+
+spec worth {
+    then worth([1, 0, 2]) == 201;
+    then worth([]) == 0;
+}
+
+spec school_worth {
+    then school_worth([4, 3, 2, 1], [8, 7, 6, 5]) == 7006652;
+    then school_worth([], [3]) == 0;
+}

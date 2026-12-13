@@ -1,0 +1,311 @@
+/// Every subproblem of one Karatsuba multiplication, laid out flat. Node
+/// `k` multiplies `size[k]` coefficients of `pool` from `a_at[k]` by as
+/// many from `b_at[k]`; `child[k]` is its first of three consecutive
+/// children (low, high, sum of halves), or -1 for a one-coefficient leaf.
+struct Plan {
+    a_at: Array[Int],
+    b_at: Array[Int],
+    size: Array[Int],
+    child: Array[Int],
+    pool: Array[Int],
+}
+
+/// The smallest power of two at least `n` (1 for `n <= 1`).
+fn pow2_at_least(take n: Int) -> Int {
+    var p = 1;
+    while p < n {
+        p = p * 2;
+    }
+    p
+}
+
+/// Appends `len` coefficients to `pool`: `x` from `from` on, zero past
+/// its end. Returns where they start.
+fn append_from(mut pool: Array[Int], in x: Array[Int], take from: Int, take len: Int) -> Int {
+    let start = std::array::len(pool);
+    var i = 0;
+    while i < len {
+        if from + i < std::array::len(x) {
+            std::array::push(pool, x[from + i]);
+        } else {
+            std::array::push(pool, 0);
+        }
+        i = i + 1;
+    }
+    start
+}
+
+/// Appends the `len` pairwise sums `pool[i + k] + pool[j + k]` to `pool`
+/// and returns where they start.
+fn append_sum(mut pool: Array[Int], take i: Int, take j: Int, take len: Int) -> Int {
+    let start = std::array::len(pool);
+    var k = 0;
+    while k < len {
+        let s = pool[i + k] + pool[j + k];
+        std::array::push(pool, s);
+        k = k + 1;
+    }
+    start
+}
+
+/// Builds the whole subproblem tree breadth first, without recursion:
+/// node 0 is `a` times `b` padded to `n` coefficients (a power of two),
+/// and each node bigger than one coefficient gets three children of half
+/// its size. Children always come after their parent.
+fn expand(in a: Array[Int], in b: Array[Int], take n: Int) -> Plan {
+    var pool: Array[Int] = [];
+    var a_at: Array[Int] = [];
+    var b_at: Array[Int] = [];
+    var size: Array[Int] = [];
+    var child: Array[Int] = [];
+    std::array::push(a_at, append_from(pool, a, 0, n));
+    std::array::push(b_at, append_from(pool, b, 0, n));
+    std::array::push(size, n);
+    std::array::push(child, -1);
+    var k = 0;
+    while k < std::array::len(size) {
+        let h = size[k] / 2;
+        if h > 0 {
+            child[k] = std::array::len(size);
+            let a0 = a_at[k];
+            let b0 = b_at[k];
+            std::array::push(a_at, a0);
+            std::array::push(b_at, b0);
+            std::array::push(a_at, a0 + h);
+            std::array::push(b_at, b0 + h);
+            std::array::push(a_at, append_sum(pool, a0, a0 + h, h));
+            std::array::push(b_at, append_sum(pool, b0, b0 + h, h));
+            var c = 0;
+            while c < 3 {
+                std::array::push(size, h);
+                std::array::push(child, -1);
+                c = c + 1;
+            }
+        }
+        k = k + 1;
+    }
+    Plan { a_at: a_at, b_at: b_at, size: size, child: child, pool: pool }
+}
+
+/// Solves every node of `plan` from the last to the first, so a node's
+/// three children are solved before it, and returns the root's 2n - 1
+/// uncarried columns. Each node's columns are kept in `cols` from
+/// `res_at[k]`.
+fn evaluate(in plan: Plan) -> Array[Int] {
+    let count = std::array::len(plan.size);
+    var res_at = std::array::filled(count, 0);
+    var total = 0;
+    var k = 0;
+    while k < count {
+        res_at[k] = total;
+        total = total + 2 * plan.size[k] - 1;
+        k = k + 1;
+    }
+    var cols = std::array::filled(total, 0);
+    k = count;
+    while k > 0 {
+        k = k - 1;
+        let at = res_at[k];
+        if plan.child[k] < 0 {
+            cols[at] = plan.pool[plan.a_at[k]] * plan.pool[plan.b_at[k]];
+        } else {
+            let h = plan.size[k] / 2;
+            let lo = res_at[plan.child[k]];
+            let hi = res_at[plan.child[k] + 1];
+            let mid = res_at[plan.child[k] + 2];
+            var i = 0;
+            while i < 2 * h - 1 {
+                cols[at + i] = cols[at + i] + cols[lo + i];
+                cols[at + i + 2 * h] = cols[at + i + 2 * h] + cols[hi + i];
+                cols[at + i + h] = cols[at + i + h] + cols[mid + i] - cols[lo + i] - cols[hi + i];
+                i = i + 1;
+            }
+        }
+    }
+    var root: Array[Int] = [];
+    var i = 0;
+    while i < 2 * plan.size[0] - 1 {
+        std::array::push(root, cols[i]);
+        i = i + 1;
+    }
+    root
+}
+
+/// Carries non-negative columns into decimal digits, high zeros removed.
+fn settle(in cols: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var carry = 0;
+    for c in cols {
+        std::array::push(out, (c + carry) % 10);
+        carry = (c + carry) / 10;
+    }
+    while carry > 0 {
+        std::array::push(out, carry % 10);
+        carry = carry / 10;
+    }
+    while std::array::len(out) > 0 && out[std::array::len(out) - 1] == 0 {
+        let _ = std::array::pop(out);
+    }
+    out
+}
+
+/// Karatsuba multiplication of little-endian decimal digit arrays done
+/// without recursion: `expand` lays out every subproblem, `evaluate`
+/// solves them bottom up, and `settle` carries the root's columns. Time
+/// O(n^1.585) with n the longer length padded to a power of two, using
+/// (3^(k+1) - 1) / 2 nodes for n = 2^k. Loop invariant of `evaluate`:
+/// when node k is reached, every node after it holds its finished
+/// columns. An empty operand gives the empty array, which is also zero.
+fn karatsuba_iter(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    if std::array::len(a) == 0 || std::array::len(b) == 0 {
+        return [];
+    }
+    let n = pow2_at_least(std::core::max(std::array::len(a), std::array::len(b)));
+    settle(evaluate(expand(a, b, n)))
+}
+
+/// Schoolbook product, the reference result.
+fn long_product(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var cols = std::array::filled(std::array::len(a) + std::array::len(b), 0);
+    var i = 0;
+    while i < std::array::len(a) {
+        var j = 0;
+        while j < std::array::len(b) {
+            cols[i + j] = cols[i + j] + a[i] * b[j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    settle(cols)
+}
+
+/// The little-endian digits of a non-negative `n`; zero is empty.
+fn to_digits(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var rest = n;
+    while rest > 0 {
+        std::array::push(out, rest % 10);
+        rest = rest / 10;
+    }
+    out
+}
+
+/// The value of digits that fit in an `Int`.
+fn from_digits(in d: Array[Int]) -> Int {
+    var total = 0;
+    var i = std::array::len(d);
+    while i > 0 {
+        i = i - 1;
+        total = total * 10 + d[i];
+    }
+    total
+}
+
+/// Whether two digit arrays are equal, length included.
+fn digits_match(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec karatsuba_iter {
+    then from_digits(karatsuba_iter(to_digits(1234), to_digits(5678))) == 7006652;
+    then from_digits(karatsuba_iter(to_digits(99), to_digits(99))) == 9801;
+    then from_digits(karatsuba_iter(to_digits(271828182), to_digits(314159265))) == 271828182 * 314159265;
+    then from_digits(karatsuba_iter(to_digits(1000001), to_digits(999999))) == 1000001 * 999999;
+}
+
+spec "karatsuba_iter at the boundaries" {
+    then std::array::len(karatsuba_iter([], to_digits(55))) == 0;
+    then std::array::len(karatsuba_iter(to_digits(55), [0, 0, 0])) == 0;
+    then std::array::len(karatsuba_iter(to_digits(0), to_digits(55))) == 0;
+    then from_digits(karatsuba_iter([1], to_digits(864209753))) == 864209753;
+    then from_digits(karatsuba_iter(to_digits(864209753), [1])) == 864209753;
+    then from_digits(karatsuba_iter([6], [7])) == 42;
+    then from_digits(karatsuba_iter(to_digits(999999999), to_digits(999999999))) == 999999999 * 999999999;
+}
+
+spec "karatsuba_iter agrees with schoolbook on unequal lengths" {
+    when let a: Array[Int] = [7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5, 9, 0, 4, 5, 2, 3, 5, 3, 6, 0, 2, 8];
+    when let b: Array[Int] = [1, 4, 1, 4, 2, 1];
+    then digits_match(karatsuba_iter(a, b), long_product(a, b));
+    then digits_match(karatsuba_iter(b, a), long_product(a, b));
+    then std::array::len(karatsuba_iter(a, b)) == 29;
+}
+
+spec expand {
+    when let plan = expand([1, 2, 3, 4], [5, 6, 7, 8], 4);
+    then std::array::len(plan.size) == 13;
+    then plan.child[0] == 1;
+    then plan.size[3] == 2;
+    then plan.pool[plan.a_at[3]] == 4;
+    then plan.pool[plan.b_at[3] + 1] == 14;
+    then plan.child[12] == -1;
+    then std::array::len(expand([5], [6], 1).size) == 1;
+}
+
+spec evaluate {
+    when let cols = evaluate(expand([9, 9], [9, 9], 2));
+    then std::array::len(cols) == 3;
+    then cols[0] == 81;
+    then cols[1] == 162;
+    then cols[2] == 81;
+}
+
+spec pow2_at_least {
+    then pow2_at_least(1) == 1;
+    then pow2_at_least(3) == 4;
+    then pow2_at_least(8) == 8;
+}
+
+spec append_from {
+    when var pool: Array[Int] = [7];
+    when let at = append_from(pool, [1, 2], 1, 3);
+    then at == 1;
+    then std::array::len(pool) == 4;
+    then pool[1] == 2;
+    then pool[3] == 0;
+}
+
+spec append_sum {
+    when var pool: Array[Int] = [1, 2, 3, 4];
+    when let at = append_sum(pool, 0, 2, 2);
+    then at == 4;
+    then pool[4] == 4;
+    then pool[5] == 6;
+}
+
+spec settle {
+    then from_digits(settle([81, 162, 81])) == 9801;
+    then std::array::len(settle([0, 0, 0])) == 0;
+}
+
+spec long_product {
+    then from_digits(long_product(to_digits(1234), to_digits(5678))) == 7006652;
+    then std::array::len(long_product([], [3])) == 0;
+}
+
+spec to_digits {
+    then std::array::len(to_digits(0)) == 0;
+    then to_digits(305)[1] == 0;
+    then to_digits(305)[2] == 3;
+}
+
+spec from_digits {
+    then from_digits([5, 0, 3]) == 305;
+    then from_digits([]) == 0;
+}
+
+spec digits_match {
+    then digits_match([1, 2], [1, 2]);
+    then digits_match([1, 2], [1]) == false;
+    then digits_match([1, 3], [1, 2]) == false;
+}

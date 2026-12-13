@@ -1,0 +1,20 @@
+task = """
+Write the normalization step that finishes a Karatsuba product: after \
+the three partial products are added at their offsets, each little-endian \
+base-10 column holds a non-negative sum that may exceed 9. Write \
+`normalize(in cols: Array[Int]) -> Array[Int]`, which propagates carries \
+upward (adding digits while a carry remains) and strips high zeros down \
+to a single digit, returning `[0]` for zero and for an empty column \
+array; `columns(in a: Array[Int], in b: Array[Int]) -> Array[Int]` (the \
+uncarried column sums of a product, empty when either operand is empty); \
+`compare(in a: Array[Int], in b: Array[Int]) -> Int` (-1, 0 or 1, deciding \
+by length first, which is only valid on normalized input); and \
+`number(in d: Array[Int]) -> Int`."""
+notes = """
+`if` is an expression, so `compare` returns \
+`if a[i] < b[i] { -1 } else { 1 }` directly, and `tuo fmt` lays each \
+arm on its own line. The column loop is a `for` over the `in` parameter, \
+which only reads it, while the output grows by `std::array::push` on a \
+separate `var`."""
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,149 @@
+/// Operands must be below 10^9, so every product, and every partial sum
+/// Karatsuba forms, stays below 10^18 and cannot overflow an `Int`.
+const LIMIT: Int = 1000000000;
+
+/// How many decimal digits a non-negative `n` has; zero has one.
+fn digit_count(take n: Int) -> Int {
+    var count = 1;
+    var rest = n / 10;
+    while rest > 0 {
+        count = count + 1;
+        rest = rest / 10;
+    }
+    count
+}
+
+/// Ten to the power `k`, for `0 <= k <= 18`.
+fn pow10(take k: Int) -> Int {
+    var p = 1;
+    var i = 0;
+    while i < k {
+        p = p * 10;
+        i = i + 1;
+    }
+    p
+}
+
+/// Digit-by-digit schoolbook product of two non-negative `Int`s: every
+/// pair of digits contributes `d * e * 10^(i + j)`. The reference the
+/// specs hold Karatsuba to.
+fn digit_schoolbook(take x: Int, take y: Int) -> Int {
+    var total = 0;
+    var a = x;
+    var pa = 1;
+    while a > 0 {
+        var b = y;
+        var pb = 1;
+        while b > 0 {
+            total = total + (a % 10) * (b % 10) * pa * pb;
+            b = b / 10;
+            if b > 0 {
+                pb = pb * 10;
+            }
+        }
+        a = a / 10;
+        if a > 0 {
+            pa = pa * 10;
+        }
+    }
+    total
+}
+
+/// The Karatsuba recursion on machine integers. With n the larger digit
+/// count and p = 10^(n / 2), each operand splits into `high * p + low`,
+/// and z1 = (x0 + x1) * (y0 + y1) - z0 - z2 replaces two of the four
+/// half products. Time O(n^1.585) digit multiplications. Recursion
+/// invariant: each call returns exactly `x * y`, and the product it is
+/// asked for strictly shrinks until an operand is zero or both are one
+/// digit.
+fn split_multiply(take x: Int, take y: Int) -> Int {
+    if x == 0 || y == 0 {
+        return 0;
+    }
+    if x < 10 && y < 10 {
+        return x * y;
+    }
+    let n = std::core::max(digit_count(x), digit_count(y));
+    let p = pow10(n / 2);
+    let x1 = x / p;
+    let x0 = x % p;
+    let y1 = y / p;
+    let y0 = y % p;
+    let z0 = split_multiply(x0, y0);
+    let z2 = split_multiply(x1, y1);
+    let z1 = split_multiply(x0 + x1, y0 + y1) - z0 - z2;
+    z2 * p * p + z1 * p + z0
+}
+
+/// Karatsuba multiplication of two `Int`s in `0 <= x, y < 10^9`, so the
+/// product is below 10^18 and fits; -1 for an operand outside that range.
+/// Time O(n^1.585) for n-digit operands. Invariant: inside the range
+/// every intermediate of `split_multiply` is at most (2 * 10^9)^2, which
+/// fits in an `Int`.
+fn karatsuba_int(take x: Int, take y: Int) -> Int {
+    if x < 0 || y < 0 || x >= LIMIT || y >= LIMIT {
+        return -1;
+    }
+    split_multiply(x, y)
+}
+
+spec karatsuba_int {
+    then karatsuba_int(1234, 5678) == 7006652;
+    then karatsuba_int(12, 34) == 408;
+    then karatsuba_int(31415, 92653) == 31415 * 92653;
+    then karatsuba_int(10001, 10001) == 100020001;
+}
+
+spec "karatsuba_int at the boundaries" {
+    then karatsuba_int(0, 987654321) == 0;
+    then karatsuba_int(987654321, 0) == 0;
+    then karatsuba_int(1, 987654321) == 987654321;
+    then karatsuba_int(987654321, 1) == 987654321;
+    then karatsuba_int(999999999, 999999999) == 999999998000000001;
+    then karatsuba_int(1000000000, 2) == -1;
+    then karatsuba_int(-3, 2) == -1;
+    then karatsuba_int(2, -3) == -1;
+}
+
+spec "karatsuba_int agrees with schoolbook on unequal lengths" {
+    then karatsuba_int(987654321, 47) == digit_schoolbook(987654321, 47);
+    then karatsuba_int(5, 123456789) == digit_schoolbook(5, 123456789);
+    then karatsuba_int(100000007, 3001) == digit_schoolbook(100000007, 3001);
+    then karatsuba_int(271828, 31) == 271828 * 31;
+}
+
+spec digit_count {
+    then digit_count(0) == 1;
+    then digit_count(9) == 1;
+    then digit_count(10) == 2;
+    then digit_count(999999999) == 9;
+}
+
+spec pow10 {
+    then pow10(0) == 1;
+    then pow10(4) == 10000;
+    then pow10(18) == 1000000000000000000;
+}
+
+spec digit_schoolbook {
+    then digit_schoolbook(1234, 5678) == 7006652;
+    then digit_schoolbook(0, 99) == 0;
+    then digit_schoolbook(90, 90) == 8100;
+}
+
+spec split_multiply {
+    then split_multiply(7, 8) == 56;
+    then split_multiply(99, 99) == 9801;
+    then split_multiply(123456, 654321) == 123456 * 654321;
+}
+
+/// Exits with the low byte of 123456789 * 987654321 =
+/// 121932631112635269, which is 133, or 255 if Karatsuba disagrees with
+/// the machine's own `*`.
+fn main() -> Int {
+    let product = karatsuba_int(123456789, 987654321);
+    if product != 123456789 * 987654321 {
+        return 255;
+    }
+    product % 256
+}

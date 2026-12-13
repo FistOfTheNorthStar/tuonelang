@@ -1,0 +1,25 @@
+task = """
+Write the schoolbook O(n*m) multiplication that a Karatsuba \
+implementation is tested against, on little-endian base-10 digit arrays \
+where zero is `[0]`. Write `digits_of(take n: Int) -> Array[Int]`, \
+`as_int(in d: Array[Int]) -> Int`, \
+`times_digit(in a: Array[Int], take d: Int) -> Array[Int]` (one row of \
+long multiplication), \
+`add_at(mut acc: Array[Int], in row: Array[Int], take offset: Int) -> ()` \
+(add a row into a pre-sized accumulator at a digit offset, carrying), \
+`text(in d: Array[Int]) -> String` (most significant digit first) and \
+`long_multiply(in a: Array[Int], in b: Array[Int]) -> Array[Int]`, which \
+strips high zeros down to a single digit and returns `[0]` when either \
+operand is empty. Cross-check it against `std::bignum::mul` inside a spec \
+only. `main` squares 111111111111 and exits with the digit sum of the \
+square, 90."""
+notes = """
+The library's `std::bignum` uses 28-bit limbs, not decimal digits, so a \
+spec compares the two through decimal text: `std::bignum::from_decimal` \
+returns an `Option`, unwrapped with `num_or_zero`, and both products \
+become decimal text read through `std::string::as_str`. The library is \
+called by its full path from inside the spec, with no `import`, so the \
+solution itself never depends on it."""
+run_exit = 90
+tier = "executable"
+difficulty = 3
