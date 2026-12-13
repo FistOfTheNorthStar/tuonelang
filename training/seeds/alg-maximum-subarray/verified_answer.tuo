@@ -1,0 +1,113 @@
+module app;
+
+/// The largest sum of a non-empty run of `xs`, by Kadane's algorithm, or
+/// 0 for an empty array. Time O(n). Loop invariant: after element `i`,
+/// `tail` is the best run ending at `i` and `top` the best run in
+/// `xs[0..=i]`.
+fn largest_total(in xs: Array[Int]) -> Int {
+    if std::array::len(xs) == 0 {
+        return 0;
+    }
+    var tail = xs[0];
+    var top = xs[0];
+    var i = 1;
+    while i < std::array::len(xs) {
+        tail = std::core::max(tail, 0) + xs[i];
+        top = std::core::max(top, tail);
+        i = i + 1;
+    }
+    top
+}
+
+/// Whether every non-empty run of `xs` sums to at most `bound`, checked
+/// over all runs in O(n^2).
+fn no_run_exceeds(in xs: Array[Int], take bound: Int) -> Bool {
+    var a = 0;
+    while a < std::array::len(xs) {
+        var sum = 0;
+        var b = a;
+        while b < std::array::len(xs) {
+            sum = sum + xs[b];
+            if sum > bound {
+                return false;
+            }
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    true
+}
+
+/// Whether some non-empty run of `xs` sums to exactly `target`, checked
+/// over all runs in O(n^2).
+fn some_run_equals(in xs: Array[Int], take target: Int) -> Bool {
+    var a = 0;
+    while a < std::array::len(xs) {
+        var sum = 0;
+        var b = a;
+        while b < std::array::len(xs) {
+            sum = sum + xs[b];
+            if sum == target {
+                return true;
+            }
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    false
+}
+
+/// The postcondition of a maximum subarray answer for a non-empty `xs`:
+/// `claimed` is an upper bound on every run and is reached by one. An
+/// empty `xs` has no runs, and only the agreed answer 0 is accepted.
+fn is_max_subarray_sum(in xs: Array[Int], take claimed: Int) -> Bool {
+    if std::array::len(xs) == 0 {
+        return claimed == 0;
+    }
+    no_run_exceeds(xs, claimed) && some_run_equals(xs, claimed)
+}
+
+spec largest_total {
+    then largest_total([-2, 1, -3, 4, -1, 2, 1, -5, 4]) == 6;
+    then largest_total([9, -10, 4, 4, -2, 3]) == 9;
+    then largest_total([1, -3, 1, 1]) == 2;
+}
+
+spec "largest_total on boundary inputs" {
+    then largest_total([]) == 0;
+    then largest_total([-1]) == -1;
+    then largest_total([-6, -4, -5]) == -4;
+    then largest_total([2, 2, 3]) == 7;
+}
+
+spec no_run_exceeds {
+    then no_run_exceeds([3, -1, 2], 4);
+    then !no_run_exceeds([3, -1, 2], 3);
+    then no_run_exceeds([], -100);
+}
+
+spec some_run_equals {
+    then some_run_equals([3, -1, 2], 4);
+    then some_run_equals([3, -1, 2], -1);
+    then !some_run_equals([3, -1, 2], 0);
+}
+
+spec is_max_subarray_sum {
+    then is_max_subarray_sum([3, -1, 2], 4);
+    then !is_max_subarray_sum([3, -1, 2], 5);
+    then !is_max_subarray_sum([3, -1, 2], 3);
+    then !is_max_subarray_sum([-5, -7], 0);
+    then is_max_subarray_sum([-5, -7], -5);
+    then is_max_subarray_sum([], 0);
+    then !is_max_subarray_sum([], 1);
+}
+
+spec "Kadane's answers satisfy the postcondition" {
+    when let a: Array[Int] = [5, -8, 6, -1, 3, -9, 2, 2];
+    then largest_total(a) == 8;
+    then is_max_subarray_sum(a, largest_total(a));
+    when let b: Array[Int] = [-3, -9, -1, -4];
+    then is_max_subarray_sum(b, largest_total(b));
+    when let c: Array[Int] = [1, 1, -1, 1, 1];
+    then is_max_subarray_sum(c, largest_total(c));
+}

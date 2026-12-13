@@ -1,0 +1,17 @@
+task = """
+Write a complete program that solves the maximum subarray problem with \
+Kadane's algorithm in one linear pass. \
+`max_subarray_sum(in xs: Array[Int]) -> Int` returns the largest sum of \
+a non-empty run of consecutive elements, so an array of only negative \
+numbers gives its largest element; an empty array has no non-empty run \
+and gives 0. `main` returns the answer for the CLRS daily price changes \
+13, -3, -25, 20, -3, -16, -23, 18, 20, -7, 12, -5, -22, 15, -4, 7, \
+which is 43."""
+notes = """
+The array is borrowed `in` because the scan only reads it, and the two \
+running values are `var` locals: `let` cannot be reassigned. The \
+running sum restarts at the current element rather than at 0, which is \
+what keeps an all-negative array from answering 0."""
+run_exit = 43
+tier = "executable"
+difficulty = 2

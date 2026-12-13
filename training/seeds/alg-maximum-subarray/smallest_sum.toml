@@ -1,0 +1,15 @@
+task = """
+Compute the minimum subarray sum, the smallest total of a non-empty run \
+of consecutive integers, in two ways that the specs show agree. \
+`min_subarray_by_negation(in xs: Array[Int]) -> Int` flips every sign \
+with `negated(in xs: Array[Int]) -> Array[Int]`, takes Kadane's maximum \
+with `largest_run(in xs: Array[Int]) -> Int` (non-empty input only), and \
+negates the result. `min_subarray_direct(in xs: Array[Int]) -> Int` runs \
+Kadane's scan with the comparisons reversed. Both return 0 for an empty \
+array. There is no `main`."""
+notes = """
+`negated(xs)` is a temporary passed straight to an `in` parameter: the \
+callee borrows it for the call and it is dropped afterwards, so the \
+caller never names or frees the copy."""
+tier = "executable"
+difficulty = 2

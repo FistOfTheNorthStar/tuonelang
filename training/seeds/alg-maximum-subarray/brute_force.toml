@@ -1,0 +1,18 @@
+task = """
+Implement the quadratic brute force for the maximum subarray sum, to \
+serve as an oracle. \
+`brute_max_sum(in xs: Array[Int], take fallback: Int) -> Int` tries \
+every start index and extends a running sum one element at a time, \
+returning the best non-empty run total, or `fallback` when the array is \
+empty. Cross-check it against \
+`kadane_max_sum(in xs: Array[Int], take fallback: Int) -> Int`, the \
+linear Kadane scan with the same contract. `main` returns the brute \
+force result for 4, -6, 5, 3, -2, 5, -9, 2, which is 11."""
+notes = """
+There are no default arguments, so the empty-input answer is a \
+`take fallback: Int` parameter the caller chooses, and the specs can \
+pin it with a value no real sum would produce."""
+run_exit = 11
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 2

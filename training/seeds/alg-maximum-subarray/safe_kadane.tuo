@@ -1,0 +1,86 @@
+module app;
+
+/// The largest sum of a non-empty run of `xs` by Kadane's algorithm,
+/// hardened: `Err` with "empty" when there is no element, and `Err` with
+/// "overflow" when a running sum leaves the `Int` range, where plain `+`
+/// would trap. Time O(n). Loop invariant: before element `i` is read,
+/// `run` is the best run ending at `i - 1` and `best` the best run in
+/// `xs[0..i]`, both exact because no addition has overflowed.
+fn try_max_subarray(in xs: Array[Int]) -> Result[Int, Str] {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return Err { error: "empty" };
+    }
+    var run = xs[0];
+    var best = xs[0];
+    var i = 1;
+    while i < n {
+        if run > 0 {
+            match std::int::checked_add(run, xs[i]) {
+                Some { value } => {
+                    run = value;
+                },
+                None => {
+                    return Err { error: "overflow" };
+                },
+            }
+        } else {
+            run = xs[i];
+        }
+        if run > best {
+            best = run;
+        }
+        i = i + 1;
+    }
+    Ok { value: best }
+}
+
+/// The value inside `r`, or `fallback` when it is an error.
+fn value_or(in r: Result[Int, Str], take fallback: Int) -> Int {
+    match r {
+        Ok { value } => value,
+        Err { error } => fallback,
+    }
+}
+
+/// The message inside `r`, or "" when it is a value.
+fn message_of(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+spec try_max_subarray {
+    then value_or(try_max_subarray([-2, 1, -3, 4, -1, 2, 1, -5, 4]), -1) == 6;
+    then value_or(try_max_subarray([2, -4, 3, 3, -5, 1]), -1) == 6;
+    then value_or(try_max_subarray([-1, 4, -4, 4]), -1) == 4;
+    then message_of(try_max_subarray([1, 2])) == "";
+}
+
+spec "try_max_subarray on boundary inputs" {
+    then message_of(try_max_subarray([])) == "empty";
+    then value_or(try_max_subarray([]), 77) == 77;
+    then value_or(try_max_subarray([-3]), 0) == -3;
+    then value_or(try_max_subarray([-5, -2, -8]), 0) == -2;
+    then value_or(try_max_subarray([4, 5, 6]), 0) == 15;
+    then message_of(try_max_subarray([9223372036854775807, 1])) == "overflow";
+    then value_or(try_max_subarray([9223372036854775807, -1, 1]), 0) == 9223372036854775807;
+    then value_or(try_max_subarray([-9223372036854775807, -9223372036854775807]), 0) == -9223372036854775807;
+}
+
+spec value_or {
+    then value_or(Ok { value: 5 }, 0) == 5;
+    then value_or(Err { error: "empty" }, 9) == 9;
+}
+
+spec message_of {
+    then message_of(Err { error: "overflow" }) == "overflow";
+    then message_of(Ok { value: 1 }) == "";
+}
+
+/// Exits with the answer for a sample, or 255 when it is an error, 19.
+fn main() -> Int {
+    let xs: Array[Int] = [6, -7, 8, -2, 9, 4, -30, 5];
+    value_or(try_max_subarray(xs), 255)
+}

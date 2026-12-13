@@ -1,0 +1,18 @@
+task = """
+Find where the maximum subarray is, not only its total, using Kadane's \
+algorithm. Declare `struct Span { start: Int, end: Int, sum: Int }` for \
+the elements `start` up to but not including `end`. \
+`max_subarray_span(in xs: Array[Int]) -> Span` returns the non-empty run \
+with the largest sum; on a tie it keeps the run found first in a left to \
+right scan, and for an empty array it returns `Span { start: 0, end: 0, sum: 0 }`. \
+`span_total(in xs: Array[Int], in s: Span) -> Int` re-adds the elements \
+a span covers, so a spec can confirm the reported sum. `main` returns \
+`start * 10 + end` of the best span of 1, -4, 2, 2, -1, 5, -9, 3, which \
+is 26."""
+notes = """
+Specs compare scalars only, so a returned `Span` is bound with `when let` \
+and each field is pinned separately; `==` between two structs is not \
+something a spec can say."""
+run_exit = 26
+tier = "executable"
+difficulty = 3

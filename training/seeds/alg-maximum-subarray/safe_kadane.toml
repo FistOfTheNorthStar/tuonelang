@@ -1,0 +1,17 @@
+task = """
+Harden Kadane's maximum subarray algorithm so that it never traps. \
+`try_max_subarray(in xs: Array[Int]) -> Result[Int, Str]` returns \
+`Ok` with the largest sum of a non-empty run, `Err` with the message \
+\"empty\" for an empty array, and `Err` with \"overflow\" as soon as \
+extending the running sum would leave the `Int` range. Add \
+`value_or(in r: Result[Int, Str], take fallback: Int) -> Int` and \
+`message_of(in r: Result[Int, Str]) -> Str` (\"\" for an `Ok`) so the \
+specs can compare scalars. `main` returns the answer for \
+6, -7, 8, -2, 9, 4, -30, 5, which is 19, or 255 on an error."""
+notes = """
+`a + b` traps on overflow, so the hardened scan adds with \
+`std::int::checked_add`, which returns `None` exactly where `+` would \
+trap, and turns that into an `Err` the caller can see."""
+run_exit = 19
+tier = "executable"
+difficulty = 3

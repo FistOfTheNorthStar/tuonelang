@@ -1,0 +1,56 @@
+module app;
+
+/// The largest sum of a non-empty run of consecutive elements of `xs`, by
+/// Kadane's algorithm, or 0 when `xs` is empty. Time O(n), one pass, O(1)
+/// extra space. Loop invariant: before element `i` is read, `run` is the
+/// largest sum of a run ending at `i - 1` and `best` is the largest sum of
+/// any run inside `xs[0..i]`.
+fn max_subarray_sum(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0;
+    }
+    var run = xs[0];
+    var best = xs[0];
+    var i = 1;
+    while i < n {
+        if run > 0 {
+            run = run + xs[i];
+        } else {
+            run = 0;
+        }
+        if run > best {
+            best = run;
+        }
+        i = i + 1;
+    }
+    best
+}
+
+spec max_subarray_sum {
+    then max_subarray_sum([-2, 1, -3, 4, -1, 2, 1, -5, 4]) == 6;
+    then max_subarray_sum([13, -3, -25, 20, -3, -16, -23, 18, 20, -7, 12, -5, -22, 15, -4, 7]) == 43;
+    then max_subarray_sum([5, -9, 6, -2, 3]) == 7;
+    then max_subarray_sum([2, -1, 2, -1, 2]) == 4;
+}
+
+spec "max_subarray_sum on boundary inputs" {
+    then max_subarray_sum([]) == 0;
+    then max_subarray_sum([7]) == 7;
+    then max_subarray_sum([-7]) == -7;
+    then max_subarray_sum([-8, -3, -6, -2, -5]) == -2;
+    then max_subarray_sum([1, 2, 3, 4]) == 10;
+    then max_subarray_sum([0, 0, 0]) == 0;
+}
+
+spec "max_subarray_sum takes a run that crosses zero" {
+    then max_subarray_sum([3, -3, 4]) == 4;
+    then max_subarray_sum([4, -1, -1, 4]) == 6;
+    then max_subarray_sum([-1, 3, -2, -1, 5]) == 5;
+}
+
+/// Exits with the best total of the CLRS daily price changes, 43.
+fn main() -> Int {
+    let changes: Array[Int] = [13, -3, -25, 20, -3, -16, -23, 18, 20, -7, 12, -5, -22, 15, -4, 7];
+    max_subarray_sum(changes)
+}

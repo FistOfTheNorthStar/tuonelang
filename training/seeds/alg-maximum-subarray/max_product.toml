@@ -1,0 +1,19 @@
+task = """
+Find the maximum product subarray: the largest product of a non-empty \
+run of consecutive integers. `max_product_subarray(in xs: Array[Int]) -> Int` \
+runs in linear time by keeping the largest and the smallest product \
+ending at each element and exchanging them before multiplying by a \
+negative number; it returns 0 for an empty array. \
+`product_of(in xs: Array[Int], take from: Int, take to: Int) -> Int` \
+multiplies `xs[from..to]` (1 when the range is empty) and \
+`max_product_brute(in xs: Array[Int]) -> Int` uses it to try every run, \
+with the same contract, as an oracle. `main` returns the answer for \
+1, -2, -3, 0, 7, -8, -2, which is 112."""
+notes = """
+Integer overflow traps instead of wrapping, so the specs keep every \
+product small; a product variant fed large inputs would abort the \
+program rather than return a wrong answer."""
+run_exit = 112
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 3

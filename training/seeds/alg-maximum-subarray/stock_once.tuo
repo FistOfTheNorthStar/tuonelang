@@ -1,0 +1,96 @@
+module app;
+
+/// The best profit from buying on one day and selling on a later day, or
+/// 0 when no sale gains: tracks the cheapest price so far and sells
+/// against it. Time O(n). Loop invariant: after day `d`, `cheapest` is
+/// the lowest price on days `0..=d` and `profit` is the best gain from a
+/// sale on one of those days.
+fn max_profit_direct(in prices: Array[Int]) -> Int {
+    if std::array::len(prices) == 0 {
+        return 0;
+    }
+    var cheapest = prices[0];
+    var profit = 0;
+    for price in prices {
+        if price - cheapest > profit {
+            profit = price - cheapest;
+        }
+        if price < cheapest {
+            cheapest = price;
+        }
+    }
+    profit
+}
+
+/// The change from each day to the next: one element fewer than `prices`,
+/// and empty when there are fewer than two days.
+fn daily_changes(in prices: Array[Int]) -> Array[Int] {
+    var changes: Array[Int] = [];
+    var d = 1;
+    while d < std::array::len(prices) {
+        std::array::push(changes, prices[d] - prices[d - 1]);
+        d = d + 1;
+    }
+    changes
+}
+
+/// The same profit as the maximum subarray of the daily changes, where
+/// holding for no days is allowed and worth 0: buying on day `i` and
+/// selling on day `j` gains exactly the changes `i + 1..=j` added up.
+/// Time O(n). Loop invariant: `holding` is the best gain of a position
+/// sold today, floored at 0, and `profit` the best gain so far.
+fn max_profit_by_changes(in prices: Array[Int]) -> Int {
+    let changes = daily_changes(prices);
+    var holding = 0;
+    var profit = 0;
+    for change in changes {
+        holding = std::core::max(0, holding + change);
+        profit = std::core::max(profit, holding);
+    }
+    profit
+}
+
+spec max_profit_direct {
+    then max_profit_direct([7, 1, 5, 3, 6, 4]) == 5;
+    then max_profit_direct([3, 8, 1, 4]) == 5;
+    then max_profit_direct([2, 4, 1, 7, 3]) == 6;
+}
+
+spec "max_profit_direct on boundary inputs" {
+    then max_profit_direct([]) == 0;
+    then max_profit_direct([5]) == 0;
+    then max_profit_direct([9, 7, 4, 1]) == 0;
+    then max_profit_direct([1, 2, 3, 4, 5]) == 4;
+    then max_profit_direct([3, 3, 3]) == 0;
+}
+
+spec daily_changes {
+    when let c = daily_changes([7, 1, 5, 3]);
+    then std::array::len(c) == 3;
+    then c[0] == -6;
+    then c[1] == 4;
+    then c[2] == -2;
+    then std::array::len(daily_changes([4])) == 0;
+}
+
+spec max_profit_by_changes {
+    then max_profit_by_changes([7, 1, 5, 3, 6, 4]) == 5;
+    then max_profit_by_changes([9, 7, 4, 1]) == 0;
+    then max_profit_by_changes([]) == 0;
+}
+
+spec "both approaches give the same profit" {
+    when let a: Array[Int] = [10, 22, 5, 75, 65, 80];
+    then max_profit_direct(a) == 75;
+    then max_profit_by_changes(a) == 75;
+    when let b: Array[Int] = [100, 180, 260, 310, 40, 535, 695];
+    then max_profit_direct(b) == max_profit_by_changes(b);
+    when let c: Array[Int] = [6, 2, 9, 1, 8, 3];
+    then max_profit_direct(c) == max_profit_by_changes(c);
+}
+
+/// Exits with the best profit over ten days of prices, 47.
+fn main() -> Int {
+    let prices: Array[Int] = [50, 42, 61, 38, 55, 20, 33, 67, 59, 64];
+    max_profit_direct(prices)
+}

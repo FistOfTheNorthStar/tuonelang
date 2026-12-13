@@ -1,0 +1,18 @@
+task = """
+Write Kadane's maximum subarray algorithm without a loop, as recursion. \
+`best_ending_at(in xs: Array[Int], take i: Int) -> Int` is the recursive \
+definition of the best run total ending at index `i`. \
+`kadane_from(in xs: Array[Int], take i: Int, take ending: Int, take best: Int) -> Int` \
+carries the running state from index `i` to the end and returns `best` \
+there. `max_subarray_rec(in xs: Array[Int]) -> Int` starts it at index 1 \
+with the first element as both values, and returns 0 for an empty \
+array. `main` returns the answer for -3, 5, -1, 6, -12, 4, 4, which is \
+10."""
+notes = """
+Each recursive call takes its state as fresh `take` scalars instead of \
+mutating shared `var`s, and the array goes down every call as `in`, so \
+the recursion only ever borrows the caller's array."""
+run_exit = 10
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,18 @@
+task = """
+A weather log holds exactly seven daily temperature anomalies in a \
+fixed-size array. Using Kadane's maximum subarray scan, write \
+`warmest_spell(in deltas: [Int; 7]) -> Int`, the largest total of one or \
+more consecutive days (a week of only cold days answers with its least \
+cold day), and `spell_length(in deltas: [Int; 7]) -> Int`, how many days \
+that warmest spell covers, choosing among equal totals the spell that \
+ends first and then the shortest. Inputs are never empty, since the \
+array always has seven entries. `main` returns the warmest spell of \
+-2, 3, 4, -5, 7, -12, 6, which is 9."""
+notes = """
+The length is part of the type, `[Int; 7]`, so the loop bound is the \
+literal 7 and there is no empty case to handle; a `[Int; 6]` week would \
+be refused at the call with a type mismatch, not read out of bounds."""
+run_exit = 9
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 2

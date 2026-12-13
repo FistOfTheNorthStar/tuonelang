@@ -1,0 +1,56 @@
+module app;
+
+/// The larger of two floats.
+fn larger(take a: Float, take b: Float) -> Float {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+/// The largest sum of a non-empty run of consecutive readings, by Kadane's
+/// algorithm over `Float`, or 0.0 for an empty array. Time O(n). Loop
+/// invariant: before reading `i`, `here` is the best sum of a run ending
+/// at `i - 1` and `best` the best sum of any run in `xs[0..i]`.
+fn max_subarray_float(in xs: Array[Float]) -> Float {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0.0;
+    }
+    var here = xs[0];
+    var best = 0.0;
+    var i = 1;
+    while i < n {
+        here = larger(xs[i], here + xs[i]);
+        best = larger(best, here);
+        i = i + 1;
+    }
+    best
+}
+
+spec max_subarray_float {
+    then max_subarray_float([1.5, -2.0, 3.25, -0.5, 1.0]) == 3.75;
+    then max_subarray_float([-0.25, 2.5, -1.0, 2.5, -8.0]) == 4.0;
+    then max_subarray_float([0.5, -0.75, 0.5]) == 0.5;
+}
+
+spec "max_subarray_float on boundary inputs" {
+    then max_subarray_float([]) == 0.0;
+    then max_subarray_float([-1.5]) == -1.5;
+    then max_subarray_float([-3.5, -0.5, -2.0]) == -0.5;
+    then max_subarray_float([0.25, 0.5, 1.25]) == 2.0;
+}
+
+spec larger {
+    then larger(1.5, -2.0) == 1.5;
+    then larger(-2.0, 1.5) == 1.5;
+    then larger(0.5, 0.5) == 0.5;
+}
+
+/// Exits with the best gain of a series of half-unit moves, doubled to
+/// an integer: 2 * 6.5, 13.
+fn main() -> Int {
+    let moves: Array[Float] = [2.5, -4.0, 3.0, 1.5, -1.0, 3.0, -7.5];
+    (max_subarray_float(moves) * 2.0) as Int
+}

@@ -1,0 +1,70 @@
+module app;
+
+/// The points of one round written as a sign followed by decimal digits,
+/// such as "+12" or "-3". The entry is assumed well formed.
+fn round_points(in entry: Str) -> Int {
+    var points = 0;
+    var k = 1;
+    while k < std::str::len(entry) {
+        points = points * 10 + (std::str::byte_at(entry, k) - 48);
+        k = k + 1;
+    }
+    if std::str::byte_at(entry, 0) == 43 {
+        return -points;
+    }
+    points
+}
+
+/// The most points a team gained over consecutive rounds, at least one
+/// round long; 0 when no rounds were played. Kadane's algorithm over the
+/// parsed rounds. Time O(total length of the entries). Loop invariant:
+/// after each round, `streak` is the best total of consecutive rounds
+/// ending with it and `record` the best total seen so far.
+fn best_stretch(in rounds: Array[Str]) -> Int {
+    if std::array::len(rounds) == 0 {
+        return 0;
+    }
+    var streak = round_points(rounds[0]);
+    var record = streak;
+    var r = 1;
+    while r < std::array::len(rounds) {
+        let points = round_points(rounds[r]);
+        if streak < 0 {
+            streak = points;
+        } else {
+            streak = streak + points;
+        }
+        if streak > record {
+            record = streak;
+        }
+        r = r + 1;
+    }
+    record
+}
+
+spec round_points {
+    then round_points("+3") == 3;
+    then round_points("-12") == -12;
+    then round_points("+0") == 0;
+    then round_points("+105") == 105;
+}
+
+spec best_stretch {
+    then best_stretch(["+5", "-2", "+4", "-10", "+6"]) == 7;
+    then best_stretch(["-1", "+8", "-3", "+3", "-20", "+7"]) == 8;
+    then best_stretch(["+10", "-11", "+4", "+5"]) == 10;
+}
+
+spec "best_stretch on boundary games" {
+    then best_stretch([]) == 0;
+    then best_stretch(["+4"]) == 4;
+    then best_stretch(["-4"]) == -4;
+    then best_stretch(["-6", "-2", "-9"]) == -2;
+    then best_stretch(["+1", "+2", "+30"]) == 33;
+}
+
+/// Exits with the best stretch of a ten-round game, 21.
+fn main() -> Int {
+    let game: Array[Str] = ["+4", "-6", "+10", "+3", "-5", "+8", "+5", "-25", "+12", "-1"];
+    best_stretch(game)
+}

@@ -1,0 +1,69 @@
+module app;
+
+/// The largest total of a run of one or more consecutive days in a week of
+/// temperature anomalies, by Kadane's algorithm over a fixed `[Int; 7]`.
+/// Time O(7). Loop invariant: after each day, `spell` is the warmest run
+/// ending on that day and `warmest` the warmest run so far.
+fn warmest_spell(in deltas: [Int; 7]) -> Int {
+    var spell = deltas[0];
+    var warmest = deltas[0];
+    var day = 1;
+    while day < 7 {
+        spell = std::core::max(deltas[day], spell + deltas[day]);
+        warmest = std::core::max(warmest, spell);
+        day = day + 1;
+    }
+    warmest
+}
+
+/// How many days the warmest spell lasts. Among spells of equal total the
+/// first one to end wins, and among those the one that started latest.
+fn spell_length(in deltas: [Int; 7]) -> Int {
+    var spell = deltas[0];
+    var days = 1;
+    var warmest = deltas[0];
+    var length = 1;
+    var day = 1;
+    while day < 7 {
+        if spell + deltas[day] > deltas[day] {
+            spell = spell + deltas[day];
+            days = days + 1;
+        } else {
+            spell = deltas[day];
+            days = days + 1;
+        }
+        if spell > warmest {
+            warmest = spell;
+            length = days;
+        }
+        day = day + 1;
+    }
+    length
+}
+
+spec warmest_spell {
+    then warmest_spell([2, -1, 3, -6, 1, 1, -2]) == 4;
+    then warmest_spell([-3, 4, -1, -1, 5, -9, 2]) == 7;
+    then warmest_spell([1, -5, 2, 0, -1, 3, -4]) == 4;
+}
+
+spec "warmest_spell on boundary weeks" {
+    then warmest_spell([-5, -3, -8, -2, -6, -4, -7]) == -2;
+    then warmest_spell([1, 2, 1, 2, 1, 2, 1]) == 10;
+    then warmest_spell([0, 0, 0, 0, 0, 0, 0]) == 0;
+    then warmest_spell([-9, -9, -9, 6, -9, -9, -9]) == 6;
+}
+
+spec spell_length {
+    then spell_length([2, -1, 3, -6, 1, 1, -2]) == 3;
+    then spell_length([-3, 4, -1, -1, 5, -9, 2]) == 4;
+    then spell_length([-5, -3, -8, -2, -6, -4, -7]) == 1;
+    then spell_length([1, 2, 1, 2, 1, 2, 1]) == 7;
+    then spell_length([0, 0, 0, 0, 0, 0, 0]) == 1;
+}
+
+/// Exits with the warmest spell of a sample week, 9.
+fn main() -> Int {
+    let week: [Int; 7] = [-2, 3, 4, -5, 7, -12, 6];
+    warmest_spell(week)
+}

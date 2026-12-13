@@ -1,0 +1,83 @@
+module app;
+
+/// The best sum of a run that ends exactly at index `i`, defined
+/// recursively: the element alone, or the element added to the best run
+/// ending just before it when that run is positive. Time O(i).
+fn best_ending_at(in xs: Array[Int], take i: Int) -> Int {
+    if i == 0 {
+        return xs[0];
+    }
+    let before = best_ending_at(xs, i - 1);
+    if before > 0 {
+        before + xs[i]
+    } else {
+        xs[i]
+    }
+}
+
+/// One step of Kadane's algorithm written as recursion: `ending` and
+/// `best` describe `xs[0..i]`, and the call carries them to index `i`.
+/// Invariant: `ending` is the best run ending at `i - 1` and `best` the
+/// best run in `xs[0..i]`; at `i == len(xs)` `best` is the answer.
+fn kadane_from(in xs: Array[Int], take i: Int, take ending: Int, take best: Int) -> Int {
+    if i == std::array::len(xs) {
+        return best;
+    }
+    var next = xs[i];
+    if ending > 0 {
+        next = ending + xs[i];
+    }
+    kadane_from(xs, i + 1, next, std::core::max(best, next))
+}
+
+/// The largest sum of a non-empty run of `xs`, or 0 for an empty array,
+/// by Kadane's algorithm in recursive form. Time O(n), with one call per
+/// element and so recursion depth n. Invariant of every `kadane_from`
+/// call at index `i`: `ending` is the best run ending at `i - 1` and
+/// `best` the best run inside `xs[0..i]`.
+fn max_subarray_rec(in xs: Array[Int]) -> Int {
+    if std::array::len(xs) == 0 {
+        return 0;
+    }
+    kadane_from(xs, 1, xs[0], xs[0])
+}
+
+spec max_subarray_rec {
+    then max_subarray_rec([-2, 1, -3, 4, -1, 2, 1, -5, 4]) == 6;
+    then max_subarray_rec([7, -8, 2, 3, -1, 4, -6]) == 8;
+    then max_subarray_rec([3, -2, 3, -2, 3]) == 5;
+}
+
+spec "max_subarray_rec on boundary inputs" {
+    then max_subarray_rec([]) == 0;
+    then max_subarray_rec([11]) == 11;
+    then max_subarray_rec([-11]) == -11;
+    then max_subarray_rec([-6, -5, -9, -7]) == -5;
+    then max_subarray_rec([4, 4, 4, 4]) == 16;
+}
+
+spec best_ending_at {
+    then best_ending_at([7, -8, 2, 3, -1], 0) == 7;
+    then best_ending_at([7, -8, 2, 3, -1], 1) == -1;
+    then best_ending_at([7, -8, 2, 3, -1], 3) == 5;
+    then best_ending_at([7, -8, 2, 3, -1], 4) == 4;
+}
+
+spec kadane_from {
+    then kadane_from([7, -8, 2, 3, -1], 5, 99, 42) == 42;
+    then kadane_from([7, -8, 2, 3, -1], 2, -1, 7) == 7;
+    then kadane_from([1, -8, 2, 3, -1], 2, -7, 1) == 5;
+}
+
+spec "the recursive scan is the best of every best ending" {
+    when let xs: Array[Int] = [-3, 5, -1, 6, -12, 4, 4];
+    then best_ending_at(xs, 3) == 10;
+    then best_ending_at(xs, 6) == 8;
+    then max_subarray_rec(xs) == 10;
+}
+
+/// Exits with the recursive answer for a sample, 10.
+fn main() -> Int {
+    let xs: Array[Int] = [-3, 5, -1, 6, -12, 4, 4];
+    max_subarray_rec(xs)
+}

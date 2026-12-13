@@ -1,0 +1,22 @@
+task = """
+Solve the maximum subarray problem by divide and conquer and check it \
+against two other algorithms. \
+`max_crossing_sum(in xs: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> Int` \
+returns the best total of a run `xs[i..=j]` with `lo <= i <= mid < j <= hi`, \
+so it always contains `xs[mid]` and `xs[mid + 1]`. \
+`max_subarray_dc(in xs: Array[Int], take lo: Int, take hi: Int) -> Int` \
+answers for the non-empty inclusive range `lo..=hi` by recursing on both \
+halves and taking the best of left, right and crossing. \
+`best_run_dc(in xs: Array[Int]) -> Int` applies it to the whole array \
+and returns 0 for an empty one; `best_run_linear(in xs: Array[Int]) -> Int` \
+(Kadane) and `best_run_quadratic(in xs: Array[Int]) -> Int` (every start \
+and end) have the same contract, and the specs show all three agree. \
+`main` returns `best_run_dc` of 1, -3, 2, 1, -1, 3, 4, -9, 2, 2, which is 9."""
+notes = """
+The recursion passes the bounds `take` as plain `Int`s and the array \
+`in` on every call, so no subarray is ever copied: each level borrows \
+the one array the caller owns."""
+run_exit = 9
+stdlib_deps = ["core"]
+tier = "executable"
+difficulty = 4

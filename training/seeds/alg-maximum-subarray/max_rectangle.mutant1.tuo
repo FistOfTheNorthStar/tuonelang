@@ -1,0 +1,152 @@
+module app;
+
+/// The element in row `r` and column `c` of a row-major grid with `cols`
+/// columns.
+fn cell(in grid: Array[Int], take cols: Int, take r: Int, take c: Int) -> Int {
+    grid[r * cols + c]
+}
+
+/// The largest sum of a non-empty run of `sums`, by Kadane's algorithm.
+/// `sums` must not be empty.
+fn best_strip(in sums: Array[Int]) -> Int {
+    var here = sums[0];
+    var best = sums[0];
+    var c = 1;
+    while c < std::array::len(sums) {
+        here = std::core::max(sums[c], here + sums[c]);
+        best = std::core::max(best, here);
+        c = c + 1;
+    }
+    best
+}
+
+/// The largest sum of a non-empty axis-aligned rectangle in a row-major
+/// `rows` by `cols` grid, or 0 when the grid has no cells. For every pair
+/// of a top and a bottom row the columns are squashed into one array of
+/// column totals, and Kadane's algorithm picks the best run of columns.
+/// Time O(rows^2 * cols). Loop invariant: once row `bottom` is added,
+/// `sums[c]` is the total of column `c` over rows `top..=bottom`, and
+/// `best` is the best rectangle seen so far: every top row before `top`,
+/// and with `top` itself every bottom row up to `bottom`.
+fn max_rectangle_sum(in grid: Array[Int], take rows: Int, take cols: Int) -> Int {
+    if rows == 0 || cols == 0 {
+        return 0;
+    }
+    var best = grid[0];
+    var top = 0;
+    var sums = std::array::filled(cols, 0);
+    while top < rows {
+        var bottom = top;
+        while bottom < rows {
+            var c = 0;
+            while c < cols {
+                sums[c] = sums[c] + cell(grid, cols, bottom, c);
+                c = c + 1;
+            }
+            best = std::core::max(best, best_strip(sums));
+            bottom = bottom + 1;
+        }
+        top = top + 1;
+    }
+    best
+}
+
+/// The total of the rectangle with corners (`top`, `left`) and
+/// (`bottom`, `right`), both inclusive.
+fn rectangle_total(in grid: Array[Int], take cols: Int, take top: Int, take left: Int, take bottom: Int, take right: Int) -> Int {
+    var total = 0;
+    var r = top;
+    while r <= bottom {
+        var c = left;
+        while c <= right {
+            total = total + cell(grid, cols, r, c);
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    total
+}
+
+/// Every rectangle summed from scratch, in O(rows^3 * cols^3): the oracle
+/// for `max_rectangle_sum`, with the same contract.
+fn rectangle_brute(in grid: Array[Int], take rows: Int, take cols: Int) -> Int {
+    if rows == 0 || cols == 0 {
+        return 0;
+    }
+    var best = grid[0];
+    var top = 0;
+    while top < rows {
+        var bottom = top;
+        while bottom < rows {
+            var left = 0;
+            while left < cols {
+                var right = left;
+                while right < cols {
+                    best = std::core::max(best, rectangle_total(grid, cols, top, left, bottom, right));
+                    right = right + 1;
+                }
+                left = left + 1;
+            }
+            bottom = bottom + 1;
+        }
+        top = top + 1;
+    }
+    best
+}
+
+spec max_rectangle_sum {
+    then max_rectangle_sum([1, 2, -1, -4, -20, -8, -3, 4, 2, 1, 3, 8, 10, 1, 3, -4, -1, 1, 7, -6], 4, 5) == 29;
+    then max_rectangle_sum([2, -9, 3, 4, -9, 5], 2, 3) == 8;
+    then max_rectangle_sum([-1, 6, -1, 6, -1, -9], 3, 2) == 12;
+}
+
+spec "max_rectangle_sum on boundary grids" {
+    then max_rectangle_sum([], 0, 0) == 0;
+    then max_rectangle_sum([], 3, 0) == 0;
+    then max_rectangle_sum([-7], 1, 1) == -7;
+    then max_rectangle_sum([-4, -2, -8, -3], 2, 2) == -2;
+    then max_rectangle_sum([1, 2, 3, 4, 5, 6], 2, 3) == 21;
+    then max_rectangle_sum([3, -2, 5, -9], 1, 4) == 6;
+}
+
+spec cell {
+    then cell([1, 2, 3, 4, 5, 6], 3, 1, 0) == 4;
+    then cell([1, 2, 3, 4, 5, 6], 3, 0, 2) == 3;
+}
+
+spec best_strip {
+    then best_strip([-3, 5, -1, 2]) == 6;
+    then best_strip([-3, -5]) == -3;
+}
+
+spec rectangle_total {
+    then rectangle_total([1, 2, 3, 4, 5, 6], 3, 0, 1, 1, 2) == 16;
+    then rectangle_total([1, 2, 3, 4, 5, 6], 3, 1, 0, 1, 0) == 4;
+}
+
+spec rectangle_brute {
+    then rectangle_brute([2, -9, 3, 4, -9, 5], 2, 3) == 8;
+    then rectangle_brute([-4, -2, -8, -3], 2, 2) == -2;
+    then rectangle_brute([], 0, 0) == 0;
+}
+
+spec "the strip scan agrees with summing every rectangle" {
+    when let a: Array[Int] = [0, -2, -7, 0, 9, 2, -6, 2, -4, 1, -4, 1, -1, 8, 0, -2];
+    then max_rectangle_sum(a, 4, 4) == 15;
+    then rectangle_brute(a, 4, 4) == 15;
+    when let b: Array[Int] = [5, -6, 3, -1, 2, 4, -8, 7, -3];
+    then max_rectangle_sum(b, 3, 3) == rectangle_brute(b, 3, 3);
+    when let c: Array[Int] = [-5, -1, -3, -2, -6, -4];
+    then max_rectangle_sum(c, 2, 3) == rectangle_brute(c, 2, 3);
+}
+
+/// Exits with the best rectangle of the classic 4 by 5 example, 29, when
+/// the brute force agrees, or 0 when it does not.
+fn main() -> Int {
+    let grid: Array[Int] = [1, 2, -1, -4, -20, -8, -3, 4, 2, 1, 3, 8, 10, 1, 3, -4, -1, 1, 7, -6];
+    let fast = max_rectangle_sum(grid, 4, 5);
+    if fast != rectangle_brute(grid, 4, 5) {
+        return 0;
+    }
+    fast
+}
