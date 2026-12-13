@@ -1,0 +1,172 @@
+module app;
+
+/// The item indices ordered by `first[i]` ascending, ties broken by
+/// `second[i]` ascending: a stable insertion sort on the pair of scores.
+fn order_by_scores(in first: Array[Int], in second: Array[Int]) -> Array[Int] {
+    var order: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(first) {
+        std::array::push(order, i);
+        var k = i;
+        while k > 0 && (first[order[k - 1]] > first[i] || first[order[k - 1]] == first[i] && second[order[k - 1]] > second[i]) {
+            order[k] = order[k - 1];
+            k = k - 1;
+        }
+        order[k] = i;
+        i = i + 1;
+    }
+    order
+}
+
+/// Merges the sorted runs `src[lo..mid]` and `src[mid..hi]` into
+/// `dst[lo..hi]` and returns the pairs across the runs whose left value is
+/// strictly greater.
+fn merge_runs(in src: Array[Int], mut dst: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> Int {
+    var i = lo;
+    var j = mid;
+    var k = lo;
+    var count = 0;
+    while k < hi {
+        if j >= hi || i < mid && src[i] <= src[j] {
+            dst[k] = src[i];
+            i = i + 1;
+        } else {
+            dst[k] = src[j];
+            count = count + (mid - i);
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    count
+}
+
+/// The strict inversions of `seq`, by bottom-up merge sort that doubles the
+/// run width each round and swaps the two buffers between rounds.
+fn strict_inversions(in seq: Array[Int]) -> Int {
+    let n = std::array::len(seq);
+    var src = std::array::filled(n, 0);
+    var dst = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        src[i] = seq[i];
+        i = i + 1;
+    }
+    var count = 0;
+    var width = 1;
+    while width < n {
+        var lo = 0;
+        while lo < n {
+            let mid = std::core::min(lo + width, n);
+            let hi = std::core::min(lo + 2 * width, n);
+            count = count + merge_runs(src, dst, lo, mid, hi);
+            lo = hi;
+        }
+        let done = src;
+        src = dst;
+        dst = done;
+        width = 2 * width;
+    }
+    count
+}
+
+/// The Kendall tau distance between two judges' scores for the same items:
+/// the number of item pairs the judges order in strictly opposite ways. A
+/// pair tied by either judge is not discordant. Returns -1 when the arrays
+/// differ in length; fewer than two items give 0.
+///
+/// Running time: O(n^2) for the insertion ordering, O(n log n) for the
+/// count. Loop invariant: ordered by `first` (then `second`), a pair is
+/// discordant exactly when its `second` scores are strictly inverted, and
+/// after each merge round every run of the current width is sorted with its
+/// internal inversions already in the count.
+fn kendall_tau(in first: Array[Int], in second: Array[Int]) -> Int {
+    if std::array::len(first) != std::array::len(second) {
+        return -1;
+    }
+    let order = order_by_scores(first, second);
+    var seq: Array[Int] = [];
+    for item in order {
+        std::array::push(seq, second[item]);
+    }
+    strict_inversions(seq)
+}
+
+/// The definition, pair by pair: judges disagree on `i` and `j` when one
+/// ranks `i` strictly above `j` and the other strictly below.
+fn discordant_pairs(in first: Array[Int], in second: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(first) {
+        var j = i + 1;
+        while j < std::array::len(first) {
+            let up = first[i] < first[j] && second[i] > second[j];
+            let down = first[i] > first[j] && second[i] < second[j];
+            if up || down {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec kendall_tau {
+    then kendall_tau([1, 2, 3, 4, 5], [3, 4, 1, 2, 5]) == 4;
+    then kendall_tau([10, 20, 30], [2, 3, 1]) == 2;
+    then kendall_tau([4, 3, 2, 1], [1, 2, 3, 4]) == 6;
+}
+
+spec "kendall_tau boundaries" {
+    then kendall_tau([], []) == 0;
+    then kendall_tau([7], [3]) == 0;
+    then kendall_tau([1, 2, 3, 4], [1, 2, 3, 4]) == 0;
+    then kendall_tau([1, 2, 3, 4, 5], [5, 4, 3, 2, 1]) == 10;
+    then kendall_tau([1, 1, 1], [3, 2, 1]) == 0;
+    then kendall_tau([1, 2, 3], [5, 5, 5]) == 0;
+    then kendall_tau([1, 2], [1]) == -1;
+}
+
+spec "kendall_tau agrees with the pair definition" {
+    then kendall_tau([2, 2, 5, 1, 4, 4], [3, 1, 1, 6, 2, 9]) == discordant_pairs([2, 2, 5, 1, 4, 4], [3, 1, 1, 6, 2, 9]);
+    then kendall_tau([9, 4, 7, 1, 3], [1, 2, 2, 8, 3]) == discordant_pairs([9, 4, 7, 1, 3], [1, 2, 2, 8, 3]);
+}
+
+spec order_by_scores {
+    then order_by_scores([3, 1, 3, 1], [0, 5, 2, 4])[0] == 3;
+    then order_by_scores([3, 1, 3, 1], [0, 5, 2, 4])[1] == 1;
+    then order_by_scores([3, 1, 3, 1], [0, 5, 2, 4])[2] == 0;
+    then order_by_scores([3, 1, 3, 1], [0, 5, 2, 4])[3] == 2;
+    then std::array::len(order_by_scores([], [])) == 0;
+}
+
+spec merge_runs {
+    when var out: Array[Int] = [0, 0, 0, 0, 0];
+    when let crossed = merge_runs([1, 4, 6, 2, 4], out, 0, 3, 5);
+    then crossed == 3;
+    then out[1] == 2;
+    then out[4] == 6;
+}
+
+spec strict_inversions {
+    then strict_inversions([]) == 0;
+    then strict_inversions([5, 4, 3, 2, 1, 0]) == 15;
+    then strict_inversions([2, 2, 1]) == 2;
+}
+
+spec discordant_pairs {
+    then discordant_pairs([1, 2], [2, 1]) == 1;
+    then discordant_pairs([1, 1], [2, 1]) == 0;
+}
+
+/// Two judges score six dancers; the exit status is the Kendall tau
+/// distance between their verdicts, 3.
+fn main() -> Int {
+    let judge_a: Array[Int] = [7, 9, 4, 6, 8, 5];
+    let judge_b: Array[Int] = [6, 9, 5, 8, 7, 3];
+    kendall_tau(judge_a, judge_b)
+}
+
+spec main {
+    then main() == 3;
+}

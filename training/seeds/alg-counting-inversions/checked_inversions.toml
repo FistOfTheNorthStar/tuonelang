@@ -1,0 +1,26 @@
+task = """
+Write a hardened inversion counter that reports bad input instead of \
+trapping. `checked_inversions(in xs: Array[Int], take max_value: Int) -> \
+Result[Int, Str]` counts the pairs `i < j` with `xs[i] > xs[j]` (equal \
+values are not inversions) using a binary indexed tree indexed directly \
+by value, so every element must lie in `0..=max_value`. Checked in this \
+order, it returns `Err` with \"negative bound\" when `max_value < 0`, \
+\"bound too large\" when `max_value` exceeds the constant `MAX_BOUND` (1000000), \
+and \"value out of range\" when an element is outside `0..=max_value`; \
+otherwise `Ok` with the count, which is 0 for an empty array. The tree \
+keeps value `v` at position `v + 1`: write `tree_bump(mut tree: \
+Array[Int], take v: Int) -> ()` and `tree_at_most(in tree: Array[Int], \
+take v: Int) -> Int`. Add `reason(in r: Result[Int, Str]) -> Str` (the \
+message, or \"\" for `Ok`) and `plain_count(in xs: Array[Int]) -> Int`, \
+the direct pair count."""
+notes = """
+Every element is range-checked before the tree is built, because an \
+index outside the array traps rather than returning a value, and the \
+value -1 would start the tree walk at position 0, where `p & (0 - p)` is \
+0 and `tree_bump`'s loop never advances. The `Ok` and `Err` payloads are \
+named fields, `Ok { value: count }` and `Err { error: ... }`; a spec \
+compares scalars, so it reads a result through `std::core::ok_or` or \
+`reason` rather than comparing two `Result`s."""
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

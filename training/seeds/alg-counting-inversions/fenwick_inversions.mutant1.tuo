@@ -1,0 +1,160 @@
+module app;
+
+/// The distinct values of `xs` in ascending order: the coordinate table
+/// that maps each value to a small rank.
+fn distinct_sorted(in xs: Array[Int]) -> Array[Int] {
+    var keys: Array[Int] = [];
+    for x in xs {
+        var pos = 0;
+        while pos < std::array::len(keys) && keys[pos] < x {
+            pos = pos + 1;
+        }
+        if pos == std::array::len(keys) || keys[pos] != x {
+            std::array::push(keys, x);
+            var k = std::array::len(keys) - 1;
+            while k > pos {
+                keys[k] = keys[k - 1];
+                k = k - 1;
+            }
+            keys[pos] = x;
+        }
+    }
+    keys
+}
+
+/// The 1-based rank of `v` among the ascending distinct `keys`, found by
+/// binary search; 0 when `v` is not a key.
+fn rank_of(in keys: Array[Int], take v: Int) -> Int {
+    var lo = 0;
+    var hi = std::array::len(keys);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if keys[mid] < v {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo < std::array::len(keys) && keys[lo] == v {
+        lo + 1
+    } else {
+        0
+    }
+}
+
+/// Adds `delta` at 1-based position `pos` of the Fenwick tree stored in
+/// `tree[1..]`, touching each node whose range covers `pos`.
+fn bit_add(mut tree: Array[Int], take pos: Int, take delta: Int) -> () {
+    var p = pos;
+    while p < std::array::len(tree) {
+        tree[p] = tree[p] + delta;
+        p = p + (p & (0 - p));
+    }
+}
+
+/// The sum of positions `1..=pos` of the Fenwick tree in `tree[1..]`.
+fn bit_prefix(in tree: Array[Int], take pos: Int) -> Int {
+    var total = 0;
+    var p = pos;
+    while p > 0 {
+        total = total + tree[p];
+        p = p - (p & (0 - p));
+    }
+    total
+}
+
+/// The number of inversions in `xs`, counted with a Fenwick tree over the
+/// compressed ranks: scanning left to right, each element adds the number
+/// of earlier elements with a strictly larger rank. Equal values share a
+/// rank, so they never count.
+///
+/// Running time: O(n log n) for the scan, after an O(n^2) worst case for
+/// building the key table by insertion. Loop invariant: before element `i` is scanned, the tree
+/// holds one mark per rank of `xs[0..i]`, `seen == i`, and `count` is the
+/// inversion count of `xs[0..i]`.
+fn fenwick_inversions(in xs: Array[Int]) -> Int {
+    let keys = distinct_sorted(xs);
+    var tree = std::array::filled(std::array::len(keys) + 1, 0);
+    var count = 0;
+    var seen = 0;
+    for x in xs {
+        let r = rank_of(keys, x);
+        count = count + (seen - bit_prefix(tree, r - 1));
+        bit_add(tree, r, 1);
+        seen = seen + 1;
+    }
+    count
+}
+
+/// The direct quadratic count, as the oracle for the tree.
+fn pair_count(in xs: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        var j = i + 1;
+        while j < std::array::len(xs) {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec fenwick_inversions {
+    then fenwick_inversions([2, 4, 1, 3, 5]) == 3;
+    then fenwick_inversions([1000000, -7, 55, 3]) == 4;
+    then fenwick_inversions([5, 1, 5, 1]) == 3;
+}
+
+spec "fenwick_inversions boundaries" {
+    then fenwick_inversions([]) == 0;
+    then fenwick_inversions([9]) == 0;
+    then fenwick_inversions([-40, -2, 0, 17, 300]) == 0;
+    then fenwick_inversions([300, 17, 0, -2, -40]) == 10;
+    then fenwick_inversions([8, 8, 8, 8, 8]) == 0;
+}
+
+spec "fenwick_inversions agrees with the pair count" {
+    then fenwick_inversions([4, 9, 2, 9, 4, 1, 7]) == pair_count([4, 9, 2, 9, 4, 1, 7]);
+    then fenwick_inversions([100, 3, 50, 3, 100, 0]) == pair_count([100, 3, 50, 3, 100, 0]);
+}
+
+spec distinct_sorted {
+    then std::array::len(distinct_sorted([5, 1, 5, 3, 1])) == 3;
+    then distinct_sorted([5, 1, 5, 3, 1])[0] == 1;
+    then distinct_sorted([5, 1, 5, 3, 1])[2] == 5;
+    then std::array::len(distinct_sorted([])) == 0;
+}
+
+spec rank_of {
+    then rank_of([-4, 0, 9, 12], -4) == 1;
+    then rank_of([-4, 0, 9, 12], 12) == 4;
+    then rank_of([-4, 0, 9, 12], 5) == 0;
+    then rank_of([], 1) == 0;
+}
+
+spec bit_add {
+    when var tree: Array[Int] = [0, 0, 0, 0, 0];
+    when let first = bit_add(tree, 1, 1);
+    when let second = bit_add(tree, 3, 2);
+    then tree[1] == 1;
+    then tree[2] == 1;
+    then tree[3] == 2;
+    then tree[4] == 3;
+}
+
+spec bit_prefix {
+    then bit_prefix([0, 1, 1, 2, 3], 4) == 3;
+    then bit_prefix([0, 1, 1, 2, 3], 3) == 3;
+    then bit_prefix([0, 1, 1, 2, 3], 1) == 1;
+    then bit_prefix([0, 1, 1, 2, 3], 0) == 0;
+}
+
+spec pair_count {
+    then pair_count([3, 1, 2]) == 2;
+    then pair_count([1, 1]) == 0;
+    then pair_count([]) == 0;
+}

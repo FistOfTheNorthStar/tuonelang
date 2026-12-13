@@ -1,0 +1,31 @@
+task = """
+Write a complete program that generates data, counts its inversions and \
+audits the count before reporting it. `next_state(take state: Int) -> \
+Int` is the generator `(state * 1103515245 + 12345) % 2^31`, and \
+`generate(take n: Int, take seed: Int, take range: Int) -> Array[Int]` \
+yields `n` values `(state / 65536) % range` (empty for `n <= 0`). Count \
+inversions (pairs `i < j` with `xs[i] > xs[j]`, ties excluded, 0 for an \
+empty array) three ways: `merge_inversions(in xs: Array[Int]) -> Int` \
+over the recursive `merge_count(mut a: Array[Int], mut buf: Array[Int], \
+take lo: Int, take hi: Int) -> Int`; `tree_inversions(in xs: Array[Int]) \
+-> Int`, a Fenwick tree over ranks from `sorted_copy(in xs: Array[Int]) \
+-> Array[Int]` and `count_at_most(in sorted: Array[Int], take v: Int) -> \
+Int`; and `brute_inversions(in xs: Array[Int]) -> Int`. Also write \
+`equal_pairs(in xs: Array[Int]) -> Int`, `reversed_copy(in xs: \
+Array[Int]) -> Array[Int]`, and `audit(in xs: Array[Int]) -> Int`, which \
+returns the count, or -1 if the tree disagrees, -2 if the brute force \
+disagrees, -3 if count + reversed count + equal pairs is not n(n-1)/2. \
+`main` audits 120 values in `0..50` from seed 2024 (3459 inversions) and \
+exits with the count modulo 200, 59, or 200 minus the failure code."""
+notes = """
+The generator's product stays below 2^62 because the state is reduced \
+modulo 2^31 every step, and that matters: `*` traps on overflow instead \
+of wrapping. `main` returns a non-negative exit byte, so the audit's \
+negative failure codes are shifted to 201..203 and a successful count is \
+reduced modulo 200, which keeps the two ranges apart. The identity \
+inv(xs) + inv(reverse(xs)) + equal pairs = n(n-1)/2 holds because every \
+pair is exactly one of the three, so it checks the count against the \
+input itself rather than against another counter."""
+run_exit = 59
+tier = "executable"
+difficulty = 5

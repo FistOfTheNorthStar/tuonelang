@@ -1,0 +1,23 @@
+task = """
+Given two arrays that are each already sorted ascending, count only the \
+cross inversions between them, the step a merge sort performs at every \
+merge. `cross_inversions(in left: Array[Int], in right: Array[Int]) -> \
+Int` returns how many pairs take one element from `left` and one from \
+`right` with the `left` element strictly greater; equal values do not \
+count. That is the inversion count of `left` followed by `right`. Use one \
+two-pointer pass, not a pair loop. Return -1 when either input is not in \
+non-decreasing order (check with `is_ascending(in xs: Array[Int]) -> \
+Bool`); empty inputs give 0. `joined_pairs(in left: Array[Int], in right: \
+Array[Int]) -> Int` concatenates the two and counts inverted pairs \
+directly, as the oracle. `main` merges the scores 3 8 12 20 with 1 8 9 25 \
+and returns 8."""
+notes = """
+`!is_ascending(left) || !is_ascending(right)` is checked before any \
+index is read, and `||` stops at the first true operand, so an invalid \
+input returns -1 without running the pass. The pointer into `left` never \
+moves back: the right array is ascending, so an element no greater than \
+`right[j]` is no greater than any later `right` element either, which is \
+what makes the pass linear."""
+run_exit = 8
+tier = "executable"
+difficulty = 2

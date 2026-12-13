@@ -1,0 +1,20 @@
+task = """
+Find the minimum number of adjacent swaps needed to sort an integer array \
+ascending, which equals its inversion count because each swap of an \
+inverted neighbour pair removes exactly one inversion. Write \
+`min_adjacent_swaps(in xs: Array[Int]) -> Int` by running bubble sort on a \
+copy and counting its swaps, with `bubble_pass(mut a: Array[Int], take \
+end: Int) -> Int` doing one pass over `a[0..end]` and returning the swaps \
+it made. Equal neighbours are never swapped, and an empty or sorted array \
+needs 0. Write `out_of_order_pairs(in xs: Array[Int]) -> Int`, a direct \
+pair count, so the specs can show the two numbers agree. `main` sorts the \
+wagons 4 7 1 6 2 and returns 6."""
+notes = """
+The swap goes through a `let held` temporary, since there is no tuple \
+assignment, and the indexed writes `a[k] = ...` need `a` to be a mutable \
+place: here a `mut` parameter, lent by the caller's `var` copy. A `when \
+let` step runs the pass once in a spec, so the following `then` lines all \
+read the same rearranged array."""
+run_exit = 6
+tier = "executable"
+difficulty = 2

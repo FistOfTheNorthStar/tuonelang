@@ -1,0 +1,135 @@
+module app;
+
+/// The largest value bound `checked_inversions` accepts, which caps the
+/// tree it allocates.
+const MAX_BOUND: Int = 1000000;
+
+/// Records one occurrence of value `v` in the counting tree, where value
+/// `v` lives at position `v + 1` of `tree`.
+fn tree_bump(mut tree: Array[Int], take v: Int) -> () {
+    var p = v + 1;
+    while p < std::array::len(tree) {
+        tree[p] = tree[p] + 1;
+        p = p + (p & (0 - p));
+    }
+}
+
+/// How many recorded values are at most `v`.
+fn tree_at_most(in tree: Array[Int], take v: Int) -> Int {
+    var total = 0;
+    var p = v + 1;
+    while p > 0 {
+        total = total + tree[p];
+        p = p - (p & (0 - p));
+    }
+    total
+}
+
+/// The inversion count of `xs`, whose values must lie in `0..=max_value`,
+/// using a binary indexed tree indexed directly by value. It never traps:
+/// `Err("negative bound")` when `max_value < 0`, `Err("bound too large")`
+/// when it exceeds `MAX_BOUND`, `Err("value out of range")` when an element
+/// lies outside `0..=max_value`, checked in that order. Equal values are
+/// not inversions; an empty array gives `Ok(0)`.
+///
+/// Running time: O(n log m + m) for m = `max_value`. Loop invariant: before
+/// `xs[i]` is counted, the tree records exactly `xs[0..i]` and `count` is
+/// the inversion count of `xs[0..i]`.
+fn checked_inversions(in xs: Array[Int], take max_value: Int) -> Result[Int, Str] {
+    if max_value < 0 {
+        return Err { error: "negative bound" };
+    }
+    if max_value > MAX_BOUND {
+        return Err { error: "bound too large" };
+    }
+    for v in xs {
+        if v < 0 || v > max_value {
+            return Err { error: "value out of range" };
+        }
+    }
+    var tree = std::array::filled(max_value + 2, 0);
+    var count = 0;
+    var seen = 0;
+    for v in xs {
+        count = count + (seen - tree_at_most(tree, v));
+        tree_bump(tree, v);
+        seen = seen + 1;
+    }
+    Ok { value: count }
+}
+
+/// The error message of `r`, or "" when it is `Ok`.
+fn reason(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// The plain pair count, as the oracle for valid input.
+fn plain_count(in xs: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        var j = i + 1;
+        while j < std::array::len(xs) {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec checked_inversions {
+    then std::core::ok_or(checked_inversions([2, 4, 1, 3, 5], 5), -1) == 3;
+    then std::core::ok_or(checked_inversions([0, 9, 0, 9, 0], 9), -1) == 3;
+    then std::core::ok_or(checked_inversions([7, 3], 7), -1) == 1;
+}
+
+spec "checked_inversions boundaries" {
+    then std::core::ok_or(checked_inversions([], 0), -1) == 0;
+    then std::core::ok_or(checked_inversions([4], 4), -1) == 0;
+    then std::core::ok_or(checked_inversions([0, 1, 2, 3, 4], 4), -1) == 0;
+    then std::core::ok_or(checked_inversions([4, 3, 2, 1, 0], 4), -1) == 10;
+    then std::core::ok_or(checked_inversions([3, 3, 3], 3), -1) == 0;
+    then reason(checked_inversions([1, 2], -1)) == "negative bound";
+    then reason(checked_inversions([1, 2], 1000001)) == "bound too large";
+    then reason(checked_inversions([1, 6], 5)) == "value out of range";
+    then reason(checked_inversions([-1, 0], 5)) == "value out of range";
+    then reason(checked_inversions([-1], -1)) == "negative bound";
+    then reason(checked_inversions([2, 1], 2)) == "";
+}
+
+spec "checked_inversions agrees with the plain count" {
+    then std::core::ok_or(checked_inversions([5, 0, 5, 2, 8, 2, 1], 8), -1) == plain_count([5, 0, 5, 2, 8, 2, 1]);
+    then std::core::ok_or(checked_inversions([30, 10, 20, 10, 0], 30), -1) == plain_count([30, 10, 20, 10, 0]);
+}
+
+spec tree_bump {
+    when var tree: Array[Int] = [0, 0, 0, 0, 0];
+    when let one = tree_bump(tree, 0);
+    when let two = tree_bump(tree, 2);
+    then tree[1] == 1;
+    then tree[2] == 1;
+    then tree[3] == 1;
+    then tree[4] == 2;
+}
+
+spec tree_at_most {
+    then tree_at_most([0, 1, 1, 1, 2], 3) == 2;
+    then tree_at_most([0, 1, 1, 1, 2], 1) == 1;
+    then tree_at_most([0, 1, 1, 1, 2], 2) == 2;
+}
+
+spec reason {
+    then reason(Ok { value: 4 }) == "";
+    then reason(Err { error: "x" }) == "x";
+}
+
+spec plain_count {
+    then plain_count([1, 0]) == 1;
+    then plain_count([0, 0]) == 0;
+}

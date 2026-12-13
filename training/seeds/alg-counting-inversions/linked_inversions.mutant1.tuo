@@ -1,0 +1,178 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Cell {
+    key: Int,
+    next: Option[Box[Cell]],
+}
+
+/// A new list whose first cell holds `key` and continues with `next`.
+fn cons(take key: Int, take next: Option[Box[Cell]]) -> Option[Box[Cell]] {
+    Some { value: std::boxed::new(Cell { key: key, next: next }) }
+}
+
+/// The elements of `xs` as a linked list in the same order.
+fn from_array(in xs: Array[Int]) -> Option[Box[Cell]] {
+    var list: Option[Box[Cell]] = None;
+    var i = std::array::len(xs);
+    while i > 0 {
+        i = i - 1;
+        list = cons(xs[i], list);
+    }
+    list
+}
+
+/// The number of cells from `c` to the end of its list, read by borrow.
+fn cell_length(in c: Cell) -> Int {
+    match c.next {
+        None => 1,
+        Some { value } => 1 + cell_length(std::boxed::get(value)),
+    }
+}
+
+/// The number of cells in `list`.
+fn length(in list: Option[Box[Cell]]) -> Int {
+    match list {
+        None => 0,
+        Some { value } => cell_length(std::boxed::get(value)),
+    }
+}
+
+/// Inserts `x` into the ascending list `sorted`, after any equal keys, and
+/// adds to `greater` the number of keys already there that are strictly
+/// greater than `x`: the cells that end up after it.
+fn insert_counting(take sorted: Option[Box[Cell]], take x: Int, mut greater: Int) -> Option[Box[Cell]] {
+    match sorted {
+        None => cons(x, None),
+        Some { value } => {
+            let Cell { key, next } = std::boxed::into(value);
+            if key > x {
+                let rest = cons(key, next);
+                greater = greater + 1;
+                cons(x, rest)
+            } else {
+                cons(key, insert_counting(next, x, greater))
+            }
+        },
+    }
+}
+
+/// Feeds the keys from `c` to the end of its list, in order, into the
+/// ascending list `sorted`, adding each key's count of earlier, strictly
+/// greater keys to `count`. Returns the grown sorted list.
+fn feed_cells(in c: Cell, take sorted: Option[Box[Cell]], mut count: Int) -> Option[Box[Cell]] {
+    let grown = insert_counting(sorted, c.key, count);
+    match c.next {
+        None => grown,
+        Some { value } => feed_cells(std::boxed::get(value), grown, count),
+    }
+}
+
+/// The number of inversions in a linked list: pairs of cells where the
+/// earlier key is strictly greater than the later one. Equal keys are not
+/// inversions, and an empty list has none.
+///
+/// Running time: O(n^2), each insertion walking the sorted list. Loop
+/// invariant: after the first `i` cells are fed, the sorted list holds
+/// exactly their keys in ascending order and `count` is their inversion
+/// count.
+fn linked_inversions(in list: Option[Box[Cell]]) -> Int {
+    var count = 0;
+    match list {
+        None => 0,
+        Some { value } => {
+            feed_cells(std::boxed::get(value), None, count);
+            count
+        },
+    }
+}
+
+/// The pair count over a plain array, as the oracle for lists built from
+/// that array.
+fn array_pairs(in xs: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        var j = i + 1;
+        while j < std::array::len(xs) {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec linked_inversions {
+    then linked_inversions(from_array([2, 4, 1, 3, 5])) == 3;
+    then linked_inversions(from_array([10, 30, 20])) == 1;
+    then linked_inversions(from_array([3, 1, 3, 1])) == 3;
+}
+
+spec "linked_inversions boundaries" {
+    then linked_inversions(None) == 0;
+    then linked_inversions(from_array([4])) == 0;
+    then linked_inversions(from_array([1, 2, 3, 4, 5])) == 0;
+    then linked_inversions(from_array([5, 4, 3, 2, 1])) == 10;
+    then linked_inversions(from_array([7, 7, 7, 7])) == 0;
+}
+
+spec "linked_inversions agrees with the array count" {
+    then linked_inversions(from_array([6, 0, 6, 2, 9, 2, 1])) == array_pairs([6, 0, 6, 2, 9, 2, 1]);
+    then linked_inversions(from_array([-4, 8, -4, 3, 0])) == array_pairs([-4, 8, -4, 3, 0]);
+}
+
+spec cons {
+    then length(cons(1, cons(2, None))) == 2;
+    then length(cons(1, None)) == 1;
+}
+
+spec from_array {
+    then length(from_array([5, 6, 7])) == 3;
+    then length(from_array([])) == 0;
+}
+
+spec cell_length {
+    then cell_length(Cell { key: 1, next: None }) == 1;
+    then cell_length(Cell { key: 1, next: cons(2, cons(3, None)) }) == 3;
+}
+
+spec length {
+    then length(None) == 0;
+    then length(from_array([1, 1])) == 2;
+}
+
+spec insert_counting {
+    when var greater = 0;
+    when let grown = insert_counting(from_array([1, 3, 3, 8]), 3, greater);
+    then greater == 1;
+    then length(grown) == 5;
+    when var none = 0;
+    when let tail = insert_counting(from_array([1, 2]), 9, none);
+    then none == 0;
+}
+
+spec feed_cells {
+    when var count = 0;
+    when let sorted = feed_cells(Cell { key: 4, next: cons(1, cons(3, None)) }, None, count);
+    then count == 2;
+    then length(sorted) == 3;
+}
+
+spec array_pairs {
+    then array_pairs([2, 1]) == 1;
+    then array_pairs([1, 1]) == 0;
+}
+
+/// A playlist kept as a linked list of track ratings; the exit status is
+/// how many pairs of tracks play a higher rating before a lower one, 14.
+fn main() -> Int {
+    let playlist = from_array([3, 5, 1, 4, 2, 5, 0, 4]);
+    linked_inversions(playlist)
+}
+
+spec main {
+    then main() == 14;
+}

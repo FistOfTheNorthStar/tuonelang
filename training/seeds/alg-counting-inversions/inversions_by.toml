@@ -1,0 +1,27 @@
+task = """
+Count inversions under an order supplied by the caller as a function \
+value. `inversions_by(in xs: Array[Int], take before: fn(take Int, take \
+Int) -> Bool) -> Int` returns the number of pairs `i < j` where \
+`before(xs[j], xs[i])` holds, i.e. the later element strictly belongs \
+first; elements tied under `before` are not inversions, and an empty \
+array gives 0. Implement it with a stable recursive merge sort, \
+`sort_by(mut xs: Array[Int], take before: fn(take Int, take Int) -> Bool) \
+-> Int`, that copies each half out with `slice_of(in xs: Array[Int], take \
+lo: Int, take hi: Int) -> Array[Int]`, sorts the halves, merges them back \
+and returns the inversions. Provide three orders, each `(take a: Int, \
+take b: Int) -> Bool`: `ascending`, `descending`, and `by_last_digit` \
+(compares `abs(x % 10)`). `pairs_by` has the same signature as \
+`inversions_by` and checks every pair. `main` returns the inversions of \
+the scores 40 75 60 90 75 55 under `descending`, which is 8."""
+notes = """
+A top-level function's bare name is a value of type `fn(take Int, take \
+Int) -> Bool`, so `descending` is passed like any argument and called as \
+`before(a, b)`. Function values capture nothing, so an order that needs \
+data (a digit position, say) must be its own named function. Ties come \
+out right only if the merge asks `before(right[j], left[i])`: the \
+negation `!before(left[i], right[j])` also takes the right element on a \
+tie and counts it."""
+run_exit = 8
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

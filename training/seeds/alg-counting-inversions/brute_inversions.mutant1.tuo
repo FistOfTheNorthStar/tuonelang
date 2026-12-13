@@ -1,0 +1,93 @@
+module app;
+
+/// The number of inversions in `xs` by definition: every pair `i < j` is
+/// examined and counted when `xs[i] > xs[j]`. This is the oracle that faster
+/// methods are tested against.
+///
+/// Running time: O(n^2), n(n-1)/2 comparisons. Loop invariant: when the
+/// outer loop reaches `i`, `count` holds exactly the inversions whose first
+/// index is below `i`.
+fn brute_inversions(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    var count = 0;
+    var i = 0;
+    while i < n {
+        var j = i + 1;
+        while j < n {
+            if xs[i] >= xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+/// Insertion sorts a copy of `xs` and returns how many single-step shifts
+/// it made. Each shift moves one larger element past one smaller element,
+/// so the total is an independent way to arrive at the inversion count.
+fn insertion_shifts(in xs: Array[Int]) -> Int {
+    var a: Array[Int] = [];
+    for x in xs {
+        std::array::push(a, x);
+    }
+    var shifts = 0;
+    var i = 1;
+    while i < std::array::len(a) {
+        let key = a[i];
+        var j = i;
+        while j > 0 && a[j - 1] > key {
+            a[j] = a[j - 1];
+            j = j - 1;
+            shifts = shifts + 1;
+        }
+        a[j] = key;
+        i = i + 1;
+    }
+    shifts
+}
+
+spec brute_inversions {
+    then brute_inversions([2, 4, 1, 3, 5]) == 3;
+    then brute_inversions([1, 20, 6, 4, 5]) == 5;
+    then brute_inversions([10, -2, 7]) == 2;
+}
+
+spec "brute_inversions boundaries" {
+    then brute_inversions([]) == 0;
+    then brute_inversions([42]) == 0;
+    then brute_inversions([-3, 0, 8, 9]) == 0;
+    then brute_inversions([7, 5, 3, 1, -1]) == 10;
+    then brute_inversions([2, 2, 2]) == 0;
+    then brute_inversions([3, 3, 1]) == 2;
+}
+
+spec "brute_inversions agrees with insertion shifts" {
+    then brute_inversions([8, 1, 8, 2, 7, 2]) == insertion_shifts([8, 1, 8, 2, 7, 2]);
+    then brute_inversions([5, 5, 4, 4, 9, 0]) == insertion_shifts([5, 5, 4, 4, 9, 0]);
+    then brute_inversions([1, 3, 5, 2, 4, 6]) == insertion_shifts([1, 3, 5, 2, 4, 6]);
+}
+
+spec insertion_shifts {
+    then insertion_shifts([]) == 0;
+    then insertion_shifts([3, 2, 1]) == 3;
+    then insertion_shifts([1, 1, 1]) == 0;
+    then insertion_shifts([2, 3, 1]) == 2;
+}
+
+/// Counts the inversions of a fixed ten-element sample both ways and
+/// returns the count, 23, only when the two methods agree; 255 otherwise.
+fn main() -> Int {
+    let sample: Array[Int] = [6, 2, 9, 1, 5, 5, 8, 0, 3, 7];
+    let by_pairs = brute_inversions(sample);
+    if by_pairs == insertion_shifts(sample) {
+        by_pairs
+    } else {
+        255
+    }
+}
+
+spec main {
+    then main() == 23;
+}

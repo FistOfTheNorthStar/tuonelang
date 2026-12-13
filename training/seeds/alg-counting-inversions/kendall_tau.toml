@@ -1,0 +1,28 @@
+task = """
+Compute the Kendall tau distance between two judges' scores. Item `i` \
+got `first[i]` from one judge and `second[i]` from the other; \
+`kendall_tau(in first: Array[Int], in second: Array[Int]) -> Int` returns \
+the number of item pairs the judges order in strictly opposite ways, and a \
+pair tied by either judge does not count. Reduce it to counting \
+inversions: order the items by `first`, breaking ties by `second`, with \
+`order_by_scores(in first: Array[Int], in second: Array[Int]) -> \
+Array[Int]` (stable insertion sort of the indices), then count the strict \
+inversions of the `second` scores in that order with an iterative \
+bottom-up merge sort, `strict_inversions(in seq: Array[Int]) -> Int`, \
+built on `merge_runs(in src: Array[Int], mut dst: Array[Int], take lo: \
+Int, take mid: Int, take hi: Int) -> Int`. Return -1 when the arrays have \
+different lengths; fewer than two items give 0. \
+`discordant_pairs(in first: Array[Int], in second: Array[Int]) -> Int` is \
+the pairwise definition. `main` returns the distance for the scores 7 9 4 \
+6 8 5 and 6 9 5 8 7 3, which is 3."""
+notes = """
+The two merge buffers trade places after each round with `let done = \
+src; src = dst; dst = done;`: binding or assigning an `Array` moves it \
+rather than copying its elements, and each `var` is given a new value \
+straight after it is moved out of. `std::array::filled(n, 0)` allocates each \
+buffer once at full size, so `merge_runs` writes `dst[k]` by index \
+instead of pushing."""
+run_exit = 3
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core"]

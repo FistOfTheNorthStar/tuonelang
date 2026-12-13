@@ -1,0 +1,24 @@
+task = """
+Count the inversions of an integer array with merge sort: write \
+`count_inversions(in xs: Array[Int]) -> Int`, the number of index pairs \
+`i < j` with `xs[i] > xs[j]`. Equal elements do not form an inversion, and \
+an empty or one-element array has 0. Sort a private copy with \
+`sort_and_count(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int`, a \
+recursive top-down merge sort of `xs[lo..hi]` returning the inversions \
+that range held, built on `merge_and_count(mut xs: Array[Int], take lo: \
+Int, take mid: Int, take hi: Int) -> Int`, which merges the sorted runs \
+`xs[lo..mid]` and `xs[mid..hi]` in place and returns the cross inversions \
+between them. Also write `brute_count(in xs: Array[Int]) -> Int`, the \
+quadratic pair count the specs compare against. `main` counts the \
+inversions of the first fifteen digits of pi, 3 1 4 1 5 9 2 6 5 3 5 8 9 7 \
+9, and returns 21."""
+notes = """
+The caller's array arrives as `in`, a read-only borrow, so \
+`count_inversions` copies it into a `var` it owns and lends that copy as \
+`mut` to the recursive sort: the merge rewrites `xs[lo + k]` in place, \
+which an `in` parameter would refuse. When the right run's element wins, \
+every element still left in the left run is larger, so the count grows by \
+`mid - i` at once, not by 1."""
+run_exit = 21
+tier = "executable"
+difficulty = 3

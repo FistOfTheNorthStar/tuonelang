@@ -1,0 +1,154 @@
+module app;
+
+/// A runner in start order, with the finishing time in seconds.
+struct Runner {
+    bib: Int,
+    finish: Int,
+}
+
+/// Runners numbered 1, 2, 3, ... in start order with the given finishing
+/// times.
+fn field_of(in times: Array[Int]) -> Array[Runner] {
+    var field: Array[Runner] = [];
+    var i = 0;
+    while i < std::array::len(times) {
+        std::array::push(field, Runner { bib: i + 1, finish: times[i] });
+        i = i + 1;
+    }
+    field
+}
+
+/// Merges two index lists, each ordered by finishing time, into one. Adds
+/// to `count` the pairs where a runner from `left` finished strictly later
+/// than one from `right`.
+fn merge_indices(in field: Array[Runner], in left: Array[Int], in right: Array[Int], mut count: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    var j = 0;
+    let nl = std::array::len(left);
+    while i < nl || j < std::array::len(right) {
+        if j == std::array::len(right) || i < nl && field[left[i]].finish < field[right[j]].finish {
+            std::array::push(out, left[i]);
+            i = i + 1;
+        } else {
+            std::array::push(out, right[j]);
+            count = count + (nl - i);
+            j = j + 1;
+        }
+    }
+    out
+}
+
+/// The indices `lo..hi` ordered by finishing time (stable), by recursive
+/// merge sort; adds the inverted pairs within the range to `count`.
+fn by_finish(in field: Array[Runner], take lo: Int, take hi: Int, mut count: Int) -> Array[Int] {
+    if hi - lo == 1 {
+        let one: Array[Int] = [lo];
+        return one;
+    }
+    if hi <= lo {
+        let none: Array[Int] = [];
+        return none;
+    }
+    let mid = lo + (hi - lo) / 2;
+    let left = by_finish(field, lo, mid, count);
+    let right = by_finish(field, mid, hi, count);
+    merge_indices(field, left, right, count)
+}
+
+/// The number of overtakes in a race: pairs of runners where the one who
+/// started earlier finished strictly later. That is the inversion count of
+/// the finishing times keyed on the `finish` field; a dead heat is not an
+/// overtake. Returns -1 when a finishing time is negative.
+///
+/// Running time: O(n log n). Loop invariant of each merge: `out` holds the
+/// earliest finishers of both lists in order, and each runner taken from
+/// `right` has added the `nl - i` runners still waiting in `left`, all of
+/// whom finished strictly later.
+fn overtakes(in field: Array[Runner]) -> Int {
+    for r in field {
+        if r.finish < 0 {
+            return -1;
+        }
+    }
+    var count = 0;
+    by_finish(field, 0, std::array::len(field), count);
+    count
+}
+
+/// The overtakes counted pair by pair.
+fn overtakes_slow(in field: Array[Runner]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(field) {
+        var j = i + 1;
+        while j < std::array::len(field) {
+            if field[i].finish > field[j].finish {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec overtakes {
+    then overtakes(field_of([300, 280, 310, 290])) == 3;
+    then overtakes(field_of([95, 90, 100])) == 1;
+    then overtakes(field_of([60, 61, 59, 62, 58])) == 6;
+}
+
+spec "overtakes boundaries" {
+    then overtakes(field_of([])) == 0;
+    then overtakes(field_of([500])) == 0;
+    then overtakes(field_of([200, 210, 220, 230])) == 0;
+    then overtakes(field_of([230, 220, 210, 200])) == 6;
+    then overtakes(field_of([250, 250, 250])) == 0;
+    then overtakes(field_of([120, -1, 100])) == -1;
+}
+
+spec "overtakes agrees with the pair count" {
+    then overtakes(field_of([400, 380, 400, 395, 380, 410, 370])) == overtakes_slow(field_of([400, 380, 400, 395, 380, 410, 370]));
+    then overtakes(field_of([7, 3, 9, 1, 5, 5])) == overtakes_slow(field_of([7, 3, 9, 1, 5, 5]));
+}
+
+spec field_of {
+    then std::array::len(field_of([5, 6])) == 2;
+    then field_of([5, 6])[1].bib == 2;
+    then field_of([5, 6])[1].finish == 6;
+}
+
+spec merge_indices {
+    when let field = field_of([10, 30, 20, 25]);
+    when var count = 0;
+    when let merged = merge_indices(field, [0, 1], [2, 3], count);
+    then count == 2;
+    then merged[1] == 2;
+    then merged[3] == 1;
+}
+
+spec by_finish {
+    when let field = field_of([9, 7, 9, 1]);
+    when var count = 0;
+    when let order = by_finish(field, 0, 4, count);
+    then count == 4;
+    then order[0] == 3;
+    then order[2] == 0;
+    then order[3] == 2;
+}
+
+spec overtakes_slow {
+    then overtakes_slow(field_of([2, 1])) == 1;
+    then overtakes_slow(field_of([1, 1])) == 0;
+}
+
+/// A seven-runner heat; the exit status is how many overtakes happened, 10.
+fn main() -> Int {
+    let heat = field_of([1260, 1195, 1302, 1188, 1240, 1199, 1301]);
+    overtakes(heat)
+}
+
+spec main {
+    then main() == 10;
+}

@@ -1,0 +1,113 @@
+module app;
+
+/// Whether `xs` is in non-decreasing order.
+fn is_ascending(in xs: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The cross inversions between two ascending arrays: the pairs with an
+/// element of `left` strictly greater than an element of `right`, which are
+/// exactly the inversions of `left` followed by `right`. Returns -1 when
+/// either array is not ascending.
+///
+/// Running time: O(|left| + |right|), one two-pointer pass. Loop invariant:
+/// `left[0..i]` are the elements no greater than `right[j]`, so the
+/// `|left| - i` elements from `i` on are each greater than `right[j]`, and
+/// `count` sums that number over `right[0..j]`.
+fn cross_inversions(in left: Array[Int], in right: Array[Int]) -> Int {
+    if !is_ascending(left) || !is_ascending(right) {
+        return -1;
+    }
+    let n = std::array::len(left);
+    var count = 0;
+    var i = 0;
+    var j = 0;
+    while j < std::array::len(right) {
+        while i < n && left[i] <= right[j] {
+            i = i + 1;
+        }
+        count = count + (n - i);
+        j = j + 1;
+    }
+    count
+}
+
+/// The inversions of `left` followed by `right`, counted pair by pair over
+/// the whole concatenation: the brute-force oracle.
+fn joined_pairs(in left: Array[Int], in right: Array[Int]) -> Int {
+    var all: Array[Int] = [];
+    for x in left {
+        std::array::push(all, x);
+    }
+    for y in right {
+        std::array::push(all, y);
+    }
+    var count = 0;
+    var a = 0;
+    while a < std::array::len(all) {
+        var b = a + 1;
+        while b < std::array::len(all) {
+            if all[a] > all[b] {
+                count = count + 1;
+            }
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    count
+}
+
+spec cross_inversions {
+    then cross_inversions([3, 8, 12, 20], [1, 8, 9, 25]) == 8;
+    then cross_inversions([2, 4, 6], [1, 3, 5]) == 6;
+    then cross_inversions([1, 2, 3], [1, 2, 3]) == 3;
+    then cross_inversions([5], [1, 2, 3, 4]) == 4;
+}
+
+spec "cross_inversions boundaries" {
+    then cross_inversions([], []) == 0;
+    then cross_inversions([], [1, 2]) == 0;
+    then cross_inversions([7, 9], []) == 0;
+    then cross_inversions([1, 2, 3], [4, 5, 6]) == 0;
+    then cross_inversions([4, 5, 6], [1, 2, 3]) == 9;
+    then cross_inversions([2], [1]) == 1;
+    then cross_inversions([4, 4], [4, 4]) == 0;
+    then cross_inversions([3, 1], [5]) == -1;
+    then cross_inversions([1], [6, 2]) == -1;
+}
+
+spec "cross_inversions agrees with the joined count" {
+    then cross_inversions([0, 5, 5, 9], [2, 5, 7]) == joined_pairs([0, 5, 5, 9], [2, 5, 7]);
+    then cross_inversions([-3, 10], [-5, -3, 0, 11]) == joined_pairs([-3, 10], [-5, -3, 0, 11]);
+}
+
+spec is_ascending {
+    then is_ascending([]);
+    then is_ascending([1, 1, 2]);
+    then !is_ascending([2, 1]);
+}
+
+spec joined_pairs {
+    then joined_pairs([2, 4], [1, 3]) == 3;
+    then joined_pairs([], [3, 2, 1]) == 3;
+    then joined_pairs([1], [1]) == 0;
+}
+
+/// Two classes' sorted exam scores are merged into one ranking; the exit
+/// status is the number of pairs that change order, 8.
+fn main() -> Int {
+    let morning: Array[Int] = [3, 8, 12, 20];
+    let evening: Array[Int] = [1, 8, 9, 25];
+    cross_inversions(morning, evening)
+}
+
+spec main {
+    then main() == 8;
+}

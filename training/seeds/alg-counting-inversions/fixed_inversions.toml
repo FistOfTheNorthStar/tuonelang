@@ -1,0 +1,23 @@
+task = """
+Count inversions in a fixed-capacity buffer with no growable storage: \
+`fixed_inversions(in xs: [Int; 16], take n: Int) -> Int` counts the pairs \
+`i < j < n` with `xs[i] > xs[j]` among the first `n` entries and ignores \
+the rest. Equal entries are not inversions. Return -1 when `n` is \
+outside `0..=16`; `n == 0` gives 0. Keep a second `[Int; 16]` holding the \
+entries seen so far in ascending order: for each new entry, \
+`greater_in_prefix(in sorted: [Int; 16], take len: Int, take x: Int) -> \
+Int` binary searches how many of the first `len` are strictly greater, \
+and `insert_sorted(mut sorted: [Int; 16], take len: Int, take x: Int) -> \
+()` shifts it into place. `fixed_pairs(in xs: [Int; 16], take n: Int) -> \
+Int` is the direct pair count for the specs. `main` reads 12 3 7 7 15 1 9 \
+4 11 6 2 14 from a padded buffer and returns 33."""
+notes = """
+A `[T; N]` length is a literal, so the capacity is 16 everywhere and the \
+logical length travels separately as `n`; `[0; 16]` makes the scratch \
+buffer on the stack. The bound on `n` is checked first because \
+`xs[i]` with `i` at 16 or more traps. `greater_in_prefix` searches for \
+the first entry above `x` with `<=`, which is what keeps an equal value \
+out of the count."""
+run_exit = 33
+tier = "executable"
+difficulty = 3

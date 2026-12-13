@@ -1,0 +1,165 @@
+module app;
+
+/// What a counting run found and what it cost: the inversion count and
+/// the number of element comparisons made.
+struct Tally {
+    inversions: Int,
+    comparisons: Int,
+}
+
+/// The smallest `k` with `2^k >= n`; 0 for `n <= 1`.
+fn ceil_log2(take n: Int) -> Int {
+    var k = 0;
+    var reach = 1;
+    while reach < n {
+        reach = reach * 2;
+        k = k + 1;
+    }
+    k
+}
+
+/// Merges `a[lo..mid]` and `a[mid..hi]` in place, recording in `t` each
+/// comparison and each cross inversion.
+fn merge_tallied(mut a: Array[Int], take lo: Int, take mid: Int, take hi: Int, mut t: Tally) -> () {
+    var out: Array[Int] = [];
+    var i = lo;
+    var j = mid;
+    while i < mid && j < hi {
+        t.comparisons = t.comparisons + 1;
+        if a[j] < a[i] {
+            std::array::push(out, a[j]);
+            t.inversions = t.inversions + (mid - i);
+            j = j + 1;
+        } else {
+            std::array::push(out, a[i]);
+            i = i + 1;
+        }
+    }
+    while i < mid {
+        std::array::push(out, a[i]);
+        i = i + 1;
+    }
+    while j < hi {
+        std::array::push(out, a[j]);
+        j = j + 1;
+    }
+    var k = 0;
+    for v in out {
+        a[lo + k] = v;
+        k = k + 1;
+    }
+}
+
+/// Sorts `a[lo..hi]` by recursive merge sort, recording into `t`.
+fn sort_tallied(mut a: Array[Int], take lo: Int, take hi: Int, mut t: Tally) -> () {
+    if hi - lo >= 2 {
+        let mid = lo + (hi - lo) / 2;
+        sort_tallied(a, lo, mid, t);
+        sort_tallied(a, mid, hi, t);
+        merge_tallied(a, lo, mid, hi, t);
+    }
+}
+
+/// The inversion count of `xs` (pairs `i < j` with `xs[i] > xs[j]`, ties
+/// excluded) together with the number of element comparisons the merge
+/// sort spent finding it. An empty array costs nothing.
+///
+/// Running time: O(n log n); at most n * ceil(log2 n) comparisons, which
+/// `within_bound` checks. Loop invariant of each merge: one comparison is
+/// made per element emitted while both runs are non-empty, and
+/// `t.inversions` already includes every cross pair whose right element is
+/// emitted.
+fn counted_inversions(in xs: Array[Int]) -> Tally {
+    var a: Array[Int] = [];
+    for x in xs {
+        std::array::push(a, x);
+    }
+    var t = Tally { inversions: 0, comparisons: 0 };
+    let n = std::array::len(a);
+    sort_tallied(a, 0, n, t);
+    t
+}
+
+/// Whether the tally of a run over `n` elements stays within the merge
+/// sort bound of n * ceil(log2 n) comparisons and the n(n-1)/2 pairs that
+/// exist.
+fn within_bound(in t: Tally, take n: Int) -> Bool {
+    t.comparisons <= n * ceil_log2(n) && t.inversions <= n * (n - 1) / 2
+}
+
+/// The inversions counted by checking all pairs.
+fn naive_inversions(in xs: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        var j = i + 1;
+        while j < std::array::len(xs) {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec counted_inversions {
+    then counted_inversions([2, 4, 1, 3, 5]).inversions == 3;
+    then counted_inversions([1, 2, 3, 4]).comparisons == 4;
+    then counted_inversions([4, 3, 2, 1]).comparisons == 4;
+    then counted_inversions([1, 3, 2, 4]).comparisons == 5;
+    then within_bound(counted_inversions([9, 1, 8, 2, 7, 3, 6, 4, 5]), 9);
+    then within_bound(counted_inversions([5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 0]), 11);
+}
+
+spec "counted_inversions boundaries" {
+    then counted_inversions([]).inversions == 0;
+    then counted_inversions([]).comparisons == 0;
+    then counted_inversions([3]).comparisons == 0;
+    then counted_inversions([1, 2, 3, 4, 5, 6, 7, 8]).inversions == 0;
+    then counted_inversions([8, 7, 6, 5, 4, 3, 2, 1]).inversions == 28;
+    then counted_inversions([2, 2, 2, 2]).inversions == 0;
+}
+
+spec "counted_inversions agrees with the naive count" {
+    then counted_inversions([6, 1, 6, 0, 3, 3, 9]).inversions == naive_inversions([6, 1, 6, 0, 3, 3, 9]);
+    then counted_inversions([12, -1, 5, 7, -1, 0]).inversions == naive_inversions([12, -1, 5, 7, -1, 0]);
+}
+
+spec ceil_log2 {
+    then ceil_log2(0) == 0;
+    then ceil_log2(1) == 0;
+    then ceil_log2(2) == 1;
+    then ceil_log2(5) == 3;
+    then ceil_log2(8) == 3;
+}
+
+spec merge_tallied {
+    when var a: Array[Int] = [3, 7, 1, 7];
+    when var t = Tally { inversions: 0, comparisons: 0 };
+    when let done = merge_tallied(a, 0, 2, 4, t);
+    then t.inversions == 2;
+    then t.comparisons == 3;
+    then a[0] == 1;
+    then a[3] == 7;
+}
+
+spec sort_tallied {
+    when var a: Array[Int] = [3, 2, 1];
+    when var t = Tally { inversions: 0, comparisons: 0 };
+    when let done = sort_tallied(a, 0, 3, t);
+    then t.inversions == 3;
+    then a[0] == 1;
+}
+
+spec within_bound {
+    then within_bound(Tally { inversions: 6, comparisons: 8 }, 4);
+    then !within_bound(Tally { inversions: 6, comparisons: 9 }, 4);
+    then !within_bound(Tally { inversions: 7, comparisons: 1 }, 4);
+}
+
+spec naive_inversions {
+    then naive_inversions([2, 1, 0]) == 3;
+    then naive_inversions([0, 0]) == 0;
+}

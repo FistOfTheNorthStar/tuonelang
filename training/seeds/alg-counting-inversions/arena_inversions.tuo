@@ -1,0 +1,143 @@
+module app;
+
+/// A binary search tree kept in an index arena: node `v` has key
+/// `key[v]`, children `left[v]` and `right[v]` (-1 for none), and
+/// `size[v]` nodes in its subtree. Node 0, when present, is the root.
+struct Arena {
+    key: Array[Int],
+    left: Array[Int],
+    right: Array[Int],
+    size: Array[Int],
+}
+
+/// An arena with no nodes.
+fn empty_arena() -> Arena {
+    Arena { key: [], left: [], right: [], size: [] }
+}
+
+/// The number of nodes in the subtree rooted at `node`; 0 for -1.
+fn subtree_size(in t: Arena, take node: Int) -> Int {
+    if node < 0 {
+        0
+    } else {
+        t.size[node]
+    }
+}
+
+/// Inserts `x` as a new leaf, equal keys going right, and returns how many
+/// keys already in the tree are strictly greater than `x`. Every node on
+/// the path gains one in `size`.
+fn arena_insert(mut t: Arena, take x: Int) -> Int {
+    let fresh = std::array::len(t.key);
+    std::array::push(t.key, x);
+    std::array::push(t.left, -1);
+    std::array::push(t.right, -1);
+    std::array::push(t.size, 1);
+    if fresh == 0 {
+        return 0;
+    }
+    var greater = 0;
+    var node = 0;
+    while node != fresh {
+        t.size[node] = t.size[node] + 1;
+        if x < t.key[node] {
+            greater = greater + 1 + subtree_size(t, t.right[node]);
+            if t.left[node] < 0 {
+                t.left[node] = fresh;
+            }
+            node = t.left[node];
+        } else {
+            if t.right[node] < 0 {
+                t.right[node] = fresh;
+            }
+            node = t.right[node];
+        }
+    }
+    greater
+}
+
+/// The number of inversions in `xs`, counted by inserting the elements in
+/// order into a size-augmented search tree held in an index arena; each
+/// insertion reports how many earlier elements are strictly greater.
+/// Equal elements are not inversions, and an empty array has none.
+///
+/// Running time: O(n * h) for tree height h, so O(n log n) on random input
+/// and O(n^2) on sorted input. Loop invariant: after `i` insertions the
+/// arena is a search tree of `xs[0..i]` whose every `size` is correct, and
+/// `count` is the inversion count of `xs[0..i]`.
+fn arena_inversions(in xs: Array[Int]) -> Int {
+    var t = empty_arena();
+    var count = 0;
+    for x in xs {
+        count = count + arena_insert(t, x);
+    }
+    count
+}
+
+/// The pair-by-pair count, as the oracle.
+fn scan_pairs(in xs: Array[Int]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        var j = i + 1;
+        while j < std::array::len(xs) {
+            if xs[i] > xs[j] {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec arena_inversions {
+    then arena_inversions([2, 4, 1, 3, 5]) == 3;
+    then arena_inversions([50, 20, 70, 10, 30, 60, 80]) == 7;
+    then arena_inversions([4, 2, 4, 2]) == 3;
+}
+
+spec "arena_inversions boundaries" {
+    then arena_inversions([]) == 0;
+    then arena_inversions([11]) == 0;
+    then arena_inversions([1, 2, 3, 4, 5, 6]) == 0;
+    then arena_inversions([6, 5, 4, 3, 2, 1]) == 15;
+    then arena_inversions([0, 0, 0, 0]) == 0;
+}
+
+spec "arena_inversions agrees with the scan" {
+    then arena_inversions([8, 3, 8, 1, 6, 3, 9, 0]) == scan_pairs([8, 3, 8, 1, 6, 3, 9, 0]);
+    then arena_inversions([-2, 14, 5, 5, -9, 14, 1]) == scan_pairs([-2, 14, 5, 5, -9, 14, 1]);
+}
+
+spec empty_arena {
+    then std::array::len(empty_arena().key) == 0;
+    then std::array::len(empty_arena().size) == 0;
+}
+
+spec subtree_size {
+    when let t = Arena { key: [5, 3], left: [1, -1], right: [-1, -1], size: [2, 1] };
+    then subtree_size(t, 0) == 2;
+    then subtree_size(t, 1) == 1;
+    then subtree_size(t, -1) == 0;
+}
+
+spec arena_insert {
+    when var t = empty_arena();
+    when let a = arena_insert(t, 5);
+    when let b = arena_insert(t, 8);
+    when let c = arena_insert(t, 5);
+    when let d = arena_insert(t, 1);
+    then a == 0;
+    then b == 0;
+    then c == 1;
+    then d == 3;
+    then t.size[0] == 4;
+    then t.right[0] == 1;
+    then t.left[1] == 2;
+}
+
+spec scan_pairs {
+    then scan_pairs([3, 2, 1]) == 3;
+    then scan_pairs([2, 2]) == 0;
+}

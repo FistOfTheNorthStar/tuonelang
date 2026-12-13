@@ -1,0 +1,28 @@
+task = """
+Count the inversions of a singly linked list of boxed cells, `struct \
+Cell { key: Int, next: Option[Box[Cell]] }`: \
+`linked_inversions(in list: Option[Box[Cell]]) -> Int` returns the number \
+of cell pairs whose earlier key is strictly greater than the later one. \
+Equal keys are not inversions, and the empty list (`None`) gives 0. Walk \
+the input by borrow and insert each key into a second, ascending list \
+with `insert_counting(take sorted: Option[Box[Cell]], take x: Int, mut \
+greater: Int) -> Option[Box[Cell]]`, which places `x` after equal keys \
+and adds to `greater` the number of strictly greater keys already there. \
+The walk is `feed_cells(in c: Cell, take sorted: Option[Box[Cell]], mut \
+count: Int) -> Option[Box[Cell]]`. Also write `cons(take key: Int, take \
+next: Option[Box[Cell]]) -> Option[Box[Cell]]`, `from_array(in xs: \
+Array[Int]) -> Option[Box[Cell]]`, `cell_length(in c: Cell) -> Int`, \
+`length(in list: Option[Box[Cell]]) -> Int`, and `array_pairs(in xs: \
+Array[Int]) -> Int`, the pair count over an array, as the oracle. `main` \
+counts the playlist 3 5 1 4 2 5 0 4 and returns 14."""
+notes = """
+A recursive struct needs an indirection, so the tail is \
+`Option[Box[Cell]]`. The input list is only read: matching `c.next` \
+through an `in` parameter lends the box, and `std::boxed::get(value)` \
+passed to an `in` parameter lends the cell without copying it. The sorted \
+list is rebuilt instead: `insert_counting` takes it by `take`, moves the \
+cell out with `std::boxed::into`, and destructures it with `let Cell { \
+key, next } = ...` so each branch moves `next` exactly once."""
+run_exit = 14
+tier = "executable"
+difficulty = 4
