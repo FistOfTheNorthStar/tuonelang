@@ -1,0 +1,28 @@
+task = """
+Write a self-auditing program around an insertion sort. \
+`lcg_next(take state: Int) -> Int` is `(state * 1103515245 + 12345) % 2147483648`. \
+`draw_samples(take seed: Int, take count: Int, take bound: Int) -> Array[Int]` \
+draws `count` values `(state / 65536) % bound` from the generator \
+started at `seed` (empty for `count <= 0` or `bound <= 0`). \
+`duplicate(in xs: Array[Int]) -> Array[Int]` copies, \
+`sort_samples(mut samples: Array[Int]) -> ()` is an ascending in-place \
+insertion sort, `value_counts(in xs: Array[Int], take bound: Int) -> Array[Int]` \
+counts each value in `0..bound`, and \
+`audit(in before: Array[Int], in after: Array[Int], take bound: Int) -> Int` \
+returns `PASSED` (a `const` 0), 1 for a length change, 2 for an \
+out-of-order pair, 3 for a count mismatch. \
+`checksum(in xs: Array[Int]) -> Int` sums `(k + 1) * xs[k]` modulo 251, \
+`below_ten(take x: Int) -> Bool` is a predicate for the specs, and \
+`run_audit(take seed: Int, take count: Int, take bound: Int) -> Int` \
+returns the sorted copy's checksum, or 251 plus the audit code. `main` \
+runs seed 2024 with 60 samples below 100 and exits 150."""
+notes = """
+The whole pipeline is pure, so a spec can run `main()` itself and the \
+interpreter, the native build and the release build must agree on 150. \
+The verdict is folded into the exit byte above the checksum's range, \
+251 and up, so a broken sort cannot exit with a plausible checksum. \
+`value_counts` sizes its table with `std::array::filled`, one allocation, \
+and indexes it directly with the sample value."""
+run_exit = 150
+tier = "executable"
+difficulty = 5

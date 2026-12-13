@@ -1,0 +1,21 @@
+task = """
+Count the element comparisons insertion sort makes and check the count \
+against its theoretical bounds. \
+`comparisons_made(mut xs: Array[Int]) -> Int` sorts ascending in place \
+and returns the number of element comparisons, counting the final \
+comparison of each pass that stops the shifting. \
+`comparison_floor(take n: Int) -> Int` is `n - 1` (0 when `n <= 1`) and \
+`comparison_ceiling(take n: Int) -> Int` is `n * (n - 1) / 2` (0 when \
+`n <= 1`); sorted input must hit the floor, reverse-sorted input the \
+ceiling, and an empty array costs 0. Add \
+`positions_of(in xs: Array[Int], take v: Int) -> Int`. `main` exits with \
+the count for twelve values in descending order, 66."""
+notes = """
+Counting every comparison needs the test inside the loop body, so the \
+loop is `while j >= 0` with `if xs[j] <= key { break; }` rather than the \
+usual `j >= 0 && xs[j] > key` condition, whose short-circuit hides the \
+comparison from any counter. `break` leaves only the innermost loop, and \
+`std::core::max` is called by its full path with no import."""
+run_exit = 66
+tier = "executable"
+difficulty = 3

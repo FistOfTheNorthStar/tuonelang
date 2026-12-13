@@ -1,0 +1,138 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Link {
+    value: Int,
+    next: Option[Box[Link]],
+}
+
+/// The ascending list `list` with `value` spliced in after every cell that
+/// is less than or equal to it. Cells ahead of the splice point are
+/// rebuilt; the tail behind it is reused as it is.
+fn splice(take list: Option[Box[Link]], take value: Int) -> Option[Box[Link]] {
+    match list {
+        None => Some { value: std::boxed::new(Link { value, next: None }) },
+        Some { value: boxed } => {
+            let Link { value: head, next } = std::boxed::into(boxed);
+            if value > head {
+                let rest = Some { value: std::boxed::new(Link { value: head, next }) };
+                Some { value: std::boxed::new(Link { value, next: rest }) }
+            } else {
+                let tail = splice(next, value);
+                Some { value: std::boxed::new(Link { value: head, next: tail }) }
+            }
+        },
+    }
+}
+
+/// Insertion sort into a linked list: starting from the empty list, each
+/// value of `values` in turn is spliced into its place, so the result is
+/// ascending and equal values keep their input order.
+///
+/// Running time: O(n^2) cell visits, since splice `k` walks up to `k`
+/// cells. Loop invariant: after `k` splices the list is ascending and
+/// holds exactly `values[0..k]`.
+fn sort_linked(in values: Array[Int]) -> Option[Box[Link]] {
+    var list = None;
+    for v in values {
+        list = splice(list, v);
+    }
+    list
+}
+
+/// Appends the values of `list`, front to back, to `out`.
+fn drain_into(in list: Option[Box[Link]], mut out: Array[Int]) -> () {
+    match list {
+        None => {},
+        Some { value } => {
+            let cell = std::boxed::get(value);
+            std::array::push(out, cell.value);
+            drain_into(cell.next, out);
+        },
+    }
+}
+
+/// The list's values as a growable array, front to back.
+fn to_array(in list: Option[Box[Link]]) -> Array[Int] {
+    var out: Array[Int] = [];
+    drain_into(list, out);
+    out
+}
+
+/// How many entries of `xs` equal `v`.
+fn amount_of(in xs: Array[Int], take v: Int) -> Int {
+    var n = 0;
+    for x in xs {
+        if x == v {
+            n = n + 1;
+        }
+    }
+    n
+}
+
+spec sort_linked {
+    when let out = to_array(sort_linked([7, 3, 9, 3, -5, 0]));
+    then std::collections::is_sorted(out);
+    then std::array::len(out) == 6;
+    then std::collections::sum(out) == 17;
+    then amount_of(out, 3) == 2;
+    then amount_of(out, 9) == 1;
+    then amount_of(out, -5) == 1;
+    then out[0] == -5;
+    then out[1] == 0;
+    then out[5] == 9;
+}
+
+spec "sort_linked boundaries" {
+    then std::array::len(to_array(sort_linked([]))) == 0;
+    then to_array(sort_linked([12]))[0] == 12;
+    when let up = to_array(sort_linked([1, 2, 3, 4]));
+    then up[0] == 1;
+    then up[3] == 4;
+    when let down = to_array(sort_linked([4, 3, 2, 1]));
+    then down[0] == 1;
+    then down[1] == 2;
+    then down[3] == 4;
+    when let flat = to_array(sort_linked([5, 5, 5]));
+    then amount_of(flat, 5) == 3;
+}
+
+spec splice {
+    when let one = splice(None, 4);
+    when let two = splice(one, 1);
+    when let three = splice(two, 6);
+    when let four = splice(three, 4);
+    when let out = to_array(four);
+    then std::array::len(out) == 4;
+    then out[0] == 1;
+    then out[1] == 4;
+    then out[2] == 4;
+    then out[3] == 6;
+}
+
+spec drain_into {
+    when var out: Array[Int] = [9];
+    when drain_into(Some { value: std::boxed::new(Link { value: 2, next: None }) }, out);
+    then std::array::len(out) == 2;
+    then out[1] == 2;
+}
+
+spec to_array {
+    then std::array::len(to_array(None)) == 0;
+}
+
+spec amount_of {
+    then amount_of([2, 2, 3], 2) == 2;
+    then amount_of([2, 2, 3], 4) == 0;
+}
+
+/// Sorts six values through the linked list and exits with the last value
+/// read back times ten plus the first: 9 * 10 + (-5) = 85.
+fn main() -> Int {
+    let out = to_array(sort_linked([7, 3, 9, 3, -5, 0]));
+    out[5] * 10 + out[0]
+}
+
+spec main {
+    then main() == 85;
+}

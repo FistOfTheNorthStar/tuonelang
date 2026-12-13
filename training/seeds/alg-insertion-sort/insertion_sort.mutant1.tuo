@@ -1,0 +1,119 @@
+module app;
+
+/// Sorts `xs` into ascending order in place with insertion sort: each
+/// element in turn is lifted out as the key, every larger element of the
+/// sorted prefix moves one slot right, and the key drops into the gap.
+///
+/// Running time: O(n^2) comparisons and moves in the worst case (reverse
+/// order), O(n) on input that is already sorted. Loop invariant: before
+/// step `i`, `xs[0..i]` holds the first `i` original elements in ascending
+/// order, and `xs[i..]` is untouched.
+fn insertion_sort(mut xs: Array[Int]) -> () {
+    var i = 1;
+    while i < std::array::len(xs) {
+        let key = xs[i];
+        var j = i - 1;
+        while j >= 1 && xs[j] > key {
+            xs[j + 1] = xs[j];
+            j = j - 1;
+        }
+        xs[j + 1] = key;
+        i = i + 1;
+    }
+}
+
+/// How many elements of `xs` equal `value`.
+fn occurrences(in xs: Array[Int], take value: Int) -> Int {
+    var seen = 0;
+    for x in xs {
+        if x == value {
+            seen = seen + 1;
+        }
+    }
+    seen
+}
+
+/// Whether every element of `xs` is no larger than the one after it.
+fn is_ascending(in xs: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec insertion_sort {
+    when var xs: Array[Int] = [5, 2, 9, 1, 5, 6];
+    when insertion_sort(xs);
+    then is_ascending(xs);
+    then std::array::len(xs) == 6;
+    then std::collections::sum(xs) == 28;
+    then occurrences(xs, 5) == 2;
+    then occurrences(xs, 9) == 1;
+    then occurrences(xs, 2) == 1;
+    then xs[0] == 1;
+    then xs[2] == 5;
+    then xs[5] == 9;
+    when var negatives: Array[Int] = [0, -3, 7, -3, 2];
+    when insertion_sort(negatives);
+    then negatives[0] == -3;
+    then negatives[1] == -3;
+    then negatives[4] == 7;
+    when let oracle = std::collections::sorted_ascending([4, -1, 8, 0, 4, 3]);
+    when var copy: Array[Int] = [4, -1, 8, 0, 4, 3];
+    when insertion_sort(copy);
+    then copy[0] == oracle[0];
+    then copy[3] == oracle[3];
+    then copy[5] == oracle[5];
+}
+
+spec "insertion_sort boundaries" {
+    when var empty: Array[Int] = [];
+    when insertion_sort(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [42];
+    when insertion_sort(one);
+    then std::array::len(one) == 1;
+    then one[0] == 42;
+    when var sorted: Array[Int] = [1, 2, 3, 4];
+    when insertion_sort(sorted);
+    then sorted[0] == 1;
+    then sorted[3] == 4;
+    when var reversed: Array[Int] = [4, 3, 2, 1];
+    when insertion_sort(reversed);
+    then reversed[0] == 1;
+    then reversed[1] == 2;
+    then reversed[3] == 4;
+    then std::collections::sum(reversed) == 10;
+    when var same: Array[Int] = [7, 7, 7];
+    when insertion_sort(same);
+    then occurrences(same, 7) == 3;
+    then is_ascending(same);
+}
+
+spec occurrences {
+    then occurrences([1, 2, 1, 1], 1) == 3;
+    then occurrences([1, 2, 1, 1], 5) == 0;
+    then occurrences([], 0) == 0;
+}
+
+spec is_ascending {
+    then is_ascending([1, 1, 2]);
+    then !is_ascending([2, 1]);
+    then is_ascending([]);
+}
+
+/// Sorts a fixed sample and exits with its smallest element times ten
+/// plus its largest: 1 * 10 + 9 = 19.
+fn main() -> Int {
+    var xs: Array[Int] = [5, 2, 9, 1, 5, 6];
+    insertion_sort(xs);
+    xs[0] * 10 + xs[5]
+}
+
+spec main {
+    then main() == 19;
+}

@@ -1,0 +1,18 @@
+task = """
+Write the textbook in-place insertion sort as \
+`insertion_sort(mut xs: Array[Int]) -> ()`, sorting ascending. Lift each \
+element out as the key, shift every larger element of the sorted prefix \
+one slot right, and write the key into the gap; do not use a swap helper. \
+An empty or one-element array is left as it is. Add \
+`occurrences(in xs: Array[Int], take value: Int) -> Int` and \
+`is_ascending(in xs: Array[Int]) -> Bool` for the specs to check the \
+result is an ordered permutation. `main` sorts `[5, 2, 9, 1, 5, 6]` and \
+exits with the smallest element times ten plus the largest, 19."""
+notes = """
+The shift cursor `j` is a plain `Int` that starts at `i - 1` and may end \
+at -1; `xs[j]` takes an `Int` index directly, and `j >= 0 && xs[j] > key` \
+short-circuits before the read, so the -1 is never used as an index. A \
+`Usize` cursor would trap on the decrement below zero instead."""
+run_exit = 19
+tier = "executable"
+difficulty = 2

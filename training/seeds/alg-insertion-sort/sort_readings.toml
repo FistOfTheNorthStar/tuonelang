@@ -1,0 +1,19 @@
+task = """
+Order a day's temperature readings from coldest to warmest. Write \
+`sort_readings(mut readings: Array[Float]) -> ()`, an in-place insertion \
+sort over `Float` values; an empty list stays empty. Helpers: \
+`float_total(in readings: Array[Float]) -> Float`, \
+`matching(in readings: Array[Float], take value: Float) -> Int` (exact \
+matches) and `warming(in readings: Array[Float]) -> Bool` (each reading no \
+warmer than the next). `main` sorts \
+`[12.5, -3.25, 7.0, 12.5, 0.0, 21.75]` and exits with the warmest minus \
+the coldest converted with `as Int`, 25."""
+notes = """
+`Array[Float]` supports the same indexed writes as `Array[Int]`, because \
+`Float` is `Copy`. Float literals need the decimal point (`0.0`, not \
+`0`): there is no implicit conversion between `Int` and `Float`, so the \
+result is converted explicitly with `as Int`, which truncates toward \
+zero. The spec values are exact binary fractions so `==` is safe."""
+run_exit = 25
+tier = "executable"
+difficulty = 2

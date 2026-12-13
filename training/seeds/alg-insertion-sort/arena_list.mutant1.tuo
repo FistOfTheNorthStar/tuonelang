@@ -1,0 +1,182 @@
+module app;
+
+/// A singly linked list stored in an index arena: node `k` holds
+/// `values[k]` and points at node `links[k]`, with -1 ending the list.
+/// `first` is the head node, or -1 for an empty list.
+struct Arena {
+    values: Array[Int],
+    links: Array[Int],
+    first: Int,
+}
+
+/// The arena list whose nodes are `xs` in order: node `k` holds `xs[k]`
+/// and links to node `k + 1`.
+fn arena_of(in xs: Array[Int]) -> Arena {
+    let n = std::array::len(xs);
+    var links = std::array::filled(n, -1);
+    var k = 0;
+    while k + 1 < n {
+        links[k] = k + 1;
+        k = k + 1;
+    }
+    var values: Array[Int] = [];
+    for x in xs {
+        std::array::push(values, x);
+    }
+    var first = -1;
+    if n > 0 {
+        first = 0;
+    }
+    Arena { values, links, first }
+}
+
+/// Insertion sort by relinking: nodes are unhooked from the input chain
+/// one at a time and hooked into a second, ascending chain after its last
+/// node whose value is not greater. No value moves; only `links` and
+/// `first` change, and equal values keep their node order.
+///
+/// Running time: O(n^2) link hops in the worst case (input already
+/// ascending, since each node is walked to the end of the sorted chain).
+/// Loop invariant: the chain from `sorted` is ascending and holds exactly
+/// the nodes already unhooked, and `rest` heads the nodes still to place.
+fn relink_sorted(mut arena: Arena) -> () {
+    var sorted = -1;
+    var rest = arena.first;
+    while rest != -1 {
+        let node = rest;
+        rest = arena.links[node];
+        let v = arena.values[node];
+        if sorted == -1 || arena.values[sorted] > v {
+            arena.links[node] = sorted;
+            sorted = node;
+        } else {
+            var after = sorted;
+            while arena.links[after] != -1 && arena.values[arena.links[after]] < v {
+                after = arena.links[after];
+            }
+            arena.links[node] = arena.links[after];
+            arena.links[after] = node;
+        }
+    }
+    arena.first = sorted;
+}
+
+/// The node numbers of the list in link order.
+fn walk_nodes(in arena: Arena) -> Array[Int] {
+    var out: Array[Int] = [];
+    var at = arena.first;
+    while at != -1 {
+        std::array::push(out, at);
+        at = arena.links[at];
+    }
+    out
+}
+
+/// The values of the list in link order.
+fn walk_values(in arena: Arena) -> Array[Int] {
+    var out: Array[Int] = [];
+    for node in walk_nodes(arena) {
+        std::array::push(out, arena.values[node]);
+    }
+    out
+}
+
+/// The number of entries of `xs` equal to `v`.
+fn tally_of(in xs: Array[Int], take v: Int) -> Int {
+    var t = 0;
+    for x in xs {
+        if x == v {
+            t = t + 1;
+        }
+    }
+    t
+}
+
+spec relink_sorted {
+    when var arena = arena_of([6, 2, 8, 2, -1, 6]);
+    when relink_sorted(arena);
+    when let vals = walk_values(arena);
+    then std::collections::is_sorted(vals);
+    then std::array::len(vals) == 6;
+    then std::collections::sum(vals) == 23;
+    then tally_of(vals, 6) == 2;
+    then tally_of(vals, 2) == 2;
+    then tally_of(vals, 8) == 1;
+    then vals[0] == -1;
+    then vals[5] == 8;
+    then arena.values[0] == 6;
+    then arena.values[4] == -1;
+}
+
+spec "relink_sorted keeps equal nodes in order" {
+    when var arena = arena_of([6, 2, 8, 2, -1, 6]);
+    when relink_sorted(arena);
+    when let nodes = walk_nodes(arena);
+    then nodes[0] == 4;
+    then nodes[1] == 1;
+    then nodes[2] == 3;
+    then nodes[3] == 0;
+    then nodes[4] == 5;
+    then nodes[5] == 2;
+}
+
+spec "relink_sorted boundaries" {
+    when var empty = arena_of([]);
+    when relink_sorted(empty);
+    then empty.first == -1;
+    then std::array::len(walk_values(empty)) == 0;
+    when var one = arena_of([5]);
+    when relink_sorted(one);
+    then walk_values(one)[0] == 5;
+    when var up = arena_of([1, 2, 3]);
+    when relink_sorted(up);
+    then walk_nodes(up)[0] == 0;
+    then walk_nodes(up)[2] == 2;
+    when var down = arena_of([3, 2, 1]);
+    when relink_sorted(down);
+    then walk_values(down)[0] == 1;
+    then walk_values(down)[2] == 3;
+    when var same = arena_of([4, 4, 4]);
+    when relink_sorted(same);
+    then walk_nodes(same)[0] == 0;
+    then walk_nodes(same)[1] == 1;
+    then walk_nodes(same)[2] == 2;
+}
+
+spec arena_of {
+    when let a = arena_of([9, 8]);
+    then a.first == 0;
+    then a.links[0] == 1;
+    then a.links[1] == -1;
+    then arena_of([]).first == -1;
+}
+
+spec walk_nodes {
+    when let a = Arena { values: [1, 2, 3], links: [-1, 0, 1], first: 2 };
+    then walk_nodes(a)[0] == 2;
+    then walk_nodes(a)[2] == 0;
+}
+
+spec walk_values {
+    when let a = Arena { values: [1, 2, 3], links: [-1, 0, 1], first: 2 };
+    then walk_values(a)[0] == 3;
+    then std::array::len(walk_values(a)) == 3;
+}
+
+spec tally_of {
+    then tally_of([1, 1, 0], 1) == 2;
+    then tally_of([], 1) == 0;
+}
+
+/// Relinks six values and exits with the head node's number times ten
+/// plus the tail node's: 4 * 10 + 2 = 42.
+fn main() -> Int {
+    var arena = arena_of([6, 2, 8, 2, -1, 6]);
+    relink_sorted(arena);
+    let nodes = walk_nodes(arena);
+    nodes[0] * 10 + nodes[5]
+}
+
+spec main {
+    then main() == 42;
+}

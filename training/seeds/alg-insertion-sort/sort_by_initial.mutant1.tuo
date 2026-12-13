@@ -1,0 +1,110 @@
+module app;
+
+/// The first byte of `s`, or -1 for the empty string so it sorts first.
+fn initial(in s: Str) -> Int {
+    if std::str::len(s) == 0 {
+        -1
+    } else {
+        std::str::byte_at(s, 0)
+    }
+}
+
+/// Groups `names` by their first byte in place: a stable insertion sort
+/// whose key is `initial`, so names that share an initial stay in the
+/// order they were given. `Str` is `Copy`, so slots are written directly.
+///
+/// Running time: O(n^2) key comparisons in the worst case, O(n) when the
+/// initials already ascend. Loop invariant: at the top of step `i`, the
+/// initials of `names[0..i]` ascend and same-initial names keep their
+/// input order.
+fn sort_by_initial(mut names: Array[Str]) -> () {
+    var i = 1;
+    while i < std::array::len(names) {
+        let name = names[i];
+        let key = initial(name);
+        var j = i - 1;
+        while j >= 0 && initial(names[j]) > key {
+            names[j + 1] = names[j];
+            j = j - 1;
+        }
+        names[j + 1] = names[i];
+        i = i + 1;
+    }
+}
+
+/// How many entries of `names` are exactly `name`.
+fn name_count(in names: Array[Str], in name: Str) -> Int {
+    var c = 0;
+    for n in names {
+        if n == name {
+            c = c + 1;
+        }
+    }
+    c
+}
+
+/// Whether the initials of `names` never decrease.
+fn initials_ascend(in names: Array[Str]) -> Bool {
+    var k = 1;
+    while k < std::array::len(names) {
+        if initial(names[k - 1]) > initial(names[k]) {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec sort_by_initial {
+    when var names: Array[Str] = ["oslo", "bern", "oulu", "athens", "bonn", "oslo"];
+    when sort_by_initial(names);
+    then initials_ascend(names);
+    then std::array::len(names) == 6;
+    then name_count(names, "oslo") == 2;
+    then name_count(names, "athens") == 1;
+    then name_count(names, "bonn") == 1;
+    then names[0] == "athens";
+    then names[1] == "bern";
+    then names[2] == "bonn";
+    then names[3] == "oslo";
+    then names[4] == "oulu";
+    then names[5] == "oslo";
+}
+
+spec "sort_by_initial boundaries" {
+    when var none: Array[Str] = [];
+    when sort_by_initial(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Str] = ["x"];
+    when sort_by_initial(one);
+    then one[0] == "x";
+    when var ready: Array[Str] = ["a", "b", "c"];
+    when sort_by_initial(ready);
+    then ready[0] == "a";
+    then ready[2] == "c";
+    when var back: Array[Str] = ["cat", "bat", "", "ant"];
+    when sort_by_initial(back);
+    then back[0] == "";
+    then back[1] == "ant";
+    then back[3] == "cat";
+    when var shared: Array[Str] = ["pq", "pa", "pz"];
+    when sort_by_initial(shared);
+    then shared[0] == "pq";
+    then shared[1] == "pa";
+    then shared[2] == "pz";
+}
+
+spec initial {
+    then initial("abc") == 97;
+    then initial("") == -1;
+}
+
+spec name_count {
+    then name_count(["a", "b", "a"], "a") == 2;
+    then name_count(["a"], "z") == 0;
+}
+
+spec initials_ascend {
+    then initials_ascend(["ab", "aa", "b"]);
+    then !initials_ascend(["b", "a"]);
+}

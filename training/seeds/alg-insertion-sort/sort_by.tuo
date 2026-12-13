@@ -1,0 +1,153 @@
+module app;
+
+/// Whether `a` belongs strictly before `b` in ascending order.
+fn ascending(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// Whether `a` belongs strictly before `b` in descending order.
+fn descending(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Whether `a`'s last decimal digit is smaller than `b`'s (both taken as
+/// non-negative); numbers with the same last digit tie.
+fn by_last_digit(take a: Int, take b: Int) -> Bool {
+    a % 10 < b % 10
+}
+
+/// Sorts `xs` in place by insertion sort into the order `before` defines,
+/// where `before(a, b)` means `a` must come strictly before `b`. An element
+/// only passes neighbours it is strictly before, so ties keep their input
+/// order and the sort is stable.
+///
+/// Running time: O(n^2) calls of `before` in the worst case, n - 1 on input
+/// already in order. Loop invariant: at the start of step `i`,
+/// `xs[0..i]` is in `before` order and ties within it are in input order.
+fn sort_by(mut xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> () {
+    var i = 1;
+    while i < std::array::len(xs) {
+        let item = xs[i];
+        var j = i - 1;
+        while j >= 0 && before(item, xs[j]) {
+            xs[j + 1] = xs[j];
+            j = j - 1;
+        }
+        xs[j + 1] = item;
+        i = i + 1;
+    }
+}
+
+/// Whether no adjacent pair of `xs` is reversed under `before`.
+fn in_order(in xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if before(xs[i], xs[i - 1]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// How many elements of `xs` equal `v`.
+fn copies(in xs: Array[Int], take v: Int) -> Int {
+    var c = 0;
+    for x in xs {
+        if x == v {
+            c = c + 1;
+        }
+    }
+    c
+}
+
+spec sort_by {
+    when var up: Array[Int] = [12, 7, 30, 7, 1];
+    when sort_by(up, ascending);
+    then in_order(up, ascending);
+    then up[0] == 1;
+    then up[1] == 7;
+    then up[4] == 30;
+    then std::array::len(up) == 5;
+    then std::collections::sum(up) == 57;
+    then copies(up, 7) == 2;
+    then copies(up, 12) == 1;
+    when var down: Array[Int] = [12, 7, 30, 7, 1];
+    when sort_by(down, descending);
+    then in_order(down, descending);
+    then down[0] == 30;
+    then down[4] == 1;
+    then copies(down, 7) == 2;
+}
+
+spec "sort_by is stable under ties" {
+    when var digits: Array[Int] = [21, 13, 31, 3, 11, 40];
+    when sort_by(digits, by_last_digit);
+    then digits[0] == 40;
+    then digits[1] == 21;
+    then digits[2] == 31;
+    then digits[3] == 11;
+    then digits[4] == 13;
+    then digits[5] == 3;
+    then std::collections::sum(digits) == 119;
+}
+
+spec "sort_by boundaries" {
+    when var none: Array[Int] = [];
+    when sort_by(none, ascending);
+    then std::array::len(none) == 0;
+    when var single: Array[Int] = [8];
+    when sort_by(single, descending);
+    then single[0] == 8;
+    when var sorted: Array[Int] = [1, 2, 3];
+    when sort_by(sorted, ascending);
+    then sorted[0] == 1;
+    then sorted[2] == 3;
+    when var reverse: Array[Int] = [3, 2, 1];
+    when sort_by(reverse, ascending);
+    then reverse[0] == 1;
+    then reverse[2] == 3;
+    when var equal: Array[Int] = [5, 5, 5];
+    when sort_by(equal, descending);
+    then copies(equal, 5) == 3;
+}
+
+spec ascending {
+    then ascending(1, 2);
+    then !ascending(2, 2);
+}
+
+spec descending {
+    then descending(3, 2);
+    then !descending(2, 2);
+}
+
+spec by_last_digit {
+    then by_last_digit(19, 3) == false;
+    then by_last_digit(40, 1);
+    then !by_last_digit(11, 21);
+}
+
+spec in_order {
+    then in_order([1, 2, 2], ascending);
+    then !in_order([1, 2, 2], descending);
+}
+
+spec copies {
+    then copies([1, 2, 1], 1) == 2;
+    then copies([], 1) == 0;
+}
+
+/// Sorts the same five values both ways and exits with the first element
+/// of each: descending 30 plus ascending 1, so 31.
+fn main() -> Int {
+    var up: Array[Int] = [12, 7, 30, 7, 1];
+    var down: Array[Int] = [12, 7, 30, 7, 1];
+    sort_by(up, ascending);
+    sort_by(down, descending);
+    down[0] + up[0]
+}
+
+spec main {
+    then main() == 31;
+}

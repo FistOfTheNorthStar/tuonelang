@@ -1,0 +1,21 @@
+task = """
+Make insertion sort take its ordering as a parameter. \
+`sort_by(mut xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> ()` \
+sorts in place so that `before(a, b)` true means `a` ends up ahead of \
+`b`, and elements that tie keep their original relative order (stable). \
+An empty array is left alone. Supply three orderings with the signature \
+`(take a: Int, take b: Int) -> Bool`: `ascending`, `descending` and \
+`by_last_digit` (compares `a % 10` with `b % 10`). Also write \
+`in_order(in xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Bool` \
+and `copies(in xs: Array[Int], take v: Int) -> Int`. `main` exits with \
+the largest plus the smallest of `[12, 7, 30, 7, 1]`, found by sorting a \
+copy each way: 31."""
+notes = """
+A top-level `fn` name such as `ascending` is a first-class value of type \
+`fn(take Int, take Int) -> Bool` and is passed with no wrapper; the sort \
+calls it like any function. Stability falls out of asking \
+`before(item, xs[j])` rather than its negation: an item never passes an \
+equal neighbour."""
+run_exit = 31
+tier = "executable"
+difficulty = 3

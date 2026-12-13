@@ -1,0 +1,120 @@
+module app;
+
+/// Sorts temperature `readings` from coldest to warmest in place with
+/// insertion sort. Equal readings keep their order, which is invisible for
+/// plain floats but costs nothing.
+///
+/// Running time: O(n^2) comparisons and moves for readings that arrive
+/// warmest first, O(n) for readings already in order. Loop invariant: at
+/// the top of the outer loop, `readings[0..done]` is in non-decreasing
+/// order and holds exactly the first `done` readings received.
+fn sort_readings(mut readings: Array[Float]) -> () {
+    var done = 1;
+    let count = std::array::len(readings);
+    while done < count {
+        let reading = readings[done];
+        var probe = done - 1;
+        while probe >= 0 && readings[probe] > reading {
+            readings[probe + 1] = readings[probe];
+            probe = probe - 1;
+        }
+        readings[probe + 1] = reading;
+        done = done + 1;
+    }
+}
+
+/// The sum of all readings.
+fn float_total(in readings: Array[Float]) -> Float {
+    var sum = 0.0;
+    for r in readings {
+        sum = sum + r;
+    }
+    sum
+}
+
+/// How many readings equal `value` exactly.
+fn matching(in readings: Array[Float], take value: Float) -> Int {
+    var n = 0;
+    for r in readings {
+        if r == value {
+            n = n + 1;
+        }
+    }
+    n
+}
+
+/// Whether each reading is no warmer than the next one.
+fn warming(in readings: Array[Float]) -> Bool {
+    var k = 1;
+    while k < std::array::len(readings) {
+        if readings[k] < readings[k - 1] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec sort_readings {
+    when var day: Array[Float] = [12.5, -3.25, 7.0, 12.5, 0.0, 21.75];
+    when sort_readings(day);
+    then warming(day);
+    then std::array::len(day) == 6;
+    then float_total(day) == 50.5;
+    then matching(day, 12.5) == 2;
+    then matching(day, -3.25) == 1;
+    then matching(day, 21.75) == 1;
+    then day[0] == -3.25;
+    then day[1] == 0.0;
+    then day[5] == 21.75;
+}
+
+spec "sort_readings boundaries" {
+    when var none: Array[Float] = [];
+    when sort_readings(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Float] = [1.5];
+    when sort_readings(one);
+    then one[0] == 1.5;
+    when var rising: Array[Float] = [0.5, 1.5, 2.5];
+    when sort_readings(rising);
+    then rising[0] == 0.5;
+    then rising[2] == 2.5;
+    when var falling: Array[Float] = [3.0, 2.0, 1.0, -1.0];
+    when sort_readings(falling);
+    then falling[0] == -1.0;
+    then falling[1] == 1.0;
+    then falling[3] == 3.0;
+    then float_total(falling) == 5.0;
+    when var steady: Array[Float] = [4.25, 4.25, 4.25];
+    when sort_readings(steady);
+    then matching(steady, 4.25) == 3;
+}
+
+spec float_total {
+    then float_total([0.5, 0.25]) == 0.75;
+    then float_total([]) == 0.0;
+}
+
+spec matching {
+    then matching([1.0, 2.0, 1.0], 1.0) == 2;
+    then matching([1.0], 3.0) == 0;
+}
+
+spec warming {
+    then warming([-1.0, 0.0, 0.0]);
+    then !warming([0.5, 0.25]);
+}
+
+/// Sorts a day's readings and exits with the spread between the warmest
+/// and coldest, truncated to an `Int`: 21.75 - (-3.25) = 25.
+fn main() -> Int {
+    var day: Array[Float] = [12.5, -3.25, 7.0, 12.5, 0.0, 21.75];
+    sort_readings(day);
+    let last = std::array::len(day) - 1;
+    (day[last] - day[0]) as Int
+}
+
+spec main {
+    then main() == 25;
+}

@@ -1,0 +1,19 @@
+task = """
+Instrument insertion sort to measure how much work it does. \
+`count_shifts(mut xs: Array[Int]) -> Int` sorts the array ascending in \
+place and returns the number of times an element was moved one slot to \
+the right. Check it against \
+`inversions(in xs: Array[Int]) -> Int`, a direct O(n^2) count of the \
+index pairs `a < b` with `xs[a] > xs[b]`: the two must agree on every \
+input, both being 0 for an empty, single, sorted or all-equal array. \
+Add `instances(in xs: Array[Int], take v: Int) -> Int`. `main` exits with \
+the shift count for `[5, 4, 3, 2, 1, 0, 6, 7]`, 15."""
+notes = """
+Each `then` sees only the `when` steps written before it, run afresh, so \
+`then count_shifts(xs) == 10;` would sort a copy of the setup and leave \
+the `xs` that the next `then` reads unsorted. The specs therefore call \
+the mutating function once in a `when let moves = count_shifts(xs);` \
+step, and assert on both `moves` and `xs` afterwards."""
+run_exit = 15
+tier = "executable"
+difficulty = 3

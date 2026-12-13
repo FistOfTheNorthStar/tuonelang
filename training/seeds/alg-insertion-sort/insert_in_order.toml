@@ -1,0 +1,17 @@
+task = """
+Keep a growable list sorted as values arrive, which is the single step \
+insertion sort repeats. \
+`insert_in_order(mut sorted: Array[Int], take value: Int) -> ()` adds \
+`value` to an ascending `Array[Int]` and leaves it ascending, placing it \
+after any equal values; inserting into an empty array gives a one-element \
+array. Then `build_sorted(in values: Array[Int]) -> Array[Int]` returns a \
+fresh ascending array with every input value, by starting empty and \
+calling `insert_in_order` once per value (empty input gives an empty \
+array). Write `hits(in xs: Array[Int], take v: Int) -> Int` for the specs."""
+notes = """
+`std::array::push` grows the array by one slot first, so the shift loop \
+always has room to move into and never indexes past the end. The empty \
+growable array needs its type written, `var out: Array[Int] = [];`, \
+because `[]` alone gives the checker nothing to infer the element from."""
+tier = "executable"
+difficulty = 2

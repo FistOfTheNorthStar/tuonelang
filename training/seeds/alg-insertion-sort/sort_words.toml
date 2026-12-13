@@ -1,0 +1,22 @@
+task = """
+Sort owned strings with insertion sort and a comparison written by hand. \
+`byte_less(in a: Str, in b: Str) -> Bool` compares byte by byte: the \
+first differing byte decides, and if one string is a prefix of the other \
+the shorter one is less; equal strings are not less. \
+`sort_words(mut words: Array[String]) -> ()` sorts in place by \
+`byte_less`; an empty array is unchanged. Also write \
+`word_count(in words: Array[String], in w: Str) -> Int`, \
+`byte_total(in words: Array[String]) -> Int` and \
+`word_at(in words: Array[String], take k: Int) -> String`. `main` sorts \
+`pear`, `apple`, `Zebra`, `app` and exits with the first byte of the \
+first word, 90 (`Z`)."""
+notes = """
+A `String` owns heap memory, so `words[j + 1] = words[j]` is refused: \
+only `Copy` elements come out of an index expression (O0007) or go into \
+one. The shift uses \
+`std::array::set(words, j + 1, std::array::get(words, j))`, where `get` \
+returns a deep copy and `set` drops the overwritten element. Comparisons \
+go through `std::string::as_str`, a free view with no copy."""
+run_exit = 90
+tier = "executable"
+difficulty = 3

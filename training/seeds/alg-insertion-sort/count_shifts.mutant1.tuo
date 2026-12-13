@@ -1,0 +1,120 @@
+module app;
+
+/// Sorts `xs` ascending in place with insertion sort and returns how many
+/// single-slot element shifts it made. Each shift moves one larger element
+/// past the key, undoing exactly one inverted pair, so the count equals
+/// the number of inversions in the input.
+///
+/// Running time: O(n + d) where d is the returned count, at most
+/// n(n - 1) / 2. Loop invariant: at the top of step `i`, `xs[0..i]` is
+/// sorted and `moved` equals the inversions among the first `i` inputs.
+fn count_shifts(mut xs: Array[Int]) -> Int {
+    var moved = 0;
+    var i = 1;
+    while i < std::array::len(xs) {
+        let key = xs[i];
+        var j = i - 1;
+        while j >= 0 && xs[j] >= key {
+            xs[j + 1] = xs[j];
+            moved = moved + 1;
+            j = j - 1;
+        }
+        xs[j + 1] = key;
+        i = i + 1;
+    }
+    moved
+}
+
+/// The number of pairs `a < b` of positions with `xs[a] > xs[b]`, counted
+/// directly by checking every pair.
+fn inversions(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    var pairs = 0;
+    var a = 0;
+    while a < n {
+        var b = a + 1;
+        while b < n {
+            if xs[a] > xs[b] {
+                pairs = pairs + 1;
+            }
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    pairs
+}
+
+/// How many elements of `xs` equal `v`.
+fn instances(in xs: Array[Int], take v: Int) -> Int {
+    var k = 0;
+    for x in xs {
+        if x == v {
+            k = k + 1;
+        }
+    }
+    k
+}
+
+spec count_shifts {
+    when let input: Array[Int] = [3, 8, 1, 8, 2, 5];
+    when var xs: Array[Int] = [3, 8, 1, 8, 2, 5];
+    when let moved = count_shifts(xs);
+    then moved == inversions(input);
+    then moved == 7;
+    then std::collections::is_sorted(xs);
+    then std::array::len(xs) == 6;
+    then std::collections::sum(xs) == 27;
+    then instances(xs, 8) == 2;
+    then instances(xs, 1) == 1;
+    then xs[0] == 1;
+    then xs[5] == 8;
+}
+
+spec "count_shifts boundaries" {
+    when var empty: Array[Int] = [];
+    when let empty_moves = count_shifts(empty);
+    then empty_moves == 0;
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [6];
+    when let one_moves = count_shifts(one);
+    then one_moves == 0;
+    then one[0] == 6;
+    when var sorted: Array[Int] = [1, 2, 3, 4, 5];
+    when let sorted_moves = count_shifts(sorted);
+    then sorted_moves == 0;
+    then sorted[4] == 5;
+    when var reversed: Array[Int] = [5, 4, 3, 2, 1];
+    when let reversed_moves = count_shifts(reversed);
+    then reversed_moves == 10;
+    then reversed[0] == 1;
+    then reversed[4] == 5;
+    then std::collections::sum(reversed) == 15;
+    when var equal: Array[Int] = [2, 2, 2, 2];
+    when let equal_moves = count_shifts(equal);
+    then equal_moves == 0;
+    then instances(equal, 2) == 4;
+}
+
+spec inversions {
+    then inversions([2, 1]) == 1;
+    then inversions([1, 2, 3]) == 0;
+    then inversions([3, 2, 1]) == 3;
+    then inversions([4, 4]) == 0;
+    then inversions([]) == 0;
+}
+
+spec instances {
+    then instances([9, 9, 0], 9) == 2;
+    then instances([9, 9, 0], 1) == 0;
+}
+
+/// Exits with the number of shifts that sort `[5, 4, 3, 2, 1, 0, 6, 7]`:
+/// the reversed run of six contributes 6 * 5 / 2 = 15.
+fn main() -> Int {
+    var xs: Array[Int] = [5, 4, 3, 2, 1, 0, 6, 7];
+    count_shifts(xs)
+}
+
+spec main {
+    then main() == 15;
+}

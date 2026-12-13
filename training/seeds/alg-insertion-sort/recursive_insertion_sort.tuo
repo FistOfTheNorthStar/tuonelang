@@ -1,0 +1,108 @@
+module app;
+
+/// Drops `key` into the hole at `hole`, moving each larger value of the
+/// ascending run `xs[0..hole]` one slot right on the way down. Recursion
+/// stands in for the inner loop; each call moves the hole one place left.
+fn place(mut xs: Array[Int], take key: Int, take hole: Int) -> () {
+    if hole > 0 && xs[hole - 1] > key {
+        xs[hole] = xs[hole - 1];
+        place(xs, key, hole - 1);
+    } else {
+        xs[hole] = key;
+    }
+}
+
+/// Sorts the first `n` elements of `xs` ascending, recursively: sort the
+/// first `n - 1`, then insert the `n`th into them. Elements at `n` and
+/// beyond are not touched; `n <= 1` is already sorted.
+fn sort_first(mut xs: Array[Int], take n: Int) -> () {
+    if n <= 1 {
+        return;
+    }
+    sort_first(xs, n - 1);
+    place(xs, xs[n - 1], n - 1);
+}
+
+/// Sorts all of `xs` ascending in place with recursive insertion sort.
+///
+/// Running time: O(n^2) element moves and O(n) recursion depth for each
+/// of the two recursions, so the stack grows with the input. Invariant:
+/// when `sort_first(xs, n - 1)` returns, `xs[0..n - 1]` is ascending, and
+/// `place` keeps `xs[0..n]` ascending once it fills the hole.
+fn recursive_insertion_sort(mut xs: Array[Int]) -> () {
+    sort_first(xs, std::array::len(xs));
+}
+
+/// How often `v` occurs in `xs`.
+fn count_in(in xs: Array[Int], take v: Int) -> Int {
+    var c = 0;
+    for x in xs {
+        if x == v {
+            c = c + 1;
+        }
+    }
+    c
+}
+
+spec recursive_insertion_sort {
+    when var xs: Array[Int] = [6, -1, 6, 3, 0, 12, 3];
+    when recursive_insertion_sort(xs);
+    then std::collections::is_sorted(xs);
+    then std::array::len(xs) == 7;
+    then std::collections::sum(xs) == 29;
+    then count_in(xs, 6) == 2;
+    then count_in(xs, 3) == 2;
+    then count_in(xs, 12) == 1;
+    then xs[0] == -1;
+    then xs[1] == 0;
+    then xs[6] == 12;
+}
+
+spec "recursive_insertion_sort boundaries" {
+    when var empty: Array[Int] = [];
+    when recursive_insertion_sort(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [11];
+    when recursive_insertion_sort(one);
+    then one[0] == 11;
+    when var sorted: Array[Int] = [2, 4, 6];
+    when recursive_insertion_sort(sorted);
+    then sorted[0] == 2;
+    then sorted[2] == 6;
+    when var reversed: Array[Int] = [9, 7, 5, 3, 1];
+    when recursive_insertion_sort(reversed);
+    then reversed[0] == 1;
+    then reversed[2] == 5;
+    then reversed[4] == 9;
+    when var equal: Array[Int] = [0, 0, 0];
+    when recursive_insertion_sort(equal);
+    then count_in(equal, 0) == 3;
+}
+
+spec sort_first {
+    when var xs: Array[Int] = [5, 4, 3, 2, 1];
+    when sort_first(xs, 3);
+    then xs[0] == 3;
+    then xs[1] == 4;
+    then xs[2] == 5;
+    then xs[3] == 2;
+    then xs[4] == 1;
+}
+
+spec place {
+    when var xs: Array[Int] = [1, 4, 7, 0];
+    when place(xs, 5, 3);
+    then xs[0] == 1;
+    then xs[1] == 4;
+    then xs[2] == 5;
+    then xs[3] == 7;
+    when var front: Array[Int] = [2, 3, 0];
+    when place(front, 1, 2);
+    then front[0] == 1;
+    then front[2] == 3;
+}
+
+spec count_in {
+    then count_in([1, 1, 2], 1) == 2;
+    then count_in([], 1) == 0;
+}

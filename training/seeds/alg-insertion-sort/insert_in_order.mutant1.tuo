@@ -1,0 +1,94 @@
+module app;
+
+/// Inserts `value` into the ascending growable array `sorted`, keeping it
+/// ascending: the array grows by one slot at the end, larger values move
+/// right into it, and `value` lands after any equal values already there.
+///
+/// Running time: O(k) moves, where k is the number of elements greater
+/// than `value`, plus an amortized O(1) push. Loop invariant: every slot
+/// right of `gap` holds a value greater than `value`, and `sorted` without
+/// slot `gap` is the original array in order.
+fn insert_in_order(mut sorted: Array[Int], take value: Int) -> () {
+    std::array::push(sorted, value);
+    var gap = std::array::len(sorted) - 1;
+    while gap > 0 && sorted[gap - 1] > value {
+        sorted[gap] = sorted[gap - 1];
+        gap = gap - 1;
+    }
+}
+
+/// A new ascending array holding every value of `values`, built by
+/// inserting them one at a time into an initially empty array; this is
+/// insertion sort with the output kept apart from the input.
+fn build_sorted(in values: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for v in values {
+        insert_in_order(out, v);
+    }
+    out
+}
+
+/// How many times `v` occurs in `xs`.
+fn hits(in xs: Array[Int], take v: Int) -> Int {
+    var h = 0;
+    for x in xs {
+        if x == v {
+            h = h + 1;
+        }
+    }
+    h
+}
+
+spec insert_in_order {
+    when var xs: Array[Int] = [2, 4, 4, 9];
+    when insert_in_order(xs, 5);
+    then std::array::len(xs) == 5;
+    then std::collections::is_sorted(xs);
+    then std::collections::sum(xs) == 24;
+    then xs[3] == 5;
+    then xs[4] == 9;
+    when insert_in_order(xs, 4);
+    then hits(xs, 4) == 3;
+    then xs[3] == 4;
+    then xs[4] == 5;
+}
+
+spec "insert_in_order boundaries" {
+    when var empty: Array[Int] = [];
+    when insert_in_order(empty, 7);
+    then std::array::len(empty) == 1;
+    then empty[0] == 7;
+    when var low: Array[Int] = [3, 6];
+    when insert_in_order(low, -1);
+    then low[0] == -1;
+    then low[2] == 6;
+    when var high: Array[Int] = [3, 6];
+    when insert_in_order(high, 10);
+    then high[0] == 3;
+    then high[2] == 10;
+    when var same: Array[Int] = [1, 1];
+    when insert_in_order(same, 1);
+    then hits(same, 1) == 3;
+}
+
+spec build_sorted {
+    when let input: Array[Int] = [8, -2, 5, 8, 0, 3];
+    when let out = build_sorted(input);
+    then std::collections::is_sorted(out);
+    then std::array::len(out) == 6;
+    then std::collections::sum(out) == 22;
+    then hits(out, 8) == 2;
+    then hits(out, -2) == 1;
+    then out[0] == -2;
+    then out[5] == 8;
+    then std::array::len(build_sorted([])) == 0;
+    then build_sorted([4])[0] == 4;
+    then build_sorted([1, 2, 3])[2] == 3;
+    then build_sorted([3, 2, 1])[0] == 1;
+    then hits(build_sorted([6, 6, 6]), 6) == 3;
+}
+
+spec hits {
+    then hits([1, 3, 1], 1) == 2;
+    then hits([], 1) == 0;
+}

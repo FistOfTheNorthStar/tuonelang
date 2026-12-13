@@ -1,0 +1,22 @@
+task = """
+Implement binary insertion sort. \
+`insertion_slot(in xs: Array[Int], take end: Int, take key: Int) -> Int` \
+binary-searches the ascending prefix `xs[0..end]` and returns the first \
+index holding a value greater than `key` (or `end` if there is none), so \
+equal values are passed over and the sort stays stable. \
+`binary_insertion_sort(mut xs: Array[Int]) -> ()` sorts ascending in \
+place: for each element, find its slot with `insertion_slot`, shift the \
+elements from the slot up to it one place right, and store it in the \
+slot. An empty array is unchanged. Add \
+`multiplicity(in xs: Array[Int], take x: Int) -> Int`. `main` sorts \
+`[40, 10, 30, 10, 20, 50, 0]` and exits with the second smallest value \
+plus the largest, 60."""
+notes = """
+The search is a half-open `lo..hi` interval of `Int`s with \
+`mid = lo + (hi - lo) / 2`; integer `/` truncates, so `mid < hi` always \
+holds and the loop shrinks every round. Because `+` traps on overflow \
+rather than wrapping, the `lo + (hi - lo) / 2` form is a habit worth \
+keeping even where `(lo + hi) / 2` could not overflow."""
+run_exit = 60
+tier = "executable"
+difficulty = 3

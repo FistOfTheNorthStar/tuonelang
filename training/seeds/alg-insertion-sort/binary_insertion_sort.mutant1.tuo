@@ -1,0 +1,118 @@
+module app;
+
+/// The first index in `xs[0..end]` whose value is greater than `key`, or
+/// `end` when none is; `xs[0..end]` must be ascending. Found by binary
+/// search, so equal values stay to the left of the slot.
+fn insertion_slot(in xs: Array[Int], take end: Int, take key: Int) -> Int {
+    var lo = 0;
+    var hi = end;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] <= key {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// Sorts `xs` ascending in place by binary insertion sort: a binary search
+/// over the sorted prefix finds where `xs[i]` belongs, then the elements
+/// from that slot up to `i` shift one place right to open it. Stable.
+///
+/// Running time: O(n log n) comparisons but still O(n^2) moves in the
+/// worst case. Loop invariant: at the top of each step, `xs[0..i]` is
+/// ascending and a rearrangement of the first `i` input values.
+fn binary_insertion_sort(mut xs: Array[Int]) -> () {
+    var i = 1;
+    while i < std::array::len(xs) {
+        let key = xs[i];
+        let slot = insertion_slot(xs, i - 1, key);
+        var k = i;
+        while k > slot {
+            xs[k] = xs[k - 1];
+            k = k - 1;
+        }
+        xs[slot] = key;
+        i = i + 1;
+    }
+}
+
+/// The count of elements of `xs` equal to `x`.
+fn multiplicity(in xs: Array[Int], take x: Int) -> Int {
+    var m = 0;
+    for y in xs {
+        if y == x {
+            m = m + 1;
+        }
+    }
+    m
+}
+
+spec binary_insertion_sort {
+    when var xs: Array[Int] = [40, 10, 30, 10, 20, 50, 0];
+    when binary_insertion_sort(xs);
+    then std::collections::is_sorted(xs);
+    then std::array::len(xs) == 7;
+    then std::collections::sum(xs) == 160;
+    then multiplicity(xs, 10) == 2;
+    then multiplicity(xs, 50) == 1;
+    then multiplicity(xs, 0) == 1;
+    then xs[0] == 0;
+    then xs[1] == 10;
+    then xs[2] == 10;
+    then xs[6] == 50;
+    when let oracle = std::collections::sorted_ascending([9, -1, 4, 4, -7, 2]);
+    when var ys: Array[Int] = [9, -1, 4, 4, -7, 2];
+    when binary_insertion_sort(ys);
+    then ys[0] == oracle[0];
+    then ys[3] == oracle[3];
+    then ys[5] == oracle[5];
+}
+
+spec "binary_insertion_sort boundaries" {
+    when var empty: Array[Int] = [];
+    when binary_insertion_sort(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [3];
+    when binary_insertion_sort(one);
+    then one[0] == 3;
+    when var asc: Array[Int] = [1, 2, 3, 4];
+    when binary_insertion_sort(asc);
+    then asc[0] == 1;
+    then asc[3] == 4;
+    when var desc: Array[Int] = [4, 3, 2, 1];
+    when binary_insertion_sort(desc);
+    then desc[0] == 1;
+    then desc[1] == 2;
+    then desc[3] == 4;
+    when var same: Array[Int] = [5, 5, 5];
+    when binary_insertion_sort(same);
+    then multiplicity(same, 5) == 3;
+}
+
+spec insertion_slot {
+    then insertion_slot([1, 3, 3, 7], 4, 3) == 3;
+    then insertion_slot([1, 3, 3, 7], 4, 0) == 0;
+    then insertion_slot([1, 3, 3, 7], 4, 9) == 4;
+    then insertion_slot([1, 3, 3, 7], 2, 5) == 2;
+    then insertion_slot([], 0, 5) == 0;
+}
+
+spec multiplicity {
+    then multiplicity([2, 2, 1], 2) == 2;
+    then multiplicity([2, 2, 1], 3) == 0;
+}
+
+/// Sorts seven readings and exits with the second smallest plus the
+/// largest: 10 + 50 = 60.
+fn main() -> Int {
+    var xs: Array[Int] = [40, 10, 30, 10, 20, 50, 0];
+    binary_insertion_sort(xs);
+    xs[1] + xs[6]
+}
+
+spec main {
+    then main() == 60;
+}
