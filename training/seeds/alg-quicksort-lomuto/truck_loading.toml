@@ -1,0 +1,25 @@
+task = """
+A courier depot wants to put as many parcels as possible on a van \
+without exceeding its weight limit, so it loads the lightest parcels \
+first. Parcel `k` has label `k` and weighs `weights[k]` kg. Model a \
+parcel as `struct Parcel { id: Int, weight: Int }` and write \
+`loads_before(in a: Parcel, in b: Parcel) -> Bool` (lighter first, the \
+lower label first on equal weight), `trade(mut queue: Array[Parcel], \
+take a: Int, take b: Int) -> ()` (swap two positions), `settle(mut \
+queue: Array[Parcel], take lo: Int, take hi: Int) -> Int` (one Lomuto \
+partition step of `queue[lo..=hi]` around the parcel at `hi`, returning \
+where it ends up), `arrange(mut queue: Array[Parcel], take lo: Int, take \
+hi: Int) -> ()` (quicksort the range into loading order, nothing to do \
+when `lo >= hi`) and `parcels_loaded(in weights: Array[Int], take \
+capacity: Int) -> Int`, the number of parcels loaded lightest first \
+while the running total stays within `capacity`; 0 for no parcels. \
+`main` loads `[12, 3, 8, 5, 20, 7, 2, 9]` onto a 30 kg van and exits \
+with the count, 5."""
+notes = """
+`Parcel` holds only `Int` fields, so it is a `Copy` element: parcels are \
+read and swapped with plain indexed reads and writes, exactly like \
+`Int`s. `loads_before` borrows both parcels `in`, and the final loop \
+walks the queue with `for`, which reads the array without moving it."""
+run_exit = 5
+tier = "executable"
+difficulty = 4

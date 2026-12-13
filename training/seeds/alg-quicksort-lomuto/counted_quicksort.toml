@@ -1,0 +1,21 @@
+task = """
+Instrument a Lomuto quicksort to count element comparisons and so expose \
+its quadratic worst case. Define `struct Split { at: Int, compared: Int \
+}` and write `ascending(take n: Int) -> Array[Int]`, the array 1..=n \
+(empty for `n <= 0`); `partition_counted(mut xs: Array[Int], take lo: \
+Int, take hi: Int) -> Split`, which partitions the closed range \
+`xs[lo..=hi]` around `xs[hi]` and reports the pivot's final index and \
+how many elements it compared with the pivot; and `comparisons(mut xs: \
+Array[Int], take lo: Int, take hi: Int) -> Int`, which sorts the range \
+ascending and returns the total comparison count, 0 when `lo >= hi`. On \
+sorted input of length n the count is exactly n(n - 1) / 2. `main` \
+sorts 1..=20 and exits with the count, 190."""
+notes = """
+A function returns one value, so the partition hands back its pivot \
+index and its comparison count together in a small `Split` struct and \
+the caller reads `s.at` and `s.compared`. The spec sandbox has an \
+instruction budget, so the quadratic case is pinned for n up to 9 and \
+only `main`, running natively, sorts 20."""
+run_exit = 190
+tier = "executable"
+difficulty = 3

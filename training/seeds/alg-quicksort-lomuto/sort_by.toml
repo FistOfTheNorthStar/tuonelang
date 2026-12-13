@@ -1,0 +1,22 @@
+task = """
+Generalize Lomuto quicksort over the ordering: pass the order in as a \
+function value. The order is a non-strict "may come first" test of type \
+`fn(take Int, take Int) -> Bool`. Provide three orders, \
+`ascending(take a: Int, take b: Int) -> Bool` (`a <= b`), \
+`descending(take a: Int, take b: Int) -> Bool` (`a >= b`) and \
+`evens_first(take a: Int, take b: Int) -> Bool` (even numbers before odd \
+ones, ascending within each parity). Then write `partition_by(mut xs: \
+Array[Int], take lo: Int, take hi: Int, take keep_left: fn(take Int, \
+take Int) -> Bool) -> Int`, which moves every element `x` of the closed \
+range `xs[lo..=hi]` with `keep_left(x, xs[hi])` to the left of that \
+pivot and returns the pivot's final index, and `sort_by(mut xs: \
+Array[Int], take lo: Int, take hi: Int, take keep_left: fn(take Int, \
+take Int) -> Bool) -> ()`, which sorts the range by the order and does \
+nothing when `lo >= hi`."""
+notes = """
+A function value is a non-capturing top-level `fn` passed by name, so \
+each order is its own named function and the recursion simply hands \
+`keep_left` on. Function values are `Copy`, which is why `take` can pass \
+the same one to both recursive calls."""
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,107 @@
+module app;
+
+/// Exchanges `xs[a]` and `xs[b]`.
+fn swap_at(mut xs: Array[Int], take a: Int, take b: Int) -> () {
+    let held = xs[a];
+    xs[a] = xs[b];
+    xs[b] = held;
+}
+
+/// Lomuto partition of the half-open range `xs[lo..hi]` around its last
+/// element `xs[hi - 1]`. Returns the pivot's final index `s`: everything
+/// in `xs[lo..s]` is `<=` the pivot and everything in `xs[s + 1..hi]` is
+/// greater.
+fn partition_half(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let last = hi - 1;
+    let pivot = xs[last];
+    var store = lo;
+    var scan = lo;
+    while scan < hi {
+        if xs[scan] <= pivot {
+            swap_at(xs, store, scan);
+            store = store + 1;
+        }
+        scan = scan + 1;
+    }
+    swap_at(xs, store, last);
+    store
+}
+
+/// Sorts the half-open range `xs[lo..hi]` ascending in place. A range
+/// with fewer than two elements (`hi - lo < 2`) is already sorted.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of the
+/// scan in `partition_half`: `xs[lo..store]` is `<=` the pivot and
+/// `xs[store..scan]` is greater than it.
+fn sort_half(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    if hi - lo < 2 {
+        return;
+    }
+    let s = partition_half(xs, lo, hi);
+    sort_half(xs, lo, s);
+    sort_half(xs, s + 1, hi);
+}
+
+spec swap_at {
+    when var xs: Array[Int] = [1, 2, 3];
+    when swap_at(xs, 0, 2);
+    then xs[0] == 3;
+    then xs[1] == 2;
+    then xs[2] == 1;
+    when swap_at(xs, 1, 1);
+    then xs[1] == 2;
+}
+
+spec partition_half {
+    when var xs: Array[Int] = [4, 8, 1, 6, 3, 5, 0];
+    when let s = partition_half(xs, 1, 6);
+    then s == 3;
+    then xs[0] == 4;
+    then xs[1] <= 5;
+    then xs[2] <= 5;
+    then xs[3] == 5;
+    then xs[4] > 5;
+    then xs[5] > 5;
+    then xs[6] == 0;
+}
+
+spec sort_half {
+    when var xs: Array[Int] = [12, -4, 7, 7, 0, 3];
+    when let want = std::collections::sorted_ascending(xs);
+    when sort_half(xs, 0, 6);
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    when var back: Array[Int] = [5, 4, 3, 2, 1];
+    when sort_half(back, 0, 5);
+    then back[0] == 1;
+    then back[2] == 3;
+    then back[4] == 5;
+}
+
+spec "sort_half boundaries" {
+    when var xs: Array[Int] = [3, 1, 2];
+    when sort_half(xs, 1, 1);
+    then xs[0] == 3;
+    then xs[1] == 1;
+    when sort_half(xs, 2, 3);
+    then xs[2] == 2;
+    when var none: Array[Int] = [];
+    when sort_half(none, 0, 0);
+    then std::array::len(none) == 0;
+    when var flat: Array[Int] = [2, 2, 2];
+    when sort_half(flat, 0, 3);
+    then flat[0] == 2;
+    then flat[2] == 2;
+}
+
+/// Sorts a fixed list of seven readings and exits with
+/// `10 * median + smallest`, 93 when the sort is right.
+fn main() -> Int {
+    var readings: Array[Int] = [31, 4, 15, 9, 26, 5, 3];
+    sort_half(readings, 0, std::array::len(readings));
+    10 * readings[3] + readings[0]
+}

@@ -1,0 +1,117 @@
+module app;
+
+/// Whether `a` sorts at or before `b` in byte-wise lexicographic order: the
+/// first differing byte decides, and a proper prefix comes first.
+fn word_le(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var k = 0;
+    while k < la && k < lb {
+        let x = std::str::byte_at(a, k);
+        let y = std::str::byte_at(b, k);
+        if x != y {
+            return x < y;
+        }
+        k = k + 1;
+    }
+    la < lb
+}
+
+/// Lomuto partition of the closed range `words[lo..=hi]` around
+/// `words[hi]`; returns the pivot's final index.
+fn partition_words(mut words: Array[Str], take lo: Int, take hi: Int) -> Int {
+    let pivot = words[hi];
+    var i = lo - 1;
+    var j = lo;
+    while j < hi {
+        if word_le(words[j], pivot) {
+            i = i + 1;
+            let held = words[i];
+            words[i] = words[j];
+            words[j] = held;
+        }
+        j = j + 1;
+    }
+    words[hi] = words[i + 1];
+    words[i + 1] = pivot;
+    i + 1
+}
+
+/// Sorts `words[lo..=hi]` into lexicographic order in place; does nothing
+/// when `lo >= hi`.
+///
+/// Running time: O(n log n) expected and O(n^2) worst case word
+/// comparisons, each costing up to the shorter word's length. Invariant of
+/// the partition scan: `words[lo..=i]` sorts at or before the pivot and
+/// `words[i + 1..j]` after it.
+fn sort_words(mut words: Array[Str], take lo: Int, take hi: Int) -> () {
+    if lo < hi {
+        let p = partition_words(words, lo, hi);
+        sort_words(words, lo, p - 1);
+        sort_words(words, p + 1, hi);
+    }
+}
+
+spec word_le {
+    then word_le("apple", "banana");
+    then !word_le("pear", "peach");
+    then word_le("fig", "fig");
+    then word_le("fig", "figs");
+    then !word_le("figs", "fig");
+    then word_le("", "a");
+    then word_le("Zoo", "ant");
+}
+
+spec partition_words {
+    when var words: Array[Str] = ["kiwi", "date", "plum", "lime"];
+    when let p = partition_words(words, 0, 3);
+    then p == 2;
+    then words[2] == "lime";
+    then word_le(words[0], "lime");
+    then word_le(words[1], "lime");
+    then words[3] == "plum";
+}
+
+spec sort_words {
+    when var words: Array[Str] = ["pear", "apple", "fig", "banana", "apple", "cherry"];
+    when sort_words(words, 0, 5);
+    then words[0] == "apple";
+    then words[1] == "apple";
+    then words[2] == "banana";
+    then words[3] == "cherry";
+    then words[4] == "fig";
+    then words[5] == "pear";
+    when var back: Array[Str] = ["c", "bb", "b", "a"];
+    when sort_words(back, 0, 3);
+    then back[0] == "a";
+    then back[1] == "b";
+    then back[2] == "bb";
+    then back[3] == "c";
+}
+
+spec "sort_words boundaries" {
+    when var none: Array[Str] = [];
+    when sort_words(none, 0, -1);
+    then std::array::len(none) == 0;
+    when var one: Array[Str] = ["solo"];
+    when sort_words(one, 0, 0);
+    then one[0] == "solo";
+    when var same: Array[Str] = ["ox", "ox", "ox"];
+    when sort_words(same, 0, 2);
+    then same[1] == "ox";
+    when var inner: Array[Str] = ["z", "y", "x", "a"];
+    when sort_words(inner, 1, 2);
+    then inner[0] == "z";
+    then inner[1] == "x";
+    then inner[2] == "y";
+    then inner[3] == "a";
+}
+
+/// Sorts a shopping list and exits with 10 times the length of the first
+/// word plus the length of the last: "apple" and "pear", so 54.
+fn main() -> Int {
+    var list: Array[Str] = ["pear", "melon", "apple", "grape", "lemon"];
+    let last = std::array::len(list) - 1;
+    sort_words(list, 0, last);
+    10 * std::str::len(list[0]) + std::str::len(list[last])
+}

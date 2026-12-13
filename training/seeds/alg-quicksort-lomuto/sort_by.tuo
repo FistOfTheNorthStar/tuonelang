@@ -1,0 +1,135 @@
+module app;
+
+/// Ascending order: `a` may stay left of `b` when `a <= b`.
+fn ascending(take a: Int, take b: Int) -> Bool {
+    a <= b
+}
+
+/// Descending order: `a` may stay left of `b` when `a >= b`.
+fn descending(take a: Int, take b: Int) -> Bool {
+    a >= b
+}
+
+/// Even numbers before odd ones, ascending within each group.
+fn evens_first(take a: Int, take b: Int) -> Bool {
+    let a_odd = std::math::is_odd(a);
+    let b_odd = std::math::is_odd(b);
+    if a_odd == b_odd {
+        a <= b
+    } else {
+        b_odd
+    }
+}
+
+/// Lomuto partition of `xs[lo..=hi]` around `xs[hi]` under the order
+/// `keep_left`: every `x` with `keep_left(x, pivot)` moves left of the
+/// pivot. Returns the pivot's final index.
+fn partition_by(mut xs: Array[Int], take lo: Int, take hi: Int, take keep_left: fn(take Int, take Int) -> Bool) -> Int {
+    let pivot = xs[hi];
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if keep_left(xs[j], pivot) {
+            let held = xs[j];
+            xs[j] = xs[i];
+            xs[i] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// Sorts `xs[lo..=hi]` in place by the order `keep_left`, a non-strict
+/// "may come first" test such as `ascending`; leaves ranges with
+/// `lo >= hi` alone.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case, counting calls
+/// of `keep_left`. Invariant of the partition scan: `keep_left(x, pivot)`
+/// holds for every `x` in `xs[lo..i]` and fails for every `x` in
+/// `xs[i..j]`.
+fn sort_by(mut xs: Array[Int], take lo: Int, take hi: Int, take keep_left: fn(take Int, take Int) -> Bool) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = partition_by(xs, lo, hi, keep_left);
+    sort_by(xs, lo, p - 1, keep_left);
+    sort_by(xs, p + 1, hi, keep_left);
+}
+
+spec ascending {
+    then ascending(1, 2);
+    then ascending(2, 2);
+    then !ascending(3, 2);
+}
+
+spec descending {
+    then descending(2, 1);
+    then descending(2, 2);
+    then !descending(2, 3);
+}
+
+spec evens_first {
+    then evens_first(4, 1);
+    then !evens_first(1, 4);
+    then evens_first(2, 6);
+    then !evens_first(7, 3);
+    then evens_first(-2, 3);
+}
+
+spec partition_by {
+    when var xs: Array[Int] = [4, 9, 1, 7, 5];
+    when let p = partition_by(xs, 0, 4, descending);
+    then p == 2;
+    then xs[2] == 5;
+    then xs[0] >= 5;
+    then xs[1] >= 5;
+    then xs[3] < 5;
+    then xs[4] < 5;
+}
+
+spec sort_by {
+    when var up: Array[Int] = [3, -1, 8, 3, 0];
+    when let want = std::collections::sorted_ascending(up);
+    when sort_by(up, 0, 4, ascending);
+    then up[0] == want[0];
+    then up[1] == want[1];
+    then up[2] == want[2];
+    then up[3] == want[3];
+    then up[4] == want[4];
+    when var down: Array[Int] = [3, -1, 8, 3, 0];
+    when let wanted = std::collections::sorted_descending(down);
+    when sort_by(down, 0, 4, descending);
+    then down[0] == wanted[0];
+    then down[1] == wanted[1];
+    then down[2] == wanted[2];
+    then down[3] == wanted[3];
+    then down[4] == wanted[4];
+    when var mixed: Array[Int] = [5, 2, 7, 4, 1, 6];
+    when sort_by(mixed, 0, 5, evens_first);
+    then mixed[0] == 2;
+    then mixed[1] == 4;
+    then mixed[2] == 6;
+    then mixed[3] == 1;
+    then mixed[4] == 5;
+    then mixed[5] == 7;
+}
+
+spec "sort_by boundaries" {
+    when var empty: Array[Int] = [];
+    when sort_by(empty, 0, -1, ascending);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [6];
+    when sort_by(one, 0, 0, descending);
+    then one[0] == 6;
+    when var sorted: Array[Int] = [1, 2, 3, 4];
+    when sort_by(sorted, 0, 3, descending);
+    then sorted[0] == 4;
+    then sorted[3] == 1;
+    when var same: Array[Int] = [2, 2, 2];
+    when sort_by(same, 0, 2, ascending);
+    then same[0] == 2;
+    then same[2] == 2;
+}

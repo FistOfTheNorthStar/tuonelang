@@ -1,0 +1,17 @@
+task = """
+Write an iterative Lomuto quicksort that keeps its pending work on an \
+explicit stack instead of the call stack. `pop_or(mut stack: Array[Int], \
+take fallback: Int) -> Int` removes and returns the top entry, or \
+returns `fallback` when the stack is empty. `sort_with_stack(mut xs: \
+Array[Int]) -> Int` sorts the whole array ascending, storing each \
+pending closed range as two consecutive entries `lo, hi` in one \
+`Array[Int]`, partitioning around `xs[hi]`, and pushing only sub-ranges \
+of two or more elements. It returns how many partitions it ran: 0 for \
+an empty or one-element array, n - 1 for sorted input of length n."""
+notes = """
+Arrays do not nest in tuonelang, so the stack of ranges is one flat \
+`Array[Int]` of `lo, hi` pairs, pushed `lo` first and popped `hi` first. \
+`std::array::pop` returns an `Option[Int]`, which `pop_or` unwraps with \
+a `match`, so the loop never indexes an empty stack."""
+tier = "executable"
+difficulty = 3

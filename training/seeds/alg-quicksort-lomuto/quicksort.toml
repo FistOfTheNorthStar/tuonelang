@@ -1,0 +1,17 @@
+task = """
+Implement quicksort with the Lomuto partition scheme over a closed index \
+range. `partition(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int` \
+takes `xs[hi]` as the pivot, moves every element of `xs[lo..=hi]` that is \
+`<=` the pivot to its left and every greater one to its right, and returns \
+the pivot's final index. `quicksort(mut xs: Array[Int], take lo: Int, take \
+hi: Int) -> ()` sorts `xs[lo..=hi]` ascending in place by partitioning and \
+recursing on both sides of the pivot; it does nothing when `lo >= hi`, so \
+`quicksort(xs, 0, -1)` on an empty array and a one-element range leave the \
+array unchanged. Elements outside the range are never touched."""
+notes = """
+`xs` is a `mut` parameter, so both recursive calls borrow the caller's \
+array and sort it in place: nothing is copied or returned. The swaps go \
+through a `let held = xs[i]` temporary, since an indexed write needs a \
+`Copy` element and there is no swap builtin."""
+tier = "executable"
+difficulty = 3

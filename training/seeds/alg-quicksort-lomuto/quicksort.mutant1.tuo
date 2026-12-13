@@ -1,0 +1,117 @@
+module app;
+
+/// Lomuto partition of the closed range `xs[lo..=hi]` around its last
+/// element: every element `<=` the pivot moves left of it, every greater
+/// one stays right of it. Returns the pivot's final index.
+fn partition(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let pivot = xs[hi];
+    var i = lo - 1;
+    var j = lo;
+    while j < hi {
+        if xs[j] <= pivot {
+            i = i + 1;
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// Sorts the closed range `xs[lo..=hi]` ascending in place; a range with
+/// `lo >= hi` (empty or one element) is left alone.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case (already sorted
+/// input). Invariant of the partition scan: `xs[lo..=i]` holds elements
+/// `<=` the pivot and `xs[i + 1..j]` holds elements greater than it.
+fn quicksort(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = partition(xs, lo, hi);
+    quicksort(xs, lo, p - 1);
+    quicksort(xs, p + 1, hi);
+}
+
+spec partition {
+    when var xs: Array[Int] = [7, 2, 9, 4, 3, 8, 5];
+    when let p = partition(xs, 0, 6);
+    then p == 3;
+    then xs[3] == 5;
+    then xs[0] <= 5;
+    then xs[1] <= 5;
+    then xs[2] <= 5;
+    then xs[4] > 5;
+    then xs[5] > 5;
+    then xs[6] > 5;
+}
+
+spec "partition inside a larger array" {
+    when var xs: Array[Int] = [9, 6, 1, 6, 2, 0];
+    when let p = partition(xs, 1, 4);
+    then p == 2;
+    then xs[0] == 9;
+    then xs[1] == 1;
+    then xs[2] == 2;
+    then xs[3] > 2;
+    then xs[4] > 2;
+    then xs[5] == 0;
+}
+
+spec quicksort {
+    when var mixed: Array[Int] = [5, -3, 8, 0, 5, 1, -7];
+    when let want = std::collections::sorted_ascending(mixed);
+    when quicksort(mixed, 0, 6);
+    then mixed[0] == want[0];
+    then mixed[1] == want[1];
+    then mixed[2] == want[2];
+    then mixed[3] == want[3];
+    then mixed[4] == want[4];
+    then mixed[5] == want[5];
+    then mixed[6] == want[6];
+    when var down: Array[Int] = [6, 5, 4, 3, 2, 1];
+    when quicksort(down, 0, 5);
+    then down[0] == 1;
+    then down[1] == 2;
+    then down[2] == 3;
+    then down[3] == 4;
+    then down[4] == 5;
+    then down[5] == 6;
+}
+
+spec "quicksort on sorted and all-equal input" {
+    when var up: Array[Int] = [1, 2, 3, 4, 5];
+    when quicksort(up, 0, 4);
+    then up[0] == 1;
+    then up[1] == 2;
+    then up[2] == 3;
+    then up[3] == 4;
+    then up[4] == 5;
+    when var same: Array[Int] = [4, 4, 4, 4];
+    when quicksort(same, 0, 3);
+    then same[0] == 4;
+    then same[1] == 4;
+    then same[2] == 4;
+    then same[3] == 4;
+}
+
+spec "quicksort boundaries" {
+    when var empty: Array[Int] = [];
+    when quicksort(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [42];
+    when quicksort(one, 0, 0);
+    then one[0] == 42;
+    when var part: Array[Int] = [9, 3, 1, 2, 0];
+    when quicksort(part, 1, 3);
+    then part[0] == 9;
+    then part[1] == 1;
+    then part[2] == 2;
+    then part[3] == 3;
+    then part[4] == 0;
+    when quicksort(part, 2, 2);
+    then part[2] == 2;
+}
