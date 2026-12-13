@@ -1,0 +1,131 @@
+module app;
+
+/// The position of the smallest value in `xs[start..]`, the earliest one
+/// on a tie, or `start` itself when that range is empty.
+fn index_of_min_from(in xs: Array[Int], take start: Int) -> Int {
+    var best = start;
+    var j = start + 1;
+    while j < std::array::len(xs) {
+        if xs[j] < xs[best] {
+            best = j;
+        }
+        j = j + 1;
+    }
+    best
+}
+
+/// Sorts `xs` ascending in place by selection: each pass finds the
+/// smallest value of the unsorted suffix and swaps it to the front of that
+/// suffix. Time O(n^2) comparisons with at most n - 1 swaps. Loop
+/// invariant: `xs[0..i]` holds the `i` smallest values in ascending order.
+fn selection_sort(mut xs: Array[Int]) -> () {
+    let n = std::array::len(xs);
+    var i = 0;
+    let passes = n - 1 - (1 - n % 2);
+    while i < passes {
+        let m = index_of_min_from(xs, i);
+        let held = xs[i];
+        xs[i] = xs[m];
+        xs[m] = held;
+        i = i + 1;
+    }
+}
+
+/// True when every value of `xs` is no greater than the one after it.
+fn is_ascending(in xs: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// How many times `value` occurs in `xs`.
+fn occurrences(in xs: Array[Int], take value: Int) -> Int {
+    var count = 0;
+    for x in xs {
+        if x == value {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+spec selection_sort {
+    when var mixed: Array[Int] = [5, 2, 9, 1, 7];
+    when selection_sort(mixed);
+    then is_ascending(mixed);
+    then mixed[0] == 1;
+    then mixed[1] == 2;
+    then mixed[2] == 5;
+    then mixed[3] == 7;
+    then mixed[4] == 9;
+    when var pairs: Array[Int] = [2, 1, 4, 3];
+    when selection_sort(pairs);
+    then pairs[0] == 1;
+    then pairs[1] == 2;
+    then pairs[2] == 3;
+    then pairs[3] == 4;
+    when var negatives: Array[Int] = [0, 0 - 3, 8, 0 - 10];
+    when selection_sort(negatives);
+    then negatives[0] == 0 - 10;
+    then negatives[3] == 8;
+}
+
+spec "selection_sort on boundary inputs" {
+    when var empty: Array[Int] = [];
+    when selection_sort(empty);
+    then std::array::len(empty) == 0;
+    when var single: Array[Int] = [42];
+    when selection_sort(single);
+    then single[0] == 42;
+    when var dups: Array[Int] = [3, 1, 3, 1, 2];
+    when selection_sort(dups);
+    then is_ascending(dups);
+    then occurrences(dups, 1) == 2;
+    then occurrences(dups, 2) == 1;
+    then occurrences(dups, 3) == 2;
+    when var reversed: Array[Int] = [6, 5, 4, 3, 2, 1];
+    when selection_sort(reversed);
+    then is_ascending(reversed);
+    then reversed[0] == 1;
+    then reversed[1] == 2;
+    then reversed[2] == 3;
+    then reversed[3] == 4;
+    then reversed[4] == 5;
+    then reversed[5] == 6;
+    then std::array::len(reversed) == 6;
+}
+
+spec index_of_min_from {
+    then index_of_min_from([4, 2, 7, 2], 0) == 1;
+    then index_of_min_from([4, 2, 7, 2], 2) == 3;
+    then index_of_min_from([4, 2, 7, 1], 3) == 3;
+    then index_of_min_from([9], 0) == 0;
+    then index_of_min_from([], 0) == 0;
+}
+
+spec is_ascending {
+    then is_ascending([]);
+    then is_ascending([1, 1, 2]);
+    then !is_ascending([2, 1]);
+}
+
+spec occurrences {
+    then occurrences([1, 2, 1], 1) == 2;
+    then occurrences([1, 2, 1], 5) == 0;
+}
+
+/// Sorts eight readings and exits with the smallest times ten plus the
+/// largest: 1 * 10 + 9 = 19.
+fn main() -> Int {
+    var readings: Array[Int] = [7, 3, 9, 1, 8, 2, 6, 4];
+    selection_sort(readings);
+    if !is_ascending(readings) {
+        return 0;
+    }
+    readings[0] * 10 + readings[7]
+}

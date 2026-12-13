@@ -1,0 +1,105 @@
+module app;
+
+/// A point on the integer grid.
+struct Point {
+    x: Int,
+    y: Int,
+}
+
+/// True when `a` comes strictly before `b` in row-major order: smaller
+/// `y` first, then smaller `x` within a row.
+fn row_major_before(in a: Point, in b: Point) -> Bool {
+    if a.x != b.x {
+        return a.x < b.x;
+    }
+    a.y < b.y
+}
+
+/// The position of the first point in `pts[from..]` that no other point
+/// there comes before, or `from` when the range is empty.
+fn earliest_point(in pts: Array[Point], take from: Int) -> Int {
+    var pick = from;
+    var j = from + 1;
+    while j < std::array::len(pts) {
+        if row_major_before(pts[j], pts[pick]) {
+            pick = j;
+        }
+        j = j + 1;
+    }
+    pick
+}
+
+/// Sorts `pts` into row-major order in place with selection sort, keyed
+/// on the pair (y, x). Time O(n^2) comparisons, at most n - 1 swaps.
+/// Loop invariant: `pts[0..i]` holds the `i` row-major-first points in
+/// order.
+fn sort_points(mut pts: Array[Point]) -> () {
+    var i = 0;
+    while i + 1 < std::array::len(pts) {
+        let e = earliest_point(pts, i);
+        if e != i {
+            let p = pts[i];
+            pts[i] = pts[e];
+            pts[e] = p;
+        }
+        i = i + 1;
+    }
+}
+
+/// Packs a point into one `Int`, `y * 100 + x`, for scalar comparison in
+/// specs; meant for coordinates in `0..100`.
+fn code(in p: Point) -> Int {
+    p.y * 100 + p.x
+}
+
+spec sort_points {
+    when var pts: Array[Point] = [Point { x: 5, y: 2 }, Point { x: 1, y: 7 }, Point { x: 3, y: 2 }, Point { x: 0, y: 0 }];
+    when sort_points(pts);
+    then code(pts[0]) == 0;
+    then code(pts[1]) == 203;
+    then code(pts[2]) == 205;
+    then code(pts[3]) == 701;
+    when var column: Array[Point] = [Point { x: 4, y: 9 }, Point { x: 4, y: 1 }, Point { x: 4, y: 5 }];
+    when sort_points(column);
+    then column[0].y == 1;
+    then column[1].y == 5;
+    then column[2].y == 9;
+}
+
+spec "sort_points on boundary inputs" {
+    when var none: Array[Point] = [];
+    when sort_points(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Point] = [Point { x: 8, y: 8 }];
+    when sort_points(one);
+    then code(one[0]) == 808;
+    when var copies: Array[Point] = [Point { x: 2, y: 3 }, Point { x: 1, y: 3 }, Point { x: 2, y: 3 }];
+    when sort_points(copies);
+    then code(copies[0]) == 301;
+    then code(copies[1]) == 302;
+    then code(copies[2]) == 302;
+    when var reversed: Array[Point] = [Point { x: 9, y: 9 }, Point { x: 1, y: 9 }, Point { x: 9, y: 1 }, Point { x: 1, y: 1 }];
+    when sort_points(reversed);
+    then code(reversed[0]) == 101;
+    then code(reversed[1]) == 109;
+    then code(reversed[2]) == 901;
+    then code(reversed[3]) == 909;
+}
+
+spec row_major_before {
+    then row_major_before(Point { x: 9, y: 0 }, Point { x: 0, y: 1 });
+    then row_major_before(Point { x: 1, y: 4 }, Point { x: 2, y: 4 });
+    then !row_major_before(Point { x: 2, y: 4 }, Point { x: 2, y: 4 });
+    then !row_major_before(Point { x: 0, y: 5 }, Point { x: 9, y: 4 });
+}
+
+spec earliest_point {
+    when let pts: Array[Point] = [Point { x: 3, y: 1 }, Point { x: 2, y: 1 }, Point { x: 2, y: 1 }];
+    then earliest_point(pts, 0) == 1;
+    then earliest_point(pts, 2) == 2;
+}
+
+spec code {
+    then code(Point { x: 7, y: 3 }) == 307;
+    then code(Point { x: 0, y: 0 }) == 0;
+}

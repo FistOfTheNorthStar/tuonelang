@@ -1,0 +1,104 @@
+module app;
+
+/// The first position of the smallest value in `xs[from..]`, or `from`
+/// when that range is empty.
+fn min_pos_from(in xs: Array[Int], take from: Int) -> Int {
+    var best = from;
+    var j = from + 1;
+    while j < std::array::len(xs) {
+        if xs[j] < xs[best] {
+            best = j;
+        }
+        j = j + 1;
+    }
+    best
+}
+
+/// Runs the first `k` passes of selection sort on `xs` in place, so its
+/// first `k` slots hold the `k` smallest values in ascending order and
+/// the rest are left in whatever order the swaps put them. `k` is
+/// clamped to `0..=len`. Time O(k * n). Loop invariant: `xs[0..i]` holds
+/// the `i` smallest values in order.
+fn select_prefix(mut xs: Array[Int], take k: Int) -> () {
+    let passes = std::core::clamp(k, 0, std::array::len(xs));
+    var i = 0;
+    while i + 1 < passes {
+        let m = min_pos_from(xs, i);
+        let held = xs[i];
+        xs[i] = xs[m];
+        xs[m] = held;
+        i = i + 1;
+    }
+}
+
+/// The `k` smallest values of `xs` in ascending order, as a new array,
+/// leaving `xs` untouched. A `k` of 0 or less gives an empty array, and a
+/// `k` past the length gives every value.
+fn k_smallest(in xs: Array[Int], take k: Int) -> Array[Int] {
+    var work: Array[Int] = [];
+    for x in xs {
+        std::array::push(work, x);
+    }
+    select_prefix(work, k);
+    let count = std::core::clamp(k, 0, std::array::len(work));
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < count {
+        std::array::push(out, work[i]);
+        i = i + 1;
+    }
+    out
+}
+
+spec k_smallest {
+    when let scores: Array[Int] = [40, 15, 90, 15, 60, 5, 75];
+    when let top = k_smallest(scores, 3);
+    then std::array::len(top) == 3;
+    then top[0] == 5;
+    then top[1] == 15;
+    then top[2] == 15;
+    then scores[0] == 40;
+    when let pair = k_smallest(scores, 2);
+    then pair[0] == 5;
+    then pair[1] == 15;
+}
+
+spec "k_smallest on boundary inputs" {
+    then std::array::len(k_smallest([], 3)) == 0;
+    then std::array::len(k_smallest([4, 2], 0)) == 0;
+    then std::array::len(k_smallest([4, 2], 0 - 1)) == 0;
+    when let lone = k_smallest([8], 1);
+    then lone[0] == 8;
+    when let all = k_smallest([3, 2, 1], 7);
+    then std::array::len(all) == 3;
+    then all[0] == 1;
+    then all[1] == 2;
+    then all[2] == 3;
+    when let down = k_smallest([9, 8, 7, 6, 5], 2);
+    then down[0] == 5;
+    then down[1] == 6;
+    when let same = k_smallest([2, 2, 2], 2);
+    then same[0] + same[1] == 4;
+}
+
+spec select_prefix {
+    when var xs: Array[Int] = [9, 8, 7, 1, 2, 3];
+    when select_prefix(xs, 1);
+    then xs[0] == 1;
+    then xs[1] == 8;
+    then xs[3] == 9;
+    when select_prefix(xs, 2);
+    then xs[1] == 2;
+    then xs[2] == 7;
+    then xs[4] == 8;
+    when var ys: Array[Int] = [2, 1];
+    when select_prefix(ys, 5);
+    then ys[0] == 1;
+    then ys[1] == 2;
+}
+
+spec min_pos_from {
+    then min_pos_from([3, 1, 1], 0) == 1;
+    then min_pos_from([3, 1, 0], 2) == 2;
+    then min_pos_from([], 0) == 0;
+}

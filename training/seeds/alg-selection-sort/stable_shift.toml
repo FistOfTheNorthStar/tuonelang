@@ -1,0 +1,22 @@
+task = """
+Write a complete program with a stable selection sort over records. \
+Declare `struct Entry { key: Int, payload: Int }`. Write \
+`first_min_key_from(in xs: Array[Entry], take start: Int) -> Int` (the \
+earliest entry of smallest key at or after `start`, or `start` for an \
+empty range), `rotate_into_place(mut xs: Array[Entry], take to: Int, take from: Int) -> ()`, \
+which moves `xs[from]` down to `to` and shifts the entries between up \
+one slot, and `stable_shift(mut xs: Array[Entry]) -> ()`, which sorts by \
+key with a rotation where plain selection sort would swap, so equal keys \
+keep their input order. An empty array is left unchanged. Spec helper: \
+`keys_ascending(in xs: Array[Entry]) -> Bool`. `main` sorts orders with \
+priorities 2, 1, 2, 1 and ids 1, 2, 3, 4 and exits with the ids in the \
+last two sorted slots as two decimal digits, 13."""
+notes = """
+A struct whose fields are all `Int` is `Copy`, so `xs[j] = xs[j - 1]` \
+copies a whole record through an indexed write and `let moving = xs[from]` \
+takes a copy, not a move out of the array. A spec cannot compare two \
+`Entry` values with `==`, so it compares their `payload` fields one by \
+one."""
+run_exit = 13
+tier = "executable"
+difficulty = 3

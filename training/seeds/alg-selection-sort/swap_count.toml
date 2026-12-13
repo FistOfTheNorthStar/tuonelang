@@ -1,0 +1,21 @@
+task = """
+Write a complete program with an instrumented selection sort that \
+reports how many swaps it made. Write \
+`lowest_at_or_after(in xs: Array[Int], take from: Int) -> Int` and \
+`swap_count(mut xs: Array[Int]) -> Int`, which sorts ascending in place, \
+skips the swap when a pass's minimum is already in place, and returns \
+the number of swaps. Also write \
+`within_bound(take swaps: Int, take n: Int) -> Bool`, true when \
+`0 <= swaps <= max(n - 1, 0)`. Empty, single and already sorted arrays \
+need 0 swaps. `main` sorts 3, 0, 1, 8, 7, 2, 5, 4, 9, 6, checks the \
+bound and the ends, and exits with the swap count, 8 (255 if a check \
+fails)."""
+notes = """
+The count is the function's return value while the array is changed \
+through its `mut` parameter, so one call yields both, and a spec binds \
+the count with `when let` before reading the sorted array. The bound \
+uses `std::core::max(n - 1, 0)` from the standard library by its full \
+path, with no import."""
+run_exit = 8
+tier = "executable"
+difficulty = 2

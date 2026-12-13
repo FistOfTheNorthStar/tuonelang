@@ -1,0 +1,22 @@
+task = """
+Write a complete program with a double-ended selection sort, which per \
+pass finds both the minimum and the maximum of the unsorted middle in \
+one scan and places them at its two ends. Declare \
+`struct Extremes { lo: Int, hi: Int }` and write \
+`extremes_between(in xs: Array[Int], take left: Int, take right: Int) -> Extremes` \
+(first minimum and first maximum position of `xs[left..=right]`), \
+`exchange(mut xs: Array[Int], take a: Int, take b: Int) -> ()` and \
+`double_ended(mut xs: Array[Int]) -> ()`. Handle the case where the \
+maximum sat at the left end and was moved by the first swap. An empty \
+array is left alone. Spec helper: \
+`nondecreasing(in xs: Array[Int]) -> Bool`. `main` sorts 90, 10, 50, \
+100, 0, 70, 30, 60, 20, 80, 40 and exits with the middle value, 50."""
+notes = """
+There are no tuples, so the two positions come back as a two-field \
+struct, and a spec reads each field as a scalar (`e.lo == 2`). For an \
+empty array `right` starts at -1, which is fine as a plain `Int` value \
+because the loop condition is checked before it is ever used as an \
+index."""
+run_exit = 50
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,97 @@
+module app;
+
+/// The position of the smallest byte of `s` not yet marked in `used`, the
+/// first on a tie, or `None` once every byte is used.
+fn smallest_unused(in s: Str, in used: Array[Bool]) -> Option[Int] {
+    var best = 0 - 1;
+    var j = 0;
+    while j < std::str::len(s) {
+        if !used[j] && (best < 0 || std::str::byte_at(s, j) < std::str::byte_at(s, best)) {
+            best = j;
+        }
+        j = j + 1;
+    }
+    if best < 0 {
+        return None;
+    }
+    Some { value: best }
+}
+
+/// The bytes of `word` in ascending order as a new owned `String`, built
+/// by selection: each round appends the smallest byte not yet taken and
+/// marks it used. Time O(n^2) for n bytes. Invariant: the output holds
+/// the smallest `k` bytes of `word` in order after `k` rounds, and exactly
+/// those `k` positions are marked.
+fn sorted_letters(in word: Str) -> String {
+    var used = std::array::filled(std::str::len(word), false);
+    var out = std::string::empty();
+    loop {
+        match smallest_unused(word, used) {
+            Some { value } => {
+                used[value] = true;
+                std::string::push_byte(out, std::str::byte_at(word, value));
+            },
+            None => break,
+        }
+    }
+    out
+}
+
+/// True when the bytes of `s` never decrease.
+fn letters_ascending(in s: String) -> Bool {
+    var i = 1;
+    while i < std::string::len(s) {
+        if std::string::byte_at(s, i - 1) > std::string::byte_at(s, i) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec sorted_letters {
+    when let a = sorted_letters("selection");
+    then std::string::as_str(a) == "ceeilnost";
+    then letters_ascending(a);
+    when let b = sorted_letters("Tuonela");
+    then std::string::as_str(b) == "Taelnou";
+}
+
+spec "sorted_letters on boundary words" {
+    when let empty = sorted_letters("");
+    then std::string::len(empty) == 0;
+    when let one = sorted_letters("q");
+    then std::string::as_str(one) == "q";
+    when let dups = sorted_letters("banana");
+    then std::string::as_str(dups) == "aaabnn";
+    when let back = sorted_letters("zyxw");
+    then std::string::as_str(back) == "wxyz";
+    then std::string::len(back) == 4;
+}
+
+spec smallest_unused {
+    when let fresh = std::array::filled(3, false);
+    then std::core::unwrap_or(smallest_unused("cab", fresh), 0 - 1) == 1;
+    when let marked: Array[Bool] = [false, true, false];
+    then std::core::unwrap_or(smallest_unused("cab", marked), 0 - 1) == 2;
+    when let full: Array[Bool] = [true, true];
+    then std::core::is_none(smallest_unused("ab", full));
+    then std::core::is_none(smallest_unused("", []));
+}
+
+spec letters_ascending {
+    then letters_ascending(std::string::from_str("aab"));
+    then letters_ascending(std::string::empty());
+    then !letters_ascending(std::string::from_str("ba"));
+}
+
+/// Sorts the letters of "listen" and exits with the first byte of the
+/// result, `e`, 101, when it equals the sorted letters of "silent".
+fn main() -> Int {
+    let a = sorted_letters("listen");
+    let b = sorted_letters("silent");
+    if std::string::as_str(a) != std::string::as_str(b) {
+        return 0;
+    }
+    std::string::byte_at(a, 0)
+}

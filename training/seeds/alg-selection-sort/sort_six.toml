@@ -1,0 +1,20 @@
+task = """
+Sort exactly six integers held in a fixed-size array, using selection \
+sort with the inner minimum scan written inline. Write \
+`swap_cells(mut cells: [Int; 6], take a: Int, take b: Int) -> ()` and \
+`sort_six(mut cells: [Int; 6]) -> ()`, which runs five passes and swaps \
+only when the minimum is not already in place. Add \
+`total(in cells: [Int; 6]) -> Int` and \
+`in_order(in cells: [Int; 6]) -> Bool` for the specs. A fixed array is \
+never empty, so every input is valid. `main` sorts the rolls 5, 2, 6, 2, \
+4, 1 and exits with the two middle values packed as `low * 10 + high`, \
+24."""
+notes = """
+A `[Int; 6]` lives on the stack and its length is part of its type, so \
+the loop bounds are the literals 5 and 6 rather than a `len` call, and a \
+`var` fixed array accepts indexed writes like a growable one. Lending it \
+`mut` to `swap_cells` passes a pointer to the caller's array, so the \
+swap is visible after the call without returning anything."""
+run_exit = 24
+tier = "executable"
+difficulty = 2

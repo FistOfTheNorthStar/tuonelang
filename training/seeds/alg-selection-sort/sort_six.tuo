@@ -1,0 +1,128 @@
+module app;
+
+/// Exchanges the values in slots `a` and `b` of a six-slot array.
+fn swap_cells(mut cells: [Int; 6], take a: Int, take b: Int) -> () {
+    let held = cells[a];
+    cells[a] = cells[b];
+    cells[b] = held;
+}
+
+/// Sorts the six values of `cells` ascending in place with selection
+/// sort. Time: 15 comparisons and at most 5 swaps, fixed by the size.
+/// Loop invariant: before pass `i`, slots `0..i` hold the `i` smallest
+/// values in ascending order and the rest hold the others in any order.
+fn sort_six(mut cells: [Int; 6]) -> () {
+    var i = 0;
+    while i < 5 {
+        var smallest = i;
+        var j = i + 1;
+        while j < 6 {
+            if cells[j] < cells[smallest] {
+                smallest = j;
+            }
+            j = j + 1;
+        }
+        if smallest != i {
+            swap_cells(cells, i, smallest);
+        }
+        i = i + 1;
+    }
+}
+
+/// The sum of the six values, unchanged by any reordering.
+fn total(in cells: [Int; 6]) -> Int {
+    var sum = 0;
+    for c in cells {
+        sum = sum + c;
+    }
+    sum
+}
+
+/// True when no slot holds more than the slot after it.
+fn in_order(in cells: [Int; 6]) -> Bool {
+    var i = 1;
+    while i < 6 {
+        if cells[i - 1] > cells[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec sort_six {
+    when var dice: [Int; 6] = [4, 6, 1, 3, 5, 2];
+    when sort_six(dice);
+    then in_order(dice);
+    then total(dice) == 21;
+    then dice[0] == 1;
+    then dice[1] == 2;
+    then dice[4] == 5;
+    then dice[5] == 6;
+    when var signed: [Int; 6] = [3, 0 - 4, 0, 9, 0 - 1, 2];
+    when sort_six(signed);
+    then signed[0] == 0 - 4;
+    then signed[1] == 0 - 1;
+    then signed[2] == 0;
+    then signed[5] == 9;
+}
+
+spec "sort_six on boundary arrangements" {
+    when var down: [Int; 6] = [60, 50, 40, 30, 20, 10];
+    when sort_six(down);
+    then in_order(down);
+    then down[0] == 10;
+    then down[1] == 20;
+    then down[2] == 30;
+    then down[3] == 40;
+    then down[4] == 50;
+    then down[5] == 60;
+    when var same: [Int; 6] = [7, 7, 7, 7, 7, 7];
+    when sort_six(same);
+    then in_order(same);
+    then total(same) == 42;
+    when var twins: [Int; 6] = [2, 9, 2, 9, 5, 5];
+    when sort_six(twins);
+    then in_order(twins);
+    then twins[0] == 2;
+    then twins[1] == 2;
+    then twins[2] == 5;
+    then twins[3] == 5;
+    then twins[4] == 9;
+    then twins[5] == 9;
+    when var done: [Int; 6] = [1, 2, 3, 4, 5, 6];
+    when sort_six(done);
+    then done[0] == 1;
+    then done[1] == 2;
+    then done[2] == 3;
+    then done[3] == 4;
+    then done[4] == 5;
+    then done[5] == 6;
+}
+
+spec swap_cells {
+    when var cells: [Int; 6] = [1, 2, 3, 4, 5, 6];
+    when swap_cells(cells, 0, 5);
+    then cells[0] == 6;
+    then cells[5] == 1;
+    then cells[2] == 3;
+}
+
+spec total {
+    then total([1, 2, 3, 4, 5, 6]) == 21;
+    then total([0, 0, 0, 0, 0, 0 - 1]) == 0 - 1;
+}
+
+spec in_order {
+    then in_order([1, 1, 2, 3, 5, 8]);
+    then !in_order([1, 2, 3, 4, 6, 5]);
+}
+
+/// Sorts six die rolls and exits with the median pair packed as
+/// `low * 10 + high`: rolls 5, 2, 6, 2, 4, 1 sort to 1, 2, 2, 4, 5, 6,
+/// so the exit is 24.
+fn main() -> Int {
+    var rolls: [Int; 6] = [5, 2, 6, 2, 4, 1];
+    sort_six(rolls);
+    rolls[2] * 10 + rolls[3]
+}

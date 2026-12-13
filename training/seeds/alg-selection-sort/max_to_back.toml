@@ -1,0 +1,19 @@
+task = """
+Implement selection sort in its mirrored form: instead of moving the \
+minimum to the front, find the maximum of the unsorted prefix and swap \
+it into the prefix's last slot. Write \
+`index_of_max_upto(in xs: Array[Int], take end: Int) -> Int` (the \
+position of the largest of `xs[0..end]`, the later one on a tie, 0 when \
+`end` is 0) and `max_to_back(mut xs: Array[Int]) -> ()`, sorting \
+ascending in place. Empty and one-element arrays stay unchanged. Spec \
+helpers: `sum_of(in xs: Array[Int]) -> Int` and \
+`descents(in xs: Array[Int]) -> Int`, the count of adjacent pairs out of \
+order."""
+notes = """
+The shrinking bound is a `var end` that only goes down, and the loop \
+condition `end > 1` is written so `end - 1` never runs below zero: an \
+index of -1 is not a wraparound to the last element in tuonelang, it \
+traps. `descents` returns an `Int` so a spec can ask for exactly 0 \
+rather than a `Bool` that hides how far off a wrong result is."""
+tier = "executable"
+difficulty = 2

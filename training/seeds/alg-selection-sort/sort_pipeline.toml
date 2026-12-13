@@ -1,0 +1,25 @@
+task = """
+Write a multi-function program that generates its own input, sorts it \
+with selection sort, proves the result, and exits with a checksum. \
+Write `next_seed(take seed: Int) -> Int` \
+(`(seed * 1103515245 + 12345) % 2147483648`), \
+`build_input(take n: Int, take seed: Int) -> Array[Int]` (each value is \
+the next seed `/ 65536 % 1000`; `n <= 0` gives an empty array), \
+`copy_of(in xs: Array[Int]) -> Array[Int]`, \
+`pipeline_sort(mut xs: Array[Int]) -> ()`, \
+`histogram(in xs: Array[Int]) -> Map[Int, Int]`, \
+`verify(in before: Array[Int], in after: Array[Int]) -> Bool` (true when \
+`after` is ascending and has the same multiset as `before`) and \
+`checksum(in xs: Array[Int]) -> Int`, the sum of `(i + 1) * xs[i]`. \
+`main` builds 200 values from seed 2026, sorts a copy, verifies it and \
+exits with the checksum modulo 256, 107, or 255 if verification fails."""
+notes = """
+`==` on two `Option` values passes `tuo check` but is not supported when \
+it runs, so `verify` unwraps each `std::map::get` with \
+`std::core::unwrap_or` and compares plain `Int`s. `std::map::insert` \
+returns the replaced value as an `Option`, which is bound to a name and \
+ignored. The generator stays below 2^31 before each multiply, so `*` \
+never overflows, which would trap."""
+run_exit = 107
+tier = "executable"
+difficulty = 5

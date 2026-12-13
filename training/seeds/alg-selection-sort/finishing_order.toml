@@ -1,0 +1,20 @@
+task = """
+A race organiser records each runner's finishing time in seconds, where \
+`times[b]` belongs to bib number `b`, and wants the bibs in finishing \
+order: fastest first, and on a tied time the lower bib first. Solve it \
+with a selection sort over two parallel arrays (times and bibs) moved \
+together, without a library sort. Write \
+`finished_ahead(take time_a: Int, take bib_a: Int, take time_b: Int, take bib_b: Int) -> Bool`, \
+`next_finisher(in times: Array[Int], in bibs: Array[Int], take from: Int) -> Int` \
+and `finishing_order(in times: Array[Int]) -> Array[Int]`. No runners \
+give an empty array. `main` ranks seven runners with times 1810, 1755, \
+1930, 1702, 1790, 1755, 2011 and exits with the bib in third place, 5."""
+notes = """
+With no tuples or methods, a runner is a slot in two parallel \
+`Array[Int]`s that must be swapped in step, and the ordering is a free \
+function over four `take` scalars. Breaking ties on the bib makes the \
+order total, so the swapping sort's output is fully determined and a \
+spec can pin every place."""
+run_exit = 5
+tier = "executable"
+difficulty = 3

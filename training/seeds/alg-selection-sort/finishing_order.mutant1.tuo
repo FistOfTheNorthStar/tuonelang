@@ -1,0 +1,103 @@
+module app;
+
+/// True when the runner with `time_a` and bib `bib_a` placed ahead of the
+/// one with `time_b` and `bib_b`: the faster time wins, and on equal
+/// times the lower bib.
+fn finished_ahead(take time_a: Int, take bib_a: Int, take time_b: Int, take bib_b: Int) -> Bool {
+    time_a < time_b || (time_a == time_b && bib_a < bib_b)
+}
+
+/// The slot, at or after `from`, of the runner who placed ahead of every
+/// other runner from there on.
+fn next_finisher(in times: Array[Int], in bibs: Array[Int], take from: Int) -> Int {
+    var best = from;
+    var j = from + 1;
+    while j < std::array::len(times) {
+        if finished_ahead(times[j], bibs[j], times[best], bibs[best]) {
+            best = j;
+        }
+        j = j + 1;
+    }
+    best
+}
+
+/// The bib numbers in finishing order, where bib `b` ran `times[b]`
+/// seconds. Selection sort over parallel arrays: each pass moves the next
+/// finisher's time and bib to the front of the unplaced runners. Time
+/// O(n^2) for n runners. Loop invariant: `bibs[0..place]` lists the
+/// first `place` finishers in order. No runners give an empty result.
+fn finishing_order(in times: Array[Int]) -> Array[Int] {
+    let n = std::array::len(times);
+    var clock: Array[Int] = [];
+    var bibs: Array[Int] = [];
+    var b = 0;
+    while b < n {
+        std::array::push(clock, times[b]);
+        std::array::push(bibs, b);
+        b = b + 1;
+    }
+    var place = 0;
+    while place + 1 < n {
+        let at = next_finisher(clock, bibs, place);
+        let t = clock[place];
+        clock[place] = clock[at];
+        clock[at] = t;
+        place = place + 1;
+    }
+    bibs
+}
+
+spec finishing_order {
+    when let order = finishing_order([300, 250, 410, 275]);
+    then std::array::len(order) == 4;
+    then order[0] == 1;
+    then order[1] == 3;
+    then order[2] == 0;
+    then order[3] == 2;
+    when let photo = finishing_order([500, 480, 480, 470]);
+    then photo[0] == 3;
+    then photo[1] == 1;
+    then photo[2] == 2;
+    then photo[3] == 0;
+}
+
+spec "finishing_order on boundary fields" {
+    then std::array::len(finishing_order([])) == 0;
+    when let solo = finishing_order([999]);
+    then solo[0] == 0;
+    when let dead_heat = finishing_order([60, 60, 60]);
+    then dead_heat[0] == 0;
+    then dead_heat[1] == 1;
+    then dead_heat[2] == 2;
+    when let slowing = finishing_order([10, 20, 30, 40]);
+    then slowing[0] == 0;
+    then slowing[1] == 1;
+    then slowing[2] == 2;
+    then slowing[3] == 3;
+    when let quickening = finishing_order([40, 30, 20, 10]);
+    then quickening[0] == 3;
+    then quickening[1] == 2;
+    then quickening[2] == 1;
+    then quickening[3] == 0;
+}
+
+spec next_finisher {
+    then next_finisher([5, 3, 3], [0, 1, 2], 0) == 1;
+    then next_finisher([5, 3, 3], [0, 2, 1], 0) == 2;
+    then next_finisher([5, 3, 3], [0, 1, 2], 2) == 2;
+}
+
+spec finished_ahead {
+    then finished_ahead(10, 5, 11, 0);
+    then finished_ahead(10, 1, 10, 2);
+    then !finished_ahead(10, 2, 10, 1);
+    then !finished_ahead(12, 0, 11, 9);
+}
+
+/// Exits with the bib of the runner who came third among seven: bibs 1
+/// and 5 tie on 1755 behind bib 3, so the lower bib takes second and the
+/// exit is 5.
+fn main() -> Int {
+    let order = finishing_order([1810, 1755, 1930, 1702, 1790, 1755, 2011]);
+    order[2]
+}
