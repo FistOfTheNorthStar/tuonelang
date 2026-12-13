@@ -1,0 +1,23 @@
+task = """
+Generalise prefix sums to a scan under any combining function passed as \
+a value. Write `plus`, `minus`, `flip` (XOR) and `larger` (max), each \
+`(take a: Int, take b: Int) -> Int`, then \
+`scan_with(in xs: Array[Int], take start: Int, take op: fn(take Int, take Int) -> Int) -> Array[Int]`, \
+returning `n + 1` entries that begin with `start` (just `[start]` for an \
+empty array), and \
+`range_by(in table: Array[Int], take lo: Int, take hi: Int, take undo: fn(take Int, take Int) -> Int) -> Int`, \
+which recovers the combination of `[lo, hi)` as `undo(table[hi], table[lo])`; \
+it is the identity for an empty range, is only correct when `undo` \
+inverts `op` (so not for `larger`), and traps on an index outside the \
+table. `ranges_agree(in xs: Array[Int], take op: fn(take Int, take Int) -> Int, take undo: fn(take Int, take Int) -> Int, take identity: Int) -> Bool` \
+checks every range against a direct fold. `main` exits with the sum of \
+the middle two of `[2, 7, 1, 8]`, 8."""
+notes = """
+A function value's type spells out each parameter's mode, \
+`fn(take Int, take Int) -> Int`. A function value is the bare name of \
+a top-level `fn` and captures nothing, so each combining step is its \
+own named function and the scan receives it as an ordinary `take` \
+argument."""
+run_exit = 8
+tier = "executable"
+difficulty = 3

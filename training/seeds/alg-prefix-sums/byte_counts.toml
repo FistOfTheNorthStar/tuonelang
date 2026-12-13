@@ -1,0 +1,22 @@
+task = """
+Count how often one byte occurs in any range of a string, using prefix \
+counts. `byte_prefix(in s: Str, take target: Int) -> Array[Int]` returns \
+`len(s) + 1` running counts of the byte `target` (an empty string gives \
+`[0]`). `count_between(in table: Array[Int], take lo: Int, take hi: Int) -> Int` \
+answers positions `[lo, hi)` in O(1): 0 for an empty range, and -1 when \
+`lo` is negative, `lo > hi` or `hi` is beyond the string. For checking, \
+`count_by_slice(in s: Str, in needle: Str, take lo: Int, take hi: Int) -> Int` \
+counts with `std::str::slice` and `std::str::count` (trapping on a \
+range outside the string), and \
+`every_window_matches(in s: Str, in needle: Str) -> Bool` compares the \
+two on every range for a one-byte `needle` (an empty `needle` traps). \
+`main` exits with the count of `s` (byte 115) in positions 1 to 8 of \
+\"mississippi\", 4."""
+notes = """
+A `Str` is read a byte at a time with `std::str::byte_at`, which returns \
+the byte as an `Int`, so the target is passed as the number 115 and \
+matched with integer `==`; the library's `std::str::count` already counts \
+substrings and is used only inside the oracle, never as the answer."""
+run_exit = 4
+tier = "executable"
+difficulty = 2

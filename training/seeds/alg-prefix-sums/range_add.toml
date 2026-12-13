@@ -1,0 +1,21 @@
+task = """
+Implement range updates with a difference array. \
+`diff_new(take n: Int) -> Array[Int]` gives `n + 1` zero slots. \
+`range_add(mut diff: Array[Int], take lo: Int, take hi: Int, take delta: Int) -> ()` \
+adds `delta` to the half-open range `[lo, hi)` in O(1) and does nothing \
+when `lo >= hi`; indices outside `0..=n` trap. \
+`reconstruct(in diff: Array[Int]) -> Array[Int]` returns the `n` values \
+(empty for `n` = 0). For checking, write \
+`add_direct(mut values: Array[Int], take lo: Int, take hi: Int, take delta: Int) -> ()`, \
+`same(in a: Array[Int], in b: Array[Int]) -> Bool` and \
+`agrees_with_direct(take n: Int, in los: Array[Int], in his: Array[Int], in deltas: Array[Int]) -> Bool`, \
+which replays the updates both ways. `main` applies +3 on `[0, 6)`, +4 on \
+`[2, 5)` and +5 on `[4, 8)` to eight zeros and exits with the largest \
+value, 12."""
+notes = """
+`range_add` takes the difference array as a `mut` borrow and returns `()`, \
+so a spec declares it with `when var diff = ...` and calls `when range_add(diff, ...)` \
+as a step; passing a `let` binding as `mut` is refused with O0004."""
+run_exit = 12
+tier = "executable"
+difficulty = 3

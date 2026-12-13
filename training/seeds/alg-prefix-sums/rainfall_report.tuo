@@ -1,0 +1,273 @@
+module app;
+
+/// The next state of the linear congruential generator
+/// `(state * 1103515245 + 12345) % 2147483648`.
+fn lcg_next(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// `n` daily rainfall changes in millimetres, each between -50 and 50,
+/// drawn from the generator started at `seed`; empty when `n` is not
+/// positive.
+fn daily_changes(take n: Int, take seed: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var state = seed;
+    var i = 0;
+    while i < n {
+        state = lcg_next(state);
+        std::array::push(out, (state / 65536) % 101 - 50);
+        i = i + 1;
+    }
+    out
+}
+
+/// `q` random day ranges over `n` days as a flat list of `(lo, hi)` pairs
+/// with `0 <= lo <= hi <= n`, drawn from the generator started at `seed`.
+fn random_ranges(take q: Int, take n: Int, take seed: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var state = seed;
+    var k = 0;
+    while k < q {
+        state = lcg_next(state);
+        let a = (state / 65536) % (n + 1);
+        state = lcg_next(state);
+        let b = (state / 65536) % (n + 1);
+        std::array::push(out, std::core::min(a, b));
+        std::array::push(out, std::core::max(a, b));
+        k = k + 1;
+    }
+    out
+}
+
+/// The `n + 1` exclusive prefix sums of `xs`. Time O(n). Loop invariant:
+/// entries `0..=i` are the sums of the first 0 to `i` elements.
+fn prefix_of(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var p = std::array::filled(n + 1, 0);
+    var i = 0;
+    while i < n {
+        p[i + 1] = p[i] + xs[i];
+        i = i + 1;
+    }
+    p
+}
+
+/// The answer to every `(lo, hi)` pair in `ranges` from the prefix table
+/// `p`, one subtraction each: O(q) after the O(n) table.
+fn answer_ranges(in p: Array[Int], in ranges: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var k = 0;
+    while k + 1 < std::array::len(ranges) {
+        std::array::push(out, p[ranges[k + 1]] - p[ranges[k]]);
+        k = k + 2;
+    }
+    out
+}
+
+/// The same answers by adding up each range from scratch: the O(n * q)
+/// oracle.
+fn answer_directly(in xs: Array[Int], in ranges: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var k = 0;
+    while k + 1 < std::array::len(ranges) {
+        var total = 0;
+        var d = ranges[k];
+        while d < ranges[k + 1] {
+            total = total + xs[d];
+            d = d + 1;
+        }
+        std::array::push(out, total);
+        k = k + 2;
+    }
+    out
+}
+
+/// `xs` after adding `deltas[k]` to every day of the range pair `k` of
+/// `ranges`, through a difference array: O(n + q).
+fn adjust_ranges(in xs: Array[Int], in ranges: Array[Int], in deltas: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var diff = std::array::filled(n + 1, 0);
+    var k = 0;
+    while k < std::array::len(deltas) {
+        let lo = ranges[2 * k];
+        let hi = ranges[2 * k + 1];
+        diff[lo] = diff[lo] + deltas[k];
+        diff[hi] = diff[hi] - deltas[k];
+        k = k + 1;
+    }
+    var out = std::array::filled(n, 0);
+    var level = 0;
+    var i = 0;
+    while i < n {
+        level = level + diff[i];
+        out[i] = xs[i] + level;
+        i = i + 1;
+    }
+    out
+}
+
+/// The same adjustment applied one day at a time: the oracle.
+fn adjust_directly(in xs: Array[Int], in ranges: Array[Int], in deltas: Array[Int]) -> Array[Int] {
+    var out = std::array::filled(std::array::len(xs), 0);
+    var i = 0;
+    while i < std::array::len(xs) {
+        out[i] = xs[i];
+        i = i + 1;
+    }
+    var k = 0;
+    while k < std::array::len(deltas) {
+        var d = ranges[2 * k];
+        while d < ranges[2 * k + 1] {
+            out[d] = out[d] + deltas[k];
+            d = d + 1;
+        }
+        k = k + 1;
+    }
+    out
+}
+
+/// Whether two arrays have the same length and elements.
+fn same_values(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The sum of `xs` reduced into `0..251` with `std::math::modulo`, which
+/// is never negative.
+fn checksum(in xs: Array[Int]) -> Int {
+    var total = 0;
+    for x in xs {
+        total = total + x;
+    }
+    std::math::modulo(total, 251)
+}
+
+/// The report: 30 days of changes from seed 2026 and 12 ranges from seed
+/// 7. Verifies the range answers and an adjustment of the first 5 ranges
+/// by +3 against their oracles, then returns the checksum of the
+/// adjusted series' answers, or 255 if a check failed.
+fn report() -> Int {
+    let days = daily_changes(30, 2026);
+    let ranges = random_ranges(12, 30, 7);
+    let fast = answer_ranges(prefix_of(days), ranges);
+    if !same_values(fast, answer_directly(days, ranges)) {
+        return 255;
+    }
+    let deltas: Array[Int] = [3, 3, 3, 3, 3];
+    let adjusted = adjust_ranges(days, ranges, deltas);
+    if !same_values(adjusted, adjust_directly(days, ranges, deltas)) {
+        return 255;
+    }
+    checksum(answer_ranges(prefix_of(adjusted), ranges))
+}
+
+spec report {
+    then report() == 26;
+}
+
+spec "range answers on empty, whole and every range" {
+    when let xs: Array[Int] = [4, 0 - 2, 7, 0, 0 - 5, 3];
+    when let p = prefix_of(xs);
+    then std::array::len(p) == 7;
+    when let all: Array[Int] = [0, 0, 0, 6, 1, 1, 6, 6, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 1, 2, 1, 3, 1, 4, 1, 5, 1, 6, 2, 3, 2, 4, 2, 5, 2, 6, 3, 4, 3, 5, 3, 6, 4, 5, 4, 6, 5, 6];
+    when let fast = answer_ranges(p, all);
+    then fast[0] == 0;
+    then fast[1] == 7;
+    then fast[2] == 0;
+    then fast[3] == 0;
+    then same_values(fast, answer_directly(xs, all));
+    then std::array::len(answer_ranges(prefix_of([]), [0, 0])) == 1;
+    then answer_ranges(prefix_of([]), [0, 0])[0] == 0;
+}
+
+spec "adjust_ranges matches applying each change directly" {
+    when let xs: Array[Int] = [1, 2, 3, 4, 5];
+    when let ranges: Array[Int] = [0, 5, 1, 3, 2, 2, 4, 5];
+    when let deltas: Array[Int] = [10, 0 - 1, 7, 2];
+    when let a = adjust_ranges(xs, ranges, deltas);
+    then same_values(a, adjust_directly(xs, ranges, deltas));
+    then a[0] == 11;
+    then a[1] == 11;
+    then a[2] == 12;
+    then a[3] == 14;
+    then a[4] == 17;
+}
+
+spec lcg_next {
+    then lcg_next(0) == 12345;
+    then lcg_next(1) == 1103527590;
+}
+
+spec daily_changes {
+    when let xs = daily_changes(50, 99);
+    then std::array::len(xs) == 50;
+    then std::core::unwrap_or(std::collections::min_of(xs), 0 - 99) >= 0 - 50;
+    then std::core::unwrap_or(std::collections::max_of(xs), 99) <= 50;
+    then std::array::len(daily_changes(0, 1)) == 0;
+    when let first = daily_changes(3, 2026);
+    then first[0] == 42;
+    then first[1] == 0 - 10;
+    then first[2] == 12;
+}
+
+spec random_ranges {
+    when let r = random_ranges(20, 9, 5);
+    then std::array::len(r) == 40;
+    then std::core::unwrap_or(std::collections::min_of(r), 0 - 1) >= 0;
+    then std::core::unwrap_or(std::collections::max_of(r), 99) <= 9;
+    then r[0] <= r[1];
+    then r[38] <= r[39];
+    then std::array::len(random_ranges(0, 9, 5)) == 0;
+    when let sample = random_ranges(2, 30, 7);
+    then sample[0] == 3;
+    then sample[1] == 10;
+    then sample[2] == 13;
+    then sample[3] == 18;
+}
+
+spec prefix_of {
+    when let p = prefix_of([5, 0 - 1, 2]);
+    then p[0] == 0;
+    then p[1] == 5;
+    then p[3] == 6;
+}
+
+spec answer_directly {
+    when let a = answer_directly([5, 0 - 1, 2], [0, 3, 1, 2, 2, 2]);
+    then a[0] == 6;
+    then a[1] == 0 - 1;
+    then a[2] == 0;
+}
+
+spec adjust_directly {
+    when let a = adjust_directly([1, 1, 1], [0, 2], [4]);
+    then a[0] == 5;
+    then a[1] == 5;
+    then a[2] == 1;
+}
+
+spec same_values {
+    then same_values([1, 2], [1, 2]);
+    then !same_values([1, 2], [2, 1]);
+    then !same_values([], [0]);
+}
+
+spec checksum {
+    then checksum([100, 200]) == 49;
+    then checksum([0 - 1]) == 250;
+    then checksum([]) == 0;
+}
+
+/// Exits with the report's checksum, 26, or 255 if a verification failed.
+fn main() -> Int {
+    report()
+}

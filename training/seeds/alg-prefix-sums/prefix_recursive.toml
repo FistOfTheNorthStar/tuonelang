@@ -1,0 +1,23 @@
+task = """
+Build prefix sums recursively instead of with a loop. \
+`extend_prefix(in xs: Array[Int], mut prefix: Array[Int], take i: Int) -> ()` \
+expects `prefix` to hold the `i + 1` sums of `xs[0..0]` to `xs[0..i]`, \
+appends the next one and recurses on `i + 1`, stopping once `i` reaches \
+`n` (a `prefix` with fewer than `i + 1` entries traps). \
+`prefix_recursive(in xs: Array[Int]) -> Array[Int]` starts it from \
+`[0]` and returns `n + 1` sums (just `[0]` for an empty array). \
+`sum_upto(in xs: Array[Int], take i: Int) -> Int` evaluates the defining \
+recurrence directly: 0 for `i <= 0`, and an `i` past `n` traps. \
+`between(in prefix: Array[Int], take lo: Int, take hi: Int) -> Int` is the \
+range sum of `[lo, hi)`, 0 when `hi <= lo`. \
+`matches_recurrence(in xs: Array[Int]) -> Bool` checks the table against \
+`sum_upto` and every range against a direct loop. `main` exits with the \
+sum of indices 1 to 3 of `[10, 20, 30, 40, 50]`, 90."""
+notes = """
+The recursion threads one growable array through every call as a `mut` \
+borrow, so each level pushes onto the caller's array in place instead of \
+returning and concatenating a new one, and the wrapper only has to \
+declare it `var` once."""
+run_exit = 90
+tier = "executable"
+difficulty = 3

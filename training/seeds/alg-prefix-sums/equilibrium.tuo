@@ -1,0 +1,97 @@
+module app;
+
+/// The first equilibrium index of `xs`: the smallest `i` with
+/// `xs[0] + ... + xs[i - 1] == xs[i + 1] + ... + xs[n - 1]`, an empty side
+/// counting as 0, or -1 when there is none (always for an empty array).
+/// One pass after the total: the right side is `total - left - xs[i]`.
+/// Time O(n). Loop invariant: at index `i`, `left` is the sum of
+/// `xs[0..i]` and no earlier index balanced.
+fn equilibrium_index(in xs: Array[Int]) -> Int {
+    var total = 0;
+    for x in xs {
+        total = total + x;
+    }
+    var left = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        if left == total - left - xs[i] {
+            return i;
+        }
+        left = left + xs[i];
+        i = i + 1;
+    }
+    0 - 1
+}
+
+/// Whether index `i` of `xs` balances, by summing both sides directly;
+/// false for an `i` outside `0..n`.
+fn balances_at(in xs: Array[Int], take i: Int) -> Bool {
+    if i < 0 || i >= std::array::len(xs) {
+        return false;
+    }
+    var left = 0;
+    var k = 0;
+    while k < i {
+        left = left + xs[k];
+        k = k + 1;
+    }
+    var right = 0;
+    k = i + 1;
+    while k < std::array::len(xs) {
+        right = right + xs[k];
+        k = k + 1;
+    }
+    left == right
+}
+
+/// The first balancing index found by testing each index directly in
+/// O(n^2), or -1: the oracle for `equilibrium_index`.
+fn equilibrium_direct(in xs: Array[Int]) -> Int {
+    var i = 0;
+    while i < std::array::len(xs) {
+        if balances_at(xs, i) {
+            return i;
+        }
+        i = i + 1;
+    }
+    0 - 1
+}
+
+spec equilibrium_index {
+    then equilibrium_index([0 - 7, 1, 5, 2, 0 - 4, 3, 0]) == 3;
+    then equilibrium_index([1, 2, 3, 4, 3, 2, 1]) == 3;
+    then equilibrium_index([2, 4, 2]) == 1;
+    then equilibrium_index([1, 3, 5, 2, 2]) == 2;
+}
+
+spec "equilibrium_index on boundary inputs" {
+    then equilibrium_index([]) == 0 - 1;
+    then equilibrium_index([42]) == 0;
+    then equilibrium_index([1, 2]) == 0 - 1;
+    then equilibrium_index([0, 5, 0 - 5]) == 0;
+    then equilibrium_index([3, 0 - 3, 9]) == 2;
+    then equilibrium_index([0, 0, 0]) == 0;
+}
+
+spec "equilibrium_index agrees with the direct check" {
+    then equilibrium_index([4, 0 - 2, 1, 1, 6, 0 - 6]) == equilibrium_direct([4, 0 - 2, 1, 1, 6, 0 - 6]);
+    then equilibrium_index([5, 1, 1, 1, 2]) == equilibrium_direct([5, 1, 1, 1, 2]);
+    then equilibrium_index([1, 1, 1, 1]) == equilibrium_direct([1, 1, 1, 1]);
+    then equilibrium_index([2, 0 - 1, 0 - 1, 3, 1]) == equilibrium_direct([2, 0 - 1, 0 - 1, 3, 1]);
+}
+
+spec balances_at {
+    then balances_at([1, 9, 1], 1);
+    then !balances_at([1, 9, 1], 0);
+    then balances_at([0, 7], 1);
+    then !balances_at([7, 0], 1);
+    then !balances_at([0, 0], 2);
+    then !balances_at([0, 0], 0 - 1);
+    then !balances_at([], 0);
+}
+
+spec equilibrium_direct {
+    then equilibrium_direct([2, 4, 2]) == 1;
+    then equilibrium_direct([1, 2]) == 0 - 1;
+    then equilibrium_direct([]) == 0 - 1;
+}

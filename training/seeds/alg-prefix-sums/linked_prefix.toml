@@ -1,0 +1,28 @@
+task = """
+Compute prefix sums over a boxed singly linked list. Declare \
+`struct Cell { value: Int, next: Option[Box[Cell]] }` and write \
+`cons(take value: Int, take rest: Option[Box[Cell]]) -> Option[Box[Cell]]`, \
+`list_of(in xs: Array[Int]) -> Option[Box[Cell]]` (`None` for an empty \
+array), the mutually recursive \
+`sums_from(in list: Option[Box[Cell]], take acc: Int) -> Option[Box[Cell]]` \
+and `sums_of_cell(in c: Cell, take acc: Int) -> Option[Box[Cell]]`, and \
+`prefix_list(in list: Option[Box[Cell]]) -> Option[Box[Cell]]`, which \
+returns a new list of the n + 1 exclusive prefix sums starting at 0 (the \
+one-cell list `0` for an empty list). Read it with \
+`nth(in list: Option[Box[Cell]], take i: Int) -> Option[Int]` and \
+`nth_of_cell(in c: Cell, take i: Int) -> Option[Int]` (`None` for a \
+negative or too-large `i`), and answer \
+`list_range_sum(in prefix: Option[Box[Cell]], take lo: Int, take hi: Int) -> Int`, \
+the sum of `[lo, hi)`, or -1 for a reversed or out-of-range query. \
+`list_ranges_agree(in xs: Array[Int]) -> Bool` compares every range with \
+a direct loop. `main` exits with the sum of the last three of \
+`7 -> 2 -> 5 -> 1`, 8."""
+notes = """
+A recursive struct reaches itself through `Option[Box[Cell]]`. Each \
+recursive step matches the box out of an `in` parameter and passes \
+`std::boxed::get(value)` straight to a function taking `in c: Cell`, \
+which lends the cell instead of copying it, so the walk is O(n) rather \
+than a deep copy of the rest of the list at every step."""
+run_exit = 8
+tier = "executable"
+difficulty = 4

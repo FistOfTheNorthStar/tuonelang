@@ -1,0 +1,131 @@
+module app;
+
+/// Appends the prefix sums for positions `i + 1` to `n` to `prefix`,
+/// whose last entry is already the sum of `xs[0..i]`, one recursive call
+/// per element. Depth n, time O(n). Invariant on entry: `prefix` has
+/// exactly `i + 1` entries and entry `j` is the sum of `xs[0..j]`.
+fn extend_prefix(in xs: Array[Int], mut prefix: Array[Int], take i: Int) -> () {
+    if i >= std::array::len(xs) - 1 {
+        return;
+    }
+    let next = prefix[i] + xs[i];
+    std::array::push(prefix, next);
+    extend_prefix(xs, prefix, i + 1);
+}
+
+/// The `n + 1` exclusive prefix sums of `xs`, built by recursion from
+/// the single entry 0.
+fn prefix_recursive(in xs: Array[Int]) -> Array[Int] {
+    var prefix: Array[Int] = [0];
+    extend_prefix(xs, prefix, 0);
+    prefix
+}
+
+/// The sum of the first `i` elements by the recurrence
+/// `sum_upto(i) = sum_upto(i - 1) + xs[i - 1]`, `sum_upto(0) = 0`: the
+/// definition the table tabulates, recomputed from scratch. 0 for any
+/// `i <= 0`.
+fn sum_upto(in xs: Array[Int], take i: Int) -> Int {
+    if i <= 0 {
+        0
+    } else {
+        sum_upto(xs, i - 1) + xs[i - 1]
+    }
+}
+
+/// The sum of `xs[lo..hi)` from its prefix table, or 0 when the range is
+/// empty or reversed.
+fn between(in prefix: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if hi <= lo {
+        return 0;
+    }
+    prefix[hi] - prefix[lo]
+}
+
+/// Whether every table entry equals the recurrence and every range
+/// `[lo, hi)` equals `sum_upto(hi) - sum_upto(lo)` computed directly.
+fn matches_recurrence(in xs: Array[Int]) -> Bool {
+    let prefix = prefix_recursive(xs);
+    let n = std::array::len(xs);
+    if std::array::len(prefix) != n + 1 {
+        return false;
+    }
+    var lo = 0;
+    while lo <= n {
+        if prefix[lo] != sum_upto(xs, lo) {
+            return false;
+        }
+        var hi = lo;
+        while hi <= n {
+            var direct = 0;
+            var k = lo;
+            while k < hi {
+                direct = direct + xs[k];
+                k = k + 1;
+            }
+            if between(prefix, lo, hi) != direct {
+                return false;
+            }
+            hi = hi + 1;
+        }
+        lo = lo + 1;
+    }
+    true
+}
+
+spec prefix_recursive {
+    when let p = prefix_recursive([4, 0 - 1, 6, 2]);
+    then std::array::len(p) == 5;
+    then p[0] == 0;
+    then p[1] == 4;
+    then p[2] == 3;
+    then p[3] == 9;
+    then p[4] == 11;
+}
+
+spec "prefix_recursive on boundary inputs" {
+    when let empty = prefix_recursive([]);
+    then std::array::len(empty) == 1;
+    then empty[0] == 0;
+    when let p = prefix_recursive([4, 0 - 1, 6, 2]);
+    then between(p, 0, 4) == 11;
+    then between(p, 2, 2) == 0;
+    then between(p, 3, 1) == 0;
+    then between(p, 4, 4) == 0;
+    then matches_recurrence([4, 0 - 1, 6, 2]);
+    then matches_recurrence([10, 20, 30, 40, 50]);
+    then matches_recurrence([]);
+}
+
+spec extend_prefix {
+    when var p: Array[Int] = [0, 1];
+    when extend_prefix([1, 2, 3], p, 1);
+    then std::array::len(p) == 4;
+    then p[2] == 3;
+    then p[3] == 6;
+}
+
+spec sum_upto {
+    then sum_upto([5, 6, 7], 0) == 0;
+    then sum_upto([5, 6, 7], 0 - 2) == 0;
+    then sum_upto([5, 6, 7], 2) == 11;
+    then sum_upto([5, 6, 7], 3) == 18;
+}
+
+spec between {
+    when let p = prefix_recursive([1, 2, 3, 4]);
+    then between(p, 1, 3) == 5;
+    then between(p, 0, 1) == 1;
+}
+
+spec matches_recurrence {
+    then matches_recurrence([0 - 3]);
+    then matches_recurrence([0, 0, 0]);
+}
+
+/// Exits with the sum of `[10, 20, 30, 40, 50]` from index 1 to 3,
+/// 20 + 30 + 40 = 90.
+fn main() -> Int {
+    let prefix = prefix_recursive([10, 20, 30, 40, 50]);
+    between(prefix, 1, 4)
+}

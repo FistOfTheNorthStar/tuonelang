@@ -1,0 +1,190 @@
+module app;
+
+/// One node of a singly linked list of integers.
+struct Cell {
+    value: Int,
+    next: Option[Box[Cell]],
+}
+
+/// The list with `value` in front of `rest`.
+fn cons(take value: Int, take rest: Option[Box[Cell]]) -> Option[Box[Cell]] {
+    Some { value: std::boxed::new(Cell { value: value, next: rest }) }
+}
+
+/// The linked list holding the elements of `xs` in order, built from the
+/// back; `None` for an empty array.
+fn list_of(in xs: Array[Int]) -> Option[Box[Cell]] {
+    var list: Option[Box[Cell]] = None;
+    var i = std::array::len(xs) - 1;
+    while i >= 0 {
+        list = cons(xs[i], list);
+        i = i - 1;
+    }
+    list
+}
+
+/// The running sums of the cells from `c` onward, each `acc` plus the
+/// cells before it, ending with the grand total.
+fn sums_of_cell(in c: Cell, take acc: Int) -> Option[Box[Cell]] {
+    let total = acc + c.value;
+    cons(acc, sums_from(c.next, total))
+}
+
+/// The exclusive prefix list of `list` offset by `acc`: one entry per cell
+/// plus a final one, so a list of n values gives n + 1 sums. Recursion
+/// depth n, time O(n): `std::boxed::get` handed straight to an `in`
+/// parameter lends the cell rather than copying it. Invariant: `acc` is
+/// the sum of every cell before `list`.
+fn sums_from(in list: Option[Box[Cell]], take acc: Int) -> Option[Box[Cell]] {
+    match list {
+        None => cons(acc, None),
+        Some { value } => sums_of_cell(std::boxed::get(value), acc),
+    }
+}
+
+/// The exclusive prefix sums of `list` as a new list starting with 0.
+fn prefix_list(in list: Option[Box[Cell]]) -> Option[Box[Cell]] {
+    sums_from(list, 0)
+}
+
+/// The value at position `i` of a cell chain, or `None` past its end.
+fn nth_of_cell(in c: Cell, take i: Int) -> Option[Int] {
+    if i == 0 {
+        return Some { value: c.value };
+    }
+    nth(c.next, i - 1)
+}
+
+/// The value at position `i` of `list`, or `None` when `i` is negative or
+/// past the end.
+fn nth(in list: Option[Box[Cell]], take i: Int) -> Option[Int] {
+    if i < 0 {
+        return None;
+    }
+    match list {
+        None => None,
+        Some { value } => nth_of_cell(std::boxed::get(value), i),
+    }
+}
+
+/// The sum of the original elements `[lo, hi)` read from a prefix list in
+/// two walks, or -1 when `lo > hi` or either end is outside the list.
+fn list_range_sum(in prefix: Option[Box[Cell]], take lo: Int, take hi: Int) -> Int {
+    if lo > hi {
+        return 0 - 1;
+    }
+    match nth(prefix, lo) {
+        None => 0 - 1,
+        Some { value } => {
+            let low = value;
+            match nth(prefix, hi) {
+                None => 0 - 1,
+                Some { value } => value - low,
+            }
+        },
+    }
+}
+
+/// Whether `list_range_sum` over the prefix list of `xs` equals a direct
+/// loop over `xs` for every range `[lo, hi)`.
+fn list_ranges_agree(in xs: Array[Int]) -> Bool {
+    let prefix = prefix_list(list_of(xs));
+    let n = std::array::len(xs);
+    var lo = 0;
+    while lo <= n {
+        var hi = lo;
+        var direct = 0;
+        while hi <= n {
+            if list_range_sum(prefix, lo, hi) != direct {
+                return false;
+            }
+            if hi < n {
+                direct = direct + xs[hi];
+            }
+            hi = hi + 1;
+        }
+        lo = lo + 1;
+    }
+    true
+}
+
+spec prefix_list {
+    when let p = prefix_list(list_of([7, 2, 5, 1]));
+    then std::core::unwrap_or(nth(p, 0), 0 - 1) == 0;
+    then std::core::unwrap_or(nth(p, 1), 0 - 1) == 7;
+    then std::core::unwrap_or(nth(p, 2), 0 - 1) == 9;
+    then std::core::unwrap_or(nth(p, 3), 0 - 1) == 14;
+    then std::core::unwrap_or(nth(p, 4), 0 - 1) == 15;
+    then std::core::is_none(nth(p, 5));
+    then list_range_sum(p, 1, 3) == 7;
+    then list_range_sum(p, 2, 4) == 6;
+}
+
+spec "prefix_list on empty and whole ranges" {
+    when let p = prefix_list(list_of([7, 2, 5, 1]));
+    then list_range_sum(p, 0, 4) == 15;
+    then list_range_sum(p, 2, 2) == 0;
+    then list_range_sum(p, 4, 4) == 0;
+    then list_range_sum(p, 3, 1) == 0 - 1;
+    then list_range_sum(p, 0, 5) == 0 - 1;
+    when let empty = prefix_list(list_of([]));
+    then std::core::unwrap_or(nth(empty, 0), 0 - 1) == 0;
+    then std::core::is_none(nth(empty, 1));
+    then list_range_sum(empty, 0, 0) == 0;
+    then list_ranges_agree([7, 2, 5, 1]);
+    then list_ranges_agree([0 - 4, 9, 0, 0 - 3, 6]);
+}
+
+spec cons {
+    when let l = cons(3, cons(4, None));
+    then std::core::unwrap_or(nth(l, 0), 0) == 3;
+    then std::core::unwrap_or(nth(l, 1), 0) == 4;
+}
+
+spec list_of {
+    when let l = list_of([5, 6]);
+    then std::core::unwrap_or(nth(l, 0), 0) == 5;
+    then std::core::unwrap_or(nth(l, 1), 0) == 6;
+    then std::core::is_none(nth(l, 2));
+    then std::core::is_none(nth(list_of([]), 0));
+}
+
+spec sums_from {
+    when let s = sums_from(list_of([1, 2]), 10);
+    then std::core::unwrap_or(nth(s, 0), 0) == 10;
+    then std::core::unwrap_or(nth(s, 2), 0) == 13;
+}
+
+spec sums_of_cell {
+    when let s = sums_of_cell(Cell { value: 4, next: None }, 1);
+    then std::core::unwrap_or(nth(s, 0), 0) == 1;
+    then std::core::unwrap_or(nth(s, 1), 0) == 5;
+}
+
+spec nth {
+    then std::core::unwrap_or(nth(list_of([8, 9]), 1), 0) == 9;
+    then std::core::is_none(nth(list_of([8, 9]), 0 - 1));
+}
+
+spec nth_of_cell {
+    then std::core::unwrap_or(nth_of_cell(Cell { value: 4, next: None }, 0), 0) == 4;
+    then std::core::is_none(nth_of_cell(Cell { value: 4, next: None }, 1));
+}
+
+spec list_range_sum {
+    when let p = prefix_list(list_of([3, 3, 3]));
+    then list_range_sum(p, 0, 2) == 6;
+    then list_range_sum(p, 0 - 1, 2) == 0 - 1;
+}
+
+spec list_ranges_agree {
+    then list_ranges_agree([]);
+    then list_ranges_agree([12]);
+}
+
+/// Exits with the sum of the last three elements of the list
+/// `7 -> 2 -> 5 -> 1`, 2 + 5 + 1 = 8.
+fn main() -> Int {
+    let prefix = prefix_list(list_of([7, 2, 5, 1]));
+    list_range_sum(prefix, 1, 4)
+}

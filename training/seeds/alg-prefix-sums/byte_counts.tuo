@@ -1,0 +1,106 @@
+module app;
+
+/// The running counts of the byte `target` in `s`: `len(s) + 1` entries,
+/// entry `i` the number of positions before `i` holding `target`. Time
+/// O(len(s)). Loop invariant: before position `i`, `seen` counts the
+/// matches in `s[0..i]` and the table holds entries `0..=i`.
+fn byte_prefix(in s: Str, take target: Int) -> Array[Int] {
+    var table: Array[Int] = [0];
+    var seen = 0;
+    var i = 0;
+    while i < std::str::len(s) {
+        if std::str::byte_at(s, i) == target {
+            seen = seen + 1;
+        }
+        std::array::push(table, seen);
+        i = i + 1;
+    }
+    table
+}
+
+/// How many bytes in positions `[lo, hi)` match, read from the table in
+/// O(1), or -1 when `lo > hi`, `lo < 0` or `hi` is past the text.
+fn count_between(in table: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if lo < 0 || lo > hi || hi >= std::array::len(table) {
+        return 0 - 1;
+    }
+    table[hi] - table[lo]
+}
+
+/// The same count by scanning `s[lo..hi)` byte by byte, through
+/// `std::str::slice` and `std::str::count` as the oracle.
+fn count_by_slice(in s: Str, in needle: Str, take lo: Int, take hi: Int) -> Int {
+    std::str::count(std::str::slice(s, lo, hi), needle)
+}
+
+/// Whether `count_between` matches the slice count of the one-byte string
+/// `needle` for every range `[lo, hi)` of `s`.
+fn every_window_matches(in s: Str, in needle: Str) -> Bool {
+    let table = byte_prefix(s, std::str::byte_at(needle, 0));
+    let n = std::str::len(s);
+    var lo = 0;
+    while lo <= n {
+        var hi = lo;
+        while hi <= n {
+            if count_between(table, lo, hi) != count_by_slice(s, needle, lo, hi) {
+                return false;
+            }
+            hi = hi + 1;
+        }
+        lo = lo + 1;
+    }
+    true
+}
+
+spec count_between {
+    when let t = byte_prefix("mississippi", 115);
+    then count_between(t, 1, 9) == 4;
+    then count_between(t, 0, 4) == 2;
+    then count_between(t, 4, 7) == 2;
+    then count_between(t, 7, 11) == 0;
+    when let p = byte_prefix("mississippi", 112);
+    then count_between(p, 0, 11) == 2;
+}
+
+spec "count_between on empty, whole and invalid ranges" {
+    when let t = byte_prefix("mississippi", 115);
+    then count_between(t, 0, 11) == 4;
+    then count_between(t, 3, 3) == 0;
+    then count_between(t, 11, 11) == 0;
+    then count_between(t, 5, 2) == 0 - 1;
+    then count_between(t, 0 - 1, 2) == 0 - 1;
+    then count_between(t, 0, 12) == 0 - 1;
+    when let empty = byte_prefix("", 97);
+    then std::array::len(empty) == 1;
+    then count_between(empty, 0, 0) == 0;
+    then every_window_matches("mississippi", "s");
+    then every_window_matches("abracadabra", "a");
+}
+
+spec byte_prefix {
+    when let t = byte_prefix("banana", 97);
+    then std::array::len(t) == 7;
+    then t[0] == 0;
+    then t[2] == 1;
+    then t[4] == 2;
+    then t[6] == 3;
+    then byte_prefix("xyz", 97)[3] == 0;
+}
+
+spec count_by_slice {
+    then count_by_slice("banana", "a", 0, 6) == 3;
+    then count_by_slice("banana", "a", 2, 3) == 0;
+    then count_by_slice("banana", "a", 4, 4) == 0;
+}
+
+spec every_window_matches {
+    then every_window_matches("", "q");
+    then every_window_matches("qqq", "q");
+}
+
+/// Exits with the number of `s` bytes (115) in positions 1 to 8 of
+/// "mississippi", "ississip", 4.
+fn main() -> Int {
+    let table = byte_prefix("mississippi", 115);
+    count_between(table, 1, 9)
+}

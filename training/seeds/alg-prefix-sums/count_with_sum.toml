@@ -1,0 +1,19 @@
+task = """
+Count the subarrays that add up to a target with prefix sums and a hash \
+map. `count_with_sum(in xs: Array[Int], take target: Int) -> Int` returns \
+how many non-empty contiguous subarrays sum to `target`, in one pass: \
+keep a `Map[Int, Int]` from each prefix sum seen so far to how often it \
+occurred, seeded with the empty prefix 0, and add the count stored under \
+`prefix - target` at each step. Elements may be negative or zero; an \
+empty array gives 0. Write the map update as \
+`bump(mut seen: Map[Int, Int], take key: Int) -> ()` and an O(n^2) oracle \
+`count_direct(in xs: Array[Int], take target: Int) -> Int`. `main` exits \
+with the number of zero-sum subarrays of `[1, -1, 1, -1, 1, -1]`, 9."""
+notes = """
+`std::map::get` returns an `Option[Int]`, so a missing key is matched as \
+`None` rather than read as a default, and `std::map::insert` returns the \
+previous value as an `Option` too; `bump` binds that result to a name it \
+never reads."""
+run_exit = 9
+tier = "executable"
+difficulty = 3

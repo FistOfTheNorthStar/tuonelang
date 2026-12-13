@@ -1,0 +1,22 @@
+task = """
+Instrument range-sum queries to show what a prefix table saves. Declare \
+`struct Tally { answers: Array[Int], ops: Int }` and write \
+`valid_range(take n: Int, take lo: Int, take hi: Int) -> Bool`, \
+`sums_counted(in xs: Array[Int], in los: Array[Int], in his: Array[Int]) -> Tally`, \
+which builds prefix sums (one operation per addition) and answers query \
+`q` over `[los[q], his[q])` with one subtraction, for exactly `n` plus \
+the number of valid queries, and \
+`sums_naive(in xs: Array[Int], in los: Array[Int], in his: Array[Int]) -> Tally`, \
+which adds each range element by element (one operation per element, at \
+most `n` per query). In both, an empty range answers 0 and an invalid \
+query (negative `lo`, `lo > hi` or `hi > n`) answers -1 at no cost. Add \
+`same_answers(in a: Tally, in b: Tally) -> Bool`, which ignores `ops`. \
+`main` runs five whole-array queries over ten ones and exits with the \
+prefix version's count, 15."""
+notes = """
+Specs compare scalars, never structs, so a spec reads a `Tally` through \
+its fields, `t.ops` and `t.answers[0]`, and the two tallies are compared \
+by a helper that walks the answer arrays rather than with `==`."""
+run_exit = 15
+tier = "executable"
+difficulty = 3

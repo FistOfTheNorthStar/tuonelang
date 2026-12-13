@@ -1,0 +1,25 @@
+task = """
+A shop records sales as `struct Sale { day: Int, amount: Int }` (refunds \
+are negative). Answer "revenue between two days" with a prefix table \
+keyed by the record's `day` field. \
+`revenue_prefix(in sales: Array[Sale], take days: Int) -> Array[Int]` \
+buckets the amounts by day and accumulates them into `days + 1` entries \
+in O(sales + days), skipping sales dated outside `0..days` and treating \
+a negative `days` as 0. \
+`revenue_between(in table: Array[Int], take from: Int, take to: Int) -> Option[Int]` \
+gives the revenue of days `[from, to)`, `Some { value: 0 }` for an empty \
+range and `None` when `from` is negative, `from > to` or `to` is past \
+the table. Also write the scan \
+`revenue_direct(in sales: Array[Sale], take from: Int, take to: Int) -> Int`, \
+`ledger_agrees(in sales: Array[Sale], take days: Int) -> Bool` over every \
+range, and `sample() -> Array[Sale]` returning the six sales (day, \
+amount) (0, 40), (2, 15), (2, 25), (3, -10), (5, 30), (4, 7). `main` \
+exits with the revenue of days 2 to 4, 37."""
+notes = """
+A growable array of a record struct is walked with `for s in sales` and \
+its fields read as `s.day`, and the list literal in `sample()` becomes \
+an `Array[Sale]` because the return type asks for one. Since specs compare only scalars, the `Option` answer is unwrapped with \
+`std::core::unwrap_or` or tested with `std::core::is_none`."""
+run_exit = 37
+tier = "executable"
+difficulty = 3

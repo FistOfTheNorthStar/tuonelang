@@ -1,0 +1,29 @@
+task = """
+Harden prefix-sum range queries so that no input to the table builder \
+or the query can trap: every problem comes back as a `Result` error. \
+Write \
+`error_of(in r: Result[Int, Str]) -> Str` (empty for `Ok`), \
+`entry_or(in r: Result[Array[Int], Str], take i: Int, take fallback: Int) -> Int` \
+(`fallback` for an `Err` or a missing entry), \
+`safe_prefix(in xs: Array[Int]) -> Result[Array[Int], Str]`, the `n + 1` \
+exclusive prefix sums built with `std::int::checked_add` and `Err` \
+\"overflow\" when a running total does not fit, and \
+`safe_range_sum(in table: Array[Int], take lo: Int, take hi: Int) -> Result[Int, Str]` \
+for `[lo, hi)` (0 for an empty range), whose errors, checked in this \
+order, are exactly \"empty table\", \"negative start\", \"reversed range\", \
+\"end past table\" and \"overflow\" (from `std::int::checked_sub`). \
+`checked_sum(in xs: Array[Int], take lo: Int, take hi: Int) -> Result[Int, Str]` \
+chains the two, and `checked_agrees(in xs: Array[Int]) -> Bool` compares \
+it with a direct loop on every valid range, for inputs whose sums fit. \
+`main` first makes sure a \
+list summing past the largest `Int` is refused, then exits with the sum \
+of `[9, -4, 6, 1, 3]` over `[1, 4)`, 3."""
+notes = """
+`+` traps on overflow, so the running total goes through \
+`std::int::checked_add`, which returns `None` exactly where `+` would \
+trap; that `None` is turned into an `Err` with an early `return` from \
+inside the `match` arm. `Result` payloads are named fields, so the \
+error is built as `Err { error: \"overflow\" }`."""
+run_exit = 3
+tier = "executable"
+difficulty = 4

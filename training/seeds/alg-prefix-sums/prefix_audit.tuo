@@ -1,0 +1,99 @@
+module app;
+
+/// The table under audit: the exclusive prefix sums of `xs`.
+fn build_prefix(in xs: Array[Int]) -> Array[Int] {
+    var table: Array[Int] = [0];
+    var i = 0;
+    while i < std::array::len(xs) {
+        std::array::push(table, table[i] + xs[i]);
+        i = i + 1;
+    }
+    table
+}
+
+/// Audits a claimed prefix table of `xs` against the postcondition and
+/// returns the first problem found: 0 when `table` is correct, 1 when its
+/// length is not `n + 1`, 2 when entry 0 is not 0, 3 when some step
+/// `table[i + 1] - table[i]` differs from `xs[i]`. Together the three
+/// checks force `table[i]` to be the sum of `xs[0..i]` for every `i`, by
+/// induction from entry 0. Time O(n). Loop invariant: entries `0..=i`
+/// have been proved equal to their prefix sums.
+fn audit_prefix(in xs: Array[Int], in table: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if std::array::len(table) != n + 1 {
+        return 1;
+    }
+    if table[0] != 0 {
+        return 2;
+    }
+    var i = 0;
+    while i < n {
+        if table[i + 1] - table[i] != xs[i] {
+            return 3;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+/// A copy of `table` with `delta` added to every entry from `from` on:
+/// the kind of corruption an off-by-one or a stray update leaves behind.
+fn corrupt(in table: Array[Int], take from: Int, take delta: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(table) {
+        if i >= from {
+            std::array::push(out, table[i] + delta);
+        } else {
+            std::array::push(out, table[i]);
+        }
+        i = i + 1;
+    }
+    out
+}
+
+spec audit_prefix {
+    when let xs: Array[Int] = [6, 0 - 2, 9, 4];
+    then audit_prefix(xs, build_prefix(xs)) == 0;
+    then audit_prefix(xs, [0, 6, 4, 13, 17]) == 0;
+    then audit_prefix(xs, [0, 6, 4, 13]) == 1;
+    then audit_prefix(xs, corrupt(build_prefix(xs), 0, 5)) == 2;
+    then audit_prefix(xs, corrupt(build_prefix(xs), 2, 1)) == 3;
+    then audit_prefix(xs, [6, 4, 13, 17, 17]) == 2;
+}
+
+spec "audit_prefix on boundary tables" {
+    then audit_prefix([], [0]) == 0;
+    then audit_prefix([], []) == 1;
+    then audit_prefix([], [3]) == 2;
+    then audit_prefix([5], [0, 5]) == 0;
+    then audit_prefix([5], [0, 6]) == 3;
+    then audit_prefix([1, 2], [0, 1, 3, 3]) == 1;
+    then audit_prefix([1, 2], corrupt(build_prefix([1, 2]), 3, 9)) == 0;
+}
+
+spec build_prefix {
+    when let t = build_prefix([6, 0 - 2, 9, 4]);
+    then std::array::len(t) == 5;
+    then t[0] == 0;
+    then t[2] == 4;
+    then t[4] == 17;
+    then std::array::len(build_prefix([])) == 1;
+}
+
+spec corrupt {
+    when let c = corrupt([0, 1, 2], 1, 10);
+    then c[0] == 0;
+    then c[1] == 11;
+    then c[2] == 12;
+    then std::array::len(corrupt([], 0, 1)) == 0;
+}
+
+/// Exits with ten times the audit code of a table shifted by 5 from entry
+/// 0 (2) plus the code of the true table (0), 20.
+fn main() -> Int {
+    let xs: Array[Int] = [6, 0 - 2, 9, 4];
+    let good = audit_prefix(xs, build_prefix(xs));
+    let bad = audit_prefix(xs, corrupt(build_prefix(xs), 0, 5));
+    10 * bad + good
+}

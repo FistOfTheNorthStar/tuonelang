@@ -1,0 +1,20 @@
+task = """
+Answer range-XOR queries from a prefix XOR table. \
+`prefix_xor(in xs: Array[Int]) -> Array[Int]` returns `n + 1` entries, \
+entry `i` the XOR of the first `i` elements (entry 0 is 0; an empty input \
+gives `[0]`). `range_xor(in table: Array[Int], take lo: Int, take hi: Int) -> Int` \
+returns the XOR of `xs[lo..hi)` in O(1) as `table[hi] ^ table[lo]`: 0 \
+for an empty range, and it traps on an index outside the table. \
+`answer_xor_queries(in xs: Array[Int], in los: Array[Int], in his: Array[Int]) -> Array[Int]` \
+answers query `q` over `[los[q], his[q])`, with -1 for a query whose \
+range is reversed or out of bounds; it traps when `his` is shorter \
+than `los`. `xor_ranges_agree(in xs: Array[Int]) -> Bool` checks `range_xor` \
+against a direct XOR of every range. `main` exits with \
+`3 ^ 6 ^ 9`, the XOR of indices 1 to 3 of `[5, 3, 6, 9, 12]`, 12."""
+notes = """
+`^` is bitwise XOR on integers only, never on `Bool`, and unlike `+` it \
+cannot overflow, so a prefix XOR table never traps however large its \
+elements are; a negative element just sets the sign bit like any other."""
+run_exit = 12
+tier = "executable"
+difficulty = 2

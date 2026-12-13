@@ -1,0 +1,98 @@
+module app;
+
+/// The exclusive prefix sums of `xs`: an array of length n + 1 whose
+/// element `i` is `xs[0] + ... + xs[i - 1]`, so element 0 is 0 and the last
+/// element is the total. Time O(n). Loop invariant: before step `i`,
+/// `prefix` holds the `i + 1` sums of the first 0, 1, ..., `i` elements.
+fn prefix_sums(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var prefix = std::array::filled(n, 0);
+    var running = 0;
+    var i = 0;
+    while i < n {
+        running = running + xs[i];
+        prefix[i] = running;
+        i = i + 1;
+    }
+    prefix
+}
+
+/// The sum of the elements in the half-open range `[lo, hi)` of the array
+/// that `prefix` was built from, in O(1): `prefix[hi] - prefix[lo]`.
+fn range_sum(in prefix: Array[Int], take lo: Int, take hi: Int) -> Int {
+    prefix[hi] - prefix[lo]
+}
+
+/// Whether `range_sum` over the prefix sums of `xs` equals a direct loop
+/// for every range `[lo, hi)` with `0 <= lo <= hi <= n`.
+fn all_ranges_agree(in xs: Array[Int]) -> Bool {
+    let prefix = prefix_sums(xs);
+    let n = std::array::len(xs);
+    var lo = 0;
+    while lo <= n {
+        var hi = lo;
+        while hi <= n {
+            var direct = 0;
+            var k = lo;
+            while k < hi {
+                direct = direct + xs[k];
+                k = k + 1;
+            }
+            if range_sum(prefix, lo, hi) != direct {
+                return false;
+            }
+            hi = hi + 1;
+        }
+        lo = lo + 1;
+    }
+    true
+}
+
+spec range_sum {
+    when let p = prefix_sums([3, 1, 4, 1, 5, 9, 2, 6]);
+    then range_sum(p, 0, 3) == 8;
+    then range_sum(p, 2, 6) == 19;
+    then range_sum(p, 5, 6) == 9;
+    then range_sum(p, 3, 8) == 23;
+    when let q = prefix_sums([5, 0 - 2, 7, 0 - 4]);
+    then range_sum(q, 1, 3) == 5;
+    then range_sum(q, 1, 4) == 1;
+}
+
+spec "range_sum on empty and whole ranges" {
+    when let p = prefix_sums([3, 1, 4, 1, 5, 9, 2, 6]);
+    then range_sum(p, 0, 0) == 0;
+    then range_sum(p, 4, 4) == 0;
+    then range_sum(p, 8, 8) == 0;
+    then range_sum(p, 0, 8) == 31;
+    then range_sum(p, 6, 2) == 0 - 19;
+    when let empty = prefix_sums([]);
+    then std::array::len(empty) == 1;
+    then range_sum(empty, 0, 0) == 0;
+    when let one = prefix_sums([0 - 7]);
+    then range_sum(one, 0, 1) == 0 - 7;
+}
+
+spec prefix_sums {
+    when let p = prefix_sums([2, 4, 6]);
+    then std::array::len(p) == 4;
+    then p[0] == 0;
+    then p[1] == 2;
+    then p[2] == 6;
+    then p[3] == 12;
+    then p[3] == std::collections::sum([2, 4, 6]);
+}
+
+spec all_ranges_agree {
+    then all_ranges_agree([3, 1, 4, 1, 5, 9, 2, 6]);
+    then all_ranges_agree([0 - 3, 0, 8, 0 - 1]);
+    then all_ranges_agree([42]);
+    then all_ranges_agree([]);
+}
+
+/// Exits with the sum of the middle four elements of
+/// `[3, 1, 4, 1, 5, 9, 2, 6]`, 1 + 5 + 9 + 2 = 17.
+fn main() -> Int {
+    let prefix = prefix_sums([3, 1, 4, 1, 5, 9, 2, 6]);
+    range_sum(prefix, 3, 7)
+}
