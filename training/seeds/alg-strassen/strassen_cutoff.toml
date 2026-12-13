@@ -1,0 +1,28 @@
+task = """
+Real implementations of Strassen's algorithm stop recursing on small \
+blocks. Write a hybrid that multiplies blocks of side at most a cutoff \
+with the naive triple loop. Squares are \
+`struct Square { order: Int, vals: Array[Int] }` (row-major), and \
+`struct Quads { q11: Square, q12: Square, q21: Square, q22: Square }` \
+holds a split. Write `split(in m: Square) -> Quads`, \
+`merge(in q: Quads) -> Square`, \
+`lin(in x: Square, take sx: Int, in y: Square, take sy: Int) -> Square` \
+for `sx * x + sy * y`, `triple_loop(in a: Square, in b: Square) -> Square`, \
+`hybrid_step(in a: Square, in b: Square, take cutoff: Int) -> Square`, \
+`filled_with(take order: Int, take salt: Int) -> Square` (entry `i` is \
+`(5 * i + salt) % 9 - 4`), `fingerprint(in m: Square) -> Int` (sum of \
+`(i + 1) * vals[i]`) and \
+`hybrid(in a: Square, in b: Square, take cutoff: Int) -> Square`, which \
+treats a cutoff below 1 as 1 and returns side 0 with no entries when the \
+sides differ, a side is not a positive power of two, or an entry count \
+is wrong. `main` checks cutoffs 1, 2, 4, 8 on 8 x 8 inputs and exits \
+with entry (7, 7) plus 100, 82."""
+notes = """
+tuonelang has no tuples, so splitting into four quadrants returns a \
+`Quads` struct, and the recursion reads its fields (`x.q11`) as `in` \
+arguments without moving them out. One `lin` with two `take Int` \
+coefficients serves as both add and subtract, which keeps the seven \
+products and four combinations to one call shape."""
+run_exit = 82
+tier = "executable"
+difficulty = 3

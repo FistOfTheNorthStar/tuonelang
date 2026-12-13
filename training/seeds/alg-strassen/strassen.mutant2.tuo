@@ -1,0 +1,289 @@
+module app;
+
+/// A square matrix of side `n`, its `n * n` entries stored row by row:
+/// row `i`, column `j` is `cells[i * n + j]`.
+struct Matrix {
+    n: Int,
+    cells: Array[Int],
+}
+
+/// The matrix with no rows, returned for every input that cannot be
+/// multiplied.
+fn empty_matrix() -> Matrix {
+    Matrix { n: 0, cells: [] }
+}
+
+/// Whether `n` is 1, 2, 4, 8, ...: a positive power of two.
+fn is_power_of_two(take n: Int) -> Bool {
+    var k = n;
+    while k > 1 && k % 2 == 0 {
+        k = k / 2;
+    }
+    k == 1
+}
+
+/// Whether `m` really is square: its `cells` hold exactly `n * n` entries.
+fn is_square(in m: Matrix) -> Bool {
+    m.n >= 0 && std::array::len(m.cells) == m.n * m.n
+}
+
+/// A test matrix of side `n` whose entries run through -4..6 in a pattern
+/// chosen by `k`, so that the specs can build 8 x 8 inputs in one call.
+fn sample(take n: Int, take k: Int) -> Matrix {
+    var cells = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        cells[i] = (i * k + 3 * k + 1) % 11 - 4;
+        i = i + 1;
+    }
+    Matrix { n: n, cells: cells }
+}
+
+/// The quadrant of the even-sided matrix `m` numbered `which`: 0 top left,
+/// 1 top right, 2 bottom left, 3 bottom right.
+fn quadrant(in m: Matrix, take which: Int) -> Matrix {
+    let h = m.n / 2;
+    let top = which / 2 * h;
+    let left = which % 2 * h;
+    var cells = std::array::filled(h * h, 0);
+    var i = 0;
+    while i < h {
+        var j = 0;
+        while j < h {
+            cells[i * h + j] = m.cells[(top + i) * m.n + left + j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Matrix { n: h, cells: cells }
+}
+
+/// The matrix of twice the side whose quadrants are `c11`, `c12`, `c21`
+/// and `c22`, all of one side.
+fn join(in c11: Matrix, in c12: Matrix, in c21: Matrix, in c22: Matrix) -> Matrix {
+    let h = c11.n;
+    let n = 2 * h;
+    var cells = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < h {
+        var j = 0;
+        while j < h {
+            cells[i * n + j] = c11.cells[i * h + j];
+            cells[i * n + h + j] = c12.cells[i * h + j];
+            cells[(h + i) * n + j] = c21.cells[i * h + j];
+            cells[(h + i) * n + h + j] = c22.cells[i * h + j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Matrix { n: n, cells: cells }
+}
+
+/// The entrywise sum of two matrices of one side.
+fn add(in x: Matrix, in y: Matrix) -> Matrix {
+    var cells = std::array::filled(x.n * x.n, 0);
+    var i = 0;
+    while i < x.n * x.n {
+        cells[i] = x.cells[i] + y.cells[i];
+        i = i + 1;
+    }
+    Matrix { n: x.n, cells: cells }
+}
+
+/// The entrywise difference `x - y` of two matrices of one side.
+fn sub(in x: Matrix, in y: Matrix) -> Matrix {
+    var cells = std::array::filled(x.n * x.n, 0);
+    var i = 0;
+    while i < x.n * x.n {
+        cells[i] = x.cells[i] - y.cells[i];
+        i = i + 1;
+    }
+    Matrix { n: x.n, cells: cells }
+}
+
+/// The product of two matrices of one side by the schoolbook triple loop,
+/// the oracle the specs compare Strassen against.
+fn naive(in a: Matrix, in b: Matrix) -> Matrix {
+    let n = a.n;
+    var cells = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n {
+        var j = 0;
+        while j < n {
+            var sum = 0;
+            var k = 0;
+            while k < n {
+                sum = sum + a.cells[i * n + k] * b.cells[k * n + j];
+                k = k + 1;
+            }
+            cells[i * n + j] = sum;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Matrix { n: n, cells: cells }
+}
+
+/// Whether `x` and `y` have the same side and the same entries.
+fn same(in x: Matrix, in y: Matrix) -> Bool {
+    if x.n != y.n || std::array::len(x.cells) != std::array::len(y.cells) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(x.cells) {
+        if x.cells[i] != y.cells[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The product `a * b` of two square matrices of one power-of-two side by
+/// Strassen's algorithm: split both into quadrants, form the ten sums S1..S10
+/// and the seven half-size products P1..P7 of CLRS, and combine them into
+/// the four quadrants of the result. Returns the empty matrix when either
+/// input is empty or not square, the sides differ, or the side is not a
+/// power of two. Time O(n^lg 7), about O(n^2.81). Recursion invariant: each
+/// call returns exactly the product of its two arguments, so the seven
+/// recursive products are the true half-size products the combination needs.
+fn strassen(in a: Matrix, in b: Matrix) -> Matrix {
+    if !is_square(a) || !is_square(b) || a.n != b.n || !is_power_of_two(a.n) {
+        return empty_matrix();
+    }
+    if a.n == 1 {
+        return Matrix { n: 1, cells: [a.cells[0] * b.cells[0]] };
+    }
+    let a11 = quadrant(a, 0);
+    let a12 = quadrant(a, 1);
+    let a21 = quadrant(a, 2);
+    let a22 = quadrant(a, 3);
+    let b11 = quadrant(b, 0);
+    let b12 = quadrant(b, 1);
+    let b21 = quadrant(b, 2);
+    let b22 = quadrant(b, 3);
+    let s1 = sub(b12, b22);
+    let s2 = add(a11, a12);
+    let s3 = add(a21, a22);
+    let s4 = sub(b21, b11);
+    let s5 = add(a11, a22);
+    let s6 = add(b11, b22);
+    let s7 = sub(a12, a22);
+    let s8 = add(b21, b22);
+    let s9 = sub(a11, a21);
+    let s10 = add(b11, b12);
+    let p1 = strassen(a11, s1);
+    let p2 = strassen(s2, b22);
+    let p3 = strassen(s3, b11);
+    let p4 = strassen(a22, s4);
+    let p5 = strassen(s5, s6);
+    let p6 = strassen(s7, s8);
+    let p7 = strassen(s9, s10);
+    let c11 = add(sub(add(p5, p4), p2), p6);
+    let c12 = add(p1, p2);
+    let c21 = add(p3, p4);
+    let c22 = sub(add(add(p5, p1), p3), p7);
+    join(c11, c12, c21, c22)
+}
+
+spec strassen {
+    when let a2 = Matrix { n: 2, cells: [1, 3, 7, 5] };
+    when let b2 = Matrix { n: 2, cells: [6, 8, 4, 2] };
+    when let c2 = strassen(a2, b2);
+    then c2.cells[0] == 18;
+    then c2.cells[1] == 14;
+    then c2.cells[2] == 62;
+    then c2.cells[3] == 66;
+    then same(strassen(Matrix { n: 2, cells: [1, -3, -7, 5] }, Matrix { n: 2, cells: [-6, 8, 4, -2] }), naive(Matrix { n: 2, cells: [1, -3, -7, 5] }, Matrix { n: 2, cells: [-6, 8, 4, -2] }));
+    when let a4 = Matrix { n: 4, cells: [1, -2, 0, 3, 4, 1, -1, 2, 0, 5, 2, -3, -2, 1, 1, 0] };
+    when let b4 = Matrix { n: 4, cells: [2, 0, -1, 1, 1, 3, 0, -2, -1, 2, 4, 0, 3, -1, 1, 2] };
+    then same(strassen(a4, b4), naive(a4, b4));
+    then strassen(a4, b4).cells[0] == 9;
+    then same(strassen(sample(8, 3), sample(8, 7)), naive(sample(8, 3), sample(8, 7)));
+    then same(strassen(sample(8, 5), sample(8, 2)), naive(sample(8, 5), sample(8, 2)));
+}
+
+spec "strassen on boundary and invalid input" {
+    then strassen(Matrix { n: 1, cells: [-6] }, Matrix { n: 1, cells: [7] }).cells[0] == -42;
+    then strassen(empty_matrix(), empty_matrix()).n == 0;
+    then strassen(sample(3, 1), sample(3, 2)).n == 0;
+    then strassen(sample(2, 1), sample(4, 2)).n == 0;
+    then strassen(Matrix { n: 2, cells: [1, 2, 3] }, sample(2, 1)).n == 0;
+    then std::array::len(strassen(sample(6, 1), sample(6, 1)).cells) == 0;
+}
+
+spec empty_matrix {
+    then empty_matrix().n == 0;
+    then std::array::len(empty_matrix().cells) == 0;
+}
+
+spec is_power_of_two {
+    then is_power_of_two(1);
+    then is_power_of_two(8);
+    then is_power_of_two(6) == false;
+    then is_power_of_two(0) == false;
+    then is_power_of_two(-4) == false;
+}
+
+spec is_square {
+    then is_square(sample(3, 1));
+    then is_square(Matrix { n: 2, cells: [1, 2, 3] }) == false;
+}
+
+spec sample {
+    then sample(2, 1).cells[0] == 0;
+    then sample(2, 1).cells[3] == 3;
+    then sample(8, 3).cells[63] == -3;
+}
+
+spec quadrant {
+    when let m = Matrix { n: 4, cells: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] };
+    then quadrant(m, 0).cells[3] == 6;
+    then quadrant(m, 1).cells[0] == 3;
+    then quadrant(m, 2).cells[1] == 10;
+    then quadrant(m, 3).cells[3] == 16;
+    then quadrant(m, 3).n == 2;
+}
+
+spec join {
+    when let m = sample(8, 3);
+    then same(join(quadrant(m, 0), quadrant(m, 1), quadrant(m, 2), quadrant(m, 3)), m);
+    when let one = join(Matrix { n: 1, cells: [1] }, Matrix { n: 1, cells: [2] }, Matrix { n: 1, cells: [3] }, Matrix { n: 1, cells: [4] });
+    then one.n == 2;
+    then one.cells[2] == 3;
+}
+
+spec add {
+    then add(Matrix { n: 1, cells: [4] }, Matrix { n: 1, cells: [-9] }).cells[0] == -5;
+    then add(sample(2, 1), sample(2, 1)).cells[3] == 6;
+}
+
+spec sub {
+    then sub(Matrix { n: 1, cells: [4] }, Matrix { n: 1, cells: [-9] }).cells[0] == 13;
+    then sub(sample(2, 1), sample(2, 1)).cells[3] == 0;
+}
+
+spec naive {
+    when let c = naive(Matrix { n: 2, cells: [1, 3, 7, 5] }, Matrix { n: 2, cells: [6, 8, 4, 2] });
+    then c.cells[0] == 18;
+    then c.cells[3] == 66;
+}
+
+spec same {
+    then same(sample(4, 2), sample(4, 2));
+    then same(sample(4, 2), sample(4, 3)) == false;
+    then same(sample(2, 1), sample(4, 1)) == false;
+}
+
+/// Exits with entry (0, 1) of the 8 x 8 Strassen product of the two sample
+/// matrices, 49, once it agrees with the naive product; 0 if they disagree.
+fn main() -> Int {
+    let a = sample(8, 3);
+    let b = sample(8, 7);
+    let c = strassen(a, b);
+    if same(c, naive(a, b)) {
+        c.cells[1]
+    } else {
+        0
+    }
+}

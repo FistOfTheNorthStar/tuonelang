@@ -1,0 +1,26 @@
+task = """
+Multiply 4 x 4 integer matrices with one level of Strassen's algorithm \
+using only fixed-size arrays: a matrix is a row-major `[Int; 16]` and a \
+2 x 2 block a row-major `[Int; 4]`. Write \
+`block_of(in m: [Int; 16], take which: Int) -> [Int; 4]` (0 top left, \
+1 top right, 2 bottom left, 3 bottom right), \
+`glue4(in c11: [Int; 4], in c12: [Int; 4], in c21: [Int; 4], in c22: [Int; 4]) -> [Int; 16]`, \
+`plus2(in x: [Int; 4], in y: [Int; 4]) -> [Int; 4]`, \
+`minus2(in x: [Int; 4], in y: [Int; 4]) -> [Int; 4]`, the block leaf \
+`mul2(in x: [Int; 4], in y: [Int; 4]) -> [Int; 4]`, \
+`strassen4(in a: [Int; 16], in b: [Int; 16]) -> [Int; 16]` with the \
+CLRS sums S1..S10 and products P1..P7 over blocks, a triple-loop \
+`naive4(in a: [Int; 16], in b: [Int; 16]) -> [Int; 16]`, \
+`diff16(in x: [Int; 16], in y: [Int; 16]) -> Int` (count of differing \
+entries) and `identity4() -> [Int; 16]`. There is no invalid or empty \
+input, since the types fix every shape. `main` exits with entry (1, 1) \
+of the first spec's product, 14."""
+notes = """
+A `[T; N]` is a stack value whose length is part of its type, so the \
+whole program allocates nothing and needs no shape checks; `[0; 16]` \
+and `[-1; 16]` build test matrices in one literal. A fixed array never \
+converts to `Array[Int]`, so block extraction is written as a literal \
+of four indexed reads rather than a copy loop."""
+run_exit = 14
+tier = "executable"
+difficulty = 2

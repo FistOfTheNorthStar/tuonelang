@@ -1,0 +1,176 @@
+module app;
+
+/// The 2 x 2 block `which` of the 4 x 4 row-major matrix `m`: 0 top
+/// left, 1 top right, 2 bottom left, 3 bottom right, itself row-major.
+fn block_of(in m: [Int; 16], take which: Int) -> [Int; 4] {
+    let at = which / 2 * 8 + which % 2 * 2;
+    [m[at], m[at + 1], m[at + 4], m[at + 5]]
+}
+
+/// The 4 x 4 matrix whose 2 x 2 blocks are `c11`, `c12`, `c21`, `c22`.
+fn glue4(in c11: [Int; 4], in c12: [Int; 4], in c21: [Int; 4], in c22: [Int; 4]) -> [Int; 16] {
+    [c11[0], c11[1], c12[0], c12[1], c11[2], c11[3], c12[2], c12[3], c21[0], c21[1], c22[0], c22[1], c21[2], c21[3], c22[2], c22[3]]
+}
+
+/// The entrywise sum of two 2 x 2 blocks.
+fn plus2(in x: [Int; 4], in y: [Int; 4]) -> [Int; 4] {
+    [x[0] + y[0], x[1] + y[1], x[2] + y[2], x[3] + y[3]]
+}
+
+/// The entrywise difference `x - y` of two 2 x 2 blocks.
+fn minus2(in x: [Int; 4], in y: [Int; 4]) -> [Int; 4] {
+    [x[0] - y[0], x[1] - y[1], x[2] - y[2], x[3] - y[3]]
+}
+
+/// The product of two 2 x 2 blocks by four dot products, the leaf of the
+/// one Strassen level above it.
+fn mul2(in x: [Int; 4], in y: [Int; 4]) -> [Int; 4] {
+    [x[0] * y[0] + x[1] * y[2], x[0] * y[1] + x[1] * y[3], x[2] * y[0] + x[3] * y[2], x[2] * y[1] + x[3] * y[3]]
+}
+
+/// The product of two 4 x 4 matrices held in fixed `[Int; 16]` arrays by
+/// one level of Strassen's algorithm over 2 x 2 blocks: ten block sums
+/// S1..S10, seven block products P1..P7 by `mul2`, and the four CLRS
+/// combinations. Every input is valid, since the array type fixes the
+/// shape. Uses 7 * 8 = 56 scalar multiplications against the 64 of
+/// `naive4`, all on the stack. Invariant: each combination equals the
+/// matching block of the true product, because the cross terms of its
+/// products cancel.
+fn strassen4(in a: [Int; 16], in b: [Int; 16]) -> [Int; 16] {
+    let a11 = block_of(a, 0);
+    let a12 = block_of(a, 1);
+    let a21 = block_of(a, 2);
+    let a22 = block_of(a, 3);
+    let b11 = block_of(b, 0);
+    let b12 = block_of(b, 1);
+    let b21 = block_of(b, 2);
+    let b22 = block_of(b, 3);
+    let p1 = mul2(a11, minus2(b12, b22));
+    let p2 = mul2(plus2(a11, a12), b22);
+    let p3 = mul2(plus2(a21, a22), b11);
+    let p4 = mul2(a22, minus2(b21, b11));
+    let p5 = mul2(plus2(a11, a22), plus2(b11, b22));
+    let p6 = mul2(minus2(a12, a22), plus2(b11, b22));
+    let p7 = mul2(minus2(a11, a21), plus2(b11, b12));
+    let c11 = plus2(minus2(plus2(p5, p4), p2), p6);
+    let c12 = plus2(p1, p2);
+    let c21 = plus2(p3, p4);
+    let c22 = minus2(minus2(plus2(p5, p1), p3), p7);
+    glue4(c11, c12, c21, c22)
+}
+
+/// The product of two 4 x 4 matrices by the triple loop.
+fn naive4(in a: [Int; 16], in b: [Int; 16]) -> [Int; 16] {
+    var c = [0; 16];
+    var i = 0;
+    while i < 4 {
+        var j = 0;
+        while j < 4 {
+            var k = 0;
+            while k < 4 {
+                c[i * 4 + j] = c[i * 4 + j] + a[i * 4 + k] * b[k * 4 + j];
+                k = k + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    c
+}
+
+/// How many of the sixteen entries of `x` and `y` differ.
+fn diff16(in x: [Int; 16], in y: [Int; 16]) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < 16 {
+        if x[i] != y[i] {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+/// The 4 x 4 identity matrix.
+fn identity4() -> [Int; 16] {
+    [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+}
+
+spec strassen4 {
+    when let a: [Int; 16] = [3, -1, 0, 2, 1, 4, -2, 0, -3, 0, 5, 1, 2, 2, -1, -4];
+    when let b: [Int; 16] = [1, 0, 2, -1, -2, 3, 0, 4, 0, -1, 1, 2, 5, 2, -3, 0];
+    when let c = strassen4(a, b);
+    then diff16(c, naive4(a, b)) == 0;
+    then c[0] == 15;
+    then c[5] == 14;
+    then c[10] == -4;
+    then c[15] == 4;
+    then diff16(strassen4(b, a), naive4(b, a)) == 0;
+    then diff16(strassen4(a, a), naive4(a, a)) == 0;
+}
+
+spec "strassen4 on boundary matrices" {
+    when let m: [Int; 16] = [7, -8, 9, 1, 0, 2, -5, 6, 4, 4, 4, -4, -1, 0, 3, 8];
+    then diff16(strassen4(identity4(), m), m) == 0;
+    then diff16(strassen4(m, identity4()), m) == 0;
+    then diff16(strassen4([0; 16], m), [0; 16]) == 0;
+    then diff16(strassen4([-1; 16], [-1; 16]), [4; 16]) == 0;
+}
+
+spec block_of {
+    when let m: [Int; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    then block_of(m, 0)[3] == 6;
+    then block_of(m, 1)[0] == 3;
+    then block_of(m, 2)[1] == 10;
+    then block_of(m, 3)[2] == 15;
+}
+
+spec glue4 {
+    when let m: [Int; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    then diff16(glue4(block_of(m, 0), block_of(m, 1), block_of(m, 2), block_of(m, 3)), m) == 0;
+}
+
+spec plus2 {
+    then plus2([1, 2, 3, 4], [-1, 5, 0, 2])[1] == 7;
+}
+
+spec minus2 {
+    then minus2([1, 2, 3, 4], [-1, 5, 0, 2])[0] == 2;
+    then minus2([1, 2, 3, 4], [-1, 5, 0, 2])[3] == 2;
+}
+
+spec mul2 {
+    when let c = mul2([1, -2, 3, 0], [4, 1, 2, -5]);
+    then c[0] == 0;
+    then c[1] == 11;
+    then c[2] == 12;
+    then c[3] == 3;
+}
+
+spec naive4 {
+    then diff16(naive4(identity4(), identity4()), identity4()) == 0;
+    then naive4([1; 16], [2; 16])[9] == 8;
+}
+
+spec diff16 {
+    then diff16([0; 16], [0; 16]) == 0;
+    then diff16([0; 16], [1; 16]) == 16;
+}
+
+spec identity4 {
+    then identity4()[5] == 1;
+    then identity4()[6] == 0;
+}
+
+/// Exits with entry (1, 1) of the first spec's product, 14, after
+/// checking it against the triple loop; 0 when they disagree.
+fn main() -> Int {
+    let a: [Int; 16] = [3, -1, 0, 2, 1, 4, -2, 0, -3, 0, 5, 1, 2, 2, -1, -4];
+    let b: [Int; 16] = [1, 0, 2, -1, -2, 3, 0, 4, 0, -1, 1, 2, 5, 2, -3, 0];
+    let c = strassen4(a, b);
+    if diff16(c, naive4(a, b)) == 0 {
+        c[5]
+    } else {
+        0
+    }
+}

@@ -1,0 +1,29 @@
+task = """
+Implement Strassen's matrix multiplication on quadtrees, so that \
+splitting a matrix into quadrants is just reading a node's children. \
+Types: `struct Quad { value: Int, side: Int, kids: Option[Box[Kids]] }` \
+(a side-1 leaf holds `value`) and \
+`struct Kids { nw: Quad, ne: Quad, sw: Quad, se: Quad }`. Write \
+`leaf(take v: Int) -> Quad`, \
+`node(take nw: Quad, take ne: Quad, take sw: Quad, take se: Quad) -> Quad`, \
+`kids_of(in q: Quad) -> Kids` (zero leaves for a leaf), \
+`build(in cells: Array[Int], take n: Int, take r: Int, take c: Int, take side: Int) -> Quad`, \
+`entry(in q: Quad, take r: Int, take c: Int) -> Int`, \
+`mix(in x: Quad, in y: Quad, take sign: Int) -> Quad`, \
+`qmul(in a: Quad, in b: Quad) -> Quad`, \
+`flatten(in q: Quad, take n: Int) -> Array[Int]`, and \
+`strassen_tree(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]` \
+on row-major arrays, which returns `[]` when `n` is not a positive power \
+of two or an array is not `n * n` long. Also a triple-loop \
+`plain_product(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]`, \
+`distance(in x: Array[Int], in y: Array[Int]) -> Int` and \
+`zigzag(take count: Int, take start: Int) -> Array[Int]` (entry `i` is \
+`(7 * i + start) % 12 - 5`)."""
+notes = """
+A struct cannot contain itself directly (T0016), so the four children \
+sit behind one `Option[Box[Kids]]`. `node` takes its children by \
+`take` and moves them into `std::boxed::new`, while readers go through \
+`kids_of`, whose `std::boxed::get` copies the children out of a node \
+they only borrow with `in`."""
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,208 @@
+/// A square matrix of side `s`, row-major entries in `d`.
+struct Mat {
+    s: Int,
+    d: Array[Int],
+}
+
+/// The product `m * x` of the side-`n` matrix `m` and the column vector `x`.
+fn apply(in m: Mat, in x: Array[Int]) -> Array[Int] {
+    var y = std::array::filled(m.s, 0);
+    var r = 0;
+    while r < m.s {
+        var c = 0;
+        while c < m.s {
+            y[r] = y[r] + m.d[r * m.s + c] * x[c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    y
+}
+
+/// Whether `a * (b * x) == c * x` for the vector `x`: one probe of the
+/// claim `c == a * b`, costing O(n^2) instead of a full product.
+fn probe(in a: Mat, in b: Mat, in c: Mat, in x: Array[Int]) -> Bool {
+    let left = apply(a, apply(b, x));
+    let right = apply(c, x);
+    var i = 0;
+    while i < c.s {
+        if left[i] != right[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The postcondition of a matrix product, checked without trusting how
+/// `c` was computed: `c` has the shape of `a` and `b` and agrees with
+/// `a * b` on every unit vector, which is to say on every column, so the
+/// check is exact. Returns false for any shape mismatch, including an
+/// entry count that is not the side squared.
+fn is_product(in a: Mat, in b: Mat, in c: Mat) -> Bool {
+    let n = a.s;
+    if b.s != n || c.s != n || std::array::len(a.d) != n * n || std::array::len(b.d) != n * n || std::array::len(c.d) != n * n {
+        return false;
+    }
+    var j = 0;
+    while j < n - 1 {
+        var unit = std::array::filled(n, 0);
+        unit[j] = 1;
+        if !probe(a, b, c, unit) {
+            return false;
+        }
+        j = j + 1;
+    }
+    true
+}
+
+/// The `h` x `h` block of `m` at (`r0`, `c0`).
+fn sub_block(in m: Mat, take r0: Int, take c0: Int, take h: Int) -> Mat {
+    var d = std::array::filled(h * h, 0);
+    var i = 0;
+    while i < h * h {
+        d[i] = m.d[(r0 + i / h) * m.s + c0 + i % h];
+        i = i + 1;
+    }
+    Mat { s: h, d: d }
+}
+
+/// The entrywise sum `x + y` when `neg` is false, `x - y` when it is true.
+fn pm(in x: Mat, in y: Mat, take neg: Bool) -> Mat {
+    var d = std::array::filled(x.s * x.s, 0);
+    var i = 0;
+    while i < x.s * x.s {
+        if neg {
+            d[i] = x.d[i] - y.d[i];
+        } else {
+            d[i] = x.d[i] + y.d[i];
+        }
+        i = i + 1;
+    }
+    Mat { s: x.s, d: d }
+}
+
+/// The matrix of side `2 * h` with blocks `w`, `x`, `y`, `z` in reading
+/// order.
+fn four(in w: Mat, in x: Mat, in y: Mat, in z: Mat) -> Mat {
+    let h = w.s;
+    var d = std::array::filled(4 * h * h, 0);
+    var i = 0;
+    while i < h * h {
+        let top = i / h * 2 * h + i % h;
+        d[top] = w.d[i];
+        d[top + h] = x.d[i];
+        d[top + 2 * h * h] = y.d[i];
+        d[top + 2 * h * h + h] = z.d[i];
+        i = i + 1;
+    }
+    Mat { s: 2 * h, d: d }
+}
+
+/// The product `a * b` by Strassen's algorithm, for two matrices of one
+/// power-of-two side; side 0 with no entries for any other input (empty,
+/// mismatched, ragged, or not a power of two). Time O(n^lg 7). Recursion
+/// invariant: every recursive call returns a value that `is_product`
+/// accepts for its two arguments.
+fn multiply(in a: Mat, in b: Mat) -> Mat {
+    let n = a.s;
+    if n < 1 || (n & (n - 1)) != 0 || b.s != n || std::array::len(a.d) != n * n || std::array::len(b.d) != n * n {
+        return Mat { s: 0, d: [] };
+    }
+    if n == 1 {
+        return Mat { s: 1, d: [a.d[0] * b.d[0]] };
+    }
+    let h = n / 2;
+    let a11 = sub_block(a, 0, 0, h);
+    let a12 = sub_block(a, 0, h, h);
+    let a21 = sub_block(a, h, 0, h);
+    let a22 = sub_block(a, h, h, h);
+    let b11 = sub_block(b, 0, 0, h);
+    let b12 = sub_block(b, 0, h, h);
+    let b21 = sub_block(b, h, 0, h);
+    let b22 = sub_block(b, h, h, h);
+    let p1 = multiply(a11, pm(b12, b22, true));
+    let p2 = multiply(pm(a11, a12, false), b22);
+    let p3 = multiply(pm(a21, a22, false), b11);
+    let p4 = multiply(a22, pm(b21, b11, true));
+    let p5 = multiply(pm(a11, a22, false), pm(b11, b22, false));
+    let p6 = multiply(pm(a12, a22, true), pm(b21, b22, false));
+    let p7 = multiply(pm(a11, a21, true), pm(b11, b12, false));
+    four(pm(pm(p5, p4, false), pm(p6, p2, true), false), pm(p1, p2, false), pm(p3, p4, false), pm(pm(p5, p1, false), pm(p3, p7, false), true))
+}
+
+/// A test matrix of side `n`, entry `i` equal to `(i * i * 3 + key) % 10 - 5`.
+fn noise(take n: Int, take key: Int) -> Mat {
+    var d = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        d[i] = (i * i * 3 + key) % 10 - 5;
+        i = i + 1;
+    }
+    Mat { s: n, d: d }
+}
+
+spec multiply {
+    when let c = multiply(Mat { s: 2, d: [6, -2, -3, 1] }, Mat { s: 2, d: [1, 4, 2, -5] });
+    then c.d[0] == 2;
+    then c.d[1] == 34;
+    then c.d[2] == -1;
+    then c.d[3] == -17;
+    then is_product(noise(2, 1), noise(2, 7), multiply(noise(2, 1), noise(2, 7)));
+    then is_product(noise(4, 3), noise(4, 8), multiply(noise(4, 3), noise(4, 8)));
+    then is_product(noise(8, 2), noise(8, 9), multiply(noise(8, 2), noise(8, 9)));
+    then is_product(noise(8, 6), noise(8, 4), multiply(noise(8, 6), noise(8, 4)));
+}
+
+spec "multiply on boundary and invalid input" {
+    then multiply(Mat { s: 1, d: [-9] }, Mat { s: 1, d: [-9] }).d[0] == 81;
+    then multiply(Mat { s: 0, d: [] }, Mat { s: 0, d: [] }).s == 0;
+    then multiply(noise(3, 0), noise(3, 0)).s == 0;
+    then multiply(noise(2, 0), noise(4, 0)).s == 0;
+    then std::array::len(multiply(Mat { s: 2, d: [1, 2, 3] }, noise(2, 0)).d) == 0;
+}
+
+spec is_product {
+    then is_product(Mat { s: 2, d: [6, -2, -3, 1] }, Mat { s: 2, d: [1, 4, 2, -5] }, Mat { s: 2, d: [2, 34, -1, -17] });
+    then is_product(Mat { s: 2, d: [6, -2, -3, 1] }, Mat { s: 2, d: [1, 4, 2, -5] }, Mat { s: 2, d: [2, 34, -1, -16] }) == false;
+    then is_product(Mat { s: 2, d: [6, -2, -3, 1] }, Mat { s: 2, d: [1, 4, 2, -5] }, Mat { s: 2, d: [34, 2, -17, -1] }) == false;
+    then is_product(noise(2, 0), noise(2, 0), noise(4, 0)) == false;
+    then is_product(Mat { s: 0, d: [] }, Mat { s: 0, d: [] }, Mat { s: 0, d: [] });
+    then is_product(Mat { s: 2, d: [1, 2] }, noise(2, 0), noise(2, 0)) == false;
+}
+
+spec probe {
+    then probe(Mat { s: 2, d: [1, 0, 0, 1] }, Mat { s: 2, d: [2, 3, 4, 5] }, Mat { s: 2, d: [2, 3, 4, 5] }, [1, 1]);
+    then probe(Mat { s: 2, d: [1, 0, 0, 1] }, Mat { s: 2, d: [2, 3, 4, 5] }, Mat { s: 2, d: [3, 2, 4, 5] }, [1, 1]);
+    then probe(Mat { s: 2, d: [1, 0, 0, 1] }, Mat { s: 2, d: [2, 3, 4, 5] }, Mat { s: 2, d: [3, 2, 4, 5] }, [1, 0]) == false;
+}
+
+spec apply {
+    when let y = apply(Mat { s: 2, d: [1, 2, 3, 4] }, [5, -1]);
+    then y[0] == 3;
+    then y[1] == 11;
+}
+
+spec sub_block {
+    when let m = Mat { s: 4, d: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] };
+    then sub_block(m, 0, 2, 2).d[2] == 7;
+    then sub_block(m, 2, 0, 2).d[3] == 14;
+    then sub_block(m, 1, 1, 2).d[0] == 6;
+}
+
+spec four {
+    when let m = noise(8, 5);
+    when let back = four(sub_block(m, 0, 0, 4), sub_block(m, 0, 4, 4), sub_block(m, 4, 0, 4), sub_block(m, 4, 4, 4));
+    then is_product(back, Mat { s: 8, d: [1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, m);
+    then back.s == 8;
+}
+
+spec pm {
+    then pm(Mat { s: 1, d: [4] }, Mat { s: 1, d: [9] }, true).d[0] == -5;
+    then pm(Mat { s: 1, d: [4] }, Mat { s: 1, d: [9] }, false).d[0] == 13;
+}
+
+spec noise {
+    then noise(2, 0).d[0] == -5;
+    then noise(2, 0).d[3] == 2;
+}

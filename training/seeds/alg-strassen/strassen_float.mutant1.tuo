@@ -1,0 +1,196 @@
+module app;
+
+/// A square matrix of real numbers, side `n`, entries row-major in `v`.
+struct FMat {
+    n: Int,
+    v: Array[Float],
+}
+
+/// A test matrix of side `n` whose entries are quarters from -1.0 to 1.0:
+/// entry `i` is `((i * k) % 9 - 4) / 4`.
+fn quarters(take n: Int, take k: Int) -> FMat {
+    var v = std::array::filled(n * n, 0.0);
+    var i = 0;
+    while i < n * n {
+        v[i] = ((i * k) % 9 - 4) as Float * 0.25;
+        i = i + 1;
+    }
+    FMat { n: n, v: v }
+}
+
+/// The `h` x `h` block of `m` at row `r0`, column `c0`.
+fn fquad(in m: FMat, take r0: Int, take c0: Int) -> FMat {
+    let h = m.n / 2;
+    var v = std::array::filled(h * h, 0.0);
+    var i = 0;
+    while i < h * h {
+        v[i] = m.v[(r0 + i / h) * m.n + c0 + i % h];
+        i = i + 1;
+    }
+    FMat { n: h, v: v }
+}
+
+/// The weighted sum `wx * x + wy * y` of two matrices of one side.
+fn fsum(in x: FMat, take wx: Float, in y: FMat, take wy: Float) -> FMat {
+    var v = std::array::filled(x.n * x.n, 0.0);
+    var i = 0;
+    while i < x.n * x.n {
+        v[i] = wx * x.v[i] + wy * y.v[i];
+        i = i + 1;
+    }
+    FMat { n: x.n, v: v }
+}
+
+/// Copies the block `part` into `whole` with its corner at (`r0`, `c0`).
+fn fput(mut whole: FMat, in part: FMat, take r0: Int, take c0: Int) -> () {
+    var i = 0;
+    while i < part.n * part.n {
+        whole.v[(r0 + i / part.n) * whole.n + c0 + i % part.n] = part.v[i];
+        i = i + 1;
+    }
+}
+
+/// The product of two real matrices of one side by the triple loop.
+fn fnaive(in a: FMat, in b: FMat) -> FMat {
+    var v = std::array::filled(a.n * a.n, 0.0);
+    var i = 0;
+    while i < a.n {
+        var j = 0;
+        while j < a.n {
+            var s = 0.0;
+            var k = 0;
+            while k < a.n {
+                s = s + a.v[i * a.n + k] * b.v[k * a.n + j];
+                k = k + 1;
+            }
+            v[i * a.n + j] = s;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    FMat { n: a.n, v: v }
+}
+
+/// The largest absolute entrywise difference between two matrices of one
+/// side, 0.0 when they are equal.
+fn max_gap(in x: FMat, in y: FMat) -> Float {
+    var gap = 0.0;
+    var i = 0;
+    while i < std::array::len(x.v) {
+        gap = std::math::fmax(gap, std::math::fabs(x.v[i] - y.v[i]));
+        i = i + 1;
+    }
+    gap
+}
+
+/// Strassen's recursion on real matrices of one power-of-two side.
+fn fstep(in a: FMat, in b: FMat) -> FMat {
+    if a.n == 1 {
+        return FMat { n: 1, v: [a.v[0] * b.v[0]] };
+    }
+    let h = a.n / 2;
+    let a11 = fquad(a, 0, 0);
+    let a12 = fquad(a, 0, h);
+    let a21 = fquad(a, h, 0);
+    let a22 = fquad(a, h, h);
+    let b11 = fquad(b, 0, 0);
+    let b12 = fquad(b, 0, h);
+    let b21 = fquad(b, h, 0);
+    let b22 = fquad(b, h, h);
+    let p1 = fstep(a11, fsum(b12, 1.0, b22, -1.0));
+    let p2 = fstep(fsum(a11, 1.0, a12, 1.0), b22);
+    let p3 = fstep(fsum(a21, 1.0, a22, 1.0), b11);
+    let p4 = fstep(a22, fsum(b21, 1.0, b11, -1.0));
+    let p5 = fstep(fsum(a11, 1.0, a22, 1.0), fsum(b11, 1.0, b22, 1.0));
+    let p6 = fstep(fsum(a12, 1.0, a22, -1.0), fsum(b21, 1.0, b22, 1.0));
+    let p7 = fstep(fsum(a11, 1.0, a21, -1.0), fsum(b11, 1.0, b12, 1.0));
+    var c = FMat { n: a.n, v: std::array::filled(a.n * a.n, 0.0) };
+    fput(c, fsum(fsum(p5, 1.0, p4, 1.0), 1.0, fsum(p6, 1.0, p2, -1.0), 1.0), 0, 0);
+    fput(c, fsum(p1, 1.0, p2, 1.0), 0, h);
+    fput(c, fsum(p3, 1.0, p4, 1.0), 0, h);
+    fput(c, fsum(fsum(p5, 1.0, p1, 1.0), 1.0, fsum(p3, 1.0, p7, 1.0), -1.0), h, h);
+    c
+}
+
+/// The product `a * b` of two real square matrices by Strassen's
+/// algorithm. Returns side 0 with no entries when the sides differ, the
+/// side is not a positive power of two, or an entry count is wrong. With
+/// floating point the seven-product scheme rounds differently from the
+/// triple loop, so it agrees exactly only on exactly representable sums,
+/// such as the quarters the specs use. Time O(n^lg 7). Recursion
+/// invariant: each call returns the product of its arguments, and each
+/// quadrant of `c` is written once by `fput`.
+fn strassen_float(in a: FMat, in b: FMat) -> FMat {
+    var k = a.n;
+    while k > 1 && k % 2 == 0 {
+        k = k / 2;
+    }
+    if k != 1 || a.n != b.n || std::array::len(a.v) != a.n * a.n || std::array::len(b.v) != b.n * b.n {
+        return FMat { n: 0, v: [] };
+    }
+    fstep(a, b)
+}
+
+spec strassen_float {
+    when let c = strassen_float(FMat { n: 2, v: [0.5, -1.5, 2.0, 0.25] }, FMat { n: 2, v: [4.0, 1.0, -2.0, 0.5] });
+    then c.v[0] == 5.0;
+    then c.v[1] == -0.25;
+    then c.v[2] == 7.5;
+    then c.v[3] == 2.125;
+    then max_gap(strassen_float(quarters(2, 5), quarters(2, 2)), fnaive(quarters(2, 5), quarters(2, 2))) == 0.0;
+    then max_gap(strassen_float(quarters(4, 2), quarters(4, 7)), fnaive(quarters(4, 2), quarters(4, 7))) == 0.0;
+    then max_gap(strassen_float(quarters(8, 4), quarters(8, 5)), fnaive(quarters(8, 4), quarters(8, 5))) == 0.0;
+    then strassen_float(quarters(8, 4), quarters(8, 5)).n == 8;
+}
+
+spec "strassen_float on boundary and invalid input" {
+    then strassen_float(FMat { n: 1, v: [-0.5] }, FMat { n: 1, v: [3.0] }).v[0] == -1.5;
+    then strassen_float(FMat { n: 0, v: [] }, FMat { n: 0, v: [] }).n == 0;
+    then strassen_float(quarters(3, 1), quarters(3, 1)).n == 0;
+    then strassen_float(quarters(2, 1), quarters(4, 1)).n == 0;
+    then std::array::len(strassen_float(FMat { n: 2, v: [1.0] }, quarters(2, 1)).v) == 0;
+}
+
+spec fstep {
+    then max_gap(fstep(quarters(4, 1), quarters(4, 3)), fnaive(quarters(4, 1), quarters(4, 3))) == 0.0;
+}
+
+spec quarters {
+    then quarters(2, 1).v[0] == -1.0;
+    then quarters(2, 1).v[3] == -0.25;
+    then quarters(3, 1).v[8] == 1.0;
+}
+
+spec fquad {
+    when let q = fquad(quarters(4, 1), 2, 2);
+    then q.n == 2;
+    then q.v[0] == quarters(4, 1).v[10];
+    then q.v[3] == quarters(4, 1).v[15];
+}
+
+spec fsum {
+    then fsum(FMat { n: 1, v: [1.5] }, 2.0, FMat { n: 1, v: [0.25] }, -4.0).v[0] == 2.0;
+}
+
+spec fput {
+    when var whole = FMat { n: 2, v: [0.0, 0.0, 0.0, 0.0] };
+    when fput(whole, FMat { n: 1, v: [7.5] }, 1, 0);
+    then whole.v[2] == 7.5;
+    then whole.v[3] == 0.0;
+}
+
+spec fnaive {
+    then fnaive(FMat { n: 2, v: [0.5, -1.5, 2.0, 0.25] }, FMat { n: 2, v: [4.0, 1.0, -2.0, 0.5] }).v[3] == 2.125;
+}
+
+spec max_gap {
+    then max_gap(FMat { n: 1, v: [1.0] }, FMat { n: 1, v: [-2.5] }) == 3.5;
+    then max_gap(quarters(2, 3), quarters(2, 3)) == 0.0;
+}
+
+/// Exits with four times the trace of the 2 x 2 product in the first
+/// spec, 4 * (5.0 + 2.125) = 28.5, truncated to 28.
+fn main() -> Int {
+    let c = strassen_float(FMat { n: 2, v: [0.5, -1.5, 2.0, 0.25] }, FMat { n: 2, v: [4.0, 1.0, -2.0, 0.5] });
+    (4.0 * (c.v[0] + c.v[3])) as Int
+}

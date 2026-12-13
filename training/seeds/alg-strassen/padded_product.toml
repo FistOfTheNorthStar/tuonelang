@@ -1,0 +1,28 @@
+task = """
+Multiply matrices of any compatible shape with Strassen's algorithm by \
+padding with zeros to a power-of-two square, multiplying, and trimming \
+the result. A matrix is \
+`struct Grid { rows: Int, cols: Int, cells: Array[Int] }`, row-major. \
+Write `nothing() -> Grid` (0 x 0), `next_pow2(take n: Int) -> Int`, \
+`pad(in g: Grid, take size: Int) -> Grid`, \
+`trim(in g: Grid, take rows: Int, take cols: Int) -> Grid`, \
+`corner(in g: Grid, take r0: Int, take c0: Int, take h: Int) -> Grid`, \
+`plus(in x: Grid, in y: Grid, take sign: Int) -> Grid`, \
+`power_product(in a: Grid, in b: Grid) -> Grid` (the recursion), \
+`direct(in a: Grid, in b: Grid) -> Grid`, \
+`grids_equal(in x: Grid, in y: Grid) -> Bool`, \
+`grid_of(take rows: Int, take cols: Int, take seed: Int) -> Grid` with \
+entry `i` equal to `(i * 4 + seed) % 7 - 3`, and \
+`padded_product(in a: Grid, in b: Grid) -> Grid`, which returns \
+`nothing()` for a non-positive dimension, a wrong entry count, or \
+`a.cols != b.rows`. `main` multiplies a 5 x 7 by a 7 x 6 grid and exits \
+with rows * 10 + cols of the result, 56."""
+notes = """
+A grid carries both dimensions because the trimmed result is no longer \
+square; `pad` and `trim` index the source with its own column count and \
+the destination with the new one, which is exactly where an off-by-shape \
+bug hides. Zero padding is sound because a zero row or column adds only \
+zero terms to every dot product."""
+run_exit = 56
+tier = "executable"
+difficulty = 4

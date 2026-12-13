@@ -1,0 +1,30 @@
+task = """
+Write Strassen's matrix multiplication without recursion. Number the \
+7^k leaf products of a side-2^k recursion in base 7 and, for each leaf, \
+form its two scalar factors directly from the inputs, multiply once, \
+and add the product into every result entry it feeds. Matrices are \
+`n` x `n` row-major `Array[Int]`s. Encode P1..P7 as three `[Int; 28]` \
+tables, row `p` holding four quadrant coefficients: \
+`left_table() -> [Int; 28]` (A11, A12, A21, A22 in P(p + 1)'s left \
+factor), `right_table() -> [Int; 28]` (the B quadrants) and \
+`result_table() -> [Int; 28]` (P(p + 1)'s coefficient in C11, C12, C21, \
+C22). Write \
+`coefficient(in table: [Int; 28], take leaf: Int, take k: Int, take i: Int, take j: Int) -> Int` \
+(base-7 digit `b` of `leaf` and bit `b` of `i` and `j` give level `b`), \
+`exact_log2(take n: Int) -> Int` (-1 if not a power of two), \
+`strassen_iterative(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]` \
+(`[]` for a bad `n` or length), a triple-loop \
+`by_rows(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int]`, \
+`mismatches(in x: Array[Int], in y: Array[Int]) -> Int` and \
+`ladder(take n: Int, take mul: Int) -> Array[Int]` (entry `e` is \
+`(e * mul + 2) % 9 - 4`). `main` exits with entry (7, 0) of \
+`ladder(8, 4)` times `ladder(8, 7)` plus 128, 112."""
+notes = """
+The tables are functions returning fixed `[Int; 28]` values, since a \
+`const` cannot hold an array; each caller binds one once with `let` \
+before the loop rather than rebuilding it per entry. Recursion depth is \
+replaced by digit arithmetic, `t % 7` and `t / 7`, so the whole \
+algorithm is three nested `while` loops over plain `Int` counters."""
+run_exit = 112
+tier = "executable"
+difficulty = 4

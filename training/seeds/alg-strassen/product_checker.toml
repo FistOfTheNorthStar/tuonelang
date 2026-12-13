@@ -1,0 +1,25 @@
+task = """
+Pair Strassen's matrix multiplication with an independent postcondition \
+checker. A matrix is `struct Mat { s: Int, d: Array[Int] }`, row-major. \
+Write `apply(in m: Mat, in x: Array[Int]) -> Array[Int]` (matrix times \
+vector), `probe(in a: Mat, in b: Mat, in c: Mat, in x: Array[Int]) -> Bool` \
+(whether `a * (b * x) == c * x`), and \
+`is_product(in a: Mat, in b: Mat, in c: Mat) -> Bool`, which is false \
+for any shape or entry-count mismatch and otherwise probes every unit \
+vector, so it is exact. Then write \
+`sub_block(in m: Mat, take r0: Int, take c0: Int, take h: Int) -> Mat`, \
+`pm(in x: Mat, in y: Mat, take neg: Bool) -> Mat`, \
+`four(in w: Mat, in x: Mat, in y: Mat, in z: Mat) -> Mat`, \
+`noise(take n: Int, take key: Int) -> Mat` (entry `i` is \
+`(i * i * 3 + key) % 10 - 5`), and \
+`multiply(in a: Mat, in b: Mat) -> Mat` by Strassen's method, returning \
+side 0 with no entries when an input is empty, ragged, mismatched, or \
+not of power-of-two side."""
+notes = """
+The checker multiplies by vectors only, so it never builds a second \
+matrix product to compare against and cannot share a bug with \
+`multiply`. Its early `return false` inside the column loop is the \
+idiomatic way out of a `while`; specs then state both the accepted \
+product and two near misses as plain `Bool` assertions."""
+tier = "executable"
+difficulty = 3

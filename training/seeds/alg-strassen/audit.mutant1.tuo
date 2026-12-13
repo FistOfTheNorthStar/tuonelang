@@ -1,0 +1,260 @@
+module app;
+
+/// Advances the linear congruential generator `state` one step and
+/// returns a value in -9..9 drawn from its high bits.
+fn draw(mut state: Int) -> Int {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    state / 65536 % 19 - 9
+}
+
+/// An `n` x `n` row-major matrix of values drawn from `state` in order.
+fn random_matrix(mut state: Int, take n: Int) -> Array[Int] {
+    var m = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        m[i] = draw(state);
+        i = i + 1;
+    }
+    m
+}
+
+/// Copies the quadrant at (`r0`, `c0`) of the `n` x `n` matrix `m`.
+fn cut(in m: Array[Int], take n: Int, take r0: Int, take c0: Int) -> Array[Int] {
+    let h = n / 2;
+    var out = std::array::filled(h * h, 0);
+    var i = 0;
+    while i < h * h {
+        out[i] = m[(r0 + i / h) * n + c0 + i % h];
+        i = i + 1;
+    }
+    out
+}
+
+/// `x + y`, or `x - y` when `sign` is negative.
+fn signed_sum(in x: Array[Int], in y: Array[Int], take sign: Int) -> Array[Int] {
+    var out = std::array::filled(std::array::len(x), 0);
+    var i = 0;
+    while i < std::array::len(x) {
+        out[i] = if sign < 0 {
+            x[i] - y[i]
+        } else {
+            x[i] + y[i]
+        };
+        i = i + 1;
+    }
+    out
+}
+
+/// Writes the `h` x `h` matrix `q` into `m`, an `n` x `n` matrix, with
+/// its corner at (`r0`, `c0`).
+fn paste(mut m: Array[Int], take n: Int, in q: Array[Int], take r0: Int, take c0: Int) -> () {
+    let h = n / 2;
+    var i = 0;
+    while i < h * h {
+        m[(r0 + i / h) * n + c0 + i % h] = q[i];
+        i = i + 1;
+    }
+}
+
+/// The product of two `n` x `n` row-major matrices by Strassen's
+/// algorithm, `[]` when `n` is not a positive power of two or an array
+/// is not `n * n` long. Time O(n^lg 7). Recursion invariant: each call
+/// returns the exact product of its two arguments, and pastes each of the
+/// four result quadrants exactly once.
+fn strassen_flat(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int] {
+    if n < 1 || (n & (n - 1)) != 0 || std::array::len(a) != n * n || std::array::len(b) != n * n {
+        return [];
+    }
+    if n == 1 {
+        return [a[0] * b[0]];
+    }
+    let h = n / 2;
+    let a11 = cut(a, n, 0, 0);
+    let a12 = cut(a, n, 0, h);
+    let a21 = cut(a, n, h, 0);
+    let a22 = cut(a, n, h, h);
+    let b11 = cut(b, n, 0, 0);
+    let b12 = cut(b, n, 0, h);
+    let b21 = cut(b, n, h, 0);
+    let b22 = cut(b, n, h, h);
+    let p1 = strassen_flat(a11, signed_sum(b12, b22, -1), h);
+    let p2 = strassen_flat(signed_sum(a11, a12, 1), b22, h);
+    let p3 = strassen_flat(signed_sum(a21, a22, 1), b12, h);
+    let p4 = strassen_flat(a22, signed_sum(b21, b11, -1), h);
+    let p5 = strassen_flat(signed_sum(a11, a22, 1), signed_sum(b11, b22, 1), h);
+    let p6 = strassen_flat(signed_sum(a12, a22, -1), signed_sum(b21, b22, 1), h);
+    let p7 = strassen_flat(signed_sum(a11, a21, -1), signed_sum(b11, b12, 1), h);
+    var c = std::array::filled(n * n, 0);
+    paste(c, n, signed_sum(signed_sum(p5, p4, 1), signed_sum(p6, p2, -1), 1), 0, 0);
+    paste(c, n, signed_sum(p1, p2, 1), 0, h);
+    paste(c, n, signed_sum(p3, p4, 1), h, 0);
+    paste(c, n, signed_sum(signed_sum(p5, p1, 1), signed_sum(p3, p7, 1), -1), h, h);
+    c
+}
+
+/// Entry (`i`, `j`) of `a * b` for `n` x `n` matrices, as one dot product.
+fn dot(in a: Array[Int], in b: Array[Int], take n: Int, take i: Int, take j: Int) -> Int {
+    var s = 0;
+    var k = 0;
+    while k < n {
+        s = s + a[i * n + k] * b[k * n + j];
+        k = k + 1;
+    }
+    s
+}
+
+/// Whether every row sum of `c` equals the matching entry of `a` times
+/// the row sums of `b`: `c * 1 == a * (b * 1)`, an O(n^2) screen.
+fn row_sums_agree(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int) -> Bool {
+    var b_rows = std::array::filled(n, 0);
+    var k = 0;
+    while k < n * n {
+        b_rows[k / n] = b_rows[k / n] + b[k];
+        k = k + 1;
+    }
+    var i = 0;
+    while i < n {
+        var want = 0;
+        var got = 0;
+        var j = 0;
+        while j < n {
+            want = want + a[i * n + j] * b_rows[j];
+            got = got + c[i * n + j];
+            j = j + 1;
+        }
+        if want != got {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Audits the claim that `c` is `a * b` for `n` x `n` matrices: 0 when
+/// it is, 1 when an array has the wrong length, 2 when a row sum is off
+/// (found by the cheap screen), and 3 when the row sums agree but some
+/// entry differs from its dot product.
+fn audit(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int) -> Int {
+    if n < 1 || std::array::len(a) != n * n || std::array::len(b) != n * n || std::array::len(c) != n * n {
+        return 1;
+    }
+    if !row_sums_agree(a, b, c, n) {
+        return 2;
+    }
+    var e = 0;
+    while e < n * n {
+        if c[e] != dot(a, b, n, e / n, e % n) {
+            return 3;
+        }
+        e = e + 1;
+    }
+    0
+}
+
+/// Builds random `n` x `n` inputs from `seed`, multiplies them with
+/// `strassen_flat`, and returns the audit code of the result.
+fn trial(take seed: Int, take n: Int) -> Int {
+    var state = seed;
+    let a = random_matrix(state, n);
+    let b = random_matrix(state, n);
+    audit(a, b, strassen_flat(a, b, n), n)
+}
+
+spec strassen_flat {
+    when let c = strassen_flat([1, -5, 2, 3], [-2, 4, 0, 1], 2);
+    then c[0] == -2;
+    then c[1] == -1;
+    then c[2] == -4;
+    then c[3] == 11;
+    then audit([1, -5, 2, 3], [-2, 4, 0, 1], strassen_flat([1, -5, 2, 3], [-2, 4, 0, 1], 2), 2) == 0;
+    then trial(7, 2) == 0;
+    then trial(11, 4) == 0;
+    then trial(23, 8) == 0;
+    then trial(99, 8) == 0;
+}
+
+spec "strassen_flat on boundary and invalid input" {
+    then strassen_flat([5], [-5], 1)[0] == -25;
+    then std::array::len(strassen_flat([], [], 0)) == 0;
+    then std::array::len(strassen_flat([1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 5, 6, 7, 8, 9], 3)) == 0;
+    then std::array::len(strassen_flat([1, 2, 3, 4], [1, 2], 2)) == 0;
+    then trial(5, 1) == 0;
+}
+
+spec audit {
+    then audit([1, -5, 2, 3], [-2, 4, 0, 1], [-2, -1, -4, 11], 2) == 0;
+    then audit([1, -5, 2, 3], [-2, 4, 0, 1], [-2, -1, -4], 2) == 1;
+    then audit([1, -5, 2, 3], [-2, 4, 0, 1], [-2, -1, -4, 12], 2) == 2;
+    then audit([1, -5, 2, 3], [-2, 4, 0, 1], [-1, -2, -4, 11], 2) == 3;
+    then audit([], [], [], 0) == 1;
+}
+
+spec draw {
+    when var s = 1;
+    when let first = draw(s);
+    then s == 1103527590;
+    then first == -5;
+    then draw(s) >= -9;
+}
+
+spec random_matrix {
+    when var s = 1;
+    when let m = random_matrix(s, 2);
+    then std::array::len(m) == 4;
+    then m[0] == -5;
+    when var t = 1;
+    when let first = draw(t);
+    when let second = draw(t);
+    then m[1] == second;
+}
+
+spec cut {
+    then cut([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], 4, 2, 0)[1] == 10;
+    then cut([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], 4, 0, 2)[2] == 7;
+}
+
+spec paste {
+    when var m = std::array::filled(16, 0);
+    when let src: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    when paste(m, 4, cut(src, 4, 0, 0), 0, 0);
+    when paste(m, 4, cut(src, 4, 0, 2), 0, 2);
+    when paste(m, 4, cut(src, 4, 2, 0), 2, 0);
+    when paste(m, 4, cut(src, 4, 2, 2), 2, 2);
+    then m[5] == 6;
+    then m[10] == 11;
+    then audit(src, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], m, 4) == 0;
+}
+
+spec signed_sum {
+    then signed_sum([4, 4], [1, 7], -1)[1] == -3;
+    then signed_sum([4, 4], [1, 7], 1)[0] == 5;
+}
+
+spec dot {
+    then dot([1, -5, 2, 3], [-2, 4, 0, 1], 2, 1, 1) == 11;
+}
+
+spec row_sums_agree {
+    then row_sums_agree([1, -5, 2, 3], [-2, 4, 0, 1], [-2, -1, -4, 11], 2);
+    then row_sums_agree([1, -5, 2, 3], [-2, 4, 0, 1], [-1, -2, -4, 11], 2);
+    then row_sums_agree([1, -5, 2, 3], [-2, 4, 0, 1], [-2, -1, -4, 10], 2) == false;
+}
+
+spec trial {
+    then trial(3, 4) == 0;
+    then trial(3, 6) == 1;
+}
+
+/// Audits Strassen's 16 x 16 product of random matrices (code 0), the
+/// same product with one entry raised by one (code 2, caught by the row
+/// sums), and a 6 x 6 request that has no product (code 1), and exits
+/// with 100 * 1 + 10 * 2 + 0 = 120.
+fn main() -> Int {
+    var state = 2024;
+    let a = random_matrix(state, 16);
+    let b = random_matrix(state, 16);
+    let good = strassen_flat(a, b, 16);
+    var bad = strassen_flat(a, b, 16);
+    bad[37] = bad[37] + 1;
+    100 * trial(1, 6) + 10 * audit(a, b, bad, 16) + audit(a, b, good, 16)
+}

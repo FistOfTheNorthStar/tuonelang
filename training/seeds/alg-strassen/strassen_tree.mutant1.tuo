@@ -1,0 +1,246 @@
+/// A square matrix of side `side` as a quadtree: a side-1 node is a leaf
+/// holding `value`, and every larger node holds its four quadrants behind
+/// one box in `kids` and keeps `value` at 0.
+struct Quad {
+    value: Int,
+    side: Int,
+    kids: Option[Box[Kids]],
+}
+
+/// The four quadrants of a quadtree node, named by compass point: `nw`
+/// is the top-left quadrant (CLRS's X11), `ne` X12, `sw` X21, `se` X22.
+struct Kids {
+    nw: Quad,
+    ne: Quad,
+    sw: Quad,
+    se: Quad,
+}
+
+/// A leaf holding `v`.
+fn leaf(take v: Int) -> Quad {
+    Quad { value: v, side: 1, kids: None }
+}
+
+/// The node whose four quadrants are `nw`, `ne`, `sw` and `se`.
+fn node(take nw: Quad, take ne: Quad, take sw: Quad, take se: Quad) -> Quad {
+    let side = 2 * nw.side;
+    Quad { value: 0, side: side, kids: Some { value: std::boxed::new(Kids { nw: nw, ne: ne, sw: sw, se: se }) } }
+}
+
+/// A copy of the four quadrants of `q`, or four zero leaves for a leaf.
+fn kids_of(in q: Quad) -> Kids {
+    match q.kids {
+        Some { value } => std::boxed::get(value),
+        None => Kids { nw: leaf(0), ne: leaf(0), sw: leaf(0), se: leaf(0) },
+    }
+}
+
+/// The quadtree of the `side` x `side` block of the `n`-column row-major
+/// array `cells` whose top-left corner is (`r`, `c`).
+fn build(in cells: Array[Int], take n: Int, take r: Int, take c: Int, take side: Int) -> Quad {
+    if side == 1 {
+        return leaf(cells[r * n + c]);
+    }
+    let h = side / 2;
+    node(build(cells, n, r, c, h), build(cells, n, r, c + h, h), build(cells, n, r + h, c, h), build(cells, n, r + h, c + h, h))
+}
+
+/// Entry (`r`, `c`) of the quadtree `q`, found by descending one quadrant
+/// per level.
+fn entry(in q: Quad, take r: Int, take c: Int) -> Int {
+    if q.side == 1 {
+        return q.value;
+    }
+    let h = q.side / 2;
+    let k = kids_of(q);
+    if r < h && c < h {
+        entry(k.nw, r, c)
+    } else if r < h {
+        entry(k.ne, r, c)
+    } else if c < h {
+        entry(k.sw, r - h, c)
+    } else {
+        entry(k.se, r - h, c - h)
+    }
+}
+
+/// `x + sign * y` for two quadtrees of one side, built node by node.
+fn mix(in x: Quad, in y: Quad, take sign: Int) -> Quad {
+    if x.side == 1 {
+        return leaf(x.value + sign * y.value);
+    }
+    let kx = kids_of(x);
+    let ky = kids_of(y);
+    node(mix(kx.nw, ky.nw, sign), mix(kx.ne, ky.ne, sign), mix(kx.sw, ky.sw, sign), mix(kx.se, ky.se, sign))
+}
+
+/// Strassen's product of two quadtrees of one side: the quadrants are
+/// already the tree's children, so no copying into blocks is needed to
+/// split, and `node` joins the four results.
+fn qmul(in a: Quad, in b: Quad) -> Quad {
+    if a.side == 1 {
+        return leaf(a.value * b.value);
+    }
+    let x = kids_of(a);
+    let y = kids_of(b);
+    let p1 = qmul(x.nw, mix(y.ne, y.se, -1));
+    let p2 = qmul(mix(x.nw, x.ne, 1), y.se);
+    let p3 = qmul(mix(x.sw, x.se, 1), y.nw);
+    let p4 = qmul(x.se, mix(y.sw, y.nw, -1));
+    let p5 = qmul(mix(x.nw, x.se, 1), mix(y.nw, y.se, 1));
+    let p6 = qmul(mix(x.ne, x.se, -1), mix(y.sw, y.se, 1));
+    let p7 = qmul(mix(x.nw, x.sw, -1), mix(y.nw, y.ne, 1));
+    let c11 = mix(mix(mix(p5, p4, 1), p2, -1), p6, 1);
+    let c12 = mix(p1, p2, 1);
+    let c21 = mix(p3, p4, 1);
+    let c22 = mix(mix(mix(p5, p1, 1), p3, -1), p7, -1);
+    node(c11, c12, c21, c22)
+}
+
+/// The row-major array of the `n` x `n` quadtree `q`.
+fn flatten(in q: Quad, take n: Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        out[i] = entry(q, i / n, i % n);
+        i = i + 1;
+    }
+    out
+}
+
+/// The product of two `n` x `n` row-major arrays by Strassen's algorithm
+/// on quadtrees: both inputs become trees of boxed quadrants, `qmul`
+/// multiplies the trees, and the result is flattened back. Returns `[]`
+/// when `n` is not a positive power of two or an array is not `n * n`
+/// long. Time O(n^lg 7) node operations. Recursion invariant: `qmul` on
+/// two trees of side `m` returns the tree of their exact product, with
+/// every node of side above 1 holding four children of half its side.
+fn strassen_tree(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int] {
+    var k = n;
+    while k > 1 && k % 2 == 0 {
+        k = k / 2;
+    }
+    if k != 1 || std::array::len(a) != n * n || std::array::len(b) != n * n {
+        return [];
+    }
+    flatten(qmul(build(a, n, 0, 0, n), build(b, n, 0, 0, n)), n)
+}
+
+/// The product of two `n` x `n` row-major arrays by the triple loop.
+fn plain_product(in a: Array[Int], in b: Array[Int], take n: Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n * n {
+        var k = 0;
+        while k < n {
+            out[i] = out[i] + a[i / n * n + k] * b[k * n + i % n];
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// The sum of `(i + 1) * (x[i] - y[i])^2` over two arrays of one length:
+/// 0 exactly when they are equal.
+fn distance(in x: Array[Int], in y: Array[Int]) -> Int {
+    var total = 0;
+    var i = 0;
+    while i < std::array::len(x) {
+        let d = x[i] - y[i];
+        total = total + (i + 1) * d * d;
+        i = i + 1;
+    }
+    total
+}
+
+/// A test array of `count` entries, entry `i` being `(7 * i + start) % 12 - 5`.
+fn zigzag(take count: Int, take start: Int) -> Array[Int] {
+    var out = std::array::filled(count, 0);
+    var i = 0;
+    while i < count {
+        out[i] = (7 * i + start) % 12 - 5;
+        i = i + 1;
+    }
+    out
+}
+
+spec strassen_tree {
+    when let c = strassen_tree([4, -1, 2, 3], [-2, 5, 1, 0], 2);
+    then c[0] == -9;
+    then c[1] == 20;
+    then c[2] == -1;
+    then c[3] == 10;
+    then distance(strassen_tree(zigzag(4, 2), zigzag(4, 9), 2), plain_product(zigzag(4, 2), zigzag(4, 9), 2)) == 0;
+    then distance(strassen_tree(zigzag(16, 1), zigzag(16, 4), 4), plain_product(zigzag(16, 1), zigzag(16, 4), 4)) == 0;
+    then distance(strassen_tree(zigzag(64, 3), zigzag(64, 8), 8), plain_product(zigzag(64, 3), zigzag(64, 8), 8)) == 0;
+    then std::array::len(strassen_tree(zigzag(64, 3), zigzag(64, 8), 8)) == 64;
+}
+
+spec "strassen_tree on boundary and invalid input" {
+    then strassen_tree([-3], [11], 1)[0] == -33;
+    then std::array::len(strassen_tree([], [], 0)) == 0;
+    then std::array::len(strassen_tree(zigzag(9, 0), zigzag(9, 0), 3)) == 0;
+    then std::array::len(strassen_tree(zigzag(4, 0), zigzag(5, 0), 2)) == 0;
+}
+
+spec qmul {
+    when let t = qmul(build([4, -1, 2, 3], 2, 0, 0, 2), build([-2, 5, 1, 0], 2, 0, 0, 2));
+    then t.side == 2;
+    then entry(t, 1, 1) == 10;
+}
+
+spec leaf {
+    then leaf(6).value == 6;
+    then leaf(6).side == 1;
+}
+
+spec node {
+    when let q = node(leaf(1), leaf(2), leaf(3), leaf(4));
+    then q.side == 2;
+    then entry(q, 0, 1) == 2;
+    then entry(q, 1, 0) == 3;
+}
+
+spec kids_of {
+    then kids_of(node(leaf(1), leaf(2), leaf(3), leaf(4))).se.value == 4;
+    then kids_of(leaf(9)).nw.value == 0;
+}
+
+spec build {
+    when let q = build(zigzag(16, 2), 4, 0, 0, 4);
+    then q.side == 4;
+    then distance(flatten(q, 4), zigzag(16, 2)) == 0;
+    then build(zigzag(16, 2), 4, 2, 2, 1).value == zigzag(16, 2)[10];
+}
+
+spec entry {
+    when let q = build([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], 4, 0, 0, 4);
+    then entry(q, 0, 3) == 4;
+    then entry(q, 2, 1) == 10;
+    then entry(q, 3, 3) == 16;
+}
+
+spec mix {
+    when let m = mix(build([5, 6, 7, 8], 2, 0, 0, 2), build([1, 1, 2, 9], 2, 0, 0, 2), -1);
+    then entry(m, 0, 0) == 4;
+    then entry(m, 1, 1) == -1;
+}
+
+spec flatten {
+    then flatten(node(leaf(1), leaf(2), leaf(3), leaf(4)), 2)[2] == 3;
+}
+
+spec plain_product {
+    then plain_product([4, -1, 2, 3], [-2, 5, 1, 0], 2)[0] == -9;
+}
+
+spec distance {
+    then distance([1, 2], [1, 2]) == 0;
+    then distance([1, 2], [1, 5]) == 18;
+}
+
+spec zigzag {
+    then zigzag(3, 0)[0] == -5;
+    then zigzag(3, 0)[2] == -3;
+}
