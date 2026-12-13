@@ -1,0 +1,21 @@
+task = """
+Implement a max-priority queue with a hard capacity of eight keys, as a \
+binary heap in a fixed array: `struct BoundedHeap { slots: [Int; 8], count: Int }`, \
+where only the first `count` slots are in use. Write \
+`bounded() -> BoundedHeap`, `room(in h: BoundedHeap) -> Int`, \
+`peek(in h: BoundedHeap) -> Option[Int]`, \
+`try_push(mut h: BoundedHeap, take key: Int) -> Bool`, which returns \
+false and leaves the heap unchanged when it is full, \
+`try_pop(mut h: BoundedHeap) -> Option[Int]`, which removes the largest \
+key, and the checker `bounded_ok(in h: BoundedHeap) -> Bool`. `peek` and \
+`try_pop` return `None` on an empty heap. `main` offers ten readings, \
+checks that exactly two were refused, and exits with the sum of the \
+three largest kept, 231."""
+notes = """
+A `[Int; 8]` field is stored inline in the struct and never grows, so \
+the heap tracks its own `count` and `try_push` refuses the ninth key \
+itself; writing `h.slots[8]` would not grow the array but trap on the \
+out-of-range index."""
+run_exit = 231
+tier = "executable"
+difficulty = 2

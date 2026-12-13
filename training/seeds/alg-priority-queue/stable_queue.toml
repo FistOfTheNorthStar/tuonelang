@@ -1,0 +1,23 @@
+task = """
+Make a binary-heap priority queue stable: items of equal priority must \
+leave in the order they arrived. Stamp each item with a sequence number, \
+`struct Entry { prio: Int, seq: Int, tag: Int }`, and keep the queue as \
+`struct StableQueue { heap: Array[Entry], next_seq: Int }`. Write \
+`stable_queue() -> StableQueue`, \
+`precedes(in a: Entry, in b: Entry) -> Bool` (higher priority first, \
+then the lower sequence number), \
+`swap_entries(mut heap: Array[Entry], take i: Int, take j: Int) -> ()`, \
+`offer(mut q: StableQueue, take prio: Int, take tag: Int) -> ()`, \
+`poll(mut q: StableQueue) -> Option[Int]`, which removes the first \
+entry and returns its tag or `None` when the queue is empty, and the \
+checker `fifo_heap(in q: StableQueue) -> Bool`. `main` runs a print \
+spooler of seven jobs and exits with the first four tags printed as \
+digits, 2514, taken mod 256: 210."""
+notes = """
+A binary heap is not stable by itself, so the arrival order has to be \
+data the comparison can see: the counter `next_seq` is a field of the \
+queue, and `offer`, which already holds the queue as `mut`, stamps each \
+`Entry` with it and advances it in the same call."""
+run_exit = 210
+tier = "executable"
+difficulty = 3

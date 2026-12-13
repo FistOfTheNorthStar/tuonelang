@@ -1,0 +1,20 @@
+task = """
+Schedule jobs with a max-priority queue of (priority, id) pairs kept as \
+two parallel arrays, `struct JobQueue { prio: Array[Int], ids: Array[Int] }`, \
+ordered as a binary heap on `prio`. Write \
+`swap_pair(mut q: JobQueue, take a: Int, take b: Int) -> ()`, \
+`enqueue(mut q: JobQueue, take priority: Int, take id: Int) -> ()`, \
+`top_priority(in q: JobQueue) -> Option[Int]` and \
+`dequeue(mut q: JobQueue) -> Option[Int]`, which removes the job with \
+the highest priority and returns its id; both return `None` when nothing \
+is queued. `heap_holds(in q: JobQueue) -> Bool` is false when the arrays \
+differ in length or a priority exceeds its parent's. `main` queues six \
+jobs and exits with the first two ids dequeued as a two-digit number, 63."""
+notes = """
+Arrays do not nest and a pair is two values, so the heap keeps two \
+arrays in lockstep, and every move goes through `swap_pair`, the one \
+function allowed to reorder them: a sift that swapped only `prio` would \
+still check and run, and quietly hand each priority to the wrong job."""
+run_exit = 63
+tier = "executable"
+difficulty = 2

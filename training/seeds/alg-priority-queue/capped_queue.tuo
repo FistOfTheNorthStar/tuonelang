@@ -1,0 +1,257 @@
+/// A max-priority queue that refuses to grow past `capacity` keys.
+struct CappedQueue {
+    items: Array[Int],
+    capacity: Int,
+}
+
+/// The error text inside `r`, or "" when it is `Ok`.
+fn error_of(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Whether the queue is within its capacity and in max-heap order.
+fn heap_valid(in q: CappedQueue) -> Bool {
+    let n = std::array::len(q.items);
+    if n > q.capacity {
+        return false;
+    }
+    var i = 1;
+    while i < n {
+        if q.items[i] > q.items[(i - 1) / 2] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The key in heap slot `slot`, or `None` when there is no such slot.
+fn peek_at(in q: CappedQueue, take slot: Int) -> Option[Int] {
+    if slot < 0 || slot >= std::array::len(q.items) {
+        None
+    } else {
+        Some { value: q.items[slot] }
+    }
+}
+
+/// Moves the key in slot `i` down below any larger child.
+fn lower(mut items: Array[Int], take i: Int) -> () {
+    let n = std::array::len(items);
+    var at = i;
+    var go = true;
+    while go {
+        let l = 2 * at + 1;
+        var big = at;
+        if l < n && items[l] > items[big] {
+            big = l;
+        }
+        if l + 1 < n && items[l + 1] > items[big] {
+            big = l + 1;
+        }
+        if big == at {
+            go = false;
+        } else {
+            let k = items[at];
+            items[at] = items[big];
+            items[big] = k;
+            at = big;
+        }
+    }
+}
+
+/// Moves the key in slot `i` up above any smaller parent.
+fn lift(mut items: Array[Int], take i: Int) -> () {
+    var at = i;
+    while at > 0 && items[(at - 1) / 2] < items[at] {
+        let k = items[at];
+        items[at] = items[(at - 1) / 2];
+        items[(at - 1) / 2] = k;
+        at = (at - 1) / 2;
+    }
+}
+
+/// Adds `key` and returns the new size, or `Err("full")` without changing
+/// anything when the queue already holds `capacity` keys (always, for a
+/// capacity of zero or less).
+fn offer(mut q: CappedQueue, take key: Int) -> Result[Int, Str] {
+    if std::array::len(q.items) >= q.capacity {
+        return Err { error: "full" };
+    }
+    std::array::push(q.items, key);
+    lift(q.items, std::array::len(q.items) - 1);
+    Ok { value: std::array::len(q.items) }
+}
+
+/// Removes and returns the largest key, or `None` when the queue is empty.
+fn poll_max(mut q: CappedQueue) -> Option[Int] {
+    let n = std::array::len(q.items);
+    if n == 0 {
+        return None;
+    }
+    let top = q.items[0];
+    q.items[0] = q.items[n - 1];
+    let gone = std::array::pop(q.items);
+    lower(q.items, 0);
+    Some { value: top }
+}
+
+/// Swaps the largest key out for `key` in one step and returns the key it
+/// removed, or `Err("empty")` when there is nothing to replace; the size
+/// never changes, so a full queue can still take a key this way. Time
+/// O(log n). Loop invariant of `lower`: only the slot holding `key` may be
+/// smaller than a child.
+fn replace_top(mut q: CappedQueue, take key: Int) -> Result[Int, Str] {
+    if std::array::len(q.items) == 0 {
+        return Err { error: "empty" };
+    }
+    let old = q.items[0];
+    q.items[0] = key;
+    lower(q.items, 0);
+    Ok { value: old }
+}
+
+spec replace_top {
+    when var q = CappedQueue { items: [], capacity: 4 };
+    when let a = offer(q, 30);
+    when let b = offer(q, 50);
+    when let c = offer(q, 40);
+    when let d = offer(q, 10);
+    when let out = replace_top(q, 20);
+    then std::core::ok_or(out, 0) == 50;
+    then std::core::unwrap_or(peek_at(q, 0), 0) == 40;
+    then heap_valid(q);
+    when let p1 = poll_max(q);
+    when let p2 = poll_max(q);
+    when let p3 = poll_max(q);
+    when let p4 = poll_max(q);
+    when let p5 = poll_max(q);
+    then std::core::unwrap_or(p1, 0) == 40;
+    then std::core::unwrap_or(p2, 0) == 30;
+    then std::core::unwrap_or(p3, 0) == 20;
+    then std::core::unwrap_or(p4, 0) == 10;
+    then std::core::is_none(p5);
+}
+
+spec "invalid requests come back as values" {
+    when var q = CappedQueue { items: [], capacity: 2 };
+    when let empty = replace_top(q, 5);
+    then error_of(empty) == "empty";
+    when let nothing = poll_max(q);
+    then std::core::is_none(nothing);
+    when let a = offer(q, 1);
+    when let b = offer(q, 2);
+    when let c = offer(q, 3);
+    then std::core::ok_or(a, 0) == 1;
+    then std::core::ok_or(b, 0) == 2;
+    then error_of(c) == "full";
+    then std::array::len(q.items) == 2;
+    when let swap = replace_top(q, 3);
+    then std::core::ok_or(swap, 0) == 2;
+    then std::core::is_none(peek_at(q, 2));
+    then std::core::is_none(peek_at(q, -1));
+    when var none = CappedQueue { items: [], capacity: 0 };
+    when let refused = offer(none, 1);
+    then error_of(refused) == "full";
+    when var negative = CappedQueue { items: [], capacity: -3 };
+    when let also = offer(negative, 1);
+    then error_of(also) == "full";
+}
+
+spec "the heap stays valid through a mixed sequence" {
+    when var q = CappedQueue { items: [], capacity: 5 };
+    when let a = offer(q, 8);
+    then heap_valid(q);
+    when let b = offer(q, 3);
+    then heap_valid(q);
+    when let c = offer(q, 12);
+    then heap_valid(q);
+    when let r = replace_top(q, 1);
+    then heap_valid(q);
+    when let d = offer(q, 9);
+    then heap_valid(q);
+    when let x = poll_max(q);
+    then heap_valid(q);
+    when let y = poll_max(q);
+    then heap_valid(q);
+    then std::core::ok_or(r, 0) == 12;
+    then std::core::unwrap_or(x, 0) == 9;
+    then std::core::unwrap_or(y, 0) == 8;
+}
+
+spec offer {
+    when var q = CappedQueue { items: [], capacity: 3 };
+    when let a = offer(q, 4);
+    when let b = offer(q, 6);
+    then std::core::ok_or(b, 0) == 2;
+    then q.items[0] == 6;
+    then std::core::is_ok(a);
+}
+
+spec poll_max {
+    when var q = CappedQueue { items: [7, 2, 5], capacity: 3 };
+    when let a = poll_max(q);
+    then std::core::unwrap_or(a, 0) == 7;
+    then q.items[0] == 5;
+    then std::array::len(q.items) == 2;
+}
+
+spec lower {
+    when var items: Array[Int] = [1, 6, 9, 3];
+    when lower(items, 0);
+    then items[0] == 9;
+    then items[2] == 1;
+}
+
+spec lift {
+    when var items: Array[Int] = [9, 4, 6, 8];
+    when lift(items, 3);
+    then items[1] == 8;
+    then items[3] == 4;
+    then items[0] == 9;
+}
+
+spec peek_at {
+    when let q = CappedQueue { items: [5, 1], capacity: 2 };
+    then std::core::unwrap_or(peek_at(q, 1), 0) == 1;
+    then std::core::is_none(peek_at(q, 2));
+}
+
+spec heap_valid {
+    then heap_valid(CappedQueue { items: [5, 1, 4], capacity: 3 });
+    then heap_valid(CappedQueue { items: [5, 1, 4], capacity: 2 }) == false;
+    then heap_valid(CappedQueue { items: [1, 5], capacity: 2 }) == false;
+    then heap_valid(CappedQueue { items: [], capacity: 0 });
+}
+
+spec error_of {
+    then error_of(Ok { value: 3 }) == "";
+    then error_of(Err { error: "full" }) == "full";
+}
+
+/// Keeps the three smallest of eight delivery times by holding them in a
+/// capped max-queue and replacing its top whenever a faster time arrives.
+/// Exits with their sum, 4 + 7 + 9 = 20, or 255 on an unexpected error.
+fn main() -> Int {
+    let times: Array[Int] = [15, 9, 22, 4, 31, 7, 12, 18];
+    var q = CappedQueue { items: [], capacity: 3 };
+    for t in times {
+        let added = offer(q, t);
+        if std::core::is_err(added) && t < std::core::unwrap_or(peek_at(q, 0), 0) {
+            let swapped = replace_top(q, t);
+            if std::core::is_err(swapped) {
+                return 255;
+            }
+        }
+    }
+    var sum = 0;
+    loop {
+        match poll_max(q) {
+            Some { value } => sum = sum + value,
+            None => break,
+        }
+    }
+    sum
+}

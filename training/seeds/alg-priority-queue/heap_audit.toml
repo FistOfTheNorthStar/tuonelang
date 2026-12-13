@@ -1,0 +1,22 @@
+task = """
+Audit binary max-heaps. Write the invariant checker \
+`first_violation(in xs: Array[Int]) -> Int`, the first slot in level \
+order whose key is larger than its parent's, or -1 for a valid heap \
+(including an empty one). Build heaps bottom-up with the recursive \
+`settle(mut xs: Array[Int], take i: Int, take size: Int) -> ()` and \
+`heapify(take xs: Array[Int]) -> Array[Int]` in O(n), extract with \
+`take_top(mut heap: Array[Int]) -> Option[Int]` (`None` when empty), and \
+rank a list largest first with `ranked(in xs: Array[Int]) -> Array[Int]`. \
+`same_keys(in a: Array[Int], in b: Array[Int]) -> Bool` compares two \
+arrays slot by slot, so the specs can hold `ranked` against the \
+library's sort as an oracle. `main` heapifies twelve scores, checks the \
+heap and the ranking, and exits with the top score, 98, or 1 on a \
+failed check."""
+notes = """
+`heapify` takes its array by `take` and gives it back, so a caller who \
+still needs the original passes a copy, \
+`heapify(std::collections::concat(xs, []))`; `ranked`, which only \
+borrows `xs` with `in`, does exactly that before it reorders anything."""
+run_exit = 98
+tier = "executable"
+difficulty = 3

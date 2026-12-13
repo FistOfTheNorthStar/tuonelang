@@ -1,0 +1,221 @@
+/// Event words reserve this many values per time unit.
+const PER_TICK: Int = 1024;
+
+/// Customer numbers must stay below this many.
+const MAX_CUSTOMERS: Int = 512;
+
+/// One event as a single word: ordering words orders events by time, then
+/// departures (`kind` 0) before arrivals (`kind` 1), then by customer.
+fn event_word(take time: Int, take kind: Int, take who: Int) -> Int {
+    time * PER_TICK + kind * MAX_CUSTOMERS + who
+}
+
+/// The time of an event word.
+fn event_time(take word: Int) -> Int {
+    word / PER_TICK
+}
+
+/// Whether the event calendar is a valid min-heap: no word is smaller
+/// than its parent's.
+fn calendar_ok(in events: Array[Int]) -> Bool {
+    var at = std::array::len(events) - 1;
+    while at > 0 {
+        if events[at] < events[(at - 1) / 2] {
+            return false;
+        }
+        at = at - 1;
+    }
+    true
+}
+
+/// Adds an event word to the calendar heap.
+fn schedule(mut events: Array[Int], take word: Int) -> () {
+    std::array::push(events, word);
+    var at = std::array::len(events) - 1;
+    while at > 0 && events[(at - 1) / 2] < events[at] {
+        let up = (at - 1) / 2;
+        events[at] = events[up];
+        events[up] = word;
+        at = up;
+    }
+}
+
+/// Removes and returns the earliest event word, or `None` when the
+/// calendar is empty.
+fn next_event(mut events: Array[Int]) -> Option[Int] {
+    let n = std::array::len(events);
+    if n == 0 {
+        return None;
+    }
+    let earliest = events[0];
+    let filler = events[n - 1];
+    let dropped = std::array::pop(events);
+    let size = n - 1;
+    var at = 0;
+    var done = size == 0;
+    while !done {
+        let c = 2 * at + 1;
+        let pick = if c + 1 < size && events[c + 1] < events[c] {
+            c + 1
+        } else {
+            c
+        };
+        if c >= size || events[pick] >= filler {
+            events[at] = filler;
+            done = true;
+        } else {
+            events[at] = events[pick];
+            at = pick;
+        }
+    }
+    Some { value: earliest }
+}
+
+/// The total time customers spend waiting in line at a single teller.
+/// Customer `i` arrives at `arrivals[i]` and needs `service[i]` time units;
+/// the teller serves the line first come, first served (equal arrival times
+/// by customer number). Returns -1 when the arrays differ in length, there
+/// are `MAX_CUSTOMERS` or more customers, or a time is negative. The
+/// simulation pops events from the calendar heap in time order, so it
+/// takes O(n log n). Loop invariant: every event earlier than the one just
+/// popped has been handled, and `line[head..]` are the customers waiting
+/// in arrival order.
+fn total_wait(in arrivals: Array[Int], in service: Array[Int]) -> Int {
+    let n = std::array::len(arrivals);
+    if n != std::array::len(service) || n >= MAX_CUSTOMERS {
+        return -1;
+    }
+    var events: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        if arrivals[i] < 0 || service[i] < 0 {
+            return -1;
+        }
+        schedule(events, event_word(arrivals[i], 1, i));
+        i = i + 1;
+    }
+    var line: Array[Int] = [];
+    var head = 0;
+    var busy = false;
+    var wait = 0;
+    loop {
+        let word = match next_event(events) {
+            Some { value } => value,
+            None => break,
+        };
+        let now = event_time(word);
+        let who = word % MAX_CUSTOMERS;
+        if (word / MAX_CUSTOMERS) % 2 == 1 {
+            if busy {
+                std::array::push(line, who);
+            } else {
+                busy = true;
+                schedule(events, event_word(now + service[who], 0, who));
+            }
+        } else if head < std::array::len(line) {
+            let next = line[head];
+            head = head + 1;
+            wait = wait + now - arrivals[next];
+            schedule(events, event_word(now + service[next], 0, next));
+        } else {
+            busy = false;
+        }
+    }
+    wait
+}
+
+spec total_wait {
+    then total_wait([0, 1, 2, 10], [3, 2, 4, 1]) == 5;
+    then total_wait([10, 2, 1, 0], [1, 4, 2, 3]) == 5;
+    then total_wait([0, 0, 0], [5, 5, 5]) == 15;
+    then total_wait([0, 4, 8], [4, 4, 4]) == 0;
+    then total_wait([3, 0], [2, 6]) == 3;
+}
+
+spec "total_wait boundary cases" {
+    then total_wait([], []) == 0;
+    then total_wait([7], [100]) == 0;
+    then total_wait([0, 5], [5, 1]) == 0;
+    then total_wait([0, 1], [1]) == -1;
+    then total_wait([0, -1], [1, 1]) == -1;
+    then total_wait([0, 1], [1, -2]) == -1;
+}
+
+spec "the calendar yields events in time order through a mixed sequence" {
+    when var events: Array[Int] = [];
+    when schedule(events, event_word(9, 1, 0));
+    then calendar_ok(events);
+    when schedule(events, event_word(4, 1, 1));
+    then calendar_ok(events);
+    when schedule(events, event_word(4, 0, 2));
+    then calendar_ok(events);
+    when let first = next_event(events);
+    then calendar_ok(events);
+    when schedule(events, event_word(6, 0, 3));
+    then calendar_ok(events);
+    when schedule(events, event_word(1, 1, 4));
+    then calendar_ok(events);
+    when let second = next_event(events);
+    then calendar_ok(events);
+    when let third = next_event(events);
+    when let fourth = next_event(events);
+    when let fifth = next_event(events);
+    when let sixth = next_event(events);
+    then std::core::unwrap_or(first, 0) == event_word(4, 0, 2);
+    then std::core::unwrap_or(second, 0) == event_word(1, 1, 4);
+    then std::core::unwrap_or(third, 0) == event_word(4, 1, 1);
+    then std::core::unwrap_or(fourth, 0) == event_word(6, 0, 3);
+    then std::core::unwrap_or(fifth, 0) == event_word(9, 1, 0);
+    then std::core::is_none(sixth);
+}
+
+spec event_word {
+    then event_word(0, 0, 0) == 0;
+    then event_word(2, 1, 3) == 2563;
+    then event_word(5, 0, 511) < event_word(5, 1, 0);
+    then event_word(5, 1, 511) < event_word(6, 0, 0);
+}
+
+spec event_time {
+    then event_time(event_word(37, 1, 200)) == 37;
+    then event_time(0) == 0;
+}
+
+spec schedule {
+    when var events: Array[Int] = [];
+    when schedule(events, 30);
+    when schedule(events, 10);
+    when schedule(events, 20);
+    then events[0] == 10;
+    then events[1] == 30;
+    then std::array::len(events) == 3;
+}
+
+spec next_event {
+    when var events: Array[Int] = [];
+    when let none = next_event(events);
+    then std::core::is_none(none);
+    when schedule(events, 8);
+    when schedule(events, 3);
+    when schedule(events, 5);
+    when let a = next_event(events);
+    when let b = next_event(events);
+    then std::core::unwrap_or(a, 0) == 3;
+    then std::core::unwrap_or(b, 0) == 5;
+    then events[0] == 8;
+}
+
+spec calendar_ok {
+    then calendar_ok([1, 5, 2, 9]);
+    then calendar_ok([]);
+    then calendar_ok([5, 1]) == false;
+    then calendar_ok([1, 5, 2, 4]) == false;
+}
+
+/// A morning at the bank: eight customers, one teller. Exits with the
+/// total time they spend in line, 35.
+fn main() -> Int {
+    let arrivals: Array[Int] = [0, 2, 3, 3, 9, 15, 16, 30];
+    let service: Array[Int] = [4, 5, 2, 6, 3, 2, 4, 1];
+    total_wait(arrivals, service)
+}

@@ -1,0 +1,28 @@
+task = """
+Implement an indexed min-priority queue whose keys can be lowered by id. \
+The ids are `0..capacity` and the queue is \
+`struct IndexMinPq { pq: Array[Int], qp: Array[Int], keys: Array[Int], count: Int }`: \
+a 1-based heap of ids in `pq[1..=count]`, the position table `qp` with \
+`qp[id]` the slot of `id` or -1 while absent, and `keys[id]`. Write \
+`index_pq(take capacity: Int) -> IndexMinPq`, \
+`contains(in q: IndexMinPq, take id: Int) -> Bool`, \
+`greater(in q: IndexMinPq, take i: Int, take j: Int) -> Bool`, \
+`exch(mut q: IndexMinPq, take i: Int, take j: Int) -> ()`, \
+`swim(mut q: IndexMinPq, take k: Int) -> ()`, \
+`sink(mut q: IndexMinPq, take k: Int) -> ()`, \
+`insert_id(mut q: IndexMinPq, take id: Int, take key: Int) -> Bool` \
+(false for an id out of range or already queued), \
+`decrease_key(mut q: IndexMinPq, take id: Int, take key: Int) -> Bool` \
+(false when the id is not queued or the key is not lower), \
+`del_min(mut q: IndexMinPq) -> Option[Int]`, the id with the smallest \
+key or `None` when empty, and \
+`positions_agree(in q: IndexMinPq) -> Bool`, true when `qp[pq[i]] == i` \
+for every slot and the heap is ordered. `main` exits 42."""
+notes = """
+`swim(q, q.count)` is refused (O0006): the `take` argument reads a field \
+of `q` while the same call borrows `q` as `mut`. Copying the count into \
+a local first, `let slot = q.count;`, ends the read before the borrow \
+begins, which is the order the ownership checker asks for."""
+run_exit = 42
+tier = "executable"
+difficulty = 3

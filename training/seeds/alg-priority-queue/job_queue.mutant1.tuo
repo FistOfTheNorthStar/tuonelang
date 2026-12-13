@@ -1,0 +1,198 @@
+/// A max-priority queue of jobs as two parallel arrays: slot `i` of the
+/// heap is the job `ids[i]` with priority `prio[i]`.
+struct JobQueue {
+    prio: Array[Int],
+    ids: Array[Int],
+}
+
+/// Exchanges heap slots `a` and `b` in both arrays, so every priority
+/// stays next to its job.
+fn swap_pair(mut q: JobQueue, take a: Int, take b: Int) -> () {
+    let p = q.prio[a];
+    q.prio[a] = q.prio[b];
+    q.prio[b] = p;
+    let id = q.ids[a];
+    q.ids[a] = q.ids[b];
+    q.ids[b] = id;
+}
+
+/// Whether the two arrays have the same length and every priority is at
+/// most its parent's.
+fn heap_holds(in q: JobQueue) -> Bool {
+    let n = std::array::len(q.prio);
+    if n != std::array::len(q.ids) {
+        return false;
+    }
+    var k = n - 1;
+    while k >= 1 {
+        if q.prio[k] > q.prio[(k - 1) / 2] {
+            return false;
+        }
+        k = k - 1;
+    }
+    true
+}
+
+/// Queues job `id` with `priority`, sifting the new slot up.
+fn enqueue(mut q: JobQueue, take priority: Int, take id: Int) -> () {
+    std::array::push(q.prio, priority);
+    std::array::push(q.ids, id);
+    var at = std::array::len(q.prio) - 1;
+    loop {
+        if at == 0 {
+            break;
+        }
+        let up = (at - 1) / 2;
+        if q.prio[up] >= q.prio[at] {
+            break;
+        }
+        swap_pair(q, at, up);
+        at = up;
+    }
+}
+
+/// The highest priority waiting, or `None` when no job is queued.
+fn top_priority(in q: JobQueue) -> Option[Int] {
+    if std::array::len(q.prio) > 0 {
+        Some { value: q.prio[0] }
+    } else {
+        None
+    }
+}
+
+/// Removes the job with the highest priority and returns its id, or
+/// `None` when no job is queued. Time O(log n). Loop invariant: the only
+/// slot that may be smaller than a child is `at`.
+fn dequeue(mut q: JobQueue) -> Option[Int] {
+    let n = std::array::len(q.prio);
+    if n == 0 {
+        return None;
+    }
+    let winner = q.ids[n - 1];
+    swap_pair(q, 0, n - 1);
+    let dropped_prio = std::array::pop(q.prio);
+    let dropped_id = std::array::pop(q.ids);
+    let size = n - 1;
+    var at = 0;
+    loop {
+        let l = 2 * at + 1;
+        if l >= size {
+            break;
+        }
+        var pick = l;
+        if l + 1 < size && q.prio[l + 1] > q.prio[l] {
+            pick = l + 1;
+        }
+        if q.prio[pick] <= q.prio[at] {
+            break;
+        }
+        swap_pair(q, at, pick);
+        at = pick;
+    }
+    Some { value: winner }
+}
+
+spec dequeue {
+    when var q = JobQueue { prio: [], ids: [] };
+    when enqueue(q, 30, 1);
+    when enqueue(q, 90, 2);
+    when enqueue(q, 10, 3);
+    when enqueue(q, 60, 4);
+    when enqueue(q, 75, 5);
+    when let a = dequeue(q);
+    when let b = dequeue(q);
+    when let c = dequeue(q);
+    when let d = dequeue(q);
+    when let e = dequeue(q);
+    then std::core::unwrap_or(a, 0) == 2;
+    then std::core::unwrap_or(b, 0) == 5;
+    then std::core::unwrap_or(c, 0) == 4;
+    then std::core::unwrap_or(d, 0) == 1;
+    then std::core::unwrap_or(e, 0) == 3;
+}
+
+spec "dequeue on boundary queues" {
+    when var q = JobQueue { prio: [], ids: [] };
+    when let empty = dequeue(q);
+    then std::core::is_none(empty);
+    when enqueue(q, 0 - 5, 42);
+    when let only = dequeue(q);
+    when let after = dequeue(q);
+    then std::core::unwrap_or(only, 0) == 42;
+    then std::core::is_none(after);
+    then std::array::len(q.ids) == 0;
+}
+
+spec "priorities leave in non-increasing order through a mixed sequence" {
+    when var q = JobQueue { prio: [], ids: [] };
+    when enqueue(q, 5, 10);
+    then heap_holds(q);
+    when enqueue(q, 8, 11);
+    then heap_holds(q);
+    when let p1 = top_priority(q);
+    when let first = dequeue(q);
+    then heap_holds(q);
+    when enqueue(q, 7, 12);
+    then heap_holds(q);
+    when enqueue(q, 1, 13);
+    then heap_holds(q);
+    when let p2 = top_priority(q);
+    when let second = dequeue(q);
+    then heap_holds(q);
+    when let p3 = top_priority(q);
+    when let third = dequeue(q);
+    when let p4 = top_priority(q);
+    then std::core::unwrap_or(p1, 0) == 8;
+    then std::core::unwrap_or(p2, 0) == 7;
+    then std::core::unwrap_or(p3, 0) == 5;
+    then std::core::unwrap_or(p4, 0) == 1;
+    then std::core::unwrap_or(first, 0) == 11;
+    then std::core::unwrap_or(second, 0) == 12;
+    then std::core::unwrap_or(third, 0) == 10;
+}
+
+spec enqueue {
+    when var q = JobQueue { prio: [], ids: [] };
+    when enqueue(q, 2, 100);
+    when enqueue(q, 9, 200);
+    then q.prio[0] == 9;
+    then q.ids[0] == 200;
+    then q.ids[1] == 100;
+}
+
+spec top_priority {
+    when var q = JobQueue { prio: [], ids: [] };
+    then std::core::is_none(top_priority(q));
+    when enqueue(q, 4, 1);
+    then std::core::unwrap_or(top_priority(q), 0) == 4;
+}
+
+spec swap_pair {
+    when var q = JobQueue { prio: [1, 2], ids: [7, 8] };
+    when swap_pair(q, 0, 1);
+    then q.prio[0] == 2;
+    then q.ids[0] == 8;
+    then q.ids[1] == 7;
+}
+
+spec heap_holds {
+    then heap_holds(JobQueue { prio: [9, 4, 6], ids: [1, 2, 3] });
+    then heap_holds(JobQueue { prio: [], ids: [] });
+    then heap_holds(JobQueue { prio: [4, 9], ids: [1, 2] }) == false;
+    then heap_holds(JobQueue { prio: [9, 4], ids: [1] }) == false;
+}
+
+/// Queues six jobs and exits with the ids of the first two to run as
+/// a two-digit number: job 6 (priority 50) then job 3 (priority 40), 63.
+fn main() -> Int {
+    var q = JobQueue { prio: [], ids: [] };
+    enqueue(q, 20, 1);
+    enqueue(q, 10, 2);
+    enqueue(q, 40, 3);
+    enqueue(q, 30, 4);
+    enqueue(q, 5, 5);
+    enqueue(q, 50, 6);
+    let first = std::core::unwrap_or(dequeue(q), 0);
+    let second = std::core::unwrap_or(dequeue(q), 0);
+    first * 10 + second
+}

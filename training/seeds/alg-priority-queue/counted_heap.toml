@@ -1,0 +1,21 @@
+task = """
+Instrument a binary max-heap priority queue so its specs can hold it to \
+the O(log n) bound. The heap is \
+`struct Counted { items: Array[Int], swaps: Int, compares: Int }`, \
+counting parent-child exchanges and key comparisons. Write \
+`counted() -> Counted`, `floor_log2(take n: Int) -> Int` (0 for n below \
+2), `insert_bound(take n: Int) -> Int`, the sum of `floor_log2(i)` for \
+i from 1 to n, `counted_swap(mut h: Counted, take a: Int, take b: Int) -> ()`, \
+`counted_insert(mut h: Counted, take key: Int) -> ()`, which stops at a \
+parent that is greater or equal, \
+`counted_extract(mut h: Counted) -> Option[Int]` (`None` when empty, \
+counting nothing) and `counted_ok(in h: Counted) -> Bool`. Inserting 1 \
+to 7 in ascending order must take exactly `insert_bound(7)` = 10 swaps, \
+and one extract from n keys at most `2 * floor_log2(n)` comparisons."""
+notes = """
+A spec can only compare scalars, so the counters live as `Int` fields \
+on the heap itself and every operation bumps them through its `mut` \
+borrow; a spec snapshots a counter with `when let before_c = h.compares;` \
+and bounds the difference after one call."""
+tier = "executable"
+difficulty = 3

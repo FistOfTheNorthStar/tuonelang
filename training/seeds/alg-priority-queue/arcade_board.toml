@@ -1,0 +1,25 @@
+task = """
+An arcade cabinet's high-score board shows at most `limit` scores. While \
+it has room every score goes on; once full, a new score goes on only if \
+it is strictly higher than the lowest score shown, which then falls off. \
+Each new score must cost O(log limit), so keep the board as an \
+`Array[Int]` with the lowest score in slot 0 and every score at least \
+the one in slot `(i - 1) / 2`. Write \
+`record_score(mut board: Array[Int], take limit: Int, take score: Int) -> Bool` \
+(whether the score is on the board afterwards; false for a `limit` below \
+1), `cutoff(in board: Array[Int]) -> Option[Int]` and \
+`drop_lowest(mut board: Array[Int]) -> Option[Int]` (both `None` for an \
+empty board), the helpers `climb(mut board: Array[Int], take i: Int) -> ()` \
+and `settle_low(mut board: Array[Int], take i: Int) -> ()`, the check \
+`board_sound(in board: Array[Int]) -> Bool`, and \
+`best_total(in scores: Array[Int], take limit: Int) -> Int`, the total of \
+the best `limit` scores of a session (all of them when there are \
+fewer), or -1 for a `limit` below 1."""
+notes = """
+`best_total` walks the session with `for s in scores`, which freezes \
+`scores` for the loop body, and builds the board in a separate local \
+`var` that it lends `mut` to `record_score` on every pass: the frozen \
+array is only read, the one being written is another array, so the loop \
+needs no index variable."""
+tier = "executable"
+difficulty = 3

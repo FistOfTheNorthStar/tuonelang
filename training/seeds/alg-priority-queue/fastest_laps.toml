@@ -1,0 +1,17 @@
+task = """
+Lap times are `Float` seconds; keep them in a binary min-heap stored in \
+an `Array[Float]` so the fastest lap is always at the root. Write \
+`record_lap(mut laps: Array[Float], take t: Float) -> ()`, \
+`fastest_out(mut laps: Array[Float]) -> Option[Float]`, which removes \
+and returns the fastest time or `None` when no lap is recorded, the heap \
+checker `laps_ordered(in laps: Array[Float]) -> Bool`, the helper \
+`float_or(in o: Option[Float], take fallback: Float) -> Float`, and \
+`k_fastest_total(in times: Array[Float], take k: Int) -> Float`, the sum \
+of the `k` fastest times through the heap, or -1.0 when `k` is negative \
+or larger than the number of times."""
+notes = """
+`std::core::unwrap_or` is written for `Option[Int]` only, so the program \
+carries its own `float_or` for `Option[Float]`, a two-arm `match`; the \
+library has no generic version to call."""
+tier = "executable"
+difficulty = 2

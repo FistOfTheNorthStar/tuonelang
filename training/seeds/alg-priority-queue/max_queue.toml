@@ -1,0 +1,23 @@
+task = """
+Implement a max-priority queue on an array-backed binary heap as \
+`struct MaxQueue { items: Array[Int] }`, where the children of slot `i` \
+are slots `2i + 1` and `2i + 2`. Write `new_queue() -> MaxQueue`, \
+`size(in q: MaxQueue) -> Int`, \
+`insert(mut q: MaxQueue, take key: Int) -> ()`, \
+`maximum(in q: MaxQueue) -> Option[Int]` and \
+`extract_max(mut q: MaxQueue) -> Option[Int]`, with insert and \
+extract-max in O(log n) and maximum in O(1). Both `maximum` and \
+`extract_max` return `None` on an empty queue. The helpers are \
+`is_max_heap(in items: Array[Int]) -> Bool`, \
+`sift_up(mut items: Array[Int], take i: Int) -> ()` and \
+`sift_down(mut items: Array[Int], take i: Int) -> ()`. `main` inserts ten \
+keys and exits with the sum of the first three extracted, 99 + 87 + 64 = \
+250."""
+notes = """
+`std::array::pop` already answers the empty case: matching its `None` \
+arm with `return None` makes the empty queue a value rather than an \
+out-of-range `items[0]`, which would trap, and the popped last leaf is \
+exactly the key that refills the root."""
+run_exit = 250
+tier = "executable"
+difficulty = 2

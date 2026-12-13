@@ -1,0 +1,225 @@
+/// One queued item: its priority, the arrival number that breaks ties,
+/// and the caller's tag for it.
+struct Entry {
+    prio: Int,
+    seq: Int,
+    tag: Int,
+}
+
+/// A stable max-priority queue: a binary heap of entries plus the arrival
+/// number the next entry will get.
+struct StableQueue {
+    heap: Array[Entry],
+    next_seq: Int,
+}
+
+/// An empty queue.
+fn stable_queue() -> StableQueue {
+    StableQueue { heap: [], next_seq: 0 }
+}
+
+/// Whether `a` leaves before `b`: a higher priority first, and on equal
+/// priorities the earlier arrival.
+fn precedes(in a: Entry, in b: Entry) -> Bool {
+    a.prio > b.prio || (a.prio == b.prio && a.seq > b.seq)
+}
+
+/// Whether no entry of the heap precedes its parent.
+fn fifo_heap(in q: StableQueue) -> Bool {
+    let n = std::array::len(q.heap);
+    var i = 1;
+    while i < n {
+        let child = std::array::get(q.heap, i);
+        let parent = std::array::get(q.heap, (i - 1) / 2);
+        if precedes(child, parent) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Exchanges the entries in slots `i` and `j`.
+fn swap_entries(mut heap: Array[Entry], take i: Int, take j: Int) -> () {
+    let a = std::array::get(heap, i);
+    let b = std::array::get(heap, j);
+    std::array::set(heap, i, b);
+    std::array::set(heap, j, a);
+}
+
+/// Queues `tag` with priority `prio`, stamped with the next arrival number.
+fn offer(mut q: StableQueue, take prio: Int, take tag: Int) -> () {
+    std::array::push(q.heap, Entry { prio: prio, seq: q.next_seq, tag: tag });
+    q.next_seq = q.next_seq + 1;
+    var i = std::array::len(q.heap) - 1;
+    while i > 0 {
+        let p = (i - 1) / 2;
+        if !precedes(std::array::get(q.heap, i), std::array::get(q.heap, p)) {
+            break;
+        }
+        swap_entries(q.heap, i, p);
+        i = p;
+    }
+}
+
+/// Removes the entry that precedes all others and returns its tag, or
+/// `None` when the queue is empty. Because no two entries share an arrival
+/// number, `precedes` is a strict total order and equal priorities leave
+/// in arrival order. Time O(log n). Loop invariant: only slot `i` may be
+/// preceded by one of its children.
+fn poll(mut q: StableQueue) -> Option[Int] {
+    let n = std::array::len(q.heap);
+    if n == 0 {
+        return None;
+    }
+    let first = std::array::get(q.heap, 0);
+    swap_entries(q.heap, 0, n - 1);
+    let removed = std::array::pop(q.heap);
+    let m = n - 1;
+    var i = 0;
+    while 2 * i + 1 < m {
+        var c = 2 * i + 1;
+        if c + 1 < m && precedes(std::array::get(q.heap, c + 1), std::array::get(q.heap, c)) {
+            c = c + 1;
+        }
+        if !precedes(std::array::get(q.heap, c), std::array::get(q.heap, i)) {
+            break;
+        }
+        swap_entries(q.heap, i, c);
+        i = c;
+    }
+    Some { value: first.tag }
+}
+
+spec poll {
+    when var q = stable_queue();
+    when offer(q, 1, 10);
+    when offer(q, 3, 11);
+    when offer(q, 1, 12);
+    when offer(q, 3, 13);
+    when offer(q, 2, 14);
+    when offer(q, 1, 15);
+    when offer(q, 3, 16);
+    when let a = poll(q);
+    when let b = poll(q);
+    when let c = poll(q);
+    when let d = poll(q);
+    when let e = poll(q);
+    when let f = poll(q);
+    when let g = poll(q);
+    when let h = poll(q);
+    then std::core::unwrap_or(a, 0) == 11;
+    then std::core::unwrap_or(b, 0) == 13;
+    then std::core::unwrap_or(c, 0) == 16;
+    then std::core::unwrap_or(d, 0) == 14;
+    then std::core::unwrap_or(e, 0) == 10;
+    then std::core::unwrap_or(f, 0) == 12;
+    then std::core::unwrap_or(g, 0) == 15;
+    then std::core::is_none(h);
+}
+
+spec "poll on boundary queues" {
+    when var q = stable_queue();
+    when let empty = poll(q);
+    then std::core::is_none(empty);
+    when offer(q, 5, 1);
+    when offer(q, 5, 2);
+    when offer(q, 5, 3);
+    when offer(q, 5, 4);
+    when offer(q, 5, 5);
+    when let a = poll(q);
+    when let b = poll(q);
+    when let c = poll(q);
+    when let d = poll(q);
+    when let e = poll(q);
+    then std::core::unwrap_or(a, 0) == 1;
+    then std::core::unwrap_or(b, 0) == 2;
+    then std::core::unwrap_or(c, 0) == 3;
+    then std::core::unwrap_or(d, 0) == 4;
+    then std::core::unwrap_or(e, 0) == 5;
+    then q.next_seq == 5;
+}
+
+spec "ties stay first in, first out through a mixed sequence" {
+    when var q = stable_queue();
+    when offer(q, 2, 1);
+    then fifo_heap(q);
+    when offer(q, 2, 2);
+    then fifo_heap(q);
+    when offer(q, 4, 3);
+    then fifo_heap(q);
+    when let a = poll(q);
+    then fifo_heap(q);
+    when offer(q, 2, 4);
+    then fifo_heap(q);
+    when offer(q, 4, 5);
+    then fifo_heap(q);
+    when let b = poll(q);
+    then fifo_heap(q);
+    when let c = poll(q);
+    then fifo_heap(q);
+    when let d = poll(q);
+    then fifo_heap(q);
+    when let e = poll(q);
+    then std::core::unwrap_or(a, 0) == 3;
+    then std::core::unwrap_or(b, 0) == 5;
+    then std::core::unwrap_or(c, 0) == 1;
+    then std::core::unwrap_or(d, 0) == 2;
+    then std::core::unwrap_or(e, 0) == 4;
+}
+
+spec offer {
+    when var q = stable_queue();
+    when offer(q, 1, 7);
+    when offer(q, 9, 8);
+    then std::array::get(q.heap, 0).tag == 8;
+    then std::array::get(q.heap, 0).seq == 1;
+    then std::array::get(q.heap, 1).tag == 7;
+    then q.next_seq == 2;
+}
+
+spec precedes {
+    then precedes(Entry { prio: 3, seq: 9, tag: 0 }, Entry { prio: 2, seq: 0, tag: 0 });
+    then precedes(Entry { prio: 3, seq: 1, tag: 0 }, Entry { prio: 3, seq: 2, tag: 0 });
+    then precedes(Entry { prio: 3, seq: 2, tag: 0 }, Entry { prio: 3, seq: 1, tag: 0 }) == false;
+    then precedes(Entry { prio: 1, seq: 0, tag: 0 }, Entry { prio: 2, seq: 5, tag: 0 }) == false;
+}
+
+spec fifo_heap {
+    then fifo_heap(stable_queue());
+    then fifo_heap(StableQueue { heap: [Entry { prio: 2, seq: 0, tag: 0 }, Entry { prio: 2, seq: 1, tag: 0 }], next_seq: 2 });
+    then fifo_heap(StableQueue { heap: [Entry { prio: 2, seq: 1, tag: 0 }, Entry { prio: 2, seq: 0, tag: 0 }], next_seq: 2 }) == false;
+}
+
+spec swap_entries {
+    when var heap: Array[Entry] = [Entry { prio: 1, seq: 0, tag: 5 }, Entry { prio: 2, seq: 1, tag: 6 }];
+    when swap_entries(heap, 0, 1);
+    then std::array::get(heap, 0).tag == 6;
+    then std::array::get(heap, 1).tag == 5;
+}
+
+spec stable_queue {
+    then std::array::len(stable_queue().heap) == 0;
+    then stable_queue().next_seq == 0;
+}
+
+/// A print spooler: seven jobs at three priorities. Exits with the tags of
+/// the four urgent and normal jobs in the order they print, as digits:
+/// urgent 2 and 5, then normal 1 and 4, so 2514 mod 256 = 210.
+fn main() -> Int {
+    var q = stable_queue();
+    offer(q, 1, 1);
+    offer(q, 2, 2);
+    offer(q, 0, 3);
+    offer(q, 1, 4);
+    offer(q, 2, 5);
+    offer(q, 0, 6);
+    offer(q, 1, 7);
+    var code = 0;
+    var printed = 0;
+    while printed < 4 {
+        code = code * 10 + std::core::unwrap_or(poll(q), 0);
+        printed = printed + 1;
+    }
+    code % 256
+}

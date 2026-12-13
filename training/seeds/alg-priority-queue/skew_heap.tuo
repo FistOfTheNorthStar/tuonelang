@@ -1,0 +1,187 @@
+/// One node of a min skew heap: a heap-ordered binary tree of boxes.
+struct Node {
+    key: Int,
+    left: Option[Box[Node]],
+    right: Option[Box[Node]],
+}
+
+/// What `pop_skew` hands back: whether a key was found, the key (0 when
+/// not), and the heap that remains.
+struct Popped {
+    found: Bool,
+    key: Int,
+    rest: Option[Box[Node]],
+}
+
+/// Melds two min skew heaps into one. The root with the smaller key wins,
+/// the other heap is melded into its right subtree, and the winner's
+/// children are swapped, which keeps melds O(log n) amortized.
+fn meld(take a: Option[Box[Node]], take b: Option[Box[Node]]) -> Option[Box[Node]] {
+    match a {
+        None => b,
+        Some { value: boxed_a } => match b {
+            None => Some { value: boxed_a },
+            Some { value: boxed_b } => {
+                let na = std::boxed::into(boxed_a);
+                let nb = std::boxed::into(boxed_b);
+                if na.key <= nb.key {
+                    let Node { key, left, right } = na;
+                    let below = meld(right, Some { value: std::boxed::new(nb) });
+                    Some { value: std::boxed::new(Node { key: key, left: below, right: left }) }
+                } else {
+                    let Node { key, left, right } = nb;
+                    let below = meld(right, Some { value: std::boxed::new(na) });
+                    Some { value: std::boxed::new(Node { key: key, left: below, right: left }) }
+                }
+            },
+        },
+    }
+}
+
+/// The heap `h` with `key` added, as a meld with a one-node heap.
+fn push_skew(take h: Option[Box[Node]], take key: Int) -> Option[Box[Node]] {
+    let single = Node { key: key, left: None, right: None };
+    meld(h, Some { value: std::boxed::new(single) })
+}
+
+/// The smallest key, or `None` for an empty heap.
+fn peek_skew(in h: Option[Box[Node]]) -> Option[Int] {
+    match h {
+        None => None,
+        Some { value } => Some { value: std::boxed::get(value).key },
+    }
+}
+
+/// Removes the smallest key: the root's two subtrees are melded into the
+/// remaining heap. An empty heap gives `found` false. Time O(log n)
+/// amortized. Invariant of the meld it relies on: every subtree it returns
+/// is heap-ordered.
+fn pop_skew(take h: Option[Box[Node]]) -> Popped {
+    match h {
+        None => Popped { found: false, key: 0, rest: None },
+        Some { value } => {
+            let Node { key, left, right } = std::boxed::into(value);
+            Popped { found: true, key: key, rest: meld(left, right) }
+        },
+    }
+}
+
+/// Whether every key in the tree `h` is at least `floor` and at least its
+/// parent's key.
+fn ordered_above(in h: Option[Box[Node]], take floor: Int) -> Bool {
+    match h {
+        None => true,
+        Some { value } => {
+            let n = std::boxed::get(value);
+            n.key >= floor && ordered_above(n.left, n.key) && ordered_above(n.right, n.key)
+        },
+    }
+}
+
+/// How many keys the heap holds.
+fn count_keys(in h: Option[Box[Node]]) -> Int {
+    match h {
+        None => 0,
+        Some { value } => {
+            let n = std::boxed::get(value);
+            1 + count_keys(n.left) + count_keys(n.right)
+        },
+    }
+}
+
+/// Pops every key and folds them into one number, a digit per key in the
+/// order they leave, so a sorted drain of 3 1 2 reads 123. Keys must be
+/// single digits.
+fn drain_digits(take h: Option[Box[Node]]) -> Int {
+    var heap = h;
+    var code = 0;
+    loop {
+        let p = pop_skew(heap);
+        if !p.found {
+            break;
+        }
+        code = code * 10 + p.key;
+        heap = p.rest;
+    }
+    code
+}
+
+spec pop_skew {
+    when let h = push_skew(push_skew(push_skew(push_skew(push_skew(None, 7), 2), 9), 4), 5);
+    then drain_digits(h) == 24579;
+    when let one = pop_skew(push_skew(push_skew(None, 8), 3));
+    then one.found;
+    then one.key == 3;
+    then count_keys(one.rest) == 1;
+}
+
+spec "pop_skew boundary cases" {
+    when let empty = pop_skew(None);
+    then empty.found == false;
+    then count_keys(empty.rest) == 0;
+    when let single = pop_skew(push_skew(None, 6));
+    then single.key == 6;
+    then std::core::is_none(peek_skew(single.rest));
+    then drain_digits(push_skew(push_skew(push_skew(None, 1), 1), 1)) == 111;
+    then drain_digits(None) == 0;
+}
+
+spec "the tree stays heap-ordered through a mixed sequence" {
+    when let h1 = push_skew(push_skew(push_skew(None, 6), 1), 8);
+    then ordered_above(h1, 0);
+    when let p1 = pop_skew(h1);
+    then p1.key == 1;
+    then ordered_above(p1.rest, 0);
+    when let h2 = push_skew(push_skew(p1.rest, 3), 9);
+    then ordered_above(h2, 0);
+    when let p2 = pop_skew(h2);
+    then p2.key == 3;
+    then ordered_above(p2.rest, 0);
+    then count_keys(p2.rest) == 3;
+    then drain_digits(p2.rest) == 689;
+}
+
+spec meld {
+    when let a = push_skew(push_skew(None, 4), 8);
+    when let b = push_skew(push_skew(None, 1), 6);
+    when let both = meld(a, b);
+    then count_keys(both) == 4;
+    then ordered_above(both, 0);
+    then drain_digits(both) == 1468;
+}
+
+spec push_skew {
+    when let h = push_skew(push_skew(None, 5), 2);
+    then std::core::unwrap_or(peek_skew(h), 0) == 2;
+    then count_keys(h) == 2;
+}
+
+spec peek_skew {
+    then std::core::is_none(peek_skew(None));
+    then std::core::unwrap_or(peek_skew(push_skew(None, 7)), 0) == 7;
+}
+
+spec ordered_above {
+    then ordered_above(None, 0);
+    then ordered_above(push_skew(None, 3), 3);
+    then ordered_above(push_skew(None, 3), 4) == false;
+    when let bad = Node { key: 5, left: Some { value: std::boxed::new(Node { key: 2, left: None, right: None }) }, right: None };
+    then ordered_above(Some { value: std::boxed::new(bad) }, 0) == false;
+}
+
+spec count_keys {
+    then count_keys(None) == 0;
+    then count_keys(push_skew(push_skew(push_skew(None, 1), 2), 3)) == 3;
+}
+
+spec drain_digits {
+    then drain_digits(push_skew(push_skew(push_skew(None, 3), 1), 2)) == 123;
+    then drain_digits(None) == 0;
+}
+
+/// Pushes 1, 5 and 3 and exits with the keys in the order they leave, as
+/// digits: 135.
+fn main() -> Int {
+    let h = push_skew(push_skew(push_skew(None, 1), 5), 3);
+    drain_digits(h)
+}
