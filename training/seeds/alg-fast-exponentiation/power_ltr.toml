@@ -1,0 +1,16 @@
+task = """
+Compute integer powers with the left-to-right binary method, a form of \
+exponentiation by squaring that scans the exponent from its top set bit \
+down. Write `top_bit(take n: Int) -> Int`, the highest power of two not \
+above `n` (0 when `n` < 1), and \
+`power_ltr(take base: Int, take exponent: Int) -> Int`, which squares the \
+running result at each bit and multiplies by the base where the bit is 1. \
+Exponent 0 yields 1 for any base, 0 included; for a negative exponent the \
+answer is 0."""
+notes = """
+Bitwise operators work on any integer type and `>>` on a signed `Int` is \
+arithmetic, which is harmless here because the mask is never negative. \
+The comparison is parenthesised, `(exponent & mask) != 0`, so the reader \
+need not recall where `&` binds relative to `!=`."""
+tier = "executable"
+difficulty = 3

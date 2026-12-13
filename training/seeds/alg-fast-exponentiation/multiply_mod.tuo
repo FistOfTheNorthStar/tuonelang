@@ -1,0 +1,117 @@
+module app;
+
+/// The Mersenne prime 2^61 - 1.
+const M61: Int = 2305843009213693951;
+
+/// The largest prime below 2^63, far too big for a residue to be squared.
+const BIG: Int = 9223372036854775783;
+
+/// `(a + b) mod m` for `a` and `b` already in `0..m`, computed without
+/// ever forming a sum larger than `m`.
+fn add_mod(take a: Int, take b: Int, take m: Int) -> Int {
+    if a >= m - b {
+        a - (m - b)
+    } else {
+        a + b
+    }
+}
+
+/// `(a * b) mod modulus` by repeated doubling (Russian peasant
+/// multiplication), so it works for any positive `modulus` up to the
+/// largest `Int` even when `a * b` would overflow. Negative factors are
+/// reduced first. Returns -1 when `modulus` is below 1. Time O(log b)
+/// additions. Loop invariant: `result + x * y` is congruent to `a * b`.
+fn multiply_mod(take a: Int, take b: Int, take modulus: Int) -> Int {
+    if modulus < 1 {
+        return 0 - 1;
+    }
+    var x = std::math::modulo(a, modulus);
+    var y = std::math::modulo(b, modulus);
+    var result = 0;
+    while y > 0 {
+        if y % 2 == 1 {
+            result = add_mod(result, x, modulus);
+        }
+        x = add_mod(x, x, modulus);
+        y = y / 2;
+    }
+    result
+}
+
+/// `base^exponent mod modulus` by exponentiation by squaring with every
+/// product taken through `multiply_mod`, so any modulus up to the largest
+/// `Int` is safe. Returns -1 for a negative exponent or a modulus below 1.
+/// Time O(log exponent * log modulus). Loop invariant: `result * b^e` is
+/// congruent to `base^exponent`, with `result` and `b` in `0..modulus`.
+fn power_mod_wide(take base: Int, take exponent: Int, take modulus: Int) -> Int {
+    if exponent < 0 || modulus < 1 {
+        return 0 - 1;
+    }
+    var result = 1 % modulus;
+    var b = std::math::modulo(base, modulus);
+    var e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = multiply_mod(result, b, modulus);
+        }
+        b = multiply_mod(b, b, modulus);
+        e = e / 2;
+    }
+    result
+}
+
+spec multiply_mod {
+    then multiply_mod(6, 7, 10) == 2;
+    then multiply_mod(123456789123456789, 987654321987654321, M61) == 587437849037674763;
+    then multiply_mod(BIG - 1, BIG - 2, BIG) == 2;
+    then multiply_mod(4611686018427387904, 3, BIG) == 4611686018427387929;
+    then multiply_mod(0 - 5, 7, BIG) == 9223372036854775748;
+}
+
+spec "multiply_mod on boundary input" {
+    then multiply_mod(0, 99, 13) == 0;
+    then multiply_mod(99, 0, 13) == 0;
+    then multiply_mod(5, 1, 13) == 5;
+    then multiply_mod(5, 9, 1) == 0;
+    then multiply_mod(5, 9, 0) == 0 - 1;
+}
+
+spec power_mod_wide {
+    then power_mod_wide(3, M61 - 1, M61) == 1;
+    then power_mod_wide(2, 61, M61) == 1;
+    then power_mod_wide(5, 117, BIG) == 285293821342389484;
+    then power_mod_wide(10, 18, M61) == 1000000000000000000;
+    then power_mod_wide(0 - 7, 3, BIG) == 9223372036854775440;
+    then power_mod_wide(0 - 7, 4, BIG) == 2401;
+    then power_mod_wide(3, 30, BIG) == std::math::pow(3, 30);
+}
+
+spec "power_mod_wide on boundary input" {
+    then power_mod_wide(0, 0, BIG) == 1;
+    then power_mod_wide(42, 0, BIG) == 1;
+    then power_mod_wide(42, 1, BIG) == 42;
+    then power_mod_wide(2, 62, BIG) == 4611686018427387904;
+    then power_mod_wide(42, 1000, 1) == 0;
+    then power_mod_wide(42, 0, 1) == 0;
+    then power_mod_wide(42, 0 - 1, BIG) == 0 - 1;
+    then power_mod_wide(42, 5, 0) == 0 - 1;
+}
+
+spec add_mod {
+    then add_mod(3, 4, 10) == 7;
+    then add_mod(6, 4, 10) == 0;
+    then add_mod(BIG - 1, BIG - 1, BIG) == BIG - 2;
+}
+
+/// Exits with 61 when Fermat's little theorem holds for 3 modulo the
+/// Mersenne prime 2^61 - 1 and a doubled product agrees with a direct one,
+/// and with 1 otherwise.
+fn main() -> Int {
+    let fermat = power_mod_wide(3, M61 - 1, M61);
+    let product = multiply_mod(1000003, 999983, M61);
+    if fermat == 1 && product == 1000003 * 999983 {
+        61
+    } else {
+        1
+    }
+}

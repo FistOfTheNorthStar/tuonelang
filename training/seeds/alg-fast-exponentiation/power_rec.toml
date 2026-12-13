@@ -1,0 +1,15 @@
+task = """
+Write the recursive form of fast exponentiation (exponentiation by \
+squaring): `square(take x: Int) -> Int` and \
+`power_rec(take base: Int, take exponent: Int) -> Int`, halving the \
+exponent at every call and multiplying by the base once more when the \
+exponent is odd. Zero to the zeroth power is 1. A negative exponent \
+gives the integer part of the true power: 1 for base 1, -1 or 1 for \
+base -1 depending on parity, and 0 for every other base, base 0 included."""
+notes = """
+Every parameter states its mode. Both arguments are `take` scalars, so the \
+recursive call `power_rec(base, exponent / 2)` copies them and the caller \
+still holds `base` for the odd step afterwards: an `Int` is `Copy`, so \
+passing it to a `take` parameter copies it instead of moving it."""
+tier = "executable"
+difficulty = 2

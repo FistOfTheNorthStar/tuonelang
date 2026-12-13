@@ -1,0 +1,17 @@
+task = """
+Pair exponentiation by squaring with a checker for its postcondition. \
+`fast_power(take base: Int, take exponent: Int) -> Int` reads the \
+exponent's bits with `&` and `>>` and returns 0 when the exponent is \
+negative. `confirms_power(take base: Int, take exponent: Int, take claimed: Int) -> Bool` \
+decides whether `claimed` equals base^exponent using only exact division, \
+never multiplication, and answers false for any negative exponent; base \
+0, 1 and -1 are handled directly. `main` checks twelve fixed pairs and \
+exits with how many pass, 12."""
+notes = """
+A checker that recomputed the power with `*` could trap on the very \
+overflow it is meant to rule out. Dividing `claimed` down by `base` only \
+makes values smaller, so the checker is total. The two fixed `[Int; 12]` \
+arrays are indexed with an `Int` cursor directly, no cast needed."""
+run_exit = 12
+tier = "executable"
+difficulty = 3

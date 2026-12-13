@@ -1,0 +1,18 @@
+task = """
+Build a textbook public-key cipher over the modulus 3233 = 61 * 53, public \
+key 17 and private key 2753. The core is \
+`apply_key(take message: Int, take key: Int, take n: Int) -> Int`, which \
+computes message^key mod n in O(log key) steps by squaring and \
+multiplying (message reduced into 0..n first; -1 for a negative key or \
+n below 1). `encrypt(take message: Int) -> Int` and \
+`decrypt(take sealed: Int) -> Int` apply the public and private key and \
+return -1 for anything outside 0..3233. `main` exits 65 once the \
+letter A survives an encrypt and decrypt round trip."""
+notes = """
+The keys are `const` items with explicit types, and a `const` may hold \
+only literals, other consts and operators, never a call. With n = 3233 \
+every product of two residues is below 3233^2, so plain `*` cannot \
+overflow and no checked arithmetic is needed."""
+run_exit = 65
+tier = "executable"
+difficulty = 3

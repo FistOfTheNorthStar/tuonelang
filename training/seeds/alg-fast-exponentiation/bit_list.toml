@@ -1,0 +1,17 @@
+task = """
+Drive exponentiation by squaring from a linked list of the exponent's \
+binary digits. Declare `struct Bit { set: Bool, next: Option[Box[Bit]] }`, \
+lowest digit first, and write `bits_of(take n: Int) -> Option[Box[Bit]]` \
+(`None` when n < 1), `digit_count(in node: Bit) -> Int`, the recursive \
+`power_over(take factor: Int, in node: Bit) -> Int`, which squares the \
+factor on the way down the list, and \
+`power_by_bits(take base: Int, take exponent: Int) -> Int`. An exponent \
+of 0 has an empty list and gives 1, even for base 0; a negative \
+exponent gives 0."""
+notes = """
+`Bit` refers to itself, so its tail must sit behind a `Box` inside an \
+`Option`. The list is walked by borrowing: `power_over` takes the node \
+`in`, and `std::boxed::get(value)` passed straight to an `in` parameter \
+lends the next node instead of copying the rest of the list."""
+tier = "executable"
+difficulty = 3

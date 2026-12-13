@@ -1,0 +1,18 @@
+task = """
+Repeat a string with the square-and-multiply idea behind fast \
+exponentiation, where concatenation plays the role of multiplication and \
+the empty string that of 1: \
+`repeat_text(in s: Str, take count: Int) -> String` doubles a piece and \
+appends it for each set bit of `count`, so it needs O(log count) \
+concatenations. Also write \
+`repeat_naive(in s: Str, take count: Int) -> String`, one append per \
+copy. Both return an empty `String` when `count` is 0 or negative. \
+`main` builds \"abc\" 50 times both ways and exits with the length, 150."""
+notes = """
+`Str` is a borrowed view and `String` the owned, growable text. \
+`std::string::append(out, ...)` changes `out` in place through a `mut` \
+parameter, while `std::string::concat` takes two `Str` views, which \
+`std::string::as_str` lends from a `String`, and returns a new `String`."""
+run_exit = 150
+tier = "executable"
+difficulty = 3

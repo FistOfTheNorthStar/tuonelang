@@ -1,0 +1,21 @@
+task = """
+A complete program that finds the primes below 200 with Fermat's test, \
+whose engine is modular exponentiation by squaring in left-to-right \
+form: `mod_pow(take base: Int, take exponent: Int, take modulus: Int) -> Int`, \
+-1 on a negative exponent or a modulus outside 1..=3037000499, 0 when \
+the modulus is 1. Add `is_prime_trial(take n: Int) -> Bool`, \
+`fermat_probable(take n: Int, in witnesses: Array[Int]) -> Bool` (false \
+below 2; skip a witness `n` divides), `build_witnesses() -> Array[Int]` \
+returning 2, 3, 5 and 7, and \
+`count_agreement(take limit: Int, in witnesses: Array[Int]) -> Int` and \
+`prime_count(take limit: Int, in witnesses: Array[Int]) -> Int` over \
+0..limit. `main` verifies every verdict against trial division and exits \
+with the prime count, 46 (0 on any disagreement)."""
+notes = """
+`for a in witnesses` reads an `in`-borrowed array without taking it, so \
+`main` lends one witness list to both `count_agreement` and \
+`prime_count`. Specs may call `build_witnesses()` inline, since a \
+fresh array passed to an `in` parameter is borrowed for the call only."""
+run_exit = 46
+tier = "executable"
+difficulty = 5

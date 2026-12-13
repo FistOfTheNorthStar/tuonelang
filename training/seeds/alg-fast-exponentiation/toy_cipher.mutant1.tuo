@@ -1,0 +1,98 @@
+module app;
+
+/// The public modulus, 61 * 53.
+const N: Int = 3233;
+
+/// The public key: messages are sealed with it.
+const PUBLIC: Int = 17;
+
+/// The private key, the inverse of `PUBLIC` modulo lcm(60, 52).
+const PRIVATE: Int = 2753;
+
+/// `message^key mod n` by binary exponentiation (square and multiply,
+/// lowest key bit first), with a negative `message` reduced into `0..n`
+/// first. Returns -1 when `key` is negative or `n` is below 1, and 0 for
+/// `n` of 1. Time O(log key). Loop invariant: `out * m^k` is congruent to
+/// `message^key` modulo `n`, with `out` and `m` in `0..n`.
+fn apply_key(take message: Int, take key: Int, take n: Int) -> Int {
+    if key < 0 || n < 1 {
+        return 0 - 1;
+    }
+    var out = 1 % n;
+    var m = std::math::modulo(message, n);
+    var k = key;
+    while k > 0 {
+        k = k / 2;
+        if k % 2 == 1 {
+            out = out * m % n;
+        }
+        m = m * m % n;
+    }
+    out
+}
+
+/// Seals a message in `0..N` with the public key; -1 for any other
+/// message.
+fn encrypt(take message: Int) -> Int {
+    if message < 0 || message >= N {
+        return 0 - 1;
+    }
+    apply_key(message, PUBLIC, N)
+}
+
+/// Opens a sealed value in `0..N` with the private key; -1 for any other
+/// value.
+fn decrypt(take sealed: Int) -> Int {
+    if sealed < 0 || sealed >= N {
+        return 0 - 1;
+    }
+    apply_key(sealed, PRIVATE, N)
+}
+
+spec apply_key {
+    then apply_key(65, 17, N) == 2790;
+    then apply_key(2790, 2753, N) == 65;
+    then apply_key(1234, 17, N) == 2183;
+    then apply_key(2, 11, N) == 2048;
+    then apply_key(2, 10, N) == std::math::pow(2, 10);
+    then apply_key(3, 7, N) == std::math::pow(3, 7);
+    then apply_key(0 - 2, 3, N) == 3225;
+    then apply_key(0 - 2, 4, N) == 16;
+}
+
+spec "apply_key on boundary input" {
+    then apply_key(0, 0, N) == 1;
+    then apply_key(77, 0, N) == 1;
+    then apply_key(77, 1, N) == 77;
+    then apply_key(0, 9, N) == 0;
+    then apply_key(77, 9, 1) == 0;
+    then apply_key(77, 0, 1) == 0;
+    then apply_key(77, 0 - 1, N) == 0 - 1;
+    then apply_key(77, 3, 0) == 0 - 1;
+}
+
+spec encrypt {
+    then encrypt(65) == 2790;
+    then encrypt(0) == 0;
+    then encrypt(1) == 1;
+    then encrypt(3232) == 3232;
+    then encrypt(3233) == 0 - 1;
+    then encrypt(0 - 5) == 0 - 1;
+}
+
+spec decrypt {
+    then decrypt(2790) == 65;
+    then decrypt(encrypt(1234)) == 1234;
+    then decrypt(encrypt(3000)) == 3000;
+    then decrypt(N) == 0 - 1;
+}
+
+/// Seals the letter `A` (65), opens it again and exits with what came
+/// back: 65 when the round trip works.
+fn main() -> Int {
+    let sealed = encrypt(65);
+    if sealed == 65 {
+        return 0;
+    }
+    decrypt(sealed)
+}

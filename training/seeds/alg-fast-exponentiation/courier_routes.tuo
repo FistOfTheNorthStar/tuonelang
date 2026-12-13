@@ -1,0 +1,122 @@
+module app;
+
+/// The `n` x `n` product `x * y` of two row-major matrices in flat arrays.
+fn compose(in x: Array[Int], in y: Array[Int], take n: Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n {
+        var j = 0;
+        while j < n {
+            var sum = 0;
+            var k = 0;
+            while k < n {
+                sum = sum + x[i * n + k] * y[k * n + j];
+                k = k + 1;
+            }
+            out[i * n + j] = sum;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// The `n` x `n` identity matrix: every town reached from itself in zero
+/// hours, by exactly one route.
+fn stay_put(take n: Int) -> Array[Int] {
+    var out = std::array::filled(n * n, 0);
+    var i = 0;
+    while i < n {
+        out[i * n + i] = 1;
+        i = i + 1;
+    }
+    out
+}
+
+/// The number of distinct routes of exactly `hours` road trips from town
+/// `from` to town `to`, where `roads[i * towns + j]` is how many roads
+/// lead from `i` to `j`. It raises the road matrix to the power `hours` by
+/// repeated squaring. Returns -1 when `towns` is below 1, `roads` is not
+/// `towns * towns` long or holds a negative count, `hours` is negative, or
+/// a town is out of range. Time O(towns^3 log hours). Loop invariant:
+/// `reach * step^left` equals `roads^hours`.
+fn route_count(in roads: Array[Int], take towns: Int, take hours: Int, take from: Int, take to: Int) -> Int {
+    if towns < 1 || std::array::len(roads) != towns * towns || hours < 0 {
+        return 0 - 1;
+    }
+    if from < 0 || from >= towns || to < 0 || to >= towns {
+        return 0 - 1;
+    }
+    for r in roads {
+        if r < 0 {
+            return 0 - 1;
+        }
+    }
+    var reach = stay_put(towns);
+    // An `in` borrow cannot be moved into a `var`; multiplying by the
+    // identity makes the copy the loop squares.
+    var step = compose(roads, stay_put(towns), towns);
+    var left = hours;
+    while left > 0 {
+        if left % 2 == 1 {
+            reach = compose(reach, step, towns);
+        }
+        left = left / 2;
+        if left > 0 {
+            step = compose(step, step, towns);
+        }
+    }
+    reach[from * towns + to]
+}
+
+spec route_count {
+    when let triangle: Array[Int] = [0, 1, 1, 1, 0, 1, 1, 1, 0];
+    then route_count(triangle, 3, 2, 0, 0) == 2;
+    then route_count(triangle, 3, 4, 0, 0) == 6;
+    then route_count(triangle, 3, 5, 0, 1) == 11;
+    then route_count(triangle, 3, 30, 0, 0) == 357913942;
+    then route_count(triangle, 3, 30, 0, 1) == 357913941;
+    when let square: Array[Int] = [0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0];
+    then route_count(square, 4, 10, 0, 2) == 512;
+    then route_count(square, 4, 11, 0, 1) == 1024;
+    then route_count(square, 4, 11, 0, 0) == 0;
+    then route_count([3], 1, 20, 0, 0) == std::math::pow(3, 20);
+}
+
+spec "route_count on boundary input" {
+    then route_count([0], 1, 0, 0, 0) == 1;
+    then route_count([0, 1, 1, 0], 2, 0, 0, 1) == 0;
+    then route_count([0, 2, 1, 0], 2, 1, 0, 1) == 2;
+    then route_count([0], 1, 5, 0, 0) == 0;
+    then route_count([1, 1, 1, 1], 2, 62, 0, 1) == 2305843009213693952;
+    then route_count([0, 1, 0, 0, 0, 1, 0, 0, 0], 3, 2, 0, 2) == 1;
+    then route_count([0, 1, 0, 0, 0, 1, 0, 0, 0], 3, 3, 0, 2) == 0;
+    then route_count([0, 1, 1, 0], 2, 0 - 1, 0, 1) == 0 - 1;
+    then route_count([0, 1, 1], 2, 3, 0, 1) == 0 - 1;
+    then route_count([0, 0 - 1, 1, 0], 2, 3, 0, 1) == 0 - 1;
+    then route_count([0, 1, 1, 0], 2, 3, 2, 1) == 0 - 1;
+    then route_count([], 0, 3, 0, 0) == 0 - 1;
+}
+
+spec compose {
+    when let p = compose([1, 2, 3, 4], [5, 6, 7, 8], 2);
+    then p[0] == 19;
+    then p[1] == 22;
+    then p[2] == 43;
+    then p[3] == 50;
+}
+
+spec stay_put {
+    when let id = stay_put(3);
+    then std::array::len(id) == 9;
+    then id[0] == 1;
+    then id[4] == 1;
+    then id[1] == 0;
+}
+
+/// A courier on three towns joined by single roads in a triangle: exits
+/// with the number of five-hour routes from town 0 to town 1, which is 11.
+fn main() -> Int {
+    let triangle: Array[Int] = [0, 1, 1, 1, 0, 1, 1, 1, 0];
+    route_count(triangle, 3, 5, 0, 1)
+}

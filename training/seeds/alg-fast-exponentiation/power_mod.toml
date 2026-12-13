@@ -1,0 +1,16 @@
+task = """
+Implement modular exponentiation by repeated squaring: \
+`power_mod(take base: Int, take exponent: Int, take modulus: Int) -> Int` \
+returns base^exponent mod modulus in 0..modulus, taking the remainder \
+after every product. A helper `normalize(take x: Int, take m: Int) -> Int` \
+maps a negative base into 0..m first. Modulus 1 always gives 0. The \
+function answers -1 when the exponent is negative or the modulus is \
+below 1 or above 3037000499 (the largest modulus whose residues can be \
+multiplied without overflowing `Int`)."""
+notes = """
+`%` truncates toward zero, so `-17 % 5` is -2, not 3. A negative base has \
+to be normalised into `0..m` before the loop, or every residue after it \
+can come out negative. `const LIMIT: Int` documents the overflow bound \
+once, and a `const` requires its type annotation."""
+tier = "executable"
+difficulty = 3

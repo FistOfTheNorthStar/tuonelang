@@ -1,0 +1,15 @@
+task = """
+Implement exponentiation by squaring as \
+`power(take base: Int, take exponent: Int) -> Int`, iterating over the \
+exponent's binary digits from least significant to most significant \
+(right-to-left binary), so it uses O(log exponent) multiplications. \
+`power(0, 0)` is 1, every exponent 0 gives 1, and a negative exponent is \
+invalid input for which the function returns 0."""
+notes = """
+Integer overflow traps instead of wrapping, so the loop must not square \
+the base once no exponent bits remain: that last square is never used, \
+yet for `power(2, 62)` it would be 2^64 and abort the program. The \
+`if rest > 0` guard keeps every intermediate value no larger than the \
+answer."""
+tier = "executable"
+difficulty = 2

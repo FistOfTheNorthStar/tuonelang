@@ -1,0 +1,163 @@
+module app;
+
+/// `base^exponent mod modulus` by left-to-right binary exponentiation:
+/// for each bit of the exponent from the top, square the running value,
+/// and multiply in the base where the bit is set, reducing every time.
+/// Returns -1 for a negative exponent or a modulus outside
+/// `1..=3037000499`. Time O(log exponent). Loop invariant: `r` is `b` to
+/// the power formed by the exponent bits above `bit`, modulo `modulus`.
+fn mod_pow(take base: Int, take exponent: Int, take modulus: Int) -> Int {
+    if exponent < 0 || modulus < 1 || modulus > 3037000499 {
+        return 0 - 1;
+    }
+    let b = std::math::modulo(base, modulus);
+    var bit = 1;
+    while bit <= exponent / 2 {
+        bit = bit * 2;
+    }
+    var r = 1 % modulus;
+    while bit > 0 && exponent > 0 {
+        r = r * r % modulus;
+        if exponent / bit % 2 == 1 {
+            r = r * b % modulus;
+        }
+        bit = bit / 2;
+    }
+    r
+}
+
+/// Whether `n` is prime, by trial division up to its square root.
+fn is_prime_trial(take n: Int) -> Bool {
+    if n < 2 {
+        return false;
+    }
+    var d = 2;
+    while d * d <= n {
+        if n % d == 0 {
+            return false;
+        }
+        d = d + 1;
+    }
+    true
+}
+
+/// Fermat's test: whether `n` is a probable prime to every witness `a` in
+/// `witnesses` that `n` does not divide, that is `a^(n - 1) mod n == 1`.
+/// False for `n` below 2; a witness divisible by `n` is skipped.
+fn fermat_probable(take n: Int, in witnesses: Array[Int]) -> Bool {
+    if n < 2 {
+        return false;
+    }
+    for a in witnesses {
+        if a % n != 0 && mod_pow(a, n - 1, n) != 1 {
+            return false;
+        }
+    }
+    true
+}
+
+/// The witnesses the program uses: the first four primes.
+fn build_witnesses() -> Array[Int] {
+    [2, 3, 5, 7]
+}
+
+/// How many `n` in `0..limit` Fermat's test and trial division classify
+/// the same way.
+fn count_agreement(take limit: Int, in witnesses: Array[Int]) -> Int {
+    var agree = 0;
+    var n = 0;
+    while n < limit {
+        if fermat_probable(n, witnesses) == is_prime_trial(n) {
+            agree = agree + 1;
+        }
+        n = n + 1;
+    }
+    agree
+}
+
+/// How many `n` in `0..limit` Fermat's test calls prime.
+fn prime_count(take limit: Int, in witnesses: Array[Int]) -> Int {
+    var count = 0;
+    var n = 0;
+    while n < limit {
+        if fermat_probable(n, witnesses) {
+            count = count + 1;
+        }
+        n = n + 1;
+    }
+    count
+}
+
+spec mod_pow {
+    then mod_pow(3, 200, 1000) == 1;
+    then mod_pow(5, 117, 19) == 1;
+    then mod_pow(2, 340, 341) == 1;
+    then mod_pow(3, 340, 341) == 56;
+    then mod_pow(2, 62, 999983) == 501078;
+    then mod_pow(0 - 3, 3, 11) == 6;
+    then mod_pow(0 - 3, 4, 11) == 4;
+    then mod_pow(2, 16, 1000000) == std::math::pow(2, 16);
+    then mod_pow(7, 9, 100000000) == std::math::pow(7, 9);
+}
+
+spec "mod_pow on boundary input" {
+    then mod_pow(0, 0, 13) == 1;
+    then mod_pow(4, 0, 13) == 1;
+    then mod_pow(4, 1, 13) == 4;
+    then mod_pow(17, 1, 13) == 4;
+    then mod_pow(0, 6, 13) == 0;
+    then mod_pow(4, 0, 1) == 0;
+    then mod_pow(4, 6, 1) == 0;
+    then mod_pow(4, 0 - 6, 13) == 0 - 1;
+    then mod_pow(4, 6, 0) == 0 - 1;
+    then mod_pow(4, 6, 3037000500) == 0 - 1;
+}
+
+spec is_prime_trial {
+    then is_prime_trial(2);
+    then is_prime_trial(97);
+    then is_prime_trial(561) == false;
+    then is_prime_trial(1) == false;
+    then is_prime_trial(0 - 7) == false;
+}
+
+spec fermat_probable {
+    then fermat_probable(101, build_witnesses());
+    then fermat_probable(7, build_witnesses());
+    then fermat_probable(341, [2]);
+    then fermat_probable(341, [3]) == false;
+    then fermat_probable(561, [2, 5, 7]);
+    then fermat_probable(561, [3]) == false;
+    then fermat_probable(91, build_witnesses()) == false;
+    then fermat_probable(1, build_witnesses()) == false;
+    then fermat_probable(0 - 5, build_witnesses()) == false;
+}
+
+spec build_witnesses {
+    then std::array::len(build_witnesses()) == 4;
+    then build_witnesses()[3] == 7;
+}
+
+spec count_agreement {
+    then count_agreement(200, build_witnesses()) == 200;
+    then count_agreement(342, [2]) == 341;
+    then count_agreement(0, [2]) == 0;
+}
+
+spec prime_count {
+    then prime_count(50, build_witnesses()) == 15;
+    then prime_count(200, build_witnesses()) == 46;
+    then prime_count(2, build_witnesses()) == 0;
+}
+
+/// Builds the witnesses, runs Fermat's test on every `n` below 200,
+/// verifies each verdict against trial division, and exits with the
+/// number of primes found, 46, or 0 if any verdict disagreed.
+fn main() -> Int {
+    let witnesses = build_witnesses();
+    let limit = 200;
+    if count_agreement(limit, witnesses) != limit {
+        return 0;
+    }
+    prime_count(limit, witnesses)
+}

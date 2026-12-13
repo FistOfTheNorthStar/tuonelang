@@ -1,0 +1,19 @@
+task = """
+Raise a `Float` to an `Int` power, negative powers included, using \
+exponentiation by squaring: \
+`power_float(take base: Float, take exponent: Int) -> Float`. A negative \
+exponent squares the reciprocal of the base. Exponent 0 gives 1.0 for \
+every base, 0.0 too, and 0.0 to a negative power gives positive infinity \
+(from 1.0 / 0.0) rather than an error. The most negative `Int` must not \
+overflow. Also write \
+`naive_float(take base: Float, take exponent: Int) -> Float`, a plain \
+multiplication loop that returns 1.0 for exponents below 1, which the \
+specs use as the oracle."""
+notes = """
+`0 - exponent` traps for the most negative `Int`, whose negation does not \
+fit. Taking one reciprocal factor up front and negating `exponent + 1` \
+instead keeps every exponent in range. Float division by zero is not a \
+trap: `1.0 / 0.0` is infinity, which is why the specs can compare \
+against it."""
+tier = "executable"
+difficulty = 3

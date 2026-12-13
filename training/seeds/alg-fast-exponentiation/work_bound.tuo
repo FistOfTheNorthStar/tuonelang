@@ -1,0 +1,120 @@
+module app;
+
+/// A modular power and the work spent on it: how many squarings and how
+/// many multiplications by the base the left-to-right method performed.
+/// A `value` of -1 marks invalid input.
+struct Work {
+    value: Int,
+    squarings: Int,
+    multiplies: Int,
+}
+
+/// The number of binary digits of `n`, 0 for `n` below 1.
+fn bit_length(take n: Int) -> Int {
+    var bits = 0;
+    var rest = n;
+    while rest > 0 {
+        bits = bits + 1;
+        rest = rest / 2;
+    }
+    bits
+}
+
+/// `base^exponent mod modulus` by left-to-right binary exponentiation,
+/// counting its work: one squaring per exponent bit and one multiplication
+/// per set bit, so at most 2 * bit_length(exponent) operations. `value` is
+/// -1, with no work counted, for a negative exponent or a modulus outside
+/// `1..=3037000499`. Time O(log exponent). Loop invariant: `w.value` is
+/// `base` to the power of the exponent bits above `shift`, modulo
+/// `modulus`.
+fn counted_power_mod(take base: Int, take exponent: Int, take modulus: Int) -> Work {
+    var w = Work { value: 0 - 1, squarings: 0, multiplies: 0 };
+    if exponent < 0 || modulus < 1 || modulus > 3037000499 {
+        return w;
+    }
+    let b = std::math::modulo(base, modulus);
+    w.value = 1 % modulus;
+    var shift = bit_length(exponent) - 1;
+    while shift >= 0 {
+        w.value = w.value * w.value % modulus;
+        w.squarings = w.squarings + 1;
+        if ((exponent >> shift) & 1) == 1 {
+            w.value = w.value * b % modulus;
+            w.multiplies = w.multiplies + 1;
+        }
+        shift = shift - 1;
+    }
+    w
+}
+
+/// Whether `w` stayed within the method's bound for `exponent`: exactly
+/// bit_length(exponent) squarings and at most that many multiplications.
+fn within_bound(in w: Work, take exponent: Int) -> Bool {
+    let bits = bit_length(exponent);
+    w.squarings == bits && w.multiplies <= bits && w.squarings + w.multiplies <= 2 * bits
+}
+
+spec counted_power_mod {
+    when let a = counted_power_mod(3, 1000, 1000000007);
+    then a.value == 56888193;
+    then a.squarings == 10;
+    then a.multiplies == 6;
+    then within_bound(a, 1000);
+    when let b = counted_power_mod(7, 9223372036854775807, 1000000007);
+    then b.value == 124921567;
+    then b.squarings == 63;
+    then b.multiplies == 63;
+    then within_bound(b, 9223372036854775807);
+    when let c = counted_power_mod(2, 1024, 1000000007);
+    then c.squarings == 11;
+    then c.multiplies == 1;
+    then counted_power_mod(0 - 5, 13, 1000).value == 875;
+    then counted_power_mod(0 - 5, 12, 1000).value == 625;
+    then counted_power_mod(2, 20, 1000000007).value == std::math::pow(2, 20);
+}
+
+spec "counted_power_mod on boundary input" {
+    when let z = counted_power_mod(0, 0, 97);
+    then z.value == 1;
+    then z.squarings == 0;
+    then z.multiplies == 0;
+    then within_bound(z, 0);
+    when let one = counted_power_mod(41, 1, 97);
+    then one.value == 41;
+    then one.squarings == 1;
+    then one.multiplies == 1;
+    then counted_power_mod(0, 5, 97).value == 0;
+    then counted_power_mod(41, 0, 1).value == 0;
+    then counted_power_mod(41, 77, 1).value == 0;
+    when let bad = counted_power_mod(41, 0 - 1, 97);
+    then bad.value == 0 - 1;
+    then bad.squarings == 0;
+    then counted_power_mod(41, 3, 0).value == 0 - 1;
+    then counted_power_mod(41, 3, 3037000500).value == 0 - 1;
+}
+
+spec bit_length {
+    then bit_length(1) == 1;
+    then bit_length(1000) == 10;
+    then bit_length(1024) == 11;
+    then bit_length(9223372036854775807) == 63;
+    then bit_length(0) == 0;
+    then bit_length(0 - 8) == 0;
+}
+
+spec within_bound {
+    then within_bound(Work { value: 1, squarings: 4, multiplies: 3 }, 13);
+    then within_bound(Work { value: 1, squarings: 5, multiplies: 3 }, 13) == false;
+    then within_bound(Work { value: 1, squarings: 4, multiplies: 5 }, 13) == false;
+}
+
+/// Exits with the total work for 3^1000 mod 1000000007, 16 operations,
+/// or 0 if the run broke its bound.
+fn main() -> Int {
+    let w = counted_power_mod(3, 1000, 1000000007);
+    if within_bound(w, 1000) {
+        w.squarings + w.multiplies
+    } else {
+        0
+    }
+}

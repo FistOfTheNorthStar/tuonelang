@@ -1,0 +1,78 @@
+module app;
+
+/// The product `a * b`.
+fn times(take a: Int, take b: Int) -> Int {
+    a * b
+}
+
+/// The sum `a + b`.
+fn plus(take a: Int, take b: Int) -> Int {
+    a + b
+}
+
+/// The product of `a` and `b` modulo 1000, for residues in `0..1000`.
+fn times_mod_1000(take a: Int, take b: Int) -> Int {
+    a * b % 1000
+}
+
+/// `x` combined with itself `n` times under the associative operation
+/// `op` whose identity is `unit`, by exponentiation by squaring: with
+/// `times` it is x^n, with `plus` it is x * n. Returns `unit` for an `n`
+/// below 1. Time O(log n) calls of `op`. Loop invariant: `acc` combined
+/// with `sq` taken `k` times equals `x` taken `n` times.
+fn power_by(take x: Int, take n: Int, take op: fn(take Int, take Int) -> Int, take unit: Int) -> Int {
+    var acc = unit;
+    var sq = x;
+    var k = n;
+    while k > 1 {
+        if k % 2 == 1 {
+            acc = op(acc, sq);
+        }
+        k = k / 2;
+        if k > 0 {
+            sq = op(sq, sq);
+        }
+    }
+    acc
+}
+
+spec power_by {
+    then power_by(3, 4, times, 1) == 81;
+    then power_by(2, 30, times, 1) == 1073741824;
+    then power_by(0 - 4, 5, times, 1) == 0 - 1024;
+    then power_by(0 - 4, 6, times, 1) == 4096;
+    then power_by(7, 15, times, 1) == std::math::pow(7, 15);
+    then power_by(7, 1000, plus, 0) == 7000;
+    then power_by(0 - 7, 1001, plus, 0) == 0 - 7007;
+    then power_by(7, 222, times_mod_1000, 1) == 49;
+}
+
+spec "power_by on boundary counts" {
+    then power_by(0, 0, times, 1) == 1;
+    then power_by(9, 0, times, 1) == 1;
+    then power_by(9, 0, plus, 0) == 0;
+    then power_by(9, 1, times, 1) == 9;
+    then power_by(0 - 9, 1, times, 1) == 0 - 9;
+    then power_by(0, 3, times, 1) == 0;
+    then power_by(2, 62, times, 1) == 4611686018427387904;
+    then power_by(9, 0 - 3, times, 1) == 1;
+    then power_by(7, 1, times_mod_1000, 1) == 7;
+}
+
+spec times {
+    then times(6, 0 - 7) == 0 - 42;
+}
+
+spec plus {
+    then plus(6, 0 - 7) == 0 - 1;
+}
+
+spec times_mod_1000 {
+    then times_mod_1000(999, 999) == 1;
+    then times_mod_1000(7, 0) == 0;
+}
+
+/// Exits with 3^4 = 81, computed by passing `times` as the operation.
+fn main() -> Int {
+    power_by(3, 4, times, 1)
+}

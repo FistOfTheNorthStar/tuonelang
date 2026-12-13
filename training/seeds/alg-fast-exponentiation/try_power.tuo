@@ -1,0 +1,96 @@
+module app;
+
+/// The error message in `r`, or "" for an `Ok`.
+fn error_of(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// `a * b`, or `Err` "overflow" when the product does not fit in `Int`.
+fn times(take a: Int, take b: Int) -> Result[Int, Str] {
+    match std::int::checked_mul(a, b) {
+        Some { value } => Ok { value: value },
+        None => Err { error: "overflow" },
+    }
+}
+
+/// `base^exponent` by recursive exponentiation by squaring, reporting
+/// problems instead of trapping: `Err` "negative exponent", or `Err`
+/// "overflow" when the power does not fit in `Int`. Recurrence
+/// T(n) = T(n / 2) + O(1), so O(log exponent) calls. A square that
+/// overflows is always a factor of the answer, so it overflows too.
+fn try_power(take base: Int, take exponent: Int) -> Result[Int, Str] {
+    if exponent < 0 {
+        return Err { error: "negative exponent" };
+    }
+    if exponent == 0 {
+        return Ok { value: 1 };
+    }
+    let half = match try_power(base, exponent / 2) {
+        Ok { value } => value,
+        Err { error } => {
+            return Err { error: error };
+        },
+    };
+    let whole = match times(half, half) {
+        Ok { value } => value,
+        Err { error } => {
+            return Err { error: error };
+        },
+    };
+    if exponent % 2 == 0 {
+        return Ok { value: whole };
+    }
+    times(whole, base)
+}
+
+spec try_power {
+    then std::core::ok_or(try_power(7, 3), 0) == 343;
+    then std::core::ok_or(try_power(10, 18), 0) == 1000000000000000000;
+    then std::core::ok_or(try_power(0 - 7, 3), 0) == 0 - 343;
+    then std::core::ok_or(try_power(0 - 7, 4), 0) == 2401;
+    then std::core::ok_or(try_power(2, 33), 0) == 8589934592;
+    then std::core::ok_or(try_power(15, 16), 0) == std::math::pow(15, 16);
+    then std::core::ok_or(try_power(0 - 3, 39), 0) == std::math::pow(0 - 3, 39);
+}
+
+spec "try_power on boundary and invalid input" {
+    then std::core::ok_or(try_power(0, 0), 0) == 1;
+    then std::core::ok_or(try_power(0 - 50, 0), 0) == 1;
+    then std::core::ok_or(try_power(0 - 50, 1), 0) == 0 - 50;
+    then std::core::ok_or(try_power(50, 1), 0) == 50;
+    then std::core::ok_or(try_power(0, 1000), 1) == 0;
+    then std::core::ok_or(try_power(2, 62), 0) == 4611686018427387904;
+    then std::core::ok_or(try_power(0 - 2, 63), 0) == 0 - 9223372036854775807 - 1;
+    then error_of(try_power(2, 63)) == "overflow";
+    then error_of(try_power(10, 19)) == "overflow";
+    then error_of(try_power(2, 128)) == "overflow";
+    then error_of(try_power(3, 0 - 1)) == "negative exponent";
+    then error_of(try_power(3, 2)) == "";
+}
+
+spec times {
+    then std::core::ok_or(times(0 - 6, 7), 0) == 0 - 42;
+    then error_of(times(9223372036854775807, 2)) == "overflow";
+}
+
+spec error_of {
+    then error_of(Ok { value: 0 }) == "";
+    then error_of(Err { error: "overflow" }) == "overflow";
+}
+
+/// Exits with how many of the powers 10^0 through 10^25 fit in an `Int`:
+/// 19.
+fn main() -> Int {
+    var fits = 0;
+    var e = 0;
+    while e <= 25 {
+        if std::core::is_ok(try_power(10, e)) {
+            fits = fits + 1;
+        }
+        e = e + 1;
+    }
+    fits
+}

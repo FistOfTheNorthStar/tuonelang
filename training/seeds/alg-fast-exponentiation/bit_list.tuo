@@ -1,0 +1,104 @@
+module app;
+
+/// One binary digit of an exponent in a linked list, least significant
+/// digit first.
+struct Bit {
+    set: Bool,
+    next: Option[Box[Bit]],
+}
+
+/// The binary digits of `n`, lowest first, as a boxed linked list; `None`
+/// for an `n` below 1.
+fn bits_of(take n: Int) -> Option[Box[Bit]] {
+    if n < 1 {
+        return None;
+    }
+    Some { value: std::boxed::new(Bit { set: n % 2 == 1, next: bits_of(n / 2) }) }
+}
+
+/// How many digits the list starting at `node` holds.
+fn digit_count(in node: Bit) -> Int {
+    match node.next {
+        Some { value } => 1 + digit_count(std::boxed::get(value)),
+        None => 1,
+    }
+}
+
+/// `factor` raised to the number whose binary digits are the list from
+/// `node` on: this digit contributes `factor` when set, and the rest of
+/// the list is raised over `factor * factor`, which is only formed when a
+/// later digit exists. Recurrence T(d) = T(d - 1) + O(1) over the d
+/// digits, so O(log exponent) multiplications.
+fn power_over(take factor: Int, in node: Bit) -> Int {
+    let rest = match node.next {
+        Some { value } => power_over(factor * factor, std::boxed::get(value)),
+        None => 1,
+    };
+    if node.set {
+        factor * rest
+    } else {
+        rest
+    }
+}
+
+/// `base^exponent` by exponentiation by squaring driven by the exponent's
+/// digit list; 1 for exponent 0 (an empty list) and 0 for a negative
+/// exponent.
+fn power_by_bits(take base: Int, take exponent: Int) -> Int {
+    if exponent < 0 {
+        return 0;
+    }
+    match bits_of(exponent) {
+        Some { value } => power_over(base, std::boxed::get(value)),
+        None => 1,
+    }
+}
+
+spec power_by_bits {
+    then power_by_bits(3, 9) == 19683;
+    then power_by_bits(2, 16) == 65536;
+    then power_by_bits(12, 12) == 8916100448256;
+    then power_by_bits(0 - 3, 9) == 0 - 19683;
+    then power_by_bits(0 - 3, 10) == 59049;
+    then power_by_bits(23, 13) == std::math::pow(23, 13);
+    then power_by_bits(0 - 2, 61) == std::math::pow(0 - 2, 61);
+}
+
+spec "power_by_bits on boundary exponents" {
+    then power_by_bits(0, 0) == 1;
+    then power_by_bits(0 - 6, 0) == 1;
+    then power_by_bits(0, 2) == 0;
+    then power_by_bits(6, 1) == 6;
+    then power_by_bits(0 - 6, 1) == 0 - 6;
+    then power_by_bits(2, 62) == 4611686018427387904;
+    then power_by_bits(0 - 2, 63) == 0 - 9223372036854775807 - 1;
+    then power_by_bits(6, 0 - 1) == 0;
+}
+
+spec bits_of {
+    then match bits_of(0) {
+        Some { value } => false,
+        None => true,
+    };
+    then match bits_of(0 - 4) {
+        Some { value } => false,
+        None => true,
+    };
+    then match bits_of(6) {
+        Some { value } => digit_count(std::boxed::get(value)) == 3 && std::boxed::get(value).set == false,
+        None => false,
+    };
+}
+
+spec digit_count {
+    then digit_count(Bit { set: true, next: None }) == 1;
+    then match bits_of(9223372036854775807) {
+        Some { value } => digit_count(std::boxed::get(value)) == 63,
+        None => false,
+    };
+}
+
+spec power_over {
+    then power_over(5, Bit { set: true, next: None }) == 5;
+    then power_over(5, Bit { set: false, next: Some { value: std::boxed::new(Bit { set: true, next: None }) } }) == 25;
+}

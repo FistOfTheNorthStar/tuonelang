@@ -1,0 +1,23 @@
+task = """
+A courier drives one road per hour between towns. With \
+`roads[i * towns + j]` the number of roads from town i to town j, write \
+`route_count(in roads: Array[Int], take towns: Int, take hours: Int, take from: Int, take to: Int) -> Int`, \
+the number of different routes taking exactly `hours` hours, in \
+O(towns^3 log hours) time by raising the road matrix to a power with \
+repeated squaring. Helpers: \
+`compose(in x: Array[Int], in y: Array[Int], take n: Int) -> Array[Int]` \
+multiplies two flat n x n matrices and `stay_put(take n: Int) -> Array[Int]` \
+is the identity. Zero hours gives 1 route to the start town and 0 \
+elsewhere. Return -1 for fewer than one town, a road list of the wrong \
+length or with a negative count, negative hours, or a town out of range. \
+`main` exits with the five-hour routes from town 0 to town 1 on a \
+triangle of single roads: 11."""
+notes = """
+`roads` is an `in` borrow, and `var step = roads` is refused with O0003 \
+(ownership cannot leave a borrowed parameter). The loop needs its own \
+matrix to square, so it starts from `compose(roads, stay_put(towns), towns)`, \
+a fresh copy made by multiplying by the identity. Arrays do not nest, so \
+each matrix is one flat `Array[Int]` indexed as `i * n + j`."""
+run_exit = 11
+tier = "executable"
+difficulty = 4
