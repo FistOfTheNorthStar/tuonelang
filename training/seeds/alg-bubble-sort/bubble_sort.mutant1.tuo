@@ -1,0 +1,92 @@
+module app;
+
+/// Exchanges `xs[i]` and `xs[j]`.
+fn swap_at(mut xs: Array[Int], take i: Int, take j: Int) -> () {
+    let held = xs[i];
+    xs[i] = xs[j];
+    xs[j] = held;
+}
+
+/// Sorts `xs` into ascending order in place by bubble sort: each pass
+/// walks the unsorted prefix and swaps every adjacent pair that is out of
+/// order, so the largest element of the prefix ends at its top. The bound
+/// shrinks by one per pass, and a pass that swaps nothing ends the sort.
+/// Time O(n^2) in the worst case, O(n) on sorted input. Loop invariant:
+/// after `i` passes, the last `i` slots hold the `i` largest elements in
+/// their final order.
+fn bubble_sort(mut xs: Array[Int]) -> () {
+    let n = std::array::len(xs);
+    var i = 0;
+    var swapped = true;
+    while swapped {
+        swapped = false;
+        var j = 0;
+        while j < n - i {
+            if xs[j] > xs[j + 1] {
+                swap_at(xs, j, j + 1);
+                swapped = true;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+}
+
+spec bubble_sort {
+    when var xs: Array[Int] = [5, 1, 4, 2, 8];
+    when bubble_sort(xs);
+    then xs[0] == 1;
+    then xs[1] == 2;
+    then xs[2] == 4;
+    then xs[3] == 5;
+    then xs[4] == 8;
+    when var ys: Array[Int] = [30, 0 - 7, 12, 0, 0 - 7, 99, 4];
+    when bubble_sort(ys);
+    then std::collections::is_sorted(ys);
+    then ys[0] == 0 - 7;
+    then ys[1] == 0 - 7;
+    then ys[3] == 4;
+    then ys[6] == 99;
+    then std::collections::sum(ys) == 131;
+}
+
+spec "bubble_sort on boundary inputs" {
+    when var empty: Array[Int] = [];
+    when bubble_sort(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [42];
+    when bubble_sort(one);
+    then one[0] == 42;
+    when var sorted: Array[Int] = [1, 2, 3];
+    when bubble_sort(sorted);
+    then sorted[0] == 1;
+    then sorted[2] == 3;
+    when var reversed: Array[Int] = [4, 3, 2, 1];
+    when bubble_sort(reversed);
+    then reversed[0] == 1;
+    then reversed[1] == 2;
+    then reversed[2] == 3;
+    then reversed[3] == 4;
+    when var dups: Array[Int] = [2, 1, 2, 1];
+    when bubble_sort(dups);
+    then dups[0] == 1;
+    then dups[1] == 1;
+    then dups[2] == 2;
+    then dups[3] == 2;
+}
+
+spec swap_at {
+    when var xs: Array[Int] = [7, 8, 9];
+    when swap_at(xs, 0, 2);
+    then xs[0] == 9;
+    then xs[1] == 8;
+    then xs[2] == 7;
+}
+
+/// Sorts the classic five-element example and exits with its smallest
+/// and largest elements as one number, 1 * 10 + 8 = 18.
+fn main() -> Int {
+    var xs: Array[Int] = [5, 1, 4, 2, 8];
+    bubble_sort(xs);
+    xs[0] * 10 + xs[4]
+}

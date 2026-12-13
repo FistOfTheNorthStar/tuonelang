@@ -1,0 +1,21 @@
+task = """
+Write a bubble sort that checks its own loop invariant, with the \
+invariant and the postcondition as separate functions. \
+`tail_settled(in xs: Array[Int], take k: Int) -> Bool` holds when the \
+last `k` slots are ascending and no earlier element exceeds them. \
+`occurrences(in xs: Array[Int], take value: Int) -> Int` counts a value, \
+and `sorted_permutation(in before: Array[Int], in after: Array[Int]) -> Bool` \
+is the postcondition: `after` is ascending with the same elements as \
+`before`. `checked_bubble(mut xs: Array[Int]) -> Int` sorts ascending \
+with early exit, calls `tail_settled` after every pass, and returns the \
+pass count, or -1 the moment the invariant fails; an empty array takes \
+0 passes. `main` sorts [12, 5, 8, 3, 10, 1, 7] and exits with the passes, \
+6, or 255 if a check fails."""
+notes = """
+An early `return` inside a nested loop leaves the whole function, which \
+is how the checker reports the first broken invariant without a flag. \
+`for x in before` reads the array in place, so the postcondition can \
+walk `before` while passing it `in` to `occurrences` as well."""
+run_exit = 6
+tier = "executable"
+difficulty = 4

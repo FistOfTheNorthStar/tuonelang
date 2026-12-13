@@ -1,0 +1,20 @@
+task = """
+Make bubble sort generic over its ordering by passing the order as a \
+function value. `bubble_by(mut xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> ()` \
+sorts in place so that `before(a, b)` holds or ties for each neighbour \
+pair, stopping after a pass with no exchange, and moves an element left \
+only when `before` strictly prefers it, so ties keep their input order. \
+Provide three orders, `smaller_first`, `larger_first` and \
+`last_digit_first`, each `(take a: Int, take b: Int) -> Bool`. An empty \
+or one-element array is unchanged. `main` sorts \
+[15, 3, 42, 7, 21, 35, 12] by last digit and exits with the first plus \
+the last element, 28."""
+notes = """
+A top-level function's bare name is a value of type \
+`fn(take Int, take Int) -> Bool`, called like any function through the \
+parameter `before`. Sorting by last digit makes stability visible on \
+plain integers: 15 and 35 tie, so their relative order is the sort's \
+to keep."""
+run_exit = 28
+tier = "executable"
+difficulty = 3

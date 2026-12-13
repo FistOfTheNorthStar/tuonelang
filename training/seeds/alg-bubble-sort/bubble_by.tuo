@@ -1,0 +1,116 @@
+module app;
+
+/// The ascending order: `a` goes first when it is smaller.
+fn smaller_first(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// The descending order: `a` goes first when it is larger.
+fn larger_first(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// The order by last decimal digit alone: 42 goes before 15 because
+/// 2 < 5, and 15 and 35 are tied.
+fn last_digit_first(take a: Int, take b: Int) -> Bool {
+    a % 10 < b % 10
+}
+
+/// Sorts `xs` in place by the order `before`, where `before(a, b)` says
+/// `a` must come first, using bubble sort with early exit: a neighbour is
+/// moved left only when `before` strictly prefers it, so elements the
+/// order ties keep their input order. Time O(n^2) calls of `before`.
+/// Loop invariant: `xs[end..n]` holds the elements that come last under
+/// `before`, already in final order.
+fn bubble_by(mut xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> () {
+    var end = std::array::len(xs);
+    loop {
+        var exchanged = false;
+        var j = 1;
+        while j < end {
+            if before(xs[j], xs[j - 1]) {
+                let first = xs[j];
+                xs[j] = xs[j - 1];
+                xs[j - 1] = first;
+                exchanged = true;
+            }
+            j = j + 1;
+        }
+        end = end - 1;
+        if !exchanged || end <= 1 {
+            break;
+        }
+    }
+}
+
+spec bubble_by {
+    when var up: Array[Int] = [15, 3, 42, 7, 21];
+    when bubble_by(up, smaller_first);
+    then up[0] == 3;
+    then up[1] == 7;
+    then up[2] == 15;
+    then up[3] == 21;
+    then up[4] == 42;
+    when var down: Array[Int] = [15, 3, 42, 7, 21];
+    when bubble_by(down, larger_first);
+    then down[0] == 42;
+    then down[1] == 21;
+    then down[4] == 3;
+    when var digits: Array[Int] = [15, 3, 42, 7, 21, 35, 12];
+    when bubble_by(digits, last_digit_first);
+    then digits[0] == 21;
+    then digits[1] == 42;
+    then digits[2] == 12;
+    then digits[3] == 3;
+    then digits[4] == 15;
+    then digits[5] == 35;
+    then digits[6] == 7;
+}
+
+spec "bubble_by on boundary inputs" {
+    when var none: Array[Int] = [];
+    when bubble_by(none, smaller_first);
+    then std::array::len(none) == 0;
+    when var one: Array[Int] = [5];
+    when bubble_by(one, larger_first);
+    then one[0] == 5;
+    when var asc: Array[Int] = [1, 2, 3];
+    when bubble_by(asc, smaller_first);
+    then asc[0] == 1;
+    then asc[2] == 3;
+    when var flip: Array[Int] = [1, 2, 3];
+    when bubble_by(flip, larger_first);
+    then flip[0] == 3;
+    then flip[1] == 2;
+    then flip[2] == 1;
+    when var tied: Array[Int] = [31, 11, 21, 1];
+    when bubble_by(tied, last_digit_first);
+    then tied[0] == 31;
+    then tied[1] == 11;
+    then tied[2] == 21;
+    then tied[3] == 1;
+}
+
+spec smaller_first {
+    then smaller_first(1, 2);
+    then smaller_first(2, 2) == false;
+}
+
+spec larger_first {
+    then larger_first(3, 1);
+    then larger_first(1, 1) == false;
+}
+
+spec last_digit_first {
+    then last_digit_first(42, 15);
+    then last_digit_first(15, 35) == false;
+    then last_digit_first(35, 15) == false;
+}
+
+/// Sorts seven numbers by last digit and exits with the first plus the
+/// last of the result, 21 + 7 = 28.
+fn main() -> Int {
+    var xs: Array[Int] = [15, 3, 42, 7, 21, 35, 12];
+    bubble_by(xs, last_digit_first);
+    xs[0] + xs[6]
+}

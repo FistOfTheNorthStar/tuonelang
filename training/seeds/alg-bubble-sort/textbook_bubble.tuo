@@ -1,0 +1,84 @@
+module app;
+
+/// The number of unordered pairs among `n` items, n(n - 1)/2, and 0 when
+/// `n` is below 2.
+fn pair_count(take n: Int) -> Int {
+    if n < 2 {
+        0
+    } else {
+        n * (n - 1) / 2
+    }
+}
+
+/// Sorts `xs` ascending with the textbook bubble sort, which never stops
+/// early: pass `p` (counting from 0) compares the pairs at `0..n - 1 - p`,
+/// for `n - 1` passes in all, whatever the input. Returns how many element
+/// comparisons it made, always exactly `pair_count(n)`. Time Theta(n^2) on
+/// every input. Loop invariant: after `p` passes, `xs[n - p..n]` holds the
+/// `p` largest elements in ascending order.
+fn textbook_bubble(mut xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    var compared = 0;
+    var p = 0;
+    while p < n - 1 {
+        var k = 0;
+        while k < n - 1 - p {
+            compared = compared + 1;
+            if xs[k + 1] < xs[k] {
+                let bigger = xs[k];
+                xs[k] = xs[k + 1];
+                xs[k + 1] = bigger;
+            }
+            k = k + 1;
+        }
+        p = p + 1;
+    }
+    compared
+}
+
+spec textbook_bubble {
+    when var xs: Array[Int] = [9, 3, 7, 1, 5, 3];
+    when let made = textbook_bubble(xs);
+    then made == 15;
+    then made == pair_count(6);
+    then xs[0] == 1;
+    then xs[1] == 3;
+    then xs[2] == 3;
+    then xs[3] == 5;
+    then xs[4] == 7;
+    then xs[5] == 9;
+    when var ys: Array[Int] = [0 - 2, 10, 0 - 30];
+    when let ys_made = textbook_bubble(ys);
+    then ys_made == 3;
+    then ys[0] == 0 - 30;
+    then ys[2] == 10;
+}
+
+spec "textbook_bubble does the same work on every input" {
+    when var empty: Array[Int] = [];
+    when let empty_made = textbook_bubble(empty);
+    then empty_made == 0;
+    when var single: Array[Int] = [4];
+    when let single_made = textbook_bubble(single);
+    then single_made == 0;
+    then single[0] == 4;
+    when var ascending: Array[Int] = [1, 2, 3, 4, 5];
+    when let ascending_made = textbook_bubble(ascending);
+    then ascending_made == 10;
+    then ascending[4] == 5;
+    when var descending: Array[Int] = [5, 4, 3, 2, 1];
+    when let descending_made = textbook_bubble(descending);
+    then descending_made == 10;
+    then descending[0] == 1;
+    then descending[4] == 5;
+    when var same: Array[Int] = [6, 6, 6];
+    when let same_made = textbook_bubble(same);
+    then same_made == 3;
+}
+
+spec pair_count {
+    then pair_count(0) == 0;
+    then pair_count(1) == 0;
+    then pair_count(2) == 1;
+    then pair_count(10) == 45;
+}

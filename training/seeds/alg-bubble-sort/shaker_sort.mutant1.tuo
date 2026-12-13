@@ -1,0 +1,133 @@
+module app;
+
+/// Walks `xs[lo..=hi]` upward, swapping each adjacent pair whose left
+/// element is larger, so the largest element of the range ends at `hi`.
+/// Returns whether any pair was swapped.
+fn forward_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Bool {
+    var moved = false;
+    var j = lo;
+    while j < hi {
+        if xs[j] > xs[j + 1] {
+            let up = xs[j];
+            xs[j] = xs[j + 1];
+            xs[j + 1] = up;
+            moved = true;
+        }
+        j = j + 1;
+    }
+    moved
+}
+
+/// Walks `xs[lo..=hi]` downward, swapping each adjacent pair whose left
+/// element is larger, so the smallest element of the range ends at `lo`.
+/// Returns whether any pair was swapped.
+fn backward_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Bool {
+    var moved = false;
+    var j = hi;
+    while j > lo {
+        if xs[j] > xs[j - 1] {
+            let down = xs[j];
+            xs[j] = xs[j - 1];
+            xs[j - 1] = down;
+            moved = true;
+        }
+        j = j - 1;
+    }
+    moved
+}
+
+/// Sorts `xs` ascending with cocktail shaker sort: passes alternate
+/// direction, an upward pass parking the largest remaining element at `hi`
+/// and a downward pass parking the smallest at `lo`, and both bounds close
+/// in by one after their pass. It stops as soon as a pass swaps nothing.
+/// Time O(n^2), O(n) on sorted input; a small element at the far end (a
+/// "turtle") costs one round instead of n passes. Loop invariant: every
+/// slot below `lo` and above `hi` already holds its final value.
+fn shaker_sort(mut xs: Array[Int]) -> () {
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    while lo < hi {
+        if !forward_pass(xs, lo, hi) {
+            break;
+        }
+        hi = hi - 1;
+        if !backward_pass(xs, lo, hi) {
+            break;
+        }
+        lo = lo + 1;
+    }
+}
+
+spec shaker_sort {
+    when var xs: Array[Int] = [3, 0 - 1, 9, 4, 4, 0];
+    when shaker_sort(xs);
+    then xs[0] == 0 - 1;
+    then xs[1] == 0;
+    then xs[2] == 3;
+    then xs[3] == 4;
+    then xs[4] == 4;
+    then xs[5] == 9;
+    when var turtle: Array[Int] = [2, 3, 4, 5, 1];
+    when shaker_sort(turtle);
+    then turtle[0] == 1;
+    then turtle[1] == 2;
+    then turtle[4] == 5;
+    when var wide: Array[Int] = [50, 10, 40, 20, 30, 0, 60];
+    when shaker_sort(wide);
+    then std::collections::is_sorted(wide);
+    then wide[3] == 30;
+}
+
+spec "shaker_sort on boundary inputs" {
+    when var none: Array[Int] = [];
+    when shaker_sort(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Int] = [8];
+    when shaker_sort(one);
+    then one[0] == 8;
+    when var already: Array[Int] = [1, 1, 2, 3];
+    when shaker_sort(already);
+    then already[0] == 1;
+    then already[3] == 3;
+    when var backwards: Array[Int] = [6, 5, 4, 3, 2, 1];
+    when shaker_sort(backwards);
+    then backwards[0] == 1;
+    then backwards[2] == 3;
+    then backwards[5] == 6;
+}
+
+spec forward_pass {
+    when var xs: Array[Int] = [4, 1, 3, 2];
+    when let moved = forward_pass(xs, 0, 3);
+    then moved;
+    then xs[0] == 1;
+    then xs[1] == 3;
+    then xs[2] == 2;
+    then xs[3] == 4;
+    when var calm: Array[Int] = [1, 2, 3];
+    when let calm_moved = forward_pass(calm, 0, 2);
+    then calm_moved == false;
+}
+
+spec backward_pass {
+    when var xs: Array[Int] = [4, 1, 3, 2];
+    when let moved = backward_pass(xs, 0, 3);
+    then moved;
+    then xs[0] == 1;
+    then xs[1] == 4;
+    then xs[2] == 2;
+    then xs[3] == 3;
+    when var part: Array[Int] = [9, 3, 2, 1];
+    when let part_moved = backward_pass(part, 1, 3);
+    then part_moved;
+    then part[0] == 9;
+    then part[1] == 1;
+}
+
+/// Sorts a six-element sample and exits with 10 times its largest element
+/// plus its fourth, 9 * 10 + 4 = 94.
+fn main() -> Int {
+    var xs: Array[Int] = [3, 0 - 1, 9, 4, 4, 0];
+    shaker_sort(xs);
+    xs[5] * 10 + xs[3]
+}

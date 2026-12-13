@@ -1,0 +1,96 @@
+module app;
+
+/// Whether `a` sorts strictly before `b` byte by byte, a proper prefix
+/// sorting first: "ant" < "anthem" < "bee".
+fn word_before(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var i = 0;
+    while i < la && i < lb {
+        let ca = std::str::byte_at(a, i);
+        let cb = std::str::byte_at(b, i);
+        if ca != cb {
+            return ca < cb;
+        }
+        i = i + 1;
+    }
+    la < lb
+}
+
+/// Sorts `words` into byte order in place with gnome sort, the bubble sort
+/// that walks back: the gnome steps forward while its two neighbours are in
+/// order, and otherwise swaps them and steps back one place to re-check.
+/// Equal words are never swapped, so the sort is stable. Time O(n^2), O(n)
+/// on sorted input. Loop invariant: `words[0..pos]` is sorted.
+fn gnome_sort(mut words: Array[Str]) -> () {
+    let n = std::array::len(words);
+    var pos = 0;
+    while pos < n {
+        if pos == 0 || !word_before(words[pos], words[pos - 1]) {
+            pos = pos + 1;
+        } else {
+            let back = words[pos - 1];
+            words[pos - 1] = words[pos];
+            words[pos] = back;
+        }
+    }
+}
+
+spec gnome_sort {
+    when var fruit: Array[Str] = ["pear", "apple", "fig", "apple", "kiwi"];
+    when gnome_sort(fruit);
+    then fruit[0] == "apple";
+    then fruit[1] == "apple";
+    then fruit[2] == "fig";
+    then fruit[3] == "kiwi";
+    then fruit[4] == "pear";
+    when var stems: Array[Str] = ["anthem", "b", "ant", "", "an"];
+    when gnome_sort(stems);
+    then stems[0] == "";
+    then stems[1] == "an";
+    then stems[2] == "ant";
+    then stems[3] == "anthem";
+    then stems[4] == "b";
+}
+
+spec "gnome_sort on boundary inputs" {
+    when var none: Array[Str] = [];
+    when gnome_sort(none);
+    then std::array::len(none) == 0;
+    when var single: Array[Str] = ["solo"];
+    when gnome_sort(single);
+    then single[0] == "solo";
+    when var ordered: Array[Str] = ["a", "b", "c"];
+    when gnome_sort(ordered);
+    then ordered[0] == "a";
+    then ordered[2] == "c";
+    when var backwards: Array[Str] = ["d", "c", "b", "a"];
+    when gnome_sort(backwards);
+    then backwards[0] == "a";
+    then backwards[1] == "b";
+    then backwards[2] == "c";
+    then backwards[3] == "d";
+    when var cased: Array[Str] = ["b", "B", "a", "A"];
+    when gnome_sort(cased);
+    then cased[0] == "A";
+    then cased[1] == "B";
+    then cased[2] == "a";
+    then cased[3] == "b";
+}
+
+spec word_before {
+    then word_before("ant", "bee");
+    then word_before("ant", "anthem");
+    then word_before("anthem", "ant") == false;
+    then word_before("same", "same") == false;
+    then word_before("", "a");
+    then word_before("Z", "a");
+}
+
+/// Sorts five fruit names and exits with the first byte of the last one,
+/// `p` of "pear", 112.
+fn main() -> Int {
+    var fruit: Array[Str] = ["pear", "apple", "fig", "apple", "kiwi"];
+    gnome_sort(fruit);
+    std::str::byte_at(fruit[4], 0)
+}

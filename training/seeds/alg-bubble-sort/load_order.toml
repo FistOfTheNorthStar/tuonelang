@@ -1,0 +1,24 @@
+task = """
+A loading dock numbers parcels 0, 1, 2, ... as they arrive, and \
+`weights[p]` is parcel `p`'s weight. The truck must be loaded heaviest \
+first, and parcels of equal weight in arrival order. The dock lines the \
+parcels up in arrival order and walks the line again and again, letting \
+a parcel trade places with the one in front when it is heavier, until a \
+walk changes nothing. Write \
+`ahead_of(in weights: Array[Int], take a: Int, take b: Int) -> Bool` \
+(heavier, or equal and arrived earlier), \
+`load_order(in weights: Array[Int]) -> Array[Int]` (the parcel numbers \
+in loading order; no parcels gives an empty order) and \
+`loading_ok(in weights: Array[Int], in order: Array[Int]) -> Bool` \
+(every parcel exactly once, each `ahead_of` the next). `main` loads \
+weights [12, 30, 7, 30, 18] and exits with the first two parcel numbers \
+as a two-digit number, 13, or 0 if `loading_ok` fails."""
+notes = """
+The line holds parcel numbers, not weights, and every comparison looks \
+the weight up through it, as in `weights[line[spot]]`: an array indexed \
+by an element of another array. The function returns a fresh \
+`Array[Int]` and only reads `weights`, so the caller's data is never \
+reordered."""
+run_exit = 13
+tier = "executable"
+difficulty = 3

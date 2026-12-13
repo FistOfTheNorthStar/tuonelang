@@ -1,0 +1,16 @@
+task = """
+Show that bubble sort's swap count is the input's inversion count. Write \
+`inversion_count(in xs: Array[Int]) -> Int`, counting the pairs \
+`i < j` with `xs[i] > xs[j]` directly, and \
+`count_swaps(mut xs: Array[Int]) -> Int`, an early-exit bubble sort that \
+sorts ascending in place and returns how many adjacent swaps it made, \
+swapping only a strictly larger left element. Spec the swap count against \
+hand-counted inversions: [3, 1, 2] makes 2, [4, 1, 3, 2] makes 4, \
+[5, 4, 3, 2, 1] makes 10. Empty, single-element and sorted arrays make 0 \
+swaps."""
+notes = """
+`std::array::get` and `std::array::set` are the function forms of \
+`xs[i]` and `xs[i] = v`. Reading both neighbours into `let`s first means \
+the swap writes two known values back, with no temporary juggling."""
+tier = "executable"
+difficulty = 2

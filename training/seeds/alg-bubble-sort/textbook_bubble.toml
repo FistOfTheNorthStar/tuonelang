@@ -1,0 +1,16 @@
+task = """
+Implement the textbook bubble sort that has no early exit and count its \
+work. `textbook_bubble(mut xs: Array[Int]) -> Int` sorts `xs` ascending \
+in place with `n - 1` passes, pass `p` comparing the adjacent pairs below \
+`n - 1 - p`, and returns the number of comparisons it made. Also write \
+`pair_count(take n: Int) -> Int`, the known bound n(n - 1)/2 (0 for `n` \
+below 2), and spec the sort's count equal to it on sorted, reversed, \
+duplicate and random inputs. An empty array makes 0 comparisons."""
+notes = """
+A counter is an ordinary `var` returned as the function's value, while \
+the sorted array comes back through the `mut` parameter: one call yields \
+both an observable result and an observable effect. `let made = ...` in a \
+`when` step keeps the count, so later `then` lines can test the count and \
+the array separately."""
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,126 @@
+module app;
+
+const NIL: Int = 0 - 1;
+
+/// A singly linked list kept in an index arena: node `k` holds
+/// `values[k]`, its successor is node `next[k]` (`NIL` at the end), and
+/// the list starts at node `head` (`NIL` when empty).
+struct Chain {
+    values: Array[Int],
+    next: Array[Int],
+    head: Int,
+}
+
+/// A chain holding `xs` front to back. Each value is prepended in turn
+/// from the back of `xs`, so node `k` holds `xs[n - 1 - k]` and the links
+/// run from the highest slot down to slot 0.
+fn chain_from(in xs: Array[Int]) -> Chain {
+    var c = Chain { values: [], next: [], head: NIL };
+    var i = std::array::len(xs) - 1;
+    while i >= 0 {
+        std::array::push(c.values, xs[i]);
+        std::array::push(c.next, c.head);
+        c.head = std::array::len(c.values) - 1;
+        i = i - 1;
+    }
+    c
+}
+
+/// The value at position `k` of the chain, following links from the
+/// head, or `NIL` when the chain is shorter than `k + 1`.
+fn chain_at(in c: Chain, take k: Int) -> Int {
+    var at = c.head;
+    var steps = 0;
+    while at != NIL && steps < k {
+        at = c.next[at];
+        steps = steps + 1;
+    }
+    if at == NIL {
+        NIL
+    } else {
+        c.values[at]
+    }
+}
+
+/// Sorts the chain's values ascending in list order by bubble sort along
+/// the links: each pass follows `next` from the head and exchanges the
+/// values of neighbouring nodes that are out of order, leaving the links
+/// as they are. `stop` marks the first node of the settled tail, so each
+/// pass ends one node earlier, and a pass with no exchange ends the sort.
+/// Time O(n^2) link steps. Loop invariant: the nodes from `stop` to the
+/// end hold the largest values in final order.
+fn bubble_chain(mut c: Chain) -> () {
+    var stop = NIL;
+    var swapped = true;
+    while swapped {
+        swapped = false;
+        var at = c.head;
+        while at != NIL && c.next[at] != stop {
+            let after = c.next[at];
+            if c.values[at] > c.values[after] {
+                let moving = c.values[at];
+                c.values[at] = c.values[after];
+                c.values[after] = moving;
+                swapped = true;
+            }
+            at = after;
+        }
+        stop = at;
+    }
+}
+
+spec bubble_chain {
+    when var c = chain_from([7, 2, 9, 4, 4, 0]);
+    when bubble_chain(c);
+    then chain_at(c, 0) == 0;
+    then chain_at(c, 1) == 2;
+    then chain_at(c, 2) == 4;
+    then chain_at(c, 3) == 4;
+    then chain_at(c, 4) == 7;
+    then chain_at(c, 5) == 9;
+    then chain_at(c, 6) == NIL;
+    then c.head == 5;
+    then c.values[5] == 0;
+}
+
+spec "bubble_chain on boundary chains" {
+    when var empty = chain_from([]);
+    when bubble_chain(empty);
+    then empty.head == NIL;
+    then chain_at(empty, 0) == NIL;
+    when var one = chain_from([3]);
+    when bubble_chain(one);
+    then chain_at(one, 0) == 3;
+    when var ready = chain_from([1, 2, 3]);
+    when bubble_chain(ready);
+    then chain_at(ready, 0) == 1;
+    then chain_at(ready, 2) == 3;
+    when var back = chain_from([4, 3, 2, 1]);
+    when bubble_chain(back);
+    then chain_at(back, 0) == 1;
+    then chain_at(back, 1) == 2;
+    then chain_at(back, 2) == 3;
+    then chain_at(back, 3) == 4;
+    when var twins = chain_from([0 - 2, 5, 0 - 2]);
+    when bubble_chain(twins);
+    then chain_at(twins, 0) == 0 - 2;
+    then chain_at(twins, 1) == 0 - 2;
+    then chain_at(twins, 2) == 5;
+}
+
+spec chain_from {
+    when let c = chain_from([10, 20, 30]);
+    then c.head == 2;
+    then c.values[2] == 10;
+    then c.next[2] == 1;
+    then c.next[0] == NIL;
+    then std::array::len(c.values) == 3;
+}
+
+spec chain_at {
+    when let c = Chain { values: [5, 6, 7], next: [NIL, 0, 1], head: 2 };
+    then chain_at(c, 0) == 7;
+    then chain_at(c, 1) == 6;
+    then chain_at(c, 2) == 5;
+    then chain_at(c, 3) == NIL;
+}

@@ -1,0 +1,20 @@
+task = """
+Use a stable bubble sort to order records by a key field. Declare \
+`struct Task { priority: Int, id: Int }` and write \
+`sort_tasks(mut tasks: Array[Task]) -> ()`, which orders the tasks by \
+ascending `priority` with early exit, swapping only on a strictly larger \
+priority so equal priorities keep their input order. Also write \
+`id_digits(in tasks: Array[Task]) -> Int` (the single-digit ids front to \
+back as one decimal number, 0 for no tasks) and \
+`stable_order(in tasks: Array[Task]) -> Bool` (ordered by priority, ties \
+by increasing id), and spec stability with them. An empty list stays \
+empty. `main` exits with the sorted ids of five sample tasks, 52413, \
+modulo 256: 189."""
+notes = """
+A struct of `Int` fields is `Copy`, so `tasks[j] = tasks[j + 1]` copies \
+a whole record and `let later = tasks[j]` holds one for the swap. Specs \
+compare scalars only, so a whole order is folded into one `Int` by \
+`id_digits` and compared in a single `then`."""
+run_exit = 189
+tier = "executable"
+difficulty = 3

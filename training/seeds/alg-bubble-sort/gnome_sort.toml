@@ -1,0 +1,18 @@
+task = """
+Sort a list of words with gnome sort. \
+`word_before(in a: Str, in b: Str) -> Bool` is the byte-wise order, a \
+proper prefix coming first and uppercase ASCII before lowercase. \
+`gnome_sort(mut words: Array[Str]) -> ()` keeps one position: it steps \
+forward while the word there is not before its left neighbour, and \
+otherwise swaps the two and steps back. Equal words are never swapped. \
+An empty or one-word list is unchanged. `main` sorts \
+["pear", "apple", "fig", "apple", "kiwi"] and exits with the first byte \
+of the last word, 112."""
+notes = """
+`Str` has no ordering operators, only `==`, so the order is a function \
+over `std::str::byte_at`. `||` short-circuits: in \
+`pos == 0 || !word_before(words[pos], words[pos - 1])` the right side, \
+which would index -1, is never evaluated at position 0."""
+run_exit = 112
+tier = "executable"
+difficulty = 3

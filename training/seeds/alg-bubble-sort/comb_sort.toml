@@ -1,0 +1,16 @@
+task = """
+Implement comb sort on floating-point values. \
+`next_gap(take gap: Int) -> Int` shrinks a gap by the factor 1.3 in \
+integer arithmetic, `gap * 10 / 13`, never going below 1. \
+`comb_sort(mut xs: Array[Float]) -> ()` sorts ascending in place: the gap \
+starts at the array's length, shrinks before each pass, each pass \
+swaps the out-of-order elements `gap` apart, and the sort ends once the \
+gap is 1 and a pass swapped nothing. `ascending(in xs: Array[Float]) -> Bool` \
+checks the result. An empty or single-element array is left unchanged."""
+notes = """
+`Float` has no negative literal either: minus four is `0.0 - 4.0`, and \
+mixing `0 - 4` into a `Float` array is a type error, because `Int` and \
+`Float` never convert implicitly. `Float` elements compare with `<`, `>` \
+and `==` like `Int` ones, so the sort body is the same shape."""
+tier = "executable"
+difficulty = 3

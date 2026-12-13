@@ -1,0 +1,17 @@
+task = """
+Write a complete program around bubble sort with early exit. \
+`bubble_sort(mut xs: Array[Int]) -> ()` sorts the growable array into \
+ascending order in place: each pass swaps adjacent elements that are out \
+of order, a `swapped` flag ends the sort after a pass with no swap, and \
+the upper bound of the inner loop shrinks by one per pass. Exchange \
+elements with `swap_at(mut xs: Array[Int], take i: Int, take j: Int) -> ()`. \
+An empty or one-element array is left as it is. `main` sorts \
+[5, 1, 4, 2, 8] and exits with 10 times the first element plus the last, 18."""
+notes = """
+An array passed `mut` is borrowed exclusively for the call, so the sort \
+changes the caller's array and returns `()`; a spec observes the result by \
+binding the array with `when var` and reading its elements afterwards, \
+since `==` compares scalars, not whole arrays."""
+run_exit = 18
+tier = "executable"
+difficulty = 2

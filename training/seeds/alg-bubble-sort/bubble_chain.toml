@@ -1,0 +1,19 @@
+task = """
+Run bubble sort along a linked list stored in an index arena. Declare \
+`const NIL: Int = 0 - 1;` and `struct Chain { values: Array[Int], next: Array[Int], head: Int }`, \
+where node `k` holds `values[k]` and links to `next[k]`. Write \
+`chain_from(in xs: Array[Int]) -> Chain` (the list reads `xs` front to \
+back, built by prepending from the back of `xs`), \
+`chain_at(in c: Chain, take k: Int) -> Int` (the value `k` links from the \
+head, or `NIL` past the end) and `bubble_chain(mut c: Chain) -> ()`, \
+which sorts the values ascending in list order by exchanging the values \
+of neighbouring nodes, never relinking, with a settled-tail marker and \
+early exit. An empty chain has `head` = `NIL` and stays empty."""
+notes = """
+An arena replaces pointers with indices into parallel arrays, so a \
+linked list needs no `Box`, and a `mut Chain` lets the sort write \
+`c.values[at]` through the field path directly. A `const` may be an \
+operator expression like `0 - 1`, which is how a negative sentinel is \
+named."""
+tier = "executable"
+difficulty = 3

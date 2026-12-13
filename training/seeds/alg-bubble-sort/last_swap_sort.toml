@@ -1,0 +1,18 @@
+task = """
+Improve bubble sort by remembering where each pass made its last swap \
+and shrinking the next pass's bound to that position. Write \
+`last_swap_pass(mut xs: Array[Int], take bound: Int) -> Int`, one pass \
+over the pairs `(j, j + 1)` with `j + 1 <= bound` that returns the left \
+index of the last swapped pair (0 if none), and \
+`last_swap_sort(mut xs: Array[Int]) -> Int`, which sorts ascending in \
+place and returns how many comparisons it made: n - 1 on sorted input, 0 \
+for an empty or one-element array. The program's `main` sorts \
+[2, 1, 3, 4, 5, 6, 7, 8] and exits with the comparison count, 7."""
+notes = """
+The pass's result is the next bound, so the outer loop is a plain \
+`while bound > 0` reassigning `bound` from a call: tuonelang has no \
+`do`-`while`, and threading the state through a returned `Int` keeps the \
+loop condition at the top where the invariant is stated."""
+run_exit = 7
+tier = "executable"
+difficulty = 3
