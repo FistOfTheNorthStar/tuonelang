@@ -1,0 +1,126 @@
+module app;
+
+/// A product together with the number of scalar multiplications spent
+/// computing it; `mults` is -1 when the shapes were refused.
+struct Tally {
+    product: Array[Int],
+    mults: Int,
+}
+
+/// The schoolbook bound on scalar multiplications for an `n` x `m` by
+/// `m` x `p` product: `n * m * p`.
+fn bound(take n: Int, take m: Int, take p: Int) -> Int {
+    n * m * p
+}
+
+/// The row-major `n` x `p` product of `a` (`n` x `m`) and `b` (`m` x `p`),
+/// counting every scalar multiplication. A zero `a[i][k]` contributes
+/// nothing to row `i`, so its whole sweep over `b` is skipped and not
+/// counted. Refused shapes (a negative dimension or a length that does
+/// not match) give an empty product and `mults` -1. Time
+/// O(n * m * p), and `mults` never exceeds `bound(n, m, p)`. Loop
+/// invariant: `mults` equals `p` times the number of nonzero `a[i][k]`
+/// visited so far, and row `i` of `out` holds those terms' sums.
+fn counted_multiply(in a: Array[Int], in b: Array[Int], take n: Int, take m: Int, take p: Int) -> Tally {
+    if n < 0 || m < 0 || p < 0 || std::array::len(a) != n * m || std::array::len(b) != m * p {
+        return Tally { product: std::array::empty(), mults: 0 - 1 };
+    }
+    var out = std::array::filled(n * p, 0);
+    var mults = 0;
+    var i = 0;
+    while i < n {
+        var k = 0;
+        while k < m {
+            let x = a[i * m + k];
+            if x != 0 {
+                var j = 0;
+                while j < p {
+                    out[i * p + j] = out[i * p + j] + x * b[k * p + j];
+                    mults = mults + 1;
+                    j = j + 1;
+                }
+            }
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    Tally { product: out, mults }
+}
+
+/// How many entries of `xs` are zero.
+fn zeros(in xs: Array[Int]) -> Int {
+    var count = 0;
+    for x in xs {
+        if x == 0 {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+/// Whether two flat arrays agree in length and every cell.
+fn same(in x: Array[Int], in y: Array[Int]) -> Bool {
+    if std::array::len(x) != std::array::len(y) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(x) {
+        if x[i] != y[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec counted_multiply {
+    when let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when let b: Array[Int] = [7, 8, 9, 10, 11, 12];
+    when let t = counted_multiply(a, b, 2, 3, 2);
+    then same(t.product, [58, 64, 139, 154]);
+    then t.mults == 12;
+    then t.mults == bound(2, 3, 2);
+    when let u = counted_multiply(b, a, 3, 2, 3);
+    then same(u.product, [39, 54, 69, 49, 68, 87, 59, 82, 105]);
+    then u.mults == bound(3, 2, 3);
+    when let sparse: Array[Int] = [0, 2, 0, 4, 0, 0];
+    when let s = counted_multiply(sparse, b, 2, 3, 2);
+    then same(s.product, [18, 20, 28, 32]);
+    then s.mults == 2 * (6 - zeros(sparse));
+    then s.mults < bound(2, 3, 2);
+}
+
+spec "counted_multiply by the identity and on bad shapes" {
+    when let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when let left = counted_multiply([1, 0, 0, 1], a, 2, 2, 3);
+    then same(left.product, a);
+    then left.mults == 6;
+    when let right = counted_multiply(a, [1, 0, 0, 0, 1, 0, 0, 0, 1], 2, 3, 3);
+    then same(right.product, a);
+    then right.mults == bound(2, 3, 3);
+    when let bad = counted_multiply(a, a, 2, 3, 3);
+    then bad.mults == 0 - 1;
+    then std::array::len(bad.product) == 0;
+    then counted_multiply(a, a, 0 - 1, 0 - 6, 1).mults == 0 - 1;
+    when let none = counted_multiply([], [], 2, 0, 2);
+    then same(none.product, [0, 0, 0, 0]);
+    then none.mults == 0;
+}
+
+spec bound {
+    then bound(2, 3, 2) == 12;
+    then bound(4, 4, 4) == 64;
+    then bound(5, 0, 5) == 0;
+}
+
+spec zeros {
+    then zeros([0, 1, 0, 2]) == 2;
+    then zeros([]) == 0;
+    then zeros([3]) == 0;
+}
+
+spec same {
+    then same([4, 5], [4, 5]);
+    then !same([4, 5], [4]);
+    then !same([4, 5], [5, 4]);
+}

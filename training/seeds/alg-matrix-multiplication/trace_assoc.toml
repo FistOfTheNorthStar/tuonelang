@@ -1,0 +1,23 @@
+task = """
+Check two algebraic facts about the matrix product computed by the \
+O(n^3) triple loop: that it is associative, and that the trace of AB \
+equals the trace of BA. Use `struct M { h: Int, w: Int, e: Array[Int] }` \
+(row-major). Write `mul(in a: M, in b: M) -> Option[M]` (`None` when \
+`a.w != b.h`), `trace(in m: M) -> Option[Int]` (the diagonal sum, `None` \
+for a non-square matrix, 0 for 0 x 0), `same(in x: M, in y: M) -> Bool`, \
+`associates(in a: M, in b: M, in c: M) -> Bool`, true only when both \
+`(a b) c` and `a (b c)` exist and are equal, \
+`trace_of(in p: Option[M]) -> Int` (-1 when there is no product or it \
+is not square) and `product_is(in p: Option[M], in expected: M) -> Bool`. \
+`main` confirms associativity on a 2x3, a 3x2 and a 2x2 matrix and exits \
+with the trace of their product, 47."""
+notes = """
+Every intermediate product is an `Option[M]`, and a spec can only \
+compare scalars, so `associates` unwraps the products with nested \
+`match` arms, naming each payload with `Some { value: ab }` so the \
+inner arms do not shadow the outer ones. Binding every intermediate \
+first with `let` and matching it later fails instead: a local moved on \
+one arm and kept on the other is O0008, since there is no hidden drop."""
+run_exit = 47
+tier = "executable"
+difficulty = 3

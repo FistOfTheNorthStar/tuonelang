@@ -1,0 +1,155 @@
+module app;
+
+/// A `rows` x `cols` matrix of integers stored row-major in one flat
+/// array: the cell in row `r`, column `c` is `cells[r * cols + c]`.
+struct Matrix {
+    rows: Int,
+    cols: Int,
+    cells: Array[Int],
+}
+
+/// The cell of `m` in row `r`, column `c`.
+fn get(in m: Matrix, take r: Int, take c: Int) -> Int {
+    m.cells[r * m.cols + c]
+}
+
+/// Overwrites the cell of `m` in row `r`, column `c` with `value`.
+fn set(mut m: Matrix, take r: Int, take c: Int, take value: Int) -> () {
+    m.cells[r * m.cols + c] = value;
+}
+
+/// The product `a * b` by the schoolbook triple loop, or `None` when the
+/// shapes do not chain (`a.cols != b.rows`). An `a` of `n` x `m` and a `b`
+/// of `m` x `p` give an `n` x `p` result in O(n * m * p) time, O(n^3) for
+/// square matrices. Loop invariant: before cell (`r`, `c`) is written,
+/// every earlier cell in row-major order holds the dot product of its row
+/// of `a` and its column of `b`, and `sum` holds the first `k` terms of
+/// the current one.
+fn multiply(in a: Matrix, in b: Matrix) -> Option[Matrix] {
+    if a.cols != b.rows {
+        return None;
+    }
+    var out = Matrix { rows: a.rows, cols: b.cols, cells: std::array::filled(a.rows * b.cols, 0) };
+    var r = 0;
+    while r < a.rows {
+        var c = 0;
+        var sum = 0;
+        while c < b.cols {
+            var k = 0;
+            while k < a.cols {
+                sum = sum + get(a, r, k) * get(b, k, c);
+                k = k + 1;
+            }
+            set(out, r, c, sum);
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    Some { value: out }
+}
+
+/// The cell (`r`, `c`) of a product, or `fallback` when there is none.
+fn cell_or(in product: Option[Matrix], take r: Int, take c: Int, take fallback: Int) -> Int {
+    match product {
+        Some { value } => get(value, r, c),
+        None => fallback,
+    }
+}
+
+/// The number of rows of a product, or -1 when there is none.
+fn rows_of(in product: Option[Matrix]) -> Int {
+    match product {
+        Some { value } => value.rows,
+        None => 0 - 1,
+    }
+}
+
+/// The number of columns of a product, or -1 when there is none.
+fn cols_of(in product: Option[Matrix]) -> Int {
+    match product {
+        Some { value } => value.cols,
+        None => 0 - 1,
+    }
+}
+
+spec multiply {
+    when let a = Matrix { rows: 2, cols: 3, cells: [1, 2, 3, 4, 5, 6] };
+    when let b = Matrix { rows: 3, cols: 2, cells: [7, 8, 9, 10, 11, 12] };
+    when let ab = multiply(a, b);
+    then rows_of(ab) == 2;
+    then cols_of(ab) == 2;
+    then cell_or(ab, 0, 0, 0) == 58;
+    then cell_or(ab, 0, 1, 0) == 64;
+    then cell_or(ab, 1, 0, 0) == 139;
+    then cell_or(ab, 1, 1, 0) == 154;
+    when let ba = multiply(b, a);
+    then rows_of(ba) == 3;
+    then cols_of(ba) == 3;
+    then cell_or(ba, 0, 0, 0) == 39;
+    then cell_or(ba, 1, 2, 0) == 87;
+    then cell_or(ba, 2, 1, 0) == 82;
+    then cell_or(ba, 2, 2, 0) == 105;
+}
+
+spec "multiply by the identity and on bad shapes" {
+    when let a = Matrix { rows: 2, cols: 3, cells: [1, 2, 3, 4, 5, 6] };
+    when let left = multiply(Matrix { rows: 2, cols: 2, cells: [1, 0, 0, 1] }, a);
+    when let right = multiply(a, Matrix { rows: 3, cols: 3, cells: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
+    then rows_of(left) == 2;
+    then cols_of(left) == 3;
+    then cell_or(left, 0, 2, 0) == 3;
+    then cell_or(left, 1, 0, 0) == 4;
+    then cell_or(left, 1, 2, 0) == 6;
+    then rows_of(right) == 2;
+    then cols_of(right) == 3;
+    then cell_or(right, 0, 1, 0) == 2;
+    then cell_or(right, 1, 0, 0) == 4;
+    then cell_or(right, 1, 1, 0) == 5;
+    then rows_of(multiply(a, a)) == 0 - 1;
+    then cell_or(multiply(a, Matrix { rows: 2, cols: 2, cells: [1, 0, 0, 1] }), 0, 0, 0 - 7) == 0 - 7;
+    when let one = multiply(Matrix { rows: 1, cols: 1, cells: [6] }, Matrix { rows: 1, cols: 1, cells: [7] });
+    then cell_or(one, 0, 0, 0) == 42;
+    when let empty = multiply(Matrix { rows: 0, cols: 3, cells: [] }, Matrix { rows: 3, cols: 2, cells: [1, 2, 3, 4, 5, 6] });
+    then rows_of(empty) == 0;
+    then cols_of(empty) == 2;
+}
+
+spec get {
+    when let m = Matrix { rows: 2, cols: 3, cells: [1, 2, 3, 4, 5, 6] };
+    then get(m, 0, 0) == 1;
+    then get(m, 0, 2) == 3;
+    then get(m, 1, 0) == 4;
+    then get(m, 1, 2) == 6;
+}
+
+spec set {
+    when var m = Matrix { rows: 3, cols: 2, cells: [0, 0, 0, 0, 0, 0] };
+    when set(m, 1, 0, 9);
+    when set(m, 2, 1, 5);
+    then m.cells[2] == 9;
+    then m.cells[5] == 5;
+    then get(m, 1, 0) == 9;
+    then get(m, 0, 1) == 0;
+}
+
+spec cell_or {
+    then cell_or(Some { value: Matrix { rows: 1, cols: 2, cells: [3, 4] } }, 0, 1, 0) == 4;
+    then cell_or(None, 0, 0, 0 - 1) == 0 - 1;
+}
+
+spec rows_of {
+    then rows_of(None) == 0 - 1;
+    then rows_of(Some { value: Matrix { rows: 1, cols: 2, cells: [3, 4] } }) == 1;
+}
+
+spec cols_of {
+    then cols_of(None) == 0 - 1;
+    then cols_of(Some { value: Matrix { rows: 1, cols: 2, cells: [3, 4] } }) == 2;
+}
+
+/// Exits with the bottom-right cell of the 2x3 by 3x2 product, 154.
+fn main() -> Int {
+    let a = Matrix { rows: 2, cols: 3, cells: [1, 2, 3, 4, 5, 6] };
+    let b = Matrix { rows: 3, cols: 2, cells: [7, 8, 9, 10, 11, 12] };
+    cell_or(multiply(a, b), 1, 1, 0)
+}

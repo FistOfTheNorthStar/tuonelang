@@ -1,0 +1,26 @@
+task = """
+Write a hardened matrix multiplication that reports every bad input as \
+a `Result` error and never traps. A matrix is \
+`struct Table { rows: Int, cols: Int, cells: Array[Int] }`, row-major, \
+whose shape is not trusted. Write \
+`validate(in t: Table) -> Result[Int, Str]` (`Ok` with the cell count) \
+and `safe_multiply(in a: Table, in b: Table) -> Result[Table, Str]`, the \
+triple-loop product. The errors, checked in this order, are exactly \
+\"negative dimension\", \"cell count does not match shape\" (including a \
+`rows * cols` that overflows), \"inner dimensions differ\" when \
+`a.cols != b.rows`, and \"overflow\" when any term or running sum leaves \
+the `Int` range (use `std::int::checked_mul` and `checked_add`). For \
+the specs write `error_of(in r: Result[Table, Str]) -> Str` (\"\" for \
+`Ok`) and \
+`cell_of(in r: Result[Table, Str], take i: Int, take j: Int, take fallback: Int) -> Int`. \
+`main` makes sure a product that would overflow is refused, then exits \
+with cell (1, 1) of the 2x3 by 3x2 product of 1..6 and 7..12, 154."""
+notes = """
+`a * b` on `Int` traps on overflow, which kills the process; \
+`std::int::checked_mul` and `checked_add` return `None` at exactly the \
+point `*` and `+` would trap, so chaining them through `match` turns \
+the trap into an `Err` the caller can read. An early `return` inside a \
+`match` arm leaves the function, so the `Ok` arm can be empty, `{}`."""
+run_exit = 154
+tier = "executable"
+difficulty = 4

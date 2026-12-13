@@ -1,0 +1,21 @@
+task = """
+Instrument matrix multiplication to count its scalar multiplications \
+and check the count against the n * m * p bound of the triple loop. \
+Matrices are row-major `Array[Int]` with dimensions passed in, and the \
+result is `struct Tally { product: Array[Int], mults: Int }`. Write \
+`bound(take n: Int, take m: Int, take p: Int) -> Int` and \
+`counted_multiply(in a: Array[Int], in b: Array[Int], take n: Int, take m: Int, take p: Int) -> Tally`, \
+which uses the i-k-j order and skips (and does not count) the sweep for \
+any zero `a[i][k]`, so a dense input costs exactly the bound and a \
+sparse one less; a negative dimension or mismatched length gives an \
+empty product with `mults` = -1. Also write \
+`zeros(in xs: Array[Int]) -> Int` and \
+`same(in x: Array[Int], in y: Array[Int]) -> Bool` for the specs."""
+notes = """
+Returning the count beside the product in a small struct keeps \
+`counted_multiply` pure, which is what lets a spec read `t.mults` \
+directly; a global counter would be an effect, and specs are pure. \
+`Tally { product: out, mults }` mixes a named field with the shorthand \
+for a local of the same name."""
+tier = "executable"
+difficulty = 3

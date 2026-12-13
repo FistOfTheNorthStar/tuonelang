@@ -1,0 +1,22 @@
+task = """
+Implement matrix multiplication over floating-point numbers. The matrix \
+is `struct FMatrix { rows: Int, cols: Int, data: Array[Float] }`, \
+row-major. Write `fget(in m: FMatrix, take r: Int, take c: Int) -> Float` \
+and `fmultiply(in a: FMatrix, in b: FMatrix) -> Option[FMatrix]`, the \
+O(n^3) triple-loop product, which is `None` when `a.cols != b.rows`; an \
+inner dimension of 0 gives a zero matrix. Because floating-point sums \
+round, compare with \
+`close(take x: Float, take y: Float) -> Bool` (difference below 1e-9), \
+and check whole products with \
+`matches(in product: Option[FMatrix], take rows: Int, take cols: Int, in expected: Array[Float]) -> Bool` \
+and `refused(in product: Option[FMatrix]) -> Bool`. `main` multiplies \
+[[0.5, 1.5, -2], [1, 0.25, 4]] by [[2, 0], [-1, 4], [0.5, 0.5]] and \
+exits with four times the sum of the product's cells as an `Int`, 41."""
+notes = """
+`Float` arithmetic rounds (`0.1 + 0.2` is not `0.3`), so the specs never \
+test a computed `Float` with `==`; `close` compares through \
+`std::math::fabs` instead. A negative literal is written `0.0 - 2.0`, \
+and the final `as Int` cast truncates toward zero."""
+run_exit = 41
+tier = "executable"
+difficulty = 3

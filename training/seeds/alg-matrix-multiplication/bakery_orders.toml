@@ -1,0 +1,26 @@
+task = """
+A bakery takes the day's orders as a table of how many units of each \
+product every customer wants, and keeps a table of how much of each \
+ingredient one unit of each product uses. Work out how much of each \
+ingredient each customer's order uses (the product of the two tables as \
+matrices, by the usual triple loop), what each customer pays, and which \
+ingredient the day uses most. Tables are row-major `Array[Int]`. Write \
+`ingredients_needed(in orders: Array[Int], in recipes: Array[Int], take customers: Int, take products: Int, take ingredients: Int) -> Array[Int]` \
+(customers x ingredients; empty when a count is negative or a table has \
+the wrong size), \
+`bill(in needed: Array[Int], in prices: Array[Int], take customers: Int, take ingredients: Int) -> Array[Int]` \
+(one total per customer, empty when the sizes do not fit), \
+`busiest_ingredient(in needed: Array[Int], take customers: Int, take ingredients: Int) -> Int` \
+(lowest index on a tie, -1 with no ingredients) and \
+`same(in x: Array[Int], in y: Array[Int]) -> Bool`. `main` prices two \
+customers' orders of bread, buns and cakes in flour and sugar and exits \
+with the day's takings, 85."""
+notes = """
+The names say what the numbers mean, customers, products and \
+ingredients, rather than i, k and j, yet the shape is the same \
+row-major triple loop: index arithmetic like `c * products + k` reads \
+as \"customer c's order of product k\". `for b in bill(...)` walks a \
+freshly returned array, which the loop then owns."""
+run_exit = 85
+tier = "executable"
+difficulty = 3

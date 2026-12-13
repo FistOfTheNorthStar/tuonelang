@@ -1,0 +1,148 @@
+module app;
+
+/// How much of each ingredient each customer's order uses. `orders` is
+/// row-major `customers` x `products` (units of each product ordered) and
+/// `recipes` is row-major `products` x `ingredients` (amount of each
+/// ingredient per unit); the answer is row-major `customers` x
+/// `ingredients`. That is the matrix product of `orders` and `recipes`,
+/// O(customers * products * ingredients). Returns an empty array when a
+/// count is negative or a table has the wrong size. Loop invariant:
+/// `amount` is what the first `k` products of customer `c`'s order use of
+/// ingredient `g`.
+fn ingredients_needed(in orders: Array[Int], in recipes: Array[Int], take customers: Int, take products: Int, take ingredients: Int) -> Array[Int] {
+    if customers < 0 || products < 0 || ingredients < 0 {
+        return std::array::empty();
+    }
+    if std::array::len(orders) != customers * products || std::array::len(recipes) != products * ingredients {
+        return std::array::empty();
+    }
+    var needed = std::array::filled(customers * ingredients, 0);
+    var c = 0;
+    while c < customers {
+        var g = 0;
+        while g < ingredients {
+            var amount = 0;
+            var k = 0;
+            while k < products {
+                amount = amount + orders[c * products + k] * recipes[k * ingredients + g];
+                k = k + 1;
+            }
+            needed[c * ingredients + g] = amount;
+            g = g + 1;
+        }
+        c = c + 1;
+    }
+    needed
+}
+
+/// Each customer's bill: their row of `needed` (`customers` x
+/// `ingredients`) priced by `prices`, one price per ingredient. Empty
+/// when the sizes do not fit.
+fn bill(in needed: Array[Int], in prices: Array[Int], take customers: Int, take ingredients: Int) -> Array[Int] {
+    if customers < 0 || std::array::len(prices) != ingredients || std::array::len(needed) != customers * ingredients {
+        return std::array::empty();
+    }
+    var bills = std::array::filled(customers, 0);
+    var c = 0;
+    while c < customers {
+        var total = 0;
+        var g = 0;
+        while g < ingredients {
+            total = total + needed[c * ingredients + g] * prices[c];
+            g = g + 1;
+        }
+        bills[c] = total;
+        c = c + 1;
+    }
+    bills
+}
+
+/// The ingredient the whole day's orders use most of (the lowest index on
+/// a tie), or -1 when there are no ingredients.
+fn busiest_ingredient(in needed: Array[Int], take customers: Int, take ingredients: Int) -> Int {
+    var best = 0 - 1;
+    var best_total = 0;
+    var g = 0;
+    while g < ingredients {
+        var total = 0;
+        var c = 0;
+        while c < customers {
+            total = total + needed[c * ingredients + g];
+            c = c + 1;
+        }
+        if best < 0 || total > best_total {
+            best = g;
+            best_total = total;
+        }
+        g = g + 1;
+    }
+    best
+}
+
+/// Whether two flat arrays agree in length and every cell.
+fn same(in x: Array[Int], in y: Array[Int]) -> Bool {
+    if std::array::len(x) != std::array::len(y) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(x) {
+        if x[i] != y[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec ingredients_needed {
+    when let recipes: Array[Int] = [5, 0, 2, 1, 3, 4];
+    then same(ingredients_needed([1, 2, 0, 0, 1, 3], recipes, 2, 3, 2), [9, 2, 11, 13]);
+    then same(ingredients_needed([1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12], 2, 3, 2), [58, 64, 139, 154]);
+    then same(ingredients_needed([2, 0, 0], recipes, 1, 3, 2), [10, 0]);
+}
+
+spec "ingredients_needed for one of each product and on bad tables" {
+    when let recipes: Array[Int] = [5, 0, 2, 1, 3, 4];
+    when let orders: Array[Int] = [1, 2, 0, 0, 1, 3];
+    then same(ingredients_needed([1, 0, 0, 0, 1, 0, 0, 0, 1], recipes, 3, 3, 2), recipes);
+    then same(ingredients_needed(orders, [1, 0, 0, 0, 1, 0, 0, 0, 1], 2, 3, 3), orders);
+    then std::array::len(ingredients_needed(orders, recipes, 2, 2, 2)) == 0;
+    then std::array::len(ingredients_needed(orders, [5, 0, 2, 1], 2, 3, 2)) == 0;
+    then std::array::len(ingredients_needed(orders, recipes, 0 - 2, 0 - 3, 2)) == 0;
+    then std::array::len(ingredients_needed([], recipes, 0, 3, 2)) == 0;
+}
+
+spec bill {
+    then same(bill([9, 2, 11, 13], [2, 3], 2, 2), [24, 61]);
+    then same(bill([4, 1, 0], [10, 5, 1], 1, 3), [45]);
+    then std::array::len(bill([9, 2, 11, 13], [2], 2, 2)) == 0;
+    then std::array::len(bill([], [], 0, 0)) == 0;
+}
+
+spec busiest_ingredient {
+    then busiest_ingredient([9, 2, 11, 13], 2, 2) == 0;
+    then busiest_ingredient([1, 7, 1, 7], 2, 2) == 1;
+    then busiest_ingredient([3, 3], 1, 2) == 0;
+    then busiest_ingredient([], 2, 0) == 0 - 1;
+}
+
+spec same {
+    then same([3, 4], [3, 4]);
+    then !same([3, 4], [4, 3]);
+    then !same([], [0]);
+}
+
+/// Exits with the day's total takings: Anna orders 1 bread and 2 buns,
+/// Bo 1 bun and 3 cakes; bread takes 5 flour, a bun 2 flour and 1 sugar,
+/// a cake 3 flour and 4 sugar; flour costs 2 and sugar 3. Bills of 24 and
+/// 61 make 85.
+fn main() -> Int {
+    let orders: Array[Int] = [1, 2, 0, 0, 1, 3];
+    let recipes: Array[Int] = [5, 0, 2, 1, 3, 4];
+    let needed = ingredients_needed(orders, recipes, 2, 3, 2);
+    var takings = 0;
+    for b in bill(needed, [2, 3], 2, 2) {
+        takings = takings + b;
+    }
+    takings
+}

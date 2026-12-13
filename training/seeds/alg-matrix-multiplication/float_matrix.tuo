@@ -1,0 +1,135 @@
+module app;
+
+/// A `rows` x `cols` matrix of `Float`s, row-major in `data`.
+struct FMatrix {
+    rows: Int,
+    cols: Int,
+    data: Array[Float],
+}
+
+/// Whether `x` and `y` differ by less than one part in a billion of 1.
+fn close(take x: Float, take y: Float) -> Bool {
+    std::math::fabs(x - y) < 0.000000001
+}
+
+/// The entry of `m` in row `r`, column `c`.
+fn fget(in m: FMatrix, take r: Int, take c: Int) -> Float {
+    m.data[r * m.cols + c]
+}
+
+/// The product `a * b` of two `Float` matrices by the triple loop, or
+/// `None` when `a.cols != b.rows`. Time O(n * m * p) for an n x m by
+/// m x p product. Loop invariant: `dot` holds the sum of the first `k`
+/// products `a[r][k] * b[k][c]`, and every cell before (`r`, `c`) in
+/// row-major order is final.
+fn fmultiply(in a: FMatrix, in b: FMatrix) -> Option[FMatrix] {
+    if a.cols != b.rows {
+        return None;
+    }
+    var data = std::array::filled(a.rows * b.cols, 0.0);
+    var r = 0;
+    while r < a.rows {
+        var c = 0;
+        while c < b.cols {
+            var dot = 0.0;
+            var k = 0;
+            while k < a.cols {
+                dot = dot + fget(a, r, k) * fget(b, k, c);
+                k = k + 1;
+            }
+            data[r * b.cols + c] = dot;
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    Some { value: FMatrix { rows: a.rows, cols: b.cols, data } }
+}
+
+/// Whether `product` exists, has shape `rows` x `cols`, and holds
+/// `expected` (row-major) to within `close`.
+fn matches(in product: Option[FMatrix], take rows: Int, take cols: Int, in expected: Array[Float]) -> Bool {
+    match product {
+        Some { value } => {
+            if value.rows != rows || value.cols != cols || std::array::len(expected) != rows * cols {
+                return false;
+            }
+            var i = 0;
+            while i < rows * cols {
+                if !close(value.data[i], expected[i]) {
+                    return false;
+                }
+                i = i + 1;
+            }
+            true
+        },
+        None => false,
+    }
+}
+
+/// Whether there is no product.
+fn refused(in product: Option[FMatrix]) -> Bool {
+    match product {
+        Some { value } => false,
+        None => true,
+    }
+}
+
+spec fmultiply {
+    when let a = FMatrix { rows: 2, cols: 3, data: [0.5, 1.5, 0.0 - 2.0, 1.0, 0.25, 4.0] };
+    when let b = FMatrix { rows: 3, cols: 2, data: [2.0, 0.0, 0.0 - 1.0, 4.0, 0.5, 0.5] };
+    then matches(fmultiply(a, b), 2, 2, [0.0 - 1.5, 5.0, 3.75, 3.0]);
+    then matches(fmultiply(FMatrix { rows: 1, cols: 2, data: [0.1, 0.2] }, FMatrix { rows: 2, cols: 1, data: [10.0, 10.0] }), 1, 1, [3.0]);
+}
+
+spec "fmultiply by the identity and on bad shapes" {
+    when let a = FMatrix { rows: 2, cols: 3, data: [0.5, 1.5, 0.0 - 2.0, 1.0, 0.25, 4.0] };
+    when let i2 = FMatrix { rows: 2, cols: 2, data: [1.0, 0.0, 0.0, 1.0] };
+    when let i3 = FMatrix { rows: 3, cols: 3, data: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] };
+    then matches(fmultiply(i2, a), 2, 3, [0.5, 1.5, 0.0 - 2.0, 1.0, 0.25, 4.0]);
+    then matches(fmultiply(a, i3), 2, 3, [0.5, 1.5, 0.0 - 2.0, 1.0, 0.25, 4.0]);
+    then refused(fmultiply(a, a));
+    then refused(fmultiply(i3, i2));
+    then matches(fmultiply(FMatrix { rows: 2, cols: 0, data: [] }, FMatrix { rows: 0, cols: 2, data: [] }), 2, 2, [0.0, 0.0, 0.0, 0.0]);
+}
+
+spec fget {
+    when let m = FMatrix { rows: 2, cols: 3, data: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5] };
+    then close(fget(m, 0, 2), 2.5);
+    then close(fget(m, 1, 0), 3.5);
+    then close(fget(m, 1, 2), 5.5);
+}
+
+spec close {
+    then close(0.1 + 0.2, 0.3);
+    then !close(1.0, 1.001);
+    then close(0.0 - 2.0, 0.0 - 2.0);
+}
+
+spec matches {
+    then matches(Some { value: FMatrix { rows: 1, cols: 2, data: [1.0, 2.0] } }, 1, 2, [1.0, 2.0]);
+    then !matches(Some { value: FMatrix { rows: 1, cols: 2, data: [1.0, 2.0] } }, 2, 1, [1.0, 2.0]);
+    then !matches(Some { value: FMatrix { rows: 1, cols: 2, data: [1.0, 2.0] } }, 1, 2, [1.0, 2.5]);
+    then !matches(None, 0, 0, []);
+}
+
+spec refused {
+    then refused(None);
+    then !refused(Some { value: FMatrix { rows: 0, cols: 0, data: [] } });
+}
+
+/// Exits with four times the sum of the cells of the 2x2 product in the
+/// `fmultiply` spec, 4 * 10.25 = 41.
+fn main() -> Int {
+    let a = FMatrix { rows: 2, cols: 3, data: [0.5, 1.5, 0.0 - 2.0, 1.0, 0.25, 4.0] };
+    let b = FMatrix { rows: 3, cols: 2, data: [2.0, 0.0, 0.0 - 1.0, 4.0, 0.5, 0.5] };
+    match fmultiply(a, b) {
+        Some { value } => {
+            var total = 0.0;
+            for x in value.data {
+                total = total + x;
+            }
+            (total * 4.0) as Int
+        },
+        None => 0,
+    }
+}

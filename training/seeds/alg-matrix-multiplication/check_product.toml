@@ -1,0 +1,24 @@
+task = """
+Write a checker for the postcondition of matrix multiplication rather \
+than the multiplication itself: given row-major `a` (n x m), `b` \
+(m x p) and a claimed product `c` (n x p), all `Array[Int]`, decide \
+whether `c = a b` by recomputing each cell with the triple loop. Write \
+`dot(in a: Array[Int], in b: Array[Int], take m: Int, take p: Int, take i: Int, take j: Int) -> Int`, \
+`shaped(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int, take m: Int, take p: Int) -> Bool`, \
+`first_wrong_cell(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int, take m: Int, take p: Int) -> Int`, \
+returning -2 for shapes that do not fit, -1 when `c` is correct, \
+otherwise the row-major index of the first wrong cell, \
+`is_product(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int, take m: Int, take p: Int) -> Bool`, \
+and `row_sums_agree(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int, take m: Int, take p: Int) -> Bool`, \
+a cheap test that compares the row \
+sums of `c` against `a` times the row sums of `b` (false on bad shapes). \
+`main` shows a product with two cells swapped passing the cheap test \
+but failing the full one and exits with 121."""
+notes = """
+The checker returns an `Int` code instead of trapping or printing, so \
+one spec line can pin exactly which cell is wrong. `row_sums_agree` \
+reuses `k` across two loops after `var k = 0`; a `var` is reassigned \
+with plain `=`, there is no second declaration."""
+run_exit = 121
+tier = "executable"
+difficulty = 3

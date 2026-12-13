@@ -1,0 +1,30 @@
+task = """
+Implement matrix multiplication where the left factor is a singly \
+linked list of boxed rows, \
+`struct RowNode { cells: Array[Int], next: Option[Box[RowNode]] }`, and \
+the right factor a row-major `Array[Int]`; each row of the result is \
+one row of the left factor times the right matrix, so the triple loop \
+becomes a walk down the list. Return \
+`struct Product { fits: Bool, rows: Option[Box[RowNode]] }`. Write \
+`prepend(take rest: Option[Box[RowNode]], take cells: Array[Int]) -> Option[Box[RowNode]]`, \
+`from_flat(in flat: Array[Int], take cols: Int) -> Option[Box[RowNode]]` \
+(empty when `cols <= 0`), \
+`width_is(in list: Option[Box[RowNode]], take width: Int) -> Bool`, \
+`row_times(in row: Array[Int], in b: Array[Int], take bcols: Int) -> Array[Int]`, \
+`multiply_linked(in a: Option[Box[RowNode]], in b: Array[Int], take brows: Int, take bcols: Int) -> Product` \
+(`fits` false with no rows for a negative dimension, a `b` that is not \
+`brows * bcols`, or a row not `brows` wide), \
+`count_rows(in list: Option[Box[RowNode]]) -> Int` and \
+`entry(in list: Option[Box[RowNode]], take r: Int, take c: Int) -> Int` \
+(-1 when absent). \
+`main` multiplies [[2, 0, 1], [1, 3, 2]] by [[1, 2], [0, 1], [4, 0]] \
+and exits with the sum of the product's cells, 24."""
+notes = """
+A `Box` cannot be an array element, so the rows live in a linked list \
+instead of an array of rows. Each walk is a pair of functions: one \
+matches the `Option` and passes `std::boxed::get(value)` to an `in` \
+parameter, which lends the boxed node rather than copying it, and the \
+other reads the node's fields and recurses on `node.next`."""
+run_exit = 24
+tier = "executable"
+difficulty = 4

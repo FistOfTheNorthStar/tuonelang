@@ -1,0 +1,157 @@
+module app;
+
+/// A matrix whose shape is not trusted: `cells` should hold `rows * cols`
+/// entries in row-major order, but `validate` checks that it does.
+struct Table {
+    rows: Int,
+    cols: Int,
+    cells: Array[Int],
+}
+
+/// `Ok` with the cell count when `t` has non-negative dimensions and
+/// exactly `rows * cols` cells; otherwise an `Err` naming the problem.
+fn validate(in t: Table) -> Result[Int, Str] {
+    if t.rows < 0 || t.cols < 0 {
+        return Err { error: "negative dimension" };
+    }
+    match std::int::checked_mul(t.rows, t.cols) {
+        Some { value } => {
+            if value != std::array::len(t.cells) {
+                return Err { error: "cell count does not match shape" };
+            }
+            Ok { value }
+        },
+        None => Err { error: "cell count does not match shape" },
+    }
+}
+
+/// The product `a * b`, hardened so that no input can trap. The errors,
+/// checked in this order, are a bad shape in `a` or `b` (as `validate`
+/// names it), "inner dimensions differ" when `a.cols != b.rows`, and
+/// "overflow" when a product or sum leaves the `Int` range. Time
+/// O(n * m * p). Loop invariant: `acc` is the exact, overflow-free sum of
+/// the first `k` terms of cell (`i`, `j`).
+fn safe_multiply(in a: Table, in b: Table) -> Result[Table, Str] {
+    match validate(a) {
+        Ok { value } => {},
+        Err { error } => {
+            return Err { error };
+        },
+    }
+    match validate(b) {
+        Ok { value } => {},
+        Err { error } => {
+            return Err { error };
+        },
+    }
+    if a.rows != b.cols {
+        return Err { error: "inner dimensions differ" };
+    }
+    var cells = std::array::filled(a.rows * b.cols, 0);
+    var i = 0;
+    while i < a.rows {
+        var j = 0;
+        while j < b.cols {
+            var acc = 0;
+            var k = 0;
+            while k < a.cols {
+                let term = std::int::checked_mul(a.cells[i * a.cols + k], b.cells[k * b.cols + j]);
+                let sum = match term {
+                    Some { value } => std::int::checked_add(acc, value),
+                    None => None,
+                };
+                match sum {
+                    Some { value } => {
+                        acc = value;
+                    },
+                    None => {
+                        return Err { error: "overflow" };
+                    },
+                }
+                k = k + 1;
+            }
+            cells[i * b.cols + j] = acc;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    Ok { value: Table { rows: a.rows, cols: b.cols, cells } }
+}
+
+/// The error message of a product, or "" when it succeeded.
+fn error_of(in r: Result[Table, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Cell (`i`, `j`) of a successful product, or `fallback` for an error.
+fn cell_of(in r: Result[Table, Str], take i: Int, take j: Int, take fallback: Int) -> Int {
+    match r {
+        Ok { value } => value.cells[i * value.cols + j],
+        Err { error } => fallback,
+    }
+}
+
+spec safe_multiply {
+    when let a = Table { rows: 2, cols: 3, cells: [1, 2, 3, 4, 5, 6] };
+    when let b = Table { rows: 3, cols: 2, cells: [7, 8, 9, 10, 11, 12] };
+    when let ab = safe_multiply(a, b);
+    then error_of(ab) == "";
+    then cell_of(ab, 0, 0, 0) == 58;
+    then cell_of(ab, 0, 1, 0) == 64;
+    then cell_of(ab, 1, 0, 0) == 139;
+    then cell_of(ab, 1, 1, 0) == 154;
+    when let ba = safe_multiply(b, a);
+    then cell_of(ba, 0, 2, 0) == 69;
+    then cell_of(ba, 2, 0, 0) == 59;
+    then cell_of(safe_multiply(Table { rows: 1, cols: 2, cells: [0 - 3, 4] }, Table { rows: 2, cols: 1, cells: [5, 6] }), 0, 0, 0) == 9;
+}
+
+spec "safe_multiply with the identity and on every bad input" {
+    when let a = Table { rows: 2, cols: 3, cells: [1, 2, 3, 4, 5, 6] };
+    when let left = safe_multiply(Table { rows: 2, cols: 2, cells: [1, 0, 0, 1] }, a);
+    when let right = safe_multiply(a, Table { rows: 3, cols: 3, cells: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
+    then cell_of(left, 0, 2, 0) == 3 && cell_of(left, 1, 0, 0) == 4 && cell_of(left, 1, 1, 0) == 5;
+    then cell_of(right, 0, 1, 0) == 2 && cell_of(right, 1, 0, 0) == 4 && cell_of(right, 1, 2, 0) == 6;
+    then error_of(safe_multiply(a, a)) == "inner dimensions differ";
+    then error_of(safe_multiply(Table { rows: 0 - 1, cols: 3, cells: [] }, a)) == "negative dimension";
+    then error_of(safe_multiply(a, Table { rows: 3, cols: 2, cells: [1, 2, 3] })) == "cell count does not match shape";
+    then error_of(safe_multiply(a, Table { rows: 4611686018427387904, cols: 4, cells: [] })) == "cell count does not match shape";
+    then error_of(safe_multiply(Table { rows: 1, cols: 1, cells: [4611686018427387904] }, Table { rows: 1, cols: 1, cells: [2] })) == "overflow";
+    then error_of(safe_multiply(Table { rows: 1, cols: 2, cells: [4611686018427387904, 4611686018427387904] }, Table { rows: 2, cols: 1, cells: [1, 1] })) == "overflow";
+    then cell_of(safe_multiply(a, a), 0, 0, 0 - 9) == 0 - 9;
+    then error_of(safe_multiply(Table { rows: 0, cols: 0, cells: [] }, Table { rows: 0, cols: 5, cells: [] })) == "";
+}
+
+spec validate {
+    then std::core::ok_or(validate(Table { rows: 2, cols: 2, cells: [1, 2, 3, 4] }), 0 - 1) == 4;
+    then std::core::ok_or(validate(Table { rows: 0, cols: 7, cells: [] }), 0 - 1) == 0;
+    then std::core::is_err(validate(Table { rows: 2, cols: 0 - 2, cells: [] }));
+    then std::core::is_err(validate(Table { rows: 2, cols: 2, cells: [1] }));
+}
+
+spec error_of {
+    then error_of(Ok { value: Table { rows: 0, cols: 0, cells: [] } }) == "";
+    then error_of(Err { error: "boom" }) == "boom";
+}
+
+spec cell_of {
+    then cell_of(Err { error: "boom" }, 0, 0, 5) == 5;
+    then cell_of(Ok { value: Table { rows: 1, cols: 2, cells: [3, 4] } }, 0, 1, 0) == 4;
+    then cell_of(Ok { value: Table { rows: 2, cols: 1, cells: [3, 4] } }, 1, 0, 0) == 4;
+}
+
+/// Exits with cell (1, 1) of [[1, 2, 3], [4, 5, 6]] times
+/// [[7, 8], [9, 10], [11, 12]], 154, once a product that would overflow
+/// has come back as an error; with 0 if it did not.
+fn main() -> Int {
+    let huge = Table { rows: 1, cols: 1, cells: [4611686018427387904] };
+    if error_of(safe_multiply(huge, Table { rows: 1, cols: 1, cells: [4] })) != "overflow" {
+        return 0;
+    }
+    let a = Table { rows: 2, cols: 3, cells: [1, 2, 3, 4, 5, 6] };
+    let b = Table { rows: 3, cols: 2, cells: [7, 8, 9, 10, 11, 12] };
+    cell_of(safe_multiply(a, b), 1, 1, 0)
+}

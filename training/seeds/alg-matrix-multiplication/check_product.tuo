@@ -1,0 +1,157 @@
+module app;
+
+/// The dot product of row `i` of `a` (`m` columns) and column `j` of `b`
+/// (`m` x `p`).
+fn dot(in a: Array[Int], in b: Array[Int], take m: Int, take p: Int, take i: Int, take j: Int) -> Int {
+    var s = 0;
+    var k = 0;
+    while k < m {
+        s = s + a[i * m + k] * b[k * p + j];
+        k = k + 1;
+    }
+    s
+}
+
+/// Whether `a`, `b` and `c` hold `n * m`, `m * p` and `n * p` cells with
+/// no dimension negative.
+fn shaped(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int, take m: Int, take p: Int) -> Bool {
+    n >= 0 && m >= 0 && p >= 0 && std::array::len(a) == n * m && std::array::len(b) == m * p && std::array::len(c) == n * p
+}
+
+/// Checks the postcondition of matrix multiplication: that the row-major
+/// `c` is the product of `a` (`n` x `m`) and `b` (`m` x `p`). Returns -2
+/// when the shapes do not fit, -1 when every cell is right, and otherwise
+/// the row-major index of the first wrong cell. Recomputes each cell by
+/// the triple loop, so O(n * m * p). Loop invariant: every cell before
+/// (`i`, `j`) in row-major order equals its dot product.
+fn first_wrong_cell(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int, take m: Int, take p: Int) -> Int {
+    if !shaped(a, b, c, n, m, p) {
+        return 0 - 2;
+    }
+    var i = 0;
+    while i < n {
+        var j = 0;
+        while j < p {
+            if c[i * p + j] != dot(a, b, m, p, i, j) {
+                return i * p + j;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    0 - 1
+}
+
+/// Whether `c` is exactly the product of `a` and `b`.
+fn is_product(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int, take m: Int, take p: Int) -> Bool {
+    first_wrong_cell(a, b, c, n, m, p) == 0 - 1
+}
+
+/// A cheap necessary condition, O(n * m + m * p + n * p): multiplying
+/// both sides by the all-ones vector, each row sum of `c` must equal row
+/// `i` of `a` dotted with the row sums of `b`. A wrong `c` can pass it;
+/// a right one never fails it. False when the shapes do not fit.
+fn row_sums_agree(in a: Array[Int], in b: Array[Int], in c: Array[Int], take n: Int, take m: Int, take p: Int) -> Bool {
+    if !shaped(a, b, c, n, m, p) {
+        return false;
+    }
+    var bsum = std::array::filled(m, 0);
+    var k = 0;
+    while k < m {
+        var j = 0;
+        while j < p {
+            bsum[k] = bsum[k] + b[k * p + j];
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    var i = 0;
+    while i < n {
+        var want = 0;
+        k = 0;
+        while k < m {
+            want = want + a[i * m + k] * bsum[k];
+            k = k + 1;
+        }
+        var have = 0;
+        var j = 0;
+        while j < p {
+            have = have + c[i * p + j];
+            j = j + 1;
+        }
+        if have != want {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec first_wrong_cell {
+    when let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when let b: Array[Int] = [7, 8, 9, 10, 11, 12];
+    then first_wrong_cell(a, b, [58, 64, 139, 154], 2, 3, 2) == 0 - 1;
+    then first_wrong_cell(a, b, [58, 65, 139, 154], 2, 3, 2) == 1;
+    then first_wrong_cell(a, b, [58, 64, 139, 0], 2, 3, 2) == 3;
+    then first_wrong_cell(a, b, [0, 0, 0, 0], 2, 3, 2) == 0;
+    then first_wrong_cell(b, a, [39, 54, 69, 49, 68, 87, 59, 82, 105], 3, 2, 3) == 0 - 1;
+    then first_wrong_cell(b, a, [39, 54, 69, 49, 68, 87, 59, 82, 106], 3, 2, 3) == 8;
+}
+
+spec "first_wrong_cell with the identity and bad shapes" {
+    when let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    then is_product([1, 0, 0, 1], a, a, 2, 2, 3);
+    then is_product(a, [1, 0, 0, 0, 1, 0, 0, 0, 1], a, 2, 3, 3);
+    then !is_product(a, [1, 0, 0, 0, 1, 0, 0, 0, 1], [1, 2, 3, 4, 5, 7], 2, 3, 3);
+    then first_wrong_cell(a, a, [0, 0, 0, 0, 0, 0], 2, 3, 3) == 0 - 2;
+    then first_wrong_cell(a, [1, 2, 3], [0, 0, 0, 0], 2, 3, 1) == 0 - 2;
+    then first_wrong_cell(a, a, a, 0 - 2, 0 - 3, 0 - 1) == 0 - 2;
+    then first_wrong_cell([], [], [0, 0, 0, 0], 2, 0, 2) == 0 - 1;
+    then first_wrong_cell([], [], [0, 1, 0, 0], 2, 0, 2) == 1;
+}
+
+spec dot {
+    then dot([1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12], 3, 2, 1, 0) == 139;
+    then dot([1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12], 3, 2, 0, 1) == 64;
+    then dot([], [], 0, 2, 0, 1) == 0;
+}
+
+spec shaped {
+    then shaped([1, 2, 3, 4, 5, 6], [1, 2, 3], [1, 2], 2, 3, 1);
+    then !shaped([1, 2, 3, 4, 5, 6], [1, 2, 3], [1, 2, 3], 2, 3, 1);
+    then !shaped([], [], [], 0 - 1, 0, 0 - 1);
+}
+
+spec is_product {
+    then is_product([2], [3], [6], 1, 1, 1);
+    then !is_product([2], [3], [5], 1, 1, 1);
+    then !is_product([2], [3], [6, 0], 1, 1, 1);
+}
+
+spec row_sums_agree {
+    when let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when let b: Array[Int] = [7, 8, 9, 10, 11, 12];
+    then row_sums_agree(a, b, [58, 64, 139, 154], 2, 3, 2);
+    then !row_sums_agree(a, b, [58, 65, 139, 154], 2, 3, 2);
+    then row_sums_agree(a, b, [64, 58, 139, 154], 2, 3, 2);
+    then !is_product(a, b, [64, 58, 139, 154], 2, 3, 2);
+    then !row_sums_agree(a, b, [58, 64, 139], 2, 3, 2);
+}
+
+/// Exits with 100 when a product with two cells swapped slips past the
+/// row-sum test, plus 10 times the index of its first wrong cell (2),
+/// plus 1 when the true product passes the full check: 121.
+fn main() -> Int {
+    let a: Array[Int] = [1, 2, 3, 4, 5, 6];
+    let b: Array[Int] = [7, 8, 9, 10, 11, 12];
+    let good: Array[Int] = [58, 64, 139, 154];
+    let swapped: Array[Int] = [58, 64, 154, 139];
+    var code = 10 * first_wrong_cell(a, b, swapped, 2, 3, 2);
+    if row_sums_agree(a, b, swapped, 2, 3, 2) {
+        code = code + 100;
+    }
+    if is_product(a, b, good, 2, 3, 2) {
+        code = code + 1;
+    }
+    code
+}
