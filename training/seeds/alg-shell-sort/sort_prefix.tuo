@@ -1,0 +1,100 @@
+module app;
+
+/// The gap after `h` in Gonnet and Baeza-Yates' sequence: `(5h - 1) / 11`,
+/// or 1 once `h` is below 5 so the last pass is always a plain insertion
+/// sort.
+fn next_gap(take h: Int) -> Int {
+    if h < 5 {
+        return 1;
+    }
+    (5 * h - 1) / 11
+}
+
+/// Sorts the first `len` slots of the fixed buffer ascending in place and
+/// leaves the rest alone; a `len` outside 0..16 sorts nothing. Shell sort
+/// whose gaps shrink by a factor of about 2.2 from `len`. Time about
+/// O(n^(4/3)) in practice, O(n^2) worst case. Loop invariant: after the
+/// pass with gap `h`, `buf[i] <= buf[i + h]` for every `i + h < len`.
+fn sort_prefix(mut buf: [Int; 16], take len: Int) -> () {
+    if len < 0 || len > 16 {
+        return;
+    }
+    var h = len;
+    while h > 1 {
+        h = next_gap(h);
+        var i = h;
+        while i < len {
+            let v = buf[i];
+            var j = i;
+            while j >= h && buf[j - h] > v {
+                buf[j] = buf[j - h];
+                j = j - h;
+            }
+            buf[j] = v;
+            i = i + 1;
+        }
+    }
+}
+
+spec next_gap {
+    then next_gap(16) == 7;
+    then next_gap(7) == 3;
+    then next_gap(5) == 2;
+    then next_gap(4) == 1;
+    then next_gap(2) == 1;
+    then next_gap(100) == 45;
+}
+
+spec sort_prefix {
+    when var full: [Int; 16] = [5, 16, 1, 12, 9, 3, 14, 7, 11, 2, 15, 6, 10, 4, 13, 8];
+    when sort_prefix(full, 16);
+    then full[0] == 1;
+    then full[1] == 2;
+    then full[2] == 3;
+    then full[5] == 6;
+    then full[8] == 9;
+    then full[11] == 12;
+    then full[14] == 15;
+    then full[15] == 16;
+    when var part: [Int; 16] = [30, 10, 50, 20, 40, 0 - 1, 25, 0, 0, 0, 0, 0, 0, 0, 0, 99];
+    when sort_prefix(part, 7);
+    then part[0] == 0 - 1;
+    then part[1] == 10;
+    then part[2] == 20;
+    then part[3] == 25;
+    then part[4] == 30;
+    then part[5] == 40;
+    then part[6] == 50;
+    then part[7] == 0;
+    then part[15] == 99;
+}
+
+spec "sort_prefix on boundary lengths" {
+    when var buf: [Int; 16] = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0];
+    when sort_prefix(buf, 0);
+    then buf[0] == 9;
+    when sort_prefix(buf, 1);
+    then buf[0] == 9;
+    then buf[1] == 8;
+    when sort_prefix(buf, 2);
+    then buf[0] == 8;
+    then buf[1] == 9;
+    then buf[2] == 7;
+    when sort_prefix(buf, 17);
+    then buf[0] == 8;
+    when sort_prefix(buf, 0 - 1);
+    then buf[0] == 8;
+    when sort_prefix(buf, 8);
+    then buf[0] == 2;
+    then buf[3] == 5;
+    then buf[7] == 9;
+    then buf[8] == 1;
+}
+
+/// Sorts twelve of sixteen slots and exits with the twelfth smallest
+/// value, 88; the four unsorted slots keep their zeros.
+fn main() -> Int {
+    var buf: [Int; 16] = [61, 7, 88, 23, 45, 12, 70, 3, 52, 34, 19, 80, 0, 0, 0, 0];
+    sort_prefix(buf, 12);
+    buf[11] + buf[12]
+}

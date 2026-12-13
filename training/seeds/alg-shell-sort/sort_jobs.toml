@@ -1,0 +1,18 @@
+task = """
+A scheduler keeps `struct Job { id: Int, priority: Int }` records and \
+must order them with Shell sort over Pratt's gap sequence. Write \
+`is_three_smooth(take m: Int) -> Bool` (true for 2^p * 3^q, false for \
+anything below 1), `pratt_gaps(take n: Int) -> Array[Int]` (every \
+3-smooth number below `n`, ascending, empty when `n` is 0 or 1) and \
+`sort_jobs(mut jobs: Array[Job]) -> ()`, which rearranges the jobs in \
+place so priorities never increase, using the gaps from largest to 1. An \
+empty or one-job queue is left alone. `main` sorts six jobs and exits \
+with the id of the highest-priority one, 42."""
+notes = """
+A `Job` holds only `Int` fields, so it is copied like a scalar: \
+`let moving = jobs[i]` takes a copy and `jobs[j] = jobs[j - gap]` writes \
+one, with no `std::array::get` or `set`. The specs compare `five[0].id`, \
+a scalar field, because `==` does not compare structs."""
+run_exit = 42
+tier = "executable"
+difficulty = 3

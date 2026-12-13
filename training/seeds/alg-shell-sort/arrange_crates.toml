@@ -1,0 +1,22 @@
+task = """
+A warehouse robot lines crates up along an aisle by weight, lightest \
+first, the way Shell sort does: it compares each crate with the crate one \
+hop behind and carries it back while that one is heavier, first with \
+long hops and then shorter ones, finishing with a round of hops of 1. \
+The hops follow `next_hop(take h: Int) -> Int`, which is `h / 3 + 1`, \
+starting from `next_hop(n)` for `n` crates. Write `next_hop`, \
+`arrange_crates(mut weights: Array[Int]) -> ()` (an aisle of fewer than \
+two crates is left alone) and \
+`lightest_load(mut weights: Array[Int], take k: Int) -> Int`, which \
+arranges the aisle and returns the total weight of the `k` lightest \
+crates, or -1 for a `k` below 0 or above the crate count. `main` exits \
+with the load of the four lightest of ten crates, 44."""
+notes = """
+The rule `h / 3 + 1` reaches 1 from any start but then stays at 1, so \
+the rounds run in a `loop` that breaks right after the round with hop 1, \
+not a `while` on the hop. `lightest_load` takes the aisle `mut` because \
+it arranges it in place: the caller's array is sorted afterwards, which \
+the spec reads back."""
+run_exit = 44
+tier = "executable"
+difficulty = 2

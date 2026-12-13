@@ -1,0 +1,123 @@
+module app;
+
+/// The hop length the robot uses after hops of `h`: `h / 3 + 1`, which
+/// always shrinks toward 1 and is 1 for `h` of 1 or 2.
+fn next_hop(take h: Int) -> Int {
+    h / 3 + 1
+}
+
+/// Lines the crates up lightest first, in place. The robot first carries
+/// crates in long hops, comparing each crate with the one a hop behind
+/// and moving it back while that one is heavier, then repeats with
+/// shorter hops until a round with hops of 1 is done: Shell sort with gaps
+/// h -> h / 3 + 1 from a first hop of `n / 3 + 1`. Time O(n^2) worst
+/// case. Loop invariant: after a round with hop `hop`, every crate weighs
+/// no more than the crate `hop` places further along.
+fn arrange_crates(mut weights: Array[Int]) -> () {
+    let n = std::array::len(weights);
+    if n < 2 {
+        return;
+    }
+    var hop = next_hop(n);
+    loop {
+        var i = hop;
+        while i < n {
+            let crate_weight = weights[i];
+            var j = i;
+            while j >= hop && weights[j - hop] > crate_weight {
+                weights[j] = weights[j - hop];
+                j = j - hop;
+            }
+            weights[j] = crate_weight;
+            i = i + 1;
+        }
+        if hop == 1 {
+            break;
+        }
+        hop = next_hop(hop);
+    }
+}
+
+/// The combined weight of the `k` lightest crates; -1 when `k` is
+/// negative or more than the number of crates. Arranges `weights` first.
+fn lightest_load(mut weights: Array[Int], take k: Int) -> Int {
+    if k < 0 || k > std::array::len(weights) {
+        return 0 - 1;
+    }
+    arrange_crates(weights);
+    var total = 0;
+    var i = 0;
+    while i < k {
+        total = total + weights[i];
+        i = i + 1;
+    }
+    total
+}
+
+spec next_hop {
+    then next_hop(1) == 1;
+    then next_hop(2) == 1;
+    then next_hop(3) == 2;
+    then next_hop(13) == 5;
+    then next_hop(5) == 2;
+}
+
+spec arrange_crates {
+    when var aisle: Array[Int] = [40, 12, 75, 33, 12, 58, 21, 90, 5, 64, 47, 28, 81];
+    when arrange_crates(aisle);
+    then aisle[0] == 5;
+    then aisle[1] == 12;
+    then aisle[2] == 12;
+    then aisle[3] == 21;
+    then aisle[4] == 28;
+    then aisle[5] == 33;
+    then aisle[6] == 40;
+    then aisle[7] == 47;
+    then aisle[8] == 58;
+    then aisle[9] == 64;
+    then aisle[10] == 75;
+    then aisle[11] == 81;
+    then aisle[12] == 90;
+    when var four: Array[Int] = [9, 7, 5, 3];
+    when arrange_crates(four);
+    then four[0] == 3;
+    then four[1] == 5;
+    then four[2] == 7;
+    then four[3] == 9;
+}
+
+spec "arrange_crates on boundary aisles" {
+    when var empty: Array[Int] = [];
+    when arrange_crates(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [30];
+    when arrange_crates(one);
+    then one[0] == 30;
+    when var two: Array[Int] = [30, 20];
+    when arrange_crates(two);
+    then two[0] == 20;
+    then two[1] == 30;
+}
+
+spec lightest_load {
+    when var aisle: Array[Int] = [40, 12, 75, 33, 12, 58, 21, 90];
+    when let three = lightest_load(aisle, 3);
+    then three == 45;
+    then aisle[7] == 90;
+    when var again: Array[Int] = [40, 12, 75, 33];
+    when let all = lightest_load(again, 4);
+    then all == 160;
+    when let none = lightest_load(again, 0);
+    then none == 0;
+    when let too_many = lightest_load(again, 5);
+    then too_many == 0 - 1;
+    when let negative = lightest_load(again, 0 - 1);
+    then negative == 0 - 1;
+}
+
+/// Exits with the combined weight of the four lightest of ten crates:
+/// 3 + 8 + 14 + 19 = 44.
+fn main() -> Int {
+    var aisle: Array[Int] = [52, 19, 87, 3, 66, 41, 14, 95, 8, 30];
+    lightest_load(aisle, 4)
+}

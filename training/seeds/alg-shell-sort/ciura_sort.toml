@@ -1,0 +1,18 @@
+task = """
+Implement Shell sort over Ciura's gap sequence 1, 4, 10, 23, 57, 132, 301, \
+701, written as a fixed `[Int; 8]` array literal returned by \
+`ciura_gaps() -> [Int; 8]`. `first_ciura_index(take n: Int) -> Int` gives \
+the index of the largest of those gaps that is smaller than `n`, or -1 for \
+`n` of 0 or 1. `ciura_sort(mut xs: Array[Int]) -> ()` sorts ascending in \
+place, running one gapped insertion pass per gap from that index down to \
+gap 1; an empty or single-element array is unchanged. `main` sorts the \
+readings 91, 12, 58, 77, 3, 64, 40, 58, 25, 99, 70 and exits with the \
+median, 58."""
+notes = """
+A `const` holds only a scalar or `Str` in v0, so a fixed table of gaps \
+cannot be a `const` (T0028). It is a nullary function returning a \
+`[Int; 8]` literal instead, bound once with `let` before the loops and \
+indexed with an `Int` cursor."""
+run_exit = 58
+tier = "executable"
+difficulty = 3

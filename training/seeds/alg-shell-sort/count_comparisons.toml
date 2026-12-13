@@ -1,0 +1,18 @@
+task = """
+Instrument Shell sort (gaps n/2, n/4, ..., 1) to count key comparisons \
+and check the count against its bounds. \
+`count_comparisons(mut xs: Array[Int]) -> Int` sorts ascending in place \
+and returns the number of comparisons; it is 0 for an empty or \
+one-element array. `sorted_case(take n: Int) -> Int` is the count for an \
+already sorted array, the sum of `n - gap` over the gaps, and \
+`comparison_bound(take n: Int) -> Int` is `sorted_case(n) + n * (n - 1) / 2`, \
+which no input of length `n` exceeds. `main` counts the comparisons for \
+10, 9, ..., 1 and exits with 27."""
+notes = """
+The inner loop's `&&` condition is split: `while j >= gap` guards, and the \
+key test moves inside as an `if` with `break`, so the counter goes up \
+exactly once per comparison actually made. The specs bind each count with \
+`when let` before reading the array, because the sort mutates it."""
+run_exit = 27
+tier = "executable"
+difficulty = 3

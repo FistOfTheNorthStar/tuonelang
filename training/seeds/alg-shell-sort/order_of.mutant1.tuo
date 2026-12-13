@@ -1,0 +1,112 @@
+module app;
+
+/// The gap after `g`: half of it, bumped to the next odd number when the
+/// half is even and positive, so the gaps stay odd and end 1, then 0.
+fn next_odd_gap(take g: Int) -> Int {
+    let half = g / 2;
+    if half > 0 && half % 2 == 0 {
+        return half + 1;
+    }
+    half
+}
+
+/// The permutation that sorts `keys`: positions into `keys` listed so the
+/// keys they name are ascending. `keys` itself is only read. Shell sort
+/// over odd halving gaps applied to the positions, comparing the keys
+/// they point at. Time O(n^(3/2)) worst case for odd halving gaps. Loop
+/// invariant: after the pass with gap `gap`, `keys[order[i]]` is at most
+/// `keys[order[i + gap]]` for every valid `i`.
+fn order_of(in keys: Array[Int]) -> Array[Int] {
+    let n = std::array::len(keys);
+    var order = std::array::filled(n, 0);
+    var p = 0;
+    while p < n {
+        order[p] = p;
+        p = p + 1;
+    }
+    var gap = next_odd_gap(n);
+    while gap > 0 {
+        var i = gap;
+        while i < n {
+            let pos = order[i];
+            var j = i;
+            while j >= gap && order[j - gap] > pos {
+                order[j] = order[j - gap];
+                j = j - gap;
+            }
+            order[j] = pos;
+            i = i + 1;
+        }
+        gap = next_odd_gap(gap);
+    }
+    order
+}
+
+/// The `k`-th smallest key (0-based) found through `order_of`, or
+/// `fallback` when `k` is not a position of `keys`.
+fn nth_smallest(in keys: Array[Int], take k: Int, take fallback: Int) -> Int {
+    if k < 0 || k >= std::array::len(keys) {
+        return fallback;
+    }
+    let order = order_of(keys);
+    keys[order[k]]
+}
+
+spec next_odd_gap {
+    then next_odd_gap(16) == 9;
+    then next_odd_gap(9) == 5;
+    then next_odd_gap(5) == 3;
+    then next_odd_gap(3) == 1;
+    then next_odd_gap(1) == 0;
+    then next_odd_gap(2) == 1;
+}
+
+spec order_of {
+    when let keys: Array[Int] = [50, 20, 40, 10, 30];
+    when let order = order_of(keys);
+    then order[0] == 3;
+    then order[1] == 1;
+    then order[2] == 4;
+    then order[3] == 2;
+    then order[4] == 0;
+    then keys[0] == 50;
+    when let eight: Array[Int] = [7, 0 - 1, 15, 3, 11, 0, 9, 4];
+    when let by_key = order_of(eight);
+    then by_key[0] == 1;
+    then by_key[1] == 5;
+    then by_key[2] == 3;
+    then by_key[3] == 7;
+    then by_key[4] == 0;
+    then by_key[5] == 6;
+    then by_key[6] == 4;
+    then by_key[7] == 2;
+    then std::collections::sum(by_key) == 28;
+}
+
+spec "order_of on boundary arrays" {
+    when let none: Array[Int] = [];
+    then std::array::len(order_of(none)) == 0;
+    when let one: Array[Int] = [8];
+    then order_of(one)[0] == 0;
+    when let two: Array[Int] = [8, 2];
+    when let swapped = order_of(two);
+    then swapped[0] == 1;
+    then swapped[1] == 0;
+}
+
+spec nth_smallest {
+    when let keys: Array[Int] = [50, 20, 40, 10, 30];
+    then nth_smallest(keys, 0, 0 - 1) == 10;
+    then nth_smallest(keys, 2, 0 - 1) == 30;
+    then nth_smallest(keys, 4, 0 - 1) == 50;
+    then nth_smallest(keys, 5, 0 - 1) == 0 - 1;
+    then nth_smallest(keys, 0 - 1, 0 - 1) == 0 - 1;
+}
+
+/// Ranks six lap times and exits with the position of the fastest lap,
+/// lap index 4.
+fn main() -> Int {
+    let laps: Array[Int] = [92, 88, 95, 90, 85, 89];
+    let order = order_of(laps);
+    order[0]
+}

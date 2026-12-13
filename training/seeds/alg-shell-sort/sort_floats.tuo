@@ -1,0 +1,94 @@
+module app;
+
+/// The `k`-th gap of Sedgewick's 1982 sequence, 4^k + 3 * 2^(k-1) + 1
+/// for `k >= 1` and 1 for `k = 0`: 1, 8, 23, 77, 281, ...
+fn sedgewick_gap(take k: Int) -> Int {
+    if k <= 0 {
+        return 1;
+    }
+    std::math::pow(4, k) + 3 * std::math::pow(2, k - 1) + 1
+}
+
+/// Sorts the readings ascending in place with Shell sort over
+/// Sedgewick's gaps, from the largest below the length down to 1. Time
+/// O(n^(4/3)) worst case. Loop invariant: after the pass for
+/// `sedgewick_gap(k)`, every reading is at most the one that gap later,
+/// and the passes for smaller `k` keep each larger gap sorted.
+fn sort_floats(mut xs: Array[Float]) -> () {
+    let n = std::array::len(xs);
+    var k = 0;
+    while sedgewick_gap(k + 1) < n {
+        k = k + 1;
+    }
+    while k >= 0 {
+        let gap = sedgewick_gap(k);
+        var i = gap;
+        while i < n {
+            let reading = xs[i];
+            var j = i;
+            while j >= gap && xs[j - gap] > reading {
+                xs[j] = xs[j - gap];
+                j = j - gap;
+            }
+            xs[j] = reading;
+            i = i + 1;
+        }
+        k = k - 1;
+    }
+}
+
+spec sedgewick_gap {
+    then sedgewick_gap(0) == 1;
+    then sedgewick_gap(1) == 8;
+    then sedgewick_gap(2) == 23;
+    then sedgewick_gap(3) == 77;
+    then sedgewick_gap(4) == 281;
+}
+
+spec sort_floats {
+    when var temps: Array[Float] = [21.5, -3.25, 18.0, 30.75, 18.0, 12.5, -0.5, 25.0, 9.0, 14.25, 27.5];
+    when sort_floats(temps);
+    then temps[0] == -3.25;
+    then temps[1] == -0.5;
+    then temps[2] == 9.0;
+    then temps[3] == 12.5;
+    then temps[4] == 14.25;
+    then temps[5] == 18.0;
+    then temps[6] == 18.0;
+    then temps[7] == 21.5;
+    then temps[8] == 25.0;
+    then temps[9] == 27.5;
+    then temps[10] == 30.75;
+    when var sixteen: Array[Float] = [1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1];
+    when sort_floats(sixteen);
+    then sixteen[0] == 0.1;
+    then sixteen[1] == 0.2;
+    then sixteen[7] == 0.8;
+    then sixteen[8] == 0.9;
+    then sixteen[14] == 1.5;
+    then sixteen[15] == 1.6;
+}
+
+spec "sort_floats on boundary arrays" {
+    when var none: Array[Float] = [];
+    when sort_floats(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Float] = [2.5];
+    when sort_floats(one);
+    then one[0] == 2.5;
+    when var two: Array[Float] = [2.5, -2.5];
+    when sort_floats(two);
+    then two[0] == -2.5;
+    then two[1] == 2.5;
+    when var close: Array[Float] = [0.30000000000000004, 0.3];
+    when sort_floats(close);
+    then close[0] == 0.3;
+}
+
+/// Sorts a day of nine temperature readings and exits with the warmest,
+/// 31.5, truncated to 31.
+fn main() -> Int {
+    var day: Array[Float] = [12.0, 14.5, 19.25, 24.0, 31.5, 29.75, 22.0, 17.5, 13.25];
+    sort_floats(day);
+    day[8] as Int
+}

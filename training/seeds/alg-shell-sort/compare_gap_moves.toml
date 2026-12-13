@@ -1,0 +1,20 @@
+task = """
+Measure how much the gap sequence matters to Shell sort by counting moves \
+on one input under two sequences. Write \
+`halving_gaps(take n: Int) -> Array[Int]` (n/2, n/4, ..., 1) and \
+`knuth_gaps(take n: Int) -> Array[Int]` (the terms of 1, 4, 13, 40, ... \
+below `n`), both largest first and both empty when `n` is under 2. \
+`count_moves(in xs: Array[Int], in gaps: Array[Int]) -> Int` Shell-sorts a \
+private copy with those gaps and returns how many times an element was \
+shifted (0 for an empty or sorted array), leaving `xs` as it was. \
+`moves_saved(in xs: Array[Int]) -> Int` is the halving count minus the \
+Knuth count. `main` interleaves 1..16 with 17..32 and exits with the \
+saving, 66."""
+notes = """
+`count_moves` takes `xs` as `in`, a read-only borrow, so it cannot sort \
+the caller's array; it copies the elements into a buffer from \
+`std::array::filled` and sorts that. Both gap lists are temporaries passed \
+straight into an `in` parameter."""
+run_exit = 66
+tier = "executable"
+difficulty = 4

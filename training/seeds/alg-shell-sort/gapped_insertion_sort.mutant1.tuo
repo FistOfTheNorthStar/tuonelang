@@ -1,0 +1,104 @@
+module app;
+
+/// One Shell sort pass: an insertion sort of each chain of elements `gap`
+/// apart, after which `xs[i] <= xs[i + gap]` for every valid `i`. A gap
+/// below 1 leaves the array untouched.
+fn gapped_insertion_sort(mut xs: Array[Int], take gap: Int) -> () {
+    if gap < 1 {
+        return;
+    }
+    var next = gap;
+    while next < std::array::len(xs) {
+        let carried = xs[next];
+        var pos = next;
+        while pos > gap && xs[pos - gap] > carried {
+            xs[pos] = xs[pos - gap];
+            pos = pos - gap;
+        }
+        xs[pos] = carried;
+        next = next + 1;
+    }
+}
+
+/// Shell sort as a sequence of `gapped_insertion_sort` passes, one per
+/// entry of `gaps` in order; the result is sorted ascending whenever the
+/// last gap is 1. Time O(n^2) worst case, depending on the gaps. Loop
+/// invariant: after the pass for `gaps[p]` the array is `gaps[p]`-sorted,
+/// and it stays sorted at every earlier gap through the later passes.
+fn sort_with_gaps(mut xs: Array[Int], in gaps: Array[Int]) -> () {
+    for gap in gaps {
+        gapped_insertion_sort(xs, gap);
+    }
+}
+
+spec gapped_insertion_sort {
+    when var xs: Array[Int] = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+    when gapped_insertion_sort(xs, 3);
+    then xs[0] == 0;
+    then xs[1] == 2;
+    then xs[2] == 1;
+    then xs[3] == 3;
+    then xs[4] == 5;
+    then xs[5] == 4;
+    then xs[6] == 6;
+    then xs[7] == 8;
+    then xs[8] == 7;
+    then xs[9] == 9;
+    when var ys: Array[Int] = [15, 3, 11, 7, 1, 13, 5, 9];
+    when gapped_insertion_sort(ys, 4);
+    then ys[0] == 1;
+    then ys[1] == 3;
+    then ys[2] == 5;
+    then ys[3] == 7;
+    then ys[4] == 15;
+    then ys[5] == 13;
+    then ys[6] == 11;
+    then ys[7] == 9;
+    when gapped_insertion_sort(ys, 2);
+    then ys[4] == 11;
+    then ys[5] == 9;
+    then ys[6] == 15;
+    then ys[7] == 13;
+    then ys[0] <= ys[4];
+    then ys[1] <= ys[5];
+    then ys[2] <= ys[6];
+    then ys[3] <= ys[7];
+    when var zs: Array[Int] = [2, 1];
+    when gapped_insertion_sort(zs, 0);
+    then zs[0] == 2;
+}
+
+spec sort_with_gaps {
+    when var seven: Array[Int] = [70, 10, 60, 20, 50, 30, 40];
+    when sort_with_gaps(seven, [3, 1]);
+    then seven[0] == 10;
+    then seven[1] == 20;
+    then seven[2] == 30;
+    then seven[3] == 40;
+    then seven[4] == 50;
+    then seven[5] == 60;
+    then seven[6] == 70;
+    when var eight: Array[Int] = [15, 3, 11, 7, 1, 13, 5, 9];
+    when sort_with_gaps(eight, [4, 2, 1]);
+    then eight[0] == 1;
+    then eight[3] == 7;
+    then eight[4] == 9;
+    then eight[7] == 15;
+    then std::collections::sum(eight) == 64;
+}
+
+spec "sort_with_gaps on boundary arrays" {
+    when var empty: Array[Int] = [];
+    when sort_with_gaps(empty, [1]);
+    then std::array::len(empty) == 0;
+    when var single: Array[Int] = [3];
+    when sort_with_gaps(single, [4, 1]);
+    then single[0] == 3;
+    when var pair: Array[Int] = [3, 2];
+    when sort_with_gaps(pair, [1]);
+    then pair[0] == 2;
+    then pair[1] == 3;
+    when var untouched: Array[Int] = [3, 2];
+    when sort_with_gaps(untouched, []);
+    then untouched[0] == 3;
+}

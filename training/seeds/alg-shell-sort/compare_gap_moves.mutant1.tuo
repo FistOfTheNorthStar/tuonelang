@@ -1,0 +1,136 @@
+module app;
+
+/// Shell's gaps n/2, n/4, ..., 1, largest first; empty below length 2.
+fn halving_gaps(take n: Int) -> Array[Int] {
+    var gaps: Array[Int] = [];
+    var g = n / 2;
+    while g > 0 {
+        std::array::push(gaps, g);
+        g = g / 2;
+    }
+    gaps
+}
+
+/// Knuth's gaps 1, 4, 13, 40, ... that are below `n`, largest first;
+/// empty below length 2.
+fn knuth_gaps(take n: Int) -> Array[Int] {
+    var rising: Array[Int] = [];
+    var h = 1;
+    while h < n {
+        std::array::push(rising, h);
+        h = 3 * h + 1;
+    }
+    var gaps: Array[Int] = [];
+    var k = std::array::len(rising) - 1;
+    while k >= 0 {
+        std::array::push(gaps, rising[k]);
+        k = k - 1;
+    }
+    gaps
+}
+
+/// The number of element moves (one per element shifted `gap` places
+/// right) Shell sort makes on a copy of `xs` with the given gaps; `xs`
+/// itself is not changed. Time O(n^2) worst case. Loop invariant: `moves`
+/// counts every shift done so far, and after each finished pass the copy
+/// is sorted at that pass's gap.
+fn count_moves(in xs: Array[Int], in gaps: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    var work = std::array::filled(n, 0);
+    var c = 0;
+    while c < n {
+        work[c] = xs[c];
+        c = c + 1;
+    }
+    var moves = 0;
+    for gap in gaps {
+        var i = gap;
+        while i < n {
+            let v = work[i];
+            var j = i;
+            while j >= gap && work[j - gap] > v {
+                work[j] = work[j - gap];
+                moves = moves + 1;
+                j = j - gap;
+            }
+            work[j] = v;
+            moves = moves + 1;
+            i = i + 1;
+        }
+    }
+    moves
+}
+
+/// How many fewer moves Knuth's gaps make than Shell's halving gaps on
+/// the same input; negative when Knuth's gaps make more.
+fn moves_saved(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    count_moves(xs, halving_gaps(n)) - count_moves(xs, knuth_gaps(n))
+}
+
+spec halving_gaps {
+    then std::array::len(halving_gaps(1)) == 0;
+    when let ten = halving_gaps(10);
+    then std::array::len(ten) == 3;
+    then ten[0] == 5;
+    then ten[1] == 2;
+    then ten[2] == 1;
+}
+
+spec knuth_gaps {
+    then std::array::len(knuth_gaps(1)) == 0;
+    when let fourteen = knuth_gaps(14);
+    then std::array::len(fourteen) == 3;
+    then fourteen[0] == 13;
+    then fourteen[1] == 4;
+    then fourteen[2] == 1;
+}
+
+spec count_moves {
+    when let mixed: Array[Int] = [6, 2, 9, 4, 1, 8, 3, 7, 5, 0];
+    then count_moves(mixed, halving_gaps(10)) == 15;
+    then count_moves(mixed, knuth_gaps(10)) == 13;
+    then mixed[0] == 6;
+    when let falling: Array[Int] = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+    then count_moves(falling, halving_gaps(12)) == 24;
+    then count_moves(falling, knuth_gaps(12)) == 30;
+    when let woven: Array[Int] = [1, 5, 2, 6, 3, 7, 4, 8];
+    then count_moves(woven, halving_gaps(8)) == 6;
+    then count_moves(woven, knuth_gaps(8)) == 6;
+    then count_moves(woven, [1]) == 6;
+}
+
+spec "count_moves on boundary arrays" {
+    when let empty: Array[Int] = [];
+    then count_moves(empty, halving_gaps(0)) == 0;
+    when let one: Array[Int] = [4];
+    then count_moves(one, knuth_gaps(1)) == 0;
+    when let two: Array[Int] = [4, 3];
+    then count_moves(two, halving_gaps(2)) == 1;
+    then count_moves(two, knuth_gaps(2)) == 1;
+    when let sorted: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8];
+    then count_moves(sorted, halving_gaps(8)) == 0;
+}
+
+spec moves_saved {
+    when let mixed: Array[Int] = [6, 2, 9, 4, 1, 8, 3, 7, 5, 0];
+    then moves_saved(mixed) == 2;
+    when let falling: Array[Int] = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+    then moves_saved(falling) == 0 - 6;
+    when let empty: Array[Int] = [];
+    then moves_saved(empty) == 0;
+}
+
+/// Interleaves 1..16 with 17..32, the input where halving gaps compare
+/// only equal-parity positions until the last pass, and exits with the
+/// moves Knuth's gaps save: 120 - 54 = 66.
+fn main() -> Int {
+    var woven: Array[Int] = [];
+    var i = 1;
+    while i <= 16 {
+        std::array::push(woven, i);
+        std::array::push(woven, i + 16);
+        i = i + 1;
+    }
+    moves_saved(woven)
+}

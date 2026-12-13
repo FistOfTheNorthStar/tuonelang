@@ -1,0 +1,18 @@
+task = """
+Sort part of a fixed-size buffer with Shell sort, using the gap rule of \
+Gonnet and Baeza-Yates. `next_gap(take h: Int) -> Int` returns \
+`(5 * h - 1) / 11`, except that any `h` below 5 is followed by 1. \
+`sort_prefix(mut buf: [Int; 16], take len: Int) -> ()` sorts the first \
+`len` slots ascending in place, starting from `h = len` and taking \
+`next_gap` before every pass until a pass with gap 1 is done, and leaves \
+the other slots untouched. A `len` below 0 or above 16 is invalid and the \
+buffer is left unchanged. `main` sorts the first twelve of sixteen slots \
+and exits with the twelfth plus the thirteenth, 88 + 0."""
+notes = """
+A `[Int; 16]` has its length in the type, so the logical length is a \
+separate `take len: Int`, checked against 16 before any index is formed: \
+an index past the end would trap rather than read garbage. The buffer is \
+borrowed `mut`, so the sort writes the caller's array on the stack."""
+run_exit = 88
+tier = "executable"
+difficulty = 3

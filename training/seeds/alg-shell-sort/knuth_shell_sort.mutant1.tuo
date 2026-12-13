@@ -1,0 +1,89 @@
+module app;
+
+/// The first term of Knuth's sequence 1, 4, 13, 40, ... (each term
+/// `3 * h + 1`) that is at least `n / 3`, and 1 when `n` is below 6.
+fn knuth_start_gap(take n: Int) -> Int {
+    var h = 1;
+    while h < n / 3 {
+        h = 3 * h;
+    }
+    h
+}
+
+/// Sorts `xs` ascending in place with Shell sort over Knuth's gaps,
+/// stepping down from `knuth_start_gap(n)` by `h = h / 3`. Time
+/// O(n^(3/2)) in the worst case. Loop invariant: before each pass the
+/// array is (3h+1)-sorted for every larger gap already used, and the pass
+/// leaves it h-sorted without breaking those.
+fn knuth_shell_sort(mut xs: Array[Int]) -> () {
+    let n = std::array::len(xs);
+    var h = knuth_start_gap(n);
+    while h >= 1 {
+        var i = h;
+        while i < n {
+            let moving = xs[i];
+            var j = i - h;
+            while j >= 0 && xs[j] > moving {
+                xs[j + h] = xs[j];
+                j = j - h;
+            }
+            xs[j + h] = moving;
+            i = i + 1;
+        }
+        h = h / 3;
+    }
+}
+
+spec knuth_start_gap {
+    then knuth_start_gap(0) == 1;
+    then knuth_start_gap(5) == 1;
+    then knuth_start_gap(6) == 4;
+    then knuth_start_gap(12) == 4;
+    then knuth_start_gap(40) == 13;
+    then knuth_start_gap(121) == 40;
+    then knuth_start_gap(1000) == 364;
+}
+
+spec knuth_shell_sort {
+    when var thirteen: Array[Int] = [50, 3, 47, 12, 0, 99, 3, 18, 71, 64, 0 - 5, 26, 8];
+    when knuth_shell_sort(thirteen);
+    then thirteen[0] == 0 - 5;
+    then thirteen[1] == 0;
+    then thirteen[2] == 3;
+    then thirteen[3] == 3;
+    then thirteen[4] == 8;
+    then thirteen[5] == 12;
+    then thirteen[6] == 18;
+    then thirteen[7] == 26;
+    then thirteen[8] == 47;
+    then thirteen[9] == 50;
+    then thirteen[10] == 64;
+    then thirteen[11] == 71;
+    then thirteen[12] == 99;
+    when var sixteen: Array[Int] = [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+    when knuth_shell_sort(sixteen);
+    then sixteen[0] == 1;
+    then sixteen[3] == 4;
+    then sixteen[7] == 8;
+    then sixteen[12] == 13;
+    then sixteen[15] == 16;
+    then std::collections::sum(sixteen) == 136;
+    then std::collections::is_sorted(sixteen);
+}
+
+spec "knuth_shell_sort on boundary arrays" {
+    when var empty: Array[Int] = [];
+    when knuth_shell_sort(empty);
+    then std::array::len(empty) == 0;
+    when var single: Array[Int] = [0 - 3];
+    when knuth_shell_sort(single);
+    then single[0] == 0 - 3;
+    when var two: Array[Int] = [8, 0 - 8];
+    when knuth_shell_sort(two);
+    then two[0] == 0 - 8;
+    then two[1] == 8;
+    when var sorted: Array[Int] = [1, 2, 3, 4];
+    when knuth_shell_sort(sorted);
+    then sorted[0] == 1;
+    then sorted[3] == 4;
+}

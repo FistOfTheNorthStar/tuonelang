@@ -1,0 +1,19 @@
+task = """
+Check the invariant Shell sort relies on. \
+`is_h_sorted(in xs: Array[Int], take h: Int) -> Bool` says whether every \
+element is at most the one `h` positions later; it returns false for an \
+invalid gap below 1 and true when `h` reaches past the end. \
+`h_pass(mut xs: Array[Int], take h: Int) -> ()` is one gapped insertion \
+pass. `audited_shell_sort(mut xs: Array[Int]) -> Int` sorts with Shell's \
+halving gaps and, after each pass, checks with `is_h_sorted` that the array \
+is sorted at the current gap and at every earlier one, returning the \
+number of passes (0 for fewer than two elements) or -1 if a check fails. \
+`main` audits a twenty-element array and exits with 4."""
+notes = """
+`audited_shell_sort` passes its own `mut` borrow of `xs` to `h_pass` and \
+then to `is_h_sorted`, whose `in` parameter only reads it. The gaps used \
+so far live in a second growable array, walked with `for` while `xs`, a \
+different place, is only read."""
+run_exit = 4
+tier = "executable"
+difficulty = 3

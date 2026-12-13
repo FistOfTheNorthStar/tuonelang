@@ -1,0 +1,105 @@
+module app;
+
+/// Ciura's experimentally tuned gaps, smallest first, as a fixed array.
+fn ciura_gaps() -> [Int; 8] {
+    [1, 4, 10, 23, 57, 132, 301, 701]
+}
+
+/// The position in `ciura_gaps()` of the largest gap smaller than `n`,
+/// or -1 when `n` is 0 or 1 and no gap applies.
+fn first_ciura_index(take n: Int) -> Int {
+    let gaps = ciura_gaps();
+    var k = 7;
+    while k >= 0 && gaps[k] >= n {
+        k = k - 1;
+    }
+    k
+}
+
+/// Sorts `xs` ascending in place with Shell sort over Ciura's gaps,
+/// starting at the largest gap below the length. Time: no proven bound,
+/// measured around O(n^(4/3)) on random input up to a few thousand
+/// elements. Loop invariant: once the pass for `CIURA_GAPS[k]` ends, the
+/// array is sorted along every chain of that stride, and passes with the
+/// smaller gaps below `k` keep it so.
+fn ciura_sort(mut xs: Array[Int]) -> () {
+    let gaps = ciura_gaps();
+    let n = std::array::len(xs);
+    var k = first_ciura_index(n);
+    while k > 0 {
+        let gap = gaps[k];
+        var start = gap;
+        while start < n {
+            let item = xs[start];
+            var hole = start;
+            while hole >= gap && xs[hole - gap] > item {
+                xs[hole] = xs[hole - gap];
+                hole = hole - gap;
+            }
+            xs[hole] = item;
+            start = start + 1;
+        }
+        k = k - 1;
+    }
+}
+
+spec ciura_gaps {
+    when let gaps = ciura_gaps();
+    then gaps[0] == 1;
+    then gaps[1] == 4;
+    then gaps[3] == 23;
+    then gaps[7] == 701;
+}
+
+spec first_ciura_index {
+    then first_ciura_index(0) == 0 - 1;
+    then first_ciura_index(1) == 0 - 1;
+    then first_ciura_index(2) == 0;
+    then first_ciura_index(5) == 1;
+    then first_ciura_index(24) == 3;
+    then first_ciura_index(10000) == 7;
+}
+
+spec ciura_sort {
+    when var dozen: Array[Int] = [12, 0 - 4, 33, 7, 7, 19, 0, 25, 0 - 11, 2, 40, 16];
+    when ciura_sort(dozen);
+    then dozen[0] == 0 - 11;
+    then dozen[1] == 0 - 4;
+    then dozen[2] == 0;
+    then dozen[3] == 2;
+    then dozen[4] == 7;
+    then dozen[5] == 7;
+    then dozen[6] == 12;
+    then dozen[7] == 16;
+    then dozen[8] == 19;
+    then dozen[9] == 25;
+    then dozen[10] == 33;
+    then dozen[11] == 40;
+}
+
+spec "ciura_sort on boundary arrays" {
+    when var blank: Array[Int] = [];
+    when ciura_sort(blank);
+    then std::array::len(blank) == 0;
+    when var one: Array[Int] = [6];
+    when ciura_sort(one);
+    then one[0] == 6;
+    when var two: Array[Int] = [6, 5];
+    when ciura_sort(two);
+    then two[0] == 5;
+    then two[1] == 6;
+    when var four: Array[Int] = [4, 1, 3, 2];
+    when ciura_sort(four);
+    then four[0] == 1;
+    then four[1] == 2;
+    then four[2] == 3;
+    then four[3] == 4;
+}
+
+/// Sorts eleven sensor readings and exits with the median, the sixth
+/// smallest, 58.
+fn main() -> Int {
+    var readings: Array[Int] = [91, 12, 58, 77, 3, 64, 40, 58, 25, 99, 70];
+    ciura_sort(readings);
+    readings[5]
+}
