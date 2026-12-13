@@ -1,0 +1,23 @@
+task = """
+Harden a three-way partition so a bad range comes back as an error \
+value instead of a trap. Declare `struct Bounds { lt: Int, gt: Int }`. \
+`safe_partition3(mut xs: Array[Int], take lo: Int, take hi: Int) -> \
+Result[Bounds, Str]` checks, in this order, `lo > hi + 1` (error \
+"inverted range"), `lo < 0` ("starts before the array") and `hi >= \
+len(xs)` ("ends past the array"), and on any of them moves nothing. An \
+empty range `lo == hi + 1` is fine and gives `Ok` with `Bounds { lt: \
+lo, gt: hi }`. Otherwise it runs Dijkstra's partition of `xs[lo..=hi]` \
+around `xs[lo]` and returns `Ok` with the inclusive bounds of the keys \
+equal to the pivot. Helpers: `reason(in r: Result[Bounds, Str]) -> \
+Str`, the error text or "" for `Ok`, and `bounds_or(in r: Result[Bounds, \
+Str], take fallback: Bounds) -> Bounds`. `main` partitions [4, 8, 4, 2, \
+4], then tries `(-1, 2)`, `(0, 5)` and `(4, 2)`, and exits with `10 * \
+refused + gt`, 33."""
+notes = """
+`Result` payloads are named fields, so success is `Ok { value: Bounds { \
+.. } }` and a refusal `Err { error: \"...\" }`. `bounds_or` matches a \
+value it only borrows `in`, so it builds a fresh `Bounds` from the lent \
+payload's `Int` fields instead of moving the payload out."""
+run_exit = 33
+tier = "executable"
+difficulty = 3

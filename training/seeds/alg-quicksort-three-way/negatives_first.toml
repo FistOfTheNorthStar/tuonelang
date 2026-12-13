@@ -1,0 +1,21 @@
+task = """
+Write two in-place segregation passes over an `Array[Int]`, each a \
+single linear pass that splits the array into two regions. \
+`negatives_first(mut xs: Array[Int]) -> Int` puts every negative value \
+before every value that is zero or positive, using two cursors that move \
+toward each other and swap misplaced pairs, and returns the number of \
+negatives. `evens_first(mut xs: Array[Int]) -> Int` puts every even \
+value, negative evens included, before every odd value, using one \
+forward cursor that swaps each even value to the end of a growing even \
+block, and returns the number of evens. Both return 0 for an empty \
+array, and neither keeps the original order inside a region. `main` \
+runs `negatives_first` and then `evens_first` on [5, -4, 0, -7, 2, 9, \
+-1, 6] and exits with `10 * negatives + evens`, 34."""
+notes = """
+`%` keeps the sign of the dividend, so `-3 % 2` is `-1`, not `1`; the \
+parity test is `xs[k] % 2 == 0`, which is right for negative values too. \
+`main` lends the one `var batch` to both functions in turn, because \
+each `mut` borrow ends when its call returns."""
+run_exit = 34
+tier = "executable"
+difficulty = 2

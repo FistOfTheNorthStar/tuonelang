@@ -1,0 +1,129 @@
+module app;
+
+/// The indices `first..=last` holding heights equal to the pivot.
+struct Ties {
+    first: Int,
+    last: Int,
+}
+
+/// Three-way partition of `heights[lo..=hi]` (`lo <= hi`) around the
+/// pivot height `heights[hi]`: shorter heights first, then the ties at
+/// `first..=last`, then taller heights.
+fn split_heights(mut heights: Array[Float], take lo: Int, take hi: Int) -> Ties {
+    let pivot = heights[hi];
+    var lt = lo;
+    var i = lo;
+    var gt = hi;
+    while i <= gt {
+        let h = heights[i];
+        if h < pivot {
+            heights[i] = heights[lt];
+            heights[lt] = h;
+            lt = lt + 1;
+            i = i + 1;
+        } else if h > pivot {
+            heights[i] = heights[gt];
+            heights[gt] = h;
+            gt = gt - 1;
+            i = i + 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Ties { first: lt, last: gt }
+}
+
+/// Sorts `heights[lo..=hi]` ascending in place with three-way quicksort;
+/// a range with `lo >= hi` is left alone.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case, O(n) when all
+/// heights are equal. Invariant of a partition: `heights[lo..lt]` < pivot,
+/// `heights[lt..i]` == pivot, `heights[gt + 1..=hi]` > pivot.
+fn sort_heights(mut heights: Array[Float], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let t = split_heights(heights, lo, hi);
+    sort_heights(heights, lo, t.first - 1);
+    sort_heights(heights, t.last + 1, hi);
+}
+
+/// True when no height in `xs` is smaller than the one before it.
+fn ascending_floats(in xs: Array[Float]) -> Bool {
+    var k = 1;
+    while k < std::array::len(xs) {
+        if xs[k] < xs[k - 1] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec split_heights {
+    when var hs: Array[Float] = [1.5, 2.0, 1.5, 0.5, 3.0, 1.5];
+    when let t = split_heights(hs, 0, 5);
+    then t.first == 1;
+    then t.last == 3;
+    then hs[0] == 0.5;
+    then hs[1] == 1.5;
+    then hs[2] == 1.5;
+    then hs[3] == 1.5;
+    then hs[4] == 3.0;
+    then hs[5] == 2.0;
+    when var mixed: Array[Float] = [2.0, 3.0, 4.0, 0.5, 2.0];
+    when let m = split_heights(mixed, 0, 4);
+    then m.first == 1;
+    then m.last == 2;
+    then mixed[0] == 0.5;
+    then mixed[1] == 2.0;
+    then mixed[2] == 2.0;
+    then mixed[3] == 4.0;
+    then mixed[4] == 3.0;
+    when var flat: Array[Float] = [0.25, 0.25, 0.25];
+    when let f = split_heights(flat, 0, 2);
+    then f.first == 0;
+    then f.last == 2;
+    then flat[0] == 0.25;
+    then flat[2] == 0.25;
+}
+
+spec sort_heights {
+    when var hs: Array[Float] = [1.82, 1.75, 1.82, 1.6, 1.91, 1.75, 1.82];
+    when sort_heights(hs, 0, 6);
+    then ascending_floats(hs);
+    then hs[0] == 1.6;
+    then hs[1] == 1.75;
+    then hs[2] == 1.75;
+    then hs[3] == 1.82;
+    then hs[4] == 1.82;
+    then hs[5] == 1.82;
+    then hs[6] == 1.91;
+}
+
+spec "sort_heights boundaries" {
+    when var empty: Array[Float] = [];
+    when sort_heights(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Float] = [-0.5];
+    when sort_heights(one, 0, 0);
+    then one[0] == -0.5;
+    when var same: Array[Float] = [2.5, 2.5, 2.5, 2.5];
+    when sort_heights(same, 0, 3);
+    then same[0] == 2.5;
+    then same[3] == 2.5;
+    when var framed: Array[Float] = [9.0, 3.5, -1.0, 3.5, 0.0, 7.0];
+    when sort_heights(framed, 1, 4);
+    then framed[0] == 9.0;
+    then framed[1] == -1.0;
+    then framed[2] == 0.0;
+    then framed[3] == 3.5;
+    then framed[4] == 3.5;
+    then framed[5] == 7.0;
+}
+
+spec ascending_floats {
+    then ascending_floats([0.5, 0.5, 1.25]);
+    then !ascending_floats([2.0, 1.0]);
+    then ascending_floats([]);
+}

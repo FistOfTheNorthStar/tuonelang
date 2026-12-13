@@ -1,0 +1,153 @@
+module app;
+
+/// Where the white band and the blue band begin once a flag is sorted; the
+/// red band always begins at 0.
+struct Bands {
+    white: Int,
+    blue: Int,
+}
+
+/// The index of the first stripe that is not a colour code 0, 1 or 2, or
+/// -1 when every stripe is one.
+fn first_stray(in stripes: Array[Int]) -> Int {
+    var k = 0;
+    while k < std::array::len(stripes) {
+        let c = stripes[k];
+        if c < 0 || c > 2 {
+            return k;
+        }
+        k = k + 1;
+    }
+    -1
+}
+
+/// Sorts a flag whose stripes are red 0, white 1 and blue 2 into red, then
+/// white, then blue, in one pass with the Dutch national flag partition,
+/// and returns where the white and blue bands begin. A flag holding any
+/// other value is refused with `None` and left exactly as it was.
+///
+/// Running time: O(n), one validation scan and one partition pass with at
+/// most n swaps. Invariant of the partition loop: `stripes[0..low]` is red,
+/// `stripes[low..mid]` is white, `stripes[high + 1..n]` is blue, and
+/// `stripes[mid..=high]` is not yet examined.
+fn flag_bands(mut stripes: Array[Int]) -> Option[Bands] {
+    if first_stray(stripes) >= 0 {
+        return None;
+    }
+    var low = 0;
+    var mid = 0;
+    var high = std::array::len(stripes) - 1;
+    while mid <= high {
+        let c = stripes[mid];
+        if c == 0 {
+            stripes[mid] = stripes[low];
+            stripes[low] = 0;
+            low = low + 1;
+            mid = mid + 1;
+        } else if c == 2 {
+            stripes[mid] = stripes[high];
+            stripes[high] = 2;
+            high = high - 1;
+        } else {
+            mid = mid + 1;
+        }
+    }
+    Some { value: Bands { white: low, blue: high + 1 } }
+}
+
+/// The index where `colour` begins in a sorted flag described by `found`:
+/// 0 for red, the white or blue start for 1 or 2, and -1 for a refused
+/// flag or a colour outside 0..=2.
+fn band_start(in found: Option[Bands], take colour: Int) -> Int {
+    match found {
+        Some { value } => if colour == 0 {
+            0
+        } else if colour == 1 {
+            value.white
+        } else if colour == 2 {
+            value.blue
+        } else {
+            -1
+        },
+        None => -1,
+    }
+}
+
+spec flag_bands {
+    when var flag: Array[Int] = [2, 0, 1, 2, 1, 0, 0, 2, 1, 2];
+    when let r = flag_bands(flag);
+    then band_start(r, 1) == 3;
+    then band_start(r, 2) == 6;
+    then flag[0] == 0;
+    then flag[1] == 0;
+    then flag[2] == 0;
+    then flag[3] == 1;
+    then flag[4] == 1;
+    then flag[5] == 1;
+    then flag[6] == 2;
+    then flag[7] == 2;
+    then flag[8] == 2;
+    then flag[9] == 2;
+    when var two: Array[Int] = [2, 1];
+    when let t = flag_bands(two);
+    then band_start(t, 1) == 0;
+    then band_start(t, 2) == 1;
+    then two[0] == 1;
+    then two[1] == 2;
+}
+
+spec "flag_bands on empty, one-colour and invalid flags" {
+    when var empty: Array[Int] = [];
+    when let e = flag_bands(empty);
+    then band_start(e, 1) == 0;
+    then band_start(e, 2) == 0;
+    when var white: Array[Int] = [1, 1, 1, 1];
+    when let w = flag_bands(white);
+    then band_start(w, 1) == 0;
+    then band_start(w, 2) == 4;
+    then white[0] == 1;
+    then white[3] == 1;
+    when var red: Array[Int] = [0, 0];
+    when let r = flag_bands(red);
+    then band_start(r, 1) == 2;
+    then band_start(r, 2) == 2;
+    when var blue: Array[Int] = [2, 2, 2];
+    when let b = flag_bands(blue);
+    then band_start(b, 1) == 0;
+    then band_start(b, 2) == 0;
+    when var stray: Array[Int] = [2, 3, 0];
+    when let s = flag_bands(stray);
+    then band_start(s, 1) == -1;
+    then stray[0] == 2;
+    then stray[1] == 3;
+    then stray[2] == 0;
+    when var negative: Array[Int] = [1, -1];
+    then band_start(flag_bands(negative), 0) == -1;
+}
+
+spec first_stray {
+    then first_stray([0, 1, 2, 2]) == -1;
+    then first_stray([0, 5, 9]) == 1;
+    then first_stray([-1]) == 0;
+    then first_stray([]) == -1;
+}
+
+spec band_start {
+    when let found: Option[Bands] = Some { value: Bands { white: 2, blue: 5 } };
+    then band_start(found, 0) == 0;
+    then band_start(found, 1) == 2;
+    then band_start(found, 2) == 5;
+    then band_start(found, 3) == -1;
+    then band_start(None, 1) == -1;
+}
+
+/// Sorts a ten-stripe flag and exits with ten times the white start plus
+/// the blue start, 36, or with 255 if the flag is refused.
+fn main() -> Int {
+    var flag: Array[Int] = [2, 0, 1, 2, 1, 0, 0, 2, 1, 2];
+    let found = flag_bands(flag);
+    if band_start(found, 1) < 0 {
+        return 255;
+    }
+    10 * band_start(found, 1) + band_start(found, 2)
+}

@@ -1,0 +1,23 @@
+task = """
+Make three-way quicksort take its order as a function value, so one \
+sort serves ascending, descending and any other ranking. An order is a \
+`fn(take Int, take Int) -> Int` returning a negative, zero or positive \
+number as the first key ranks before, equal to or after the second. \
+Declare `struct Bounds { lt: Int, gt: Int }`. Write `split_with(mut xs: \
+Array[Int], take lo: Int, take hi: Int, take order: fn(take Int, take \
+Int) -> Int) -> Bounds`, called with `lo <= hi`, which partitions \
+`xs[lo..=hi]` around `xs[lo]` into keys ranked before, keys ranked equal \
+at `lt..=gt`, and keys ranked after; `sort_with_order(mut xs: \
+Array[Int], take lo: Int, take hi: Int, take order: fn(take Int, take \
+Int) -> Int) -> ()`, which sorts that range in place and does nothing \
+when `lo >= hi`; and three orders, `ascending(take a: Int, take b: Int) \
+-> Int`, `descending(take a: Int, take b: Int) -> Int` and \
+`by_magnitude(take a: Int, take b: Int) -> Int` (by absolute value), \
+each returning exactly -1, 0 or 1."""
+notes = """
+Function values cannot capture, so every order is a named top-level \
+`fn` passed by its bare name, and the recursion hands the same `order` \
+on to both halves. `ascending` compares instead of returning `a - b`, \
+since a subtraction of two large keys would overflow, and overflow traps."""
+tier = "executable"
+difficulty = 3

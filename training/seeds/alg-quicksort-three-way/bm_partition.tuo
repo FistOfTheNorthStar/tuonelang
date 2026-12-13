@@ -1,0 +1,183 @@
+module app;
+
+/// The inclusive index range `first..=last` holding every key equal to the
+/// pivot after a partition; `first == last + 1` when it is empty.
+struct Middle {
+    first: Int,
+    last: Int,
+}
+
+/// Exchanges `xs[i]` and `xs[j]`.
+fn exchange(mut xs: Array[Int], take i: Int, take j: Int) -> () {
+    let held = xs[i];
+    xs[i] = xs[j];
+    xs[j] = held;
+}
+
+/// Exchanges the `count` elements starting at `from` with the `count`
+/// elements starting at `to`, pairwise; the two blocks must not overlap.
+fn swap_blocks(mut xs: Array[Int], take from: Int, take to: Int, take count: Int) -> () {
+    var k = 0;
+    while k < count {
+        exchange(xs, from + k, to + k);
+        k = k + 1;
+    }
+}
+
+/// Bentley-McIlroy three-way partition of `xs[lo..=hi]` around the pivot
+/// value `xs[lo]`. Keys equal to the pivot are parked at both ends while
+/// two cursors scan inward, then the parked blocks are swapped into the
+/// middle. Returns the equal region; a range with `lo > hi` is left alone
+/// and gives `Middle { first: lo, last: hi }`.
+///
+/// Running time: O(n), each element is examined once by a cursor and moved
+/// at most twice. Invariant of the scan: `xs[lo..a]` and `xs[d + 1..=hi]`
+/// equal the pivot, `xs[a..b]` is below it, `xs[c + 1..=d]` is above it,
+/// and `xs[b..=c]` is not yet examined.
+fn bm_partition(mut xs: Array[Int], take lo: Int, take hi: Int) -> Middle {
+    if lo > hi {
+        return Middle { first: lo, last: hi };
+    }
+    let v = xs[lo];
+    var a = lo + 1;
+    var b = lo + 1;
+    var c = hi;
+    var d = hi;
+    var scanning = true;
+    while scanning {
+        while b <= c && xs[b] <= v {
+            if xs[b] == v {
+                exchange(xs, a, b);
+                a = a + 1;
+            }
+            b = b + 1;
+        }
+        while c >= b && xs[c] >= v {
+            if xs[c] == v {
+                exchange(xs, c, d);
+                d = d - 1;
+            }
+            c = c - 1;
+        }
+        if b > c {
+            scanning = false;
+        } else {
+            exchange(xs, b, c);
+            b = b + 1;
+            c = c - 1;
+        }
+    }
+    let s = std::core::min(a - lo, b - a);
+    swap_blocks(xs, lo, b - s, s);
+    let t = std::core::min(d - c, hi - d);
+    swap_blocks(xs, b, hi - t + 1, t);
+    Middle { first: lo + (b - a), last: hi - (d - c) }
+}
+
+/// Sorts `xs[lo..=hi]` ascending with quicksort over `bm_partition`,
+/// recursing only on the parts below and above the equal region; does
+/// nothing when `lo >= hi`.
+fn bm_sort(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let m = bm_partition(xs, lo, hi);
+    bm_sort(xs, lo, m.first - 1);
+    bm_sort(xs, m.last + 1, hi);
+}
+
+spec bm_partition {
+    when var xs: Array[Int] = [5, 8, 5, 2, 9, 5, 1, 7, 5, 3];
+    when let m = bm_partition(xs, 0, 9);
+    then m.first == 3;
+    then m.last == 6;
+    then xs[0] == 2;
+    then xs[1] == 1;
+    then xs[2] == 3;
+    then xs[3] == 5;
+    then xs[4] == 5;
+    then xs[5] == 5;
+    then xs[6] == 5;
+    then xs[7] == 7;
+    then xs[8] == 8;
+    then xs[9] == 9;
+    when var framed: Array[Int] = [9, 3, 1, 3, 6, 3, 0];
+    when let f = bm_partition(framed, 1, 5);
+    then f.first == 2;
+    then f.last == 4;
+    then framed[0] == 9;
+    then framed[1] == 1;
+    then framed[2] == 3;
+    then framed[3] == 3;
+    then framed[4] == 3;
+    then framed[5] == 6;
+    then framed[6] == 0;
+}
+
+spec "bm_partition on equal, tiny and empty ranges" {
+    when var same: Array[Int] = [4, 4, 4, 4];
+    when let s = bm_partition(same, 0, 3);
+    then s.first == 0;
+    then s.last == 3;
+    then same[0] == 4;
+    then same[1] == 4;
+    then same[2] == 4;
+    then same[3] == 4;
+    when var one: Array[Int] = [7];
+    when let o = bm_partition(one, 0, 0);
+    then o.first == 0;
+    then o.last == 0;
+    when var pair: Array[Int] = [2, 1];
+    when let p = bm_partition(pair, 0, 1);
+    then p.first == 1;
+    then p.last == 1;
+    then pair[0] == 1;
+    then pair[1] == 2;
+    when var empty: Array[Int] = [];
+    when let e = bm_partition(empty, 0, -1);
+    then e.first == 0;
+    then e.last == -1;
+}
+
+spec bm_sort {
+    when var xs: Array[Int] = [3, 9, 3, -2, 3, 0, 9, 3, 1, -2, 3];
+    when let want = std::collections::sorted_ascending(xs);
+    when bm_sort(xs, 0, 10);
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then xs[7] == want[7];
+    then xs[8] == want[8];
+    then xs[9] == want[9];
+    then xs[10] == want[10];
+    when var empty: Array[Int] = [];
+    when bm_sort(empty, 0, -1);
+    then std::array::len(empty) == 0;
+}
+
+spec swap_blocks {
+    when var xs: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when swap_blocks(xs, 0, 4, 2);
+    then xs[0] == 5;
+    then xs[1] == 6;
+    then xs[2] == 3;
+    then xs[3] == 4;
+    then xs[4] == 1;
+    then xs[5] == 2;
+    when var ys: Array[Int] = [1, 2];
+    when swap_blocks(ys, 0, 1, 0);
+    then ys[0] == 1;
+    then ys[1] == 2;
+}
+
+spec exchange {
+    when var xs: Array[Int] = [10, 20, 30];
+    when exchange(xs, 0, 2);
+    then xs[0] == 30;
+    then xs[1] == 20;
+    then xs[2] == 10;
+}

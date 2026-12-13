@@ -1,0 +1,21 @@
+task = """
+Sort issue tags, an `Array[Str]` full of repeats, with a three-way \
+quicksort under a byte-by-byte ordering written by hand. \
+`byte_order(in a: Str, in b: Str) -> Int` returns -1, 0 or 1 by the \
+first differing byte, and a tag that is a prefix of the other comes \
+first (so "a" precedes "api" and uppercase precedes lowercase). Declare \
+`struct Bounds { lt: Int, gt: Int }`. `split_tags(mut tags: Array[Str], \
+take lo: Int, take hi: Int) -> Bounds` is called with `lo <= hi` and \
+partitions `tags[lo..=hi]` around `tags[lo]` into earlier tags, copies \
+of the pivot tag at `lt..=gt`, and later tags. `sort_tags(mut tags: \
+Array[Str], take lo: Int, take hi: Int) -> ()` sorts that range in place \
+and does nothing when `lo >= hi`, including the empty array sorted as \
+`0, -1`."""
+notes = """
+`Str` has no `<`, so every comparison goes through `byte_order`, which \
+reads both tags with `std::str::len` and `std::str::byte_at` through \
+`in` borrows. A `Str` is a borrowed view and `Copy`, so `let tag = \
+tags[i];` copies it out and the indexed writes move tags around without \
+`std::array::set`."""
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,21 @@
+task = """
+Three-way partition a sub-range around a value given as a parameter, a \
+value that may not occur in the range at all. Declare `struct Span { \
+start: Int, end: Int }` for an inclusive index range. `around_value(mut \
+xs: Array[Int], take lo: Int, take hi: Int, take value: Int) -> Span` \
+rearranges `xs[lo..=hi]` into keys below `value`, keys equal to it and \
+keys above it in one scan, and returns the span of the equal keys. When \
+`value` is absent that span is empty, with `start == end + 1` at the \
+index where it would sit; when `lo > hi` (an empty array is `0, -1`) \
+nothing moves and the result is `Span { start: lo, end: hi }`. Elements \
+outside the range never move. `span_len(in s: Span) -> Int` is `end - \
+start + 1`. `main` partitions the readings [22, 18, 20, 25, 20, 17, 30, \
+20, 19] around 20 and exits with `10 * start + end`, 35."""
+notes = """
+Because the value is a parameter and not `xs[lo]`, the scan starts at \
+`i = lo` and no element is assumed equal, so an absent value falls out \
+naturally as `lt == gt + 1`. `span_len` takes the struct as `in`: it only \
+reads two `Int` fields, and the caller keeps the span."""
+run_exit = 35
+tier = "executable"
+difficulty = 3

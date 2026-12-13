@@ -1,0 +1,19 @@
+task = """
+Sort heights in metres, an `Array[Float]` with many repeated values, by \
+three-way quicksort. Declare `struct Ties { first: Int, last: Int }`. \
+`split_heights(mut heights: Array[Float], take lo: Int, take hi: Int) -> \
+Ties` is called with `lo <= hi` and partitions `heights[lo..=hi]` around \
+the last height in the range, `heights[hi]`, into shorter heights, the \
+heights equal to it at `first..=last`, and taller heights. \
+`sort_heights(mut heights: Array[Float], take lo: Int, take hi: Int) -> \
+()` sorts `heights[lo..=hi]` ascending in place and does nothing when \
+`lo >= hi`, so an empty array is sorted as `0, -1`. \
+`ascending_floats(in xs: Array[Float]) -> Bool` reports whether an \
+array is in ascending order, true for an empty one."""
+notes = """
+`Float` elements are `Copy`, so `heights[i] = heights[lt]` works exactly \
+as it does for `Int`. The literal `1.6` is written with a fractional \
+part because a `Float` literal needs one, and the specs compare against \
+the same literals that were stored, so `==` on these floats is exact."""
+tier = "executable"
+difficulty = 3

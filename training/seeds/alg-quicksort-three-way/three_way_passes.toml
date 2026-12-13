@@ -1,0 +1,26 @@
+task = """
+Measure what three-way partitioning saves on repeated keys by counting \
+partition passes in two quicksorts over the same input. Write \
+`lomuto_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int`, \
+Lomuto's partition around `xs[hi]` returning the pivot's final index, \
+and `two_way_passes(mut xs: Array[Int], take lo: Int, take hi: Int) -> \
+Int`, a two-way quicksort over it. Declare `struct Bounds { lt: Int, gt: \
+Int }` and write `three_way_split(mut xs: Array[Int], take lo: Int, take \
+hi: Int) -> Bounds`, Dijkstra's three-way partition around `xs[lo]` \
+returning the equal region, and `three_way_passes(mut xs: Array[Int], \
+take lo: Int, take hi: Int) -> Int`, a three-way quicksort that recurses \
+only below and above that region. Both sorts sort `xs[lo..=hi]` \
+ascending, recurse only into parts of two or more keys, and return the \
+number of partition passes, 0 when `lo >= hi`. On eight equal keys the \
+two-way sort makes 7 passes and the three-way sort exactly 1, with no \
+recursive call. `main` sorts twelve equal keys both ways and exits with \
+`10 * two_way + three_way`, 111."""
+notes = """
+The pass counts come back as return values summed up the recursion \
+instead of through a shared counter, since a function cannot capture \
+one; `var passes` is local to each call and only the returned `Int` \
+leaves it. Each sort gets its own `var` array in the specs because the \
+first sort would otherwise hand the second an already sorted input."""
+run_exit = 111
+tier = "executable"
+difficulty = 4

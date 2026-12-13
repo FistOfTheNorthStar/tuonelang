@@ -1,0 +1,21 @@
+task = """
+Write a checker for the postcondition of a three-way partition, and a \
+partition to check with it. Declare `struct Bounds { lt: Int, gt: Int \
+}`. `regions_hold(in xs: Array[Int], take lo: Int, take hi: Int, take \
+value: Int, in b: Bounds) -> Bool` is true exactly when the closed range \
+`xs[lo..=hi]` holds keys below `value` at `lo..b.lt`, keys equal to it \
+at `b.lt..=b.gt`, and keys above it at `b.gt + 1..=hi`; an empty range \
+or an empty equal region is allowed. It returns false, and never traps, \
+for invalid input: `lo < 0`, `hi >= len(xs)`, `lo > hi + 1`, or bounds \
+violating `lo <= b.lt <= b.gt + 1 <= hi + 1`. `split_three(mut xs: \
+Array[Int], take lo: Int, take hi: Int) -> Bounds` is Dijkstra's \
+three-way partition of `xs[lo..=hi]` around `xs[lo]`; for `lo > hi` it \
+moves nothing and returns `Bounds { lt: lo, gt: hi }`."""
+notes = """
+The checker validates `lo`, `hi` and the bounds before its loop reads \
+`xs[k]`, because an index out of range traps rather than returning \
+false. It borrows both the array and the `Bounds` as `in`, so a spec can \
+partition an array and then hand the same array and result to the \
+checker."""
+tier = "executable"
+difficulty = 3

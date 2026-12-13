@@ -1,0 +1,32 @@
+task = """
+Build a self-checking program around a median-of-three three-way \
+quicksort and report the verdict as its exit status. With `const \
+MODULUS: Int = 2147483648;` write `next_draw(take state: Int) -> Int`, \
+the generator step `(state * 1103515245 + 12345) % MODULUS`; \
+`fill_keys(take n: Int, take seed: Int, take spread: Int) -> \
+Array[Int]`, `n` keys `(state / 65536) % spread` from successive states \
+after `seed` (empty for `n <= 0`); `median3(take a: Int, take b: Int, \
+take c: Int) -> Int`; declare `struct Bounds { lt: Int, gt: Int }` and \
+write `split3(mut xs: Array[Int], take lo: Int, take hi: Int) -> \
+Bounds`, a three-way partition of `xs[lo..=hi]` (`lo <= hi`) around the \
+median of its first, middle and last keys; `sort3(mut xs: Array[Int], \
+take lo: Int, take hi: Int) -> ()`, a no-op when `lo >= hi`; \
+`histogram(in xs: Array[Int], take spread: Int) -> Array[Int]`; \
+`same_counts(in a: Array[Int], in b: Array[Int]) -> Bool`; \
+`nondecreasing(in xs: Array[Int]) -> Bool`; and `drill(take n: Int, \
+take seed: Int, take spread: Int) -> Int`, which sorts `fill_keys(n, \
+seed, spread)` and returns 0 if it is ascending with an unchanged \
+histogram, 1 if not ascending, 2 if keys changed, and -1 for `n < 0` or \
+`spread < 1`. `main` drills `(n, seed, spread)` = (0, 1, 4), (1, 2, 4), \
+(9, 3, 1), (40, 4, 3), (120, 5, 50) and exits 42 if all pass, else 100 \
+plus the first failing position."""
+notes = """
+The generator never overflows: a state below 2^31 times 1103515245 \
+stays under 2^62, far inside `Int`, so plain `*` is safe here where a \
+64-bit hash would need `std::int::wrapping_mul`. The histogram is taken \
+before `sort3` borrows `keys` as `mut`, and the median-of-three pivot is \
+a value already in the range, so the equal region is never empty and \
+both recursive ranges are always smaller."""
+run_exit = 42
+tier = "executable"
+difficulty = 5

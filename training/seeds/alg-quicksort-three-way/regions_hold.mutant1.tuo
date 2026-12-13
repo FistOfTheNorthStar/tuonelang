@@ -1,0 +1,127 @@
+module app;
+
+/// A claimed equal region `lt..=gt` of a three-way partition.
+struct Bounds {
+    lt: Int,
+    gt: Int,
+}
+
+/// Whether `xs[lo..=hi]` is split around `value` exactly as `b` claims:
+/// `xs[lo..b.lt]` below it, `xs[b.lt..=b.gt]` equal to it, and
+/// `xs[b.gt + 1..=hi]` above it. Returns false, without reading the
+/// array, for invalid input: `lo < 0`, `hi` past the end, `lo > hi + 1`,
+/// or bounds outside `lo <= b.lt <= b.gt + 1 <= hi + 1`.
+fn regions_hold(in xs: Array[Int], take lo: Int, take hi: Int, take value: Int, in b: Bounds) -> Bool {
+    if lo < 0 || hi >= std::array::len(xs) || lo > hi + 1 {
+        return false;
+    }
+    if b.lt < lo || b.lt > b.gt + 1 || b.gt > hi {
+        return false;
+    }
+    var k = lo;
+    while k <= hi {
+        let x = xs[k];
+        if k < b.lt && x >= value {
+            return false;
+        }
+        if k >= b.lt && k < b.gt && x != value {
+            return false;
+        }
+        if k > b.gt && x <= value {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// Dijkstra's three-way partition of `xs[lo..=hi]` around `xs[lo]`,
+/// returning the equal region; `lo > hi` moves nothing and returns
+/// `Bounds { lt: lo, gt: hi }`.
+///
+/// Running time: O(n), one scan. Invariant: `xs[lo..lt]` < pivot,
+/// `xs[lt..i]` == pivot, `xs[gt + 1..=hi]` > pivot, `xs[i..=gt]` not yet
+/// examined; at the end `regions_hold` is true of the result.
+fn split_three(mut xs: Array[Int], take lo: Int, take hi: Int) -> Bounds {
+    if lo > hi {
+        return Bounds { lt: lo, gt: hi };
+    }
+    let pivot = xs[lo];
+    var lt = lo;
+    var i = lo + 1;
+    var gt = hi;
+    while i <= gt {
+        let x = xs[i];
+        if x < pivot {
+            xs[i] = xs[lt];
+            xs[lt] = x;
+            lt = lt + 1;
+            i = i + 1;
+        } else if x > pivot {
+            xs[i] = xs[gt];
+            xs[gt] = x;
+            gt = gt - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Bounds { lt: lt, gt: gt }
+}
+
+spec regions_hold {
+    then regions_hold([1, 5, 5, 5, 9], 0, 4, 5, Bounds { lt: 1, gt: 3 });
+    then !regions_hold([1, 5, 5, 6, 9], 0, 4, 5, Bounds { lt: 1, gt: 3 });
+    then !regions_hold([1, 5, 5, 5, 9], 0, 4, 5, Bounds { lt: 1, gt: 2 });
+    then !regions_hold([1, 5, 5, 5, 9], 0, 4, 5, Bounds { lt: 2, gt: 3 });
+    then !regions_hold([5, 1, 5, 5, 9], 0, 4, 5, Bounds { lt: 1, gt: 3 });
+    then !regions_hold([1, 5, 5, 5, 3], 0, 4, 5, Bounds { lt: 1, gt: 3 });
+    then regions_hold([2, 8, 9], 0, 2, 5, Bounds { lt: 1, gt: 0 });
+    then regions_hold([0, 3, 3, 0], 1, 2, 3, Bounds { lt: 1, gt: 2 });
+    then regions_hold([4, 4, 4], 0, 2, 4, Bounds { lt: 0, gt: 2 });
+}
+
+spec "regions_hold refuses invalid input" {
+    then !regions_hold([1, 2], -1, 1, 1, Bounds { lt: 0, gt: 0 });
+    then !regions_hold([1, 2], 0, 2, 1, Bounds { lt: 0, gt: 0 });
+    then !regions_hold([1, 2], 2, 0, 1, Bounds { lt: 2, gt: 0 });
+    then !regions_hold([1, 2, 3], 0, 2, 2, Bounds { lt: 2, gt: 0 });
+    then !regions_hold([1, 2, 3], 1, 2, 2, Bounds { lt: 0, gt: 1 });
+    then !regions_hold([1, 2, 3], 0, 1, 2, Bounds { lt: 1, gt: 2 });
+    then regions_hold([], 0, -1, 7, Bounds { lt: 0, gt: -1 });
+    then !regions_hold([], 0, -1, 7, Bounds { lt: 0, gt: 0 });
+}
+
+spec split_three {
+    when var xs: Array[Int] = [6, 2, 6, 8, 1, 6];
+    when let b = split_three(xs, 0, 5);
+    then b.lt == 2;
+    then b.gt == 4;
+    then regions_hold(xs, 0, 5, 6, b);
+    then xs[0] == 2;
+    then xs[1] == 1;
+    then xs[2] == 6;
+    then xs[3] == 6;
+    then xs[4] == 6;
+    then xs[5] == 8;
+    when var mixed: Array[Int] = [0, 12, -4, 7, 12, 30, 12, 5, 99];
+    when let m = split_three(mixed, 1, 7);
+    then regions_hold(mixed, 1, 7, 12, m);
+    then m.lt == 4;
+    then m.gt == 6;
+    then mixed[0] == 0;
+    then mixed[8] == 99;
+}
+
+spec "split_three on equal and empty ranges" {
+    when var same: Array[Int] = [3, 3, 3, 3];
+    when let s = split_three(same, 0, 3);
+    then s.lt == 0;
+    then s.gt == 3;
+    then same[0] == 3;
+    then same[3] == 3;
+    when var empty: Array[Int] = [];
+    when let e = split_three(empty, 0, -1);
+    then e.lt == 0;
+    then e.gt == -1;
+    then regions_hold(empty, 0, -1, 0, e);
+}
