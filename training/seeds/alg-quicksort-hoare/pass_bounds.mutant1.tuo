@@ -1,0 +1,181 @@
+module app;
+
+/// What one Hoare partition pass did: the split index it returned, the
+/// exchanges it made, and the element-to-pivot comparisons it ran.
+struct Tally {
+    cut: Int,
+    swaps: Int,
+    probes: Int,
+}
+
+/// Hoare partition of `xs[lo..=hi]` around `xs[lo]`, counting its work.
+/// The returned `cut` satisfies `lo <= cut < hi` when `lo < hi`, with
+/// every element of `xs[lo..=cut]` `<=` every element of
+/// `xs[cut + 1..=hi]`.
+fn counted_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Tally {
+    let pivot = xs[lo];
+    var i = lo - 1;
+    var j = hi + 1;
+    var swaps = 0;
+    var probes = 0;
+    loop {
+        i = i + 1;
+        probes = probes + 1;
+        while xs[i] < pivot {
+            i = i + 1;
+            probes = probes + 1;
+        }
+        j = j - 1;
+        probes = probes + 1;
+        while xs[j] > pivot {
+            j = j - 1;
+            probes = probes + 1;
+        }
+        if i >= j {
+            return Tally { cut: j, swaps: swaps, probes: probes };
+        }
+        let held = xs[i];
+        xs[i] = xs[j];
+        xs[j] = held;
+        swaps = swaps + 1;
+    }
+}
+
+/// True when a pass over `n` elements stayed inside Hoare's bounds: at
+/// most `n / 2` swaps and at most `n + 2` comparisons.
+fn within_bounds(in t: Tally, take n: Int) -> Bool {
+    t.swaps <= (n + 1) / 2 && t.probes <= n + 2
+}
+
+/// Sorts `xs[lo..=hi]` ascending with Hoare quicksort and returns the
+/// total number of swaps, or -1 as soon as one pass breaks
+/// `within_bounds`; a range with `lo >= hi` costs 0.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of each
+/// pass: `xs[lo..i]` is `<=` the pivot, `xs[j + 1..=hi]` is `>=` it, and
+/// every swap moves both cursors inward, so a pass of n elements makes at
+/// most n / 2 swaps.
+fn sort_tallied(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if lo >= hi {
+        return 0;
+    }
+    let t = counted_pass(xs, lo, hi);
+    if !within_bounds(t, hi - lo + 1) {
+        return -1;
+    }
+    let left = sort_tallied(xs, lo, t.cut);
+    let right = sort_tallied(xs, t.cut + 1, hi);
+    if left < 0 || right < 0 {
+        return -1;
+    }
+    t.swaps + left + right
+}
+
+/// The numbers `n` down to 1, empty for `n <= 0`.
+fn reversed_run(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var k = n;
+    while k >= 1 {
+        std::array::push(out, k);
+        k = k - 1;
+    }
+    out
+}
+
+spec counted_pass {
+    when var xs: Array[Int] = [7, 1, 9, 3, 8, 2, 6, 4];
+    when let t = counted_pass(xs, 0, 7);
+    then t.cut == 4;
+    then 0 <= t.cut;
+    then t.cut < 7;
+    then t.swaps == 3;
+    then t.probes == 10;
+    then within_bounds(t, 8);
+    then xs[0] == 4;
+    then xs[1] == 1;
+    then xs[2] == 6;
+    then xs[3] == 3;
+    then xs[4] == 2;
+    then xs[5] == 8;
+    then xs[6] == 9;
+    then xs[7] == 7;
+    then std::core::max(std::core::max(std::core::max(xs[0], xs[1]), std::core::max(xs[2], xs[3])), xs[4]) <= std::core::min(std::core::min(xs[5], xs[6]), xs[7]);
+    when var same: Array[Int] = [5, 5, 5, 5, 5];
+    when let s = counted_pass(same, 0, 4);
+    then s.cut == 2;
+    then s.swaps == 2;
+    then s.probes == 6;
+    then within_bounds(s, 5);
+    then same[0] == 5;
+    then same[2] == 5;
+    then same[4] == 5;
+    when var down: Array[Int] = [8, 7, 6, 5, 4, 3, 2, 1];
+    when let d = counted_pass(down, 0, 7);
+    then d.cut == 6;
+    then d.swaps == 1;
+    then d.probes == 10;
+}
+
+spec within_bounds {
+    then within_bounds(Tally { cut: 0, swaps: 3, probes: 10 }, 8);
+    then within_bounds(Tally { cut: 0, swaps: 4, probes: 10 }, 8);
+    then !within_bounds(Tally { cut: 0, swaps: 5, probes: 10 }, 8);
+    then !within_bounds(Tally { cut: 0, swaps: 1, probes: 11 }, 8);
+    then within_bounds(Tally { cut: 0, swaps: 2, probes: 7 }, 5);
+    then !within_bounds(Tally { cut: 0, swaps: 3, probes: 7 }, 5);
+}
+
+spec sort_tallied {
+    when var xs: Array[Int] = [7, 1, 9, 3, 8, 2, 6, 4];
+    when let want = std::collections::sorted_ascending(xs);
+    when let swaps = sort_tallied(xs, 0, 7);
+    then swaps == 9;
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then xs[7] == want[7];
+    when var down = reversed_run(20);
+    when let total = sort_tallied(down, 0, 19);
+    then total == 10;
+    then std::collections::is_sorted(down);
+}
+
+spec "sort_tallied boundaries" {
+    when var empty: Array[Int] = [];
+    when let none = sort_tallied(empty, 0, -1);
+    then none == 0;
+    when var one: Array[Int] = [3];
+    when let single = sort_tallied(one, 0, 0);
+    then single == 0;
+    when var same: Array[Int] = [5, 5, 5, 5, 5];
+    when let flat = sort_tallied(same, 0, 4);
+    then flat == 5;
+    then same[0] == 5;
+    then same[1] == 5;
+    then same[2] == 5;
+    then same[3] == 5;
+    then same[4] == 5;
+}
+
+spec reversed_run {
+    when let xs = reversed_run(3);
+    then std::array::len(xs) == 3;
+    then xs[0] == 3;
+    then xs[2] == 1;
+    then std::array::len(reversed_run(0)) == 0;
+}
+
+/// Sorts the numbers 20 down to 1 and exits with the total swap count,
+/// 10, or with 255 if a pass broke its bound.
+fn main() -> Int {
+    var xs = reversed_run(20);
+    let total = sort_tallied(xs, 0, 19);
+    if total < 0 {
+        return 255;
+    }
+    total
+}

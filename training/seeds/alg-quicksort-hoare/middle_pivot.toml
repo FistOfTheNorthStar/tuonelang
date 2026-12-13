@@ -1,0 +1,23 @@
+task = """
+Write a Hoare-partition quicksort that takes its pivot from the middle of \
+the range instead of an end. `split_middle(mut xs: Array[Int], take lo: \
+Int, take hi: Int) -> Int` reads the pivot value `xs[lo + (hi - lo) / 2]` \
+(the lower middle for an even-length range), walks a left cursor up and a \
+right cursor down, swaps each out-of-place pair, and returns the right \
+cursor `p` once they meet or cross: `lo <= p < hi`, and nothing in \
+`xs[lo..=p]` exceeds anything in `xs[p + 1..=hi]`. `sort_middle(mut xs: \
+Array[Int], take lo: Int, take hi: Int) -> ()` sorts `xs[lo..=hi]` \
+ascending by recursing on `lo..=p` and `p + 1..=hi`, and does nothing for \
+an empty or one-element range (`lo >= hi`). Add `countdown(take n: Int) \
+-> Array[Int]`, the values `n` down to 1 (empty for `n <= 0`). `main` \
+sorts `countdown(200)` and exits with the element at index 41, which is \
+42."""
+notes = """
+The middle index is written `lo + (hi - lo) / 2` rather than `(lo + hi) \
+/ 2`: both round down here, but the first cannot overflow, and in \
+tuonelang an overflowing `+` traps instead of wrapping. Rounding down \
+matters too, since a pivot from the upper middle can make the split equal \
+`hi` and the `lo..=p` recursion would never shrink."""
+run_exit = 42
+tier = "executable"
+difficulty = 3

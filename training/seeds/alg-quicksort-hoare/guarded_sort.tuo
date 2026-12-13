@@ -1,0 +1,167 @@
+module app;
+
+/// Hoare partition of `xs[lo..=hi]` around `xs[lo]`; the caller guarantees
+/// `0 <= lo < hi < len(xs)`. Returns `p`, `lo <= p < hi`, with every
+/// element of `xs[lo..=p]` `<=` every element of `xs[p + 1..=hi]`.
+fn guarded_split(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let pivot = xs[lo];
+    var i = lo - 1;
+    var j = hi + 1;
+    loop {
+        i = i + 1;
+        while xs[i] < pivot {
+            i = i + 1;
+        }
+        j = j - 1;
+        while xs[j] > pivot {
+            j = j - 1;
+        }
+        if i >= j {
+            return j;
+        }
+        let held = xs[i];
+        xs[i] = xs[j];
+        xs[j] = held;
+    }
+}
+
+/// Hoare quicksort of `xs[lo..=hi]` that may nest at most `depth_left`
+/// partitions deep. Returns true when the range ended sorted and false as
+/// soon as a range of two or more elements is reached with no depth left,
+/// in which case the range is only partly sorted.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case, and never more
+/// than `depth_left` nested calls. Invariant of the partition loop:
+/// `xs[lo..i]` is `<=` the pivot and `xs[j + 1..=hi]` is `>=` it.
+fn sort_within(mut xs: Array[Int], take lo: Int, take hi: Int, take depth_left: Int) -> Bool {
+    if lo >= hi {
+        return true;
+    }
+    if depth_left == 0 {
+        return false;
+    }
+    let p = guarded_split(xs, lo, hi);
+    sort_within(xs, lo, p, depth_left - 1) && sort_within(xs, p + 1, hi, depth_left - 1)
+}
+
+/// Sorts `xs[lo..=hi]` ascending without ever trapping. Returns
+/// `Ok { value: n }` with the number of elements sorted (0 for the empty
+/// range `lo == hi + 1`), or an `Err` naming the problem: "negative
+/// budget", "range outside array" (`lo < 0` or `hi >= len(xs)`), "inverted
+/// range" (`lo > hi + 1`), or "depth budget exhausted" when sorting needs
+/// more than `budget` nested partitions.
+fn guarded_sort(mut xs: Array[Int], take lo: Int, take hi: Int, take budget: Int) -> Result[Int, Str] {
+    if budget < 0 {
+        return Err { error: "negative budget" };
+    }
+    if lo < 0 || hi >= std::array::len(xs) {
+        return Err { error: "range outside array" };
+    }
+    if lo > hi + 1 {
+        return Err { error: "inverted range" };
+    }
+    if !sort_within(xs, lo, hi, budget) {
+        return Err { error: "depth budget exhausted" };
+    }
+    Ok { value: hi - lo + 1 }
+}
+
+/// The error text of `r`, or "" when it is `Ok`.
+fn reason(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+spec guarded_split {
+    when var xs: Array[Int] = [10, 40, 20, 50, 5, 30];
+    when let p = guarded_split(xs, 0, 5);
+    then p == 0;
+    then 0 <= p;
+    then p < 5;
+    then xs[0] == 5;
+    then xs[1] == 40;
+    then xs[2] == 20;
+    then xs[3] == 50;
+    then xs[4] == 10;
+    then xs[5] == 30;
+    then xs[0] <= std::core::min(std::core::min(xs[1], xs[2]), std::core::min(std::core::min(xs[3], xs[4]), xs[5]));
+    when var same: Array[Int] = [6, 6, 6, 6];
+    when let q = guarded_split(same, 0, 3);
+    then q == 1;
+    then same[0] == 6;
+    then same[3] == 6;
+}
+
+spec sort_within {
+    when var pair: Array[Int] = [1, 2];
+    when let done = sort_within(pair, 0, 1, 4);
+    then done;
+    then pair[0] == 1;
+    then pair[1] == 2;
+    when var up: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8];
+    when let shallow = sort_within(up, 0, 7, 3);
+    then !shallow;
+    when var up2: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8];
+    when let deep = sort_within(up2, 0, 7, 7);
+    then deep;
+}
+
+spec guarded_sort {
+    when var xs: Array[Int] = [13, -1, 8, 21, 0, 8, 5, 34, 2, 1];
+    when let want = std::collections::sorted_ascending(xs);
+    when let r = guarded_sort(xs, 0, 9, 40);
+    then std::core::is_ok(r);
+    then std::core::ok_or(r, -1) == 10;
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then xs[7] == want[7];
+    then xs[8] == want[8];
+    then xs[9] == want[9];
+    when var pair: Array[Int] = [1, 2];
+    when let two = guarded_sort(pair, 0, 1, 40);
+    then std::core::ok_or(two, -1) == 2;
+    then pair[0] == 1;
+    then pair[1] == 2;
+    when var mostly: Array[Int] = [2, 3, 4, 5, 1];
+    when let five = guarded_sort(mostly, 0, 4, 40);
+    then std::core::ok_or(five, -1) == 5;
+    then mostly[0] == 1;
+    then mostly[4] == 5;
+}
+
+spec "guarded_sort refuses bad input instead of trapping" {
+    when var xs: Array[Int] = [3, 1, 2];
+    then reason(guarded_sort(xs, -1, 2, 10)) == "range outside array";
+    then reason(guarded_sort(xs, 0, 3, 10)) == "range outside array";
+    then reason(guarded_sort(xs, 2, 0, 10)) == "inverted range";
+    then reason(guarded_sort(xs, 0, 2, -1)) == "negative budget";
+    when var up: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8];
+    when let starved = guarded_sort(up, 0, 7, 3);
+    then reason(starved) == "depth budget exhausted";
+    when var empty: Array[Int] = [];
+    when let none = guarded_sort(empty, 0, -1, 0);
+    then std::core::ok_or(none, -1) == 0;
+    when var one: Array[Int] = [9];
+    when let single = guarded_sort(one, 0, 0, 0);
+    then std::core::ok_or(single, -1) == 1;
+    when var same: Array[Int] = [4, 4, 4, 4, 4];
+    when let flat = guarded_sort(same, 0, 4, 10);
+    then std::core::ok_or(flat, -1) == 5;
+    then same[0] == 4;
+    then same[1] == 4;
+    then same[2] == 4;
+    then same[3] == 4;
+    then same[4] == 4;
+}
+
+spec reason {
+    then reason(Ok { value: 3 }) == "";
+    then reason(Err { error: "inverted range" }) == "inverted range";
+}

@@ -1,0 +1,20 @@
+task = """
+State Hoare's partition postcondition as code and check a Hoare \
+quicksort against it. `split_holds(in xs: Array[Int], take lo: Int, take \
+p: Int, take hi: Int) -> Bool` is true exactly when the largest value in \
+`xs[lo..=p]` is `<=` the smallest value in `xs[p + 1..=hi]`. It returns \
+false, without reading out of bounds, whenever the range or the cut is \
+invalid: `lo < 0`, `hi >= len(xs)`, `p < lo` or `p >= hi` (so an empty or \
+one-element range is always false). `hoare_cut(mut xs: Array[Int], take \
+lo: Int, take hi: Int) -> Int` is Hoare's partition of `xs[lo..=hi]` \
+around the first element and returns a cut for which `split_holds` \
+holds; `cut_sort(mut xs: Array[Int], take lo: Int, take hi: Int) -> ()` \
+sorts the range ascending by recursing on `lo..=p` and `p + 1..=hi`, and \
+leaves the array untouched when `lo >= hi`."""
+notes = """
+`split_holds` takes `xs` as `in`, a shared borrow, so a spec can call it \
+on the very array `hoare_cut` just rearranged without copying it. Its \
+guard runs before any indexing, because an out-of-range index traps and \
+a predicate should answer false instead."""
+tier = "executable"
+difficulty = 3

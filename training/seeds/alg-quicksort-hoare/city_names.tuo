@@ -1,0 +1,151 @@
+module app;
+
+/// Three-way byte comparison of two strings: -1 when `a` sorts before
+/// `b`, 0 when they are equal, 1 when it sorts after. Bytes are compared
+/// as numbers left to right, and a proper prefix sorts first.
+fn compare_bytes(in a: Str, in b: Str) -> Int {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var k = 0;
+    while k < la && k < lb {
+        let x = std::str::byte_at(a, k);
+        let y = std::str::byte_at(b, k);
+        if x < y {
+            return -1;
+        }
+        if x > y {
+            return 1;
+        }
+        k = k + 1;
+    }
+    if la < lb {
+        -1
+    } else if la > lb {
+        1
+    } else {
+        0
+    }
+}
+
+/// Hoare partition of `names[lo..=hi]` in byte order around `names[lo]`.
+/// Returns `p`, `lo <= p < hi` when `lo < hi`, with every name in
+/// `names[lo..=p]` sorting no later than any name in `names[p + 1..=hi]`.
+fn split_names(mut names: Array[Str], take lo: Int, take hi: Int) -> Int {
+    let pivot = names[lo];
+    var i = lo - 1;
+    var j = hi + 1;
+    loop {
+        i = i + 1;
+        while compare_bytes(names[i], pivot) < 0 {
+            i = i + 1;
+        }
+        j = j - 1;
+        while compare_bytes(names[j], pivot) > 0 {
+            j = j - 1;
+        }
+        if i >= j {
+            return j;
+        }
+        let first = names[i];
+        names[i] = names[j];
+        names[j] = first;
+    }
+}
+
+/// Sorts `names[lo..=hi]` into byte order in place with Hoare quicksort;
+/// `lo >= hi` leaves them alone.
+///
+/// Running time: O(n log n) expected and O(n^2) worst case comparisons,
+/// each costing up to the length of the shorter name. Invariant of the
+/// partition loop: names before `i` sort no later than the pivot and names
+/// after `j` sort no earlier.
+fn sort_names(mut names: Array[Str], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = split_names(names, lo, hi);
+    sort_names(names, lo, p);
+    sort_names(names, p + 1, hi);
+}
+
+spec compare_bytes {
+    then compare_bytes("Oslo", "Oulu") == -1;
+    then compare_bytes("Turku", "Tampere") == 1;
+    then compare_bytes("Lahti", "Lahti") == 0;
+    then compare_bytes("Ann", "Anna") == -1;
+    then compare_bytes("Anna", "Ann") == 1;
+    then compare_bytes("", "A") == -1;
+    then compare_bytes("", "") == 0;
+    then compare_bytes("Z", "a") == -1;
+}
+
+spec split_names {
+    when var names: Array[Str] = ["Oulu", "Espoo", "Vaasa", "Kotka", "Pori", "Hamina"];
+    when let p = split_names(names, 0, 5);
+    then p == 2;
+    then 0 <= p;
+    then p < 5;
+    then names[0] == "Hamina";
+    then names[1] == "Espoo";
+    then names[2] == "Kotka";
+    then names[3] == "Vaasa";
+    then names[4] == "Pori";
+    then names[5] == "Oulu";
+    then compare_bytes(names[2], names[5]) < 0;
+    when var same: Array[Str] = ["Ii", "Ii", "Ii"];
+    when let q = split_names(same, 0, 2);
+    then q == 1;
+    then same[0] == "Ii";
+    then same[1] == "Ii";
+    then same[2] == "Ii";
+}
+
+spec sort_names {
+    when var names: Array[Str] = ["Turku", "Ann", "Tampere", "Anna", "Lahti", "Oslo", "Imatra"];
+    when sort_names(names, 0, 6);
+    then names[0] == "Ann";
+    then names[1] == "Anna";
+    then names[2] == "Imatra";
+    then names[3] == "Lahti";
+    then names[4] == "Oslo";
+    then names[5] == "Tampere";
+    then names[6] == "Turku";
+}
+
+spec "sort_names boundaries" {
+    when var empty: Array[Str] = [];
+    when sort_names(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Str] = ["Salo"];
+    when sort_names(one, 0, 0);
+    then one[0] == "Salo";
+    when var same: Array[Str] = ["Kemi", "Kemi", "Kemi", "Kemi"];
+    when sort_names(same, 0, 3);
+    then same[0] == "Kemi";
+    then same[1] == "Kemi";
+    then same[2] == "Kemi";
+    then same[3] == "Kemi";
+    when var framed: Array[Str] = ["zz", "b", "a", "c", "", "aa"];
+    when sort_names(framed, 1, 4);
+    then framed[0] == "zz";
+    then framed[1] == "";
+    then framed[2] == "a";
+    then framed[3] == "b";
+    then framed[4] == "c";
+    then framed[5] == "aa";
+}
+
+/// Sorts eight town names and exits with the position "Porvoo" ends up at,
+/// 5.
+fn main() -> Int {
+    var towns: Array[Str] = ["Porvoo", "Kuopio", "Rauma", "Joensuu", "Mikkeli", "Seinajoki", "Kajaani", "Pori"];
+    sort_names(towns, 0, 7);
+    var k = 0;
+    while k < 8 {
+        if towns[k] == "Porvoo" {
+            return k;
+        }
+        k = k + 1;
+    }
+    -1
+}

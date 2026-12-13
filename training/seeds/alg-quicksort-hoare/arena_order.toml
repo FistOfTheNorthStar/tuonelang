@@ -1,0 +1,23 @@
+task = """
+Sort an arena of records indirectly: the records stay where they are and \
+a Hoare quicksort rearranges an array of indices into it. `struct Slot \
+{ key: Int, tag: Int }`. `identity(take n: Int) -> Array[Int]` is `[0, \
+1, ..., n - 1]` (empty for `n <= 0`). `split_order(mut order: \
+Array[Int], in arena: Array[Slot], take lo: Int, take hi: Int) -> Int` \
+partitions `order[lo..=hi]` Hoare-style, comparing \
+`arena[order[k]].key` against the pivot key `arena[order[lo]].key`, \
+swaps only indices, and returns `p` with `lo <= p < hi` and every key \
+reached from `order[lo..=p]` `<=` every key reached from `order[p + \
+1..=hi]`. `sort_order` takes the same parameters, returns `()`, and \
+sorts the indices so the keys ascend, recursing on `lo..=p` and `p + \
+1..=hi`; it does nothing for `lo >= hi`. `keys_through(in order: \
+Array[Int], in arena: Array[Slot]) -> Array[Int]` lists the keys in \
+index order. The arena must never change."""
+notes = """
+The arena is an `in` parameter and the index array a `mut` one, so the \
+signature itself guarantees the sort cannot move a record: it can only \
+rewrite `order`. The pivot key is read through the indirection once, \
+`arena[order[lo]].key`; reading `arena[lo].key` would use the record \
+sitting at slot `lo` instead of the one `order[lo]` names."""
+tier = "executable"
+difficulty = 3

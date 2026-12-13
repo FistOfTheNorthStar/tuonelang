@@ -1,0 +1,21 @@
+task = """
+Run a Hoare-partition quicksort with no recursion at all, keeping the \
+pending work on an explicit stack. `cross_split(mut xs: Array[Int], take \
+lo: Int, take hi: Int) -> Int` is Hoare's partition of `xs[lo..=hi]` \
+around `xs[lo]` and returns the split `p` with `lo <= p < hi`, left part \
+`<=` right part. `take_top(mut stack: Array[Int]) -> Int` pops and \
+returns the top of a stack, or -1 if it is empty. `ranges_sort(mut xs: \
+Array[Int], take lo: Int, take hi: Int) -> Int` sorts the range \
+ascending using one flat `Array[Int]` of `lo, hi` pairs as its stack: it \
+starts with the whole range, pops a pair, and when that range has two or \
+more elements it splits it and pushes `lo, p` and `p + 1, hi`. It returns \
+how many partitions it ran, which is 0 for `lo >= hi` (an empty array \
+sorted as `0, -1` included)."""
+notes = """
+Arrays do not nest in tuonelang, so the stack of ranges is a single \
+`Array[Int]` holding each range as two consecutive numbers. They must be \
+popped in the reverse of the order they were pushed, `hi` first. \
+`std::array::pop` returns an `Option[Int]`, which `take_top` matches once \
+rather than at every call site."""
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,23 @@
+task = """
+Implement quicksort with Hoare's original two-pointer partition. \
+`hoare_partition(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int` \
+uses `xs[lo]` as the pivot value for the closed range `xs[lo..=hi]`: one \
+cursor climbs from the left past elements smaller than the pivot, the \
+other descends from the right past elements larger than it, and each pair \
+where both stop is swapped until the cursors cross. It returns the split \
+index `p` with `lo <= p < hi` (when `lo < hi`) such that every element of \
+`xs[lo..=p]` is `<=` every element of `xs[p + 1..=hi]`; the pivot itself \
+need not end at `p`. `quicksort_hoare(mut xs: Array[Int], take lo: Int, \
+take hi: Int) -> ()` sorts that range ascending in place by recursing on \
+`lo..=p` and `p + 1..=hi`. When `lo >= hi` (an empty array sorted as \
+`0, -1`, or a single element) it does nothing, and elements outside the \
+range are never moved."""
+notes = """
+The recursion keeps the split element inside the left half (`lo..=p`, \
+not `lo..=p - 1`), because Hoare's partition only separates small from \
+large and does not put the pivot in its final place. `xs` is a `mut` \
+borrow, so both recursive calls sort the caller's own array in place, and \
+the swap goes through a `let held = xs[i]` copy since there is no swap \
+builtin."""
+tier = "executable"
+difficulty = 3

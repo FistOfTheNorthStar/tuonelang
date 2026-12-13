@@ -1,0 +1,26 @@
+task = """
+Put Hoare's and Lomuto's quicksort side by side and count their swaps. \
+`lomuto_round(mut xs: Array[Int], take lo: Int, take hi: Int, mut swaps: \
+Int) -> Int` partitions `xs[lo..=hi]` around `xs[hi]`, moving every \
+element strictly below it to the front, and returns the pivot's final \
+index; `hoare_round` (same signature) is Hoare's two-cursor partition \
+around `xs[lo]` and returns a split `p` with `lo <= p < hi`. Both add 1 \
+to `swaps` for each exchange they perform (Lomuto counts its \
+self-exchanges and the final pivot placement). `lomuto_tally(mut xs: \
+Array[Int], take lo: Int, take hi: Int) -> Int` and `hoare_tally` (same \
+signature) sort the range ascending in place and return the total swap \
+count, 0 when `lo >= hi`. `same_order(in a: Array[Int], in b: \
+Array[Int]) -> Bool` compares two arrays element by element. On `[8, 3, \
+5, 1, 9, 6, 2, 7, 4]` Hoare swaps 9 times and Lomuto 14, and on four \
+equal keys Hoare swaps 4 times and Lomuto 3. `main` sorts `[12, 4, 9, 15, \
+1, 7, 10, 3, 14, 6, 11, 2]` both ways and exits with Lomuto's count \
+minus Hoare's, 10, or 255 if the results differ."""
+notes = """
+The counter is a `mut Int` parameter: each round adds to the caller's \
+local `swaps` through the borrow while also returning its split index, \
+so one call yields two results without a struct. Hoare does not win on \
+every input, since equal keys make it exchange equal pairs, and the \
+specs pin that case too."""
+run_exit = 10
+tier = "executable"
+difficulty = 4

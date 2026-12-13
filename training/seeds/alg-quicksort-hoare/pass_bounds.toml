@@ -1,0 +1,24 @@
+task = """
+Instrument Hoare's partition and check its work against the textbook \
+bounds. Return `struct Tally { cut: Int, swaps: Int, probes: Int }` from \
+`counted_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Tally`: \
+the split index of a Hoare partition of `xs[lo..=hi]` around `xs[lo]` \
+(`lo <= cut < hi`, left part `<=` right part), the number of exchanges, \
+and the number of element-to-pivot comparisons. A pass over `n` elements \
+makes at most `n / 2` swaps, since each swap moves both cursors inward, \
+and at most `n + 2` comparisons; `within_bounds(in t: Tally, take n: \
+Int) -> Bool` checks both. `sort_tallied(mut xs: Array[Int], take lo: \
+Int, take hi: Int) -> Int` sorts the range ascending (recursing on \
+`lo..=cut` and `cut + 1..=hi`) and returns the total swaps, 0 for `lo >= \
+hi`, or -1 if any pass exceeds its bound. `reversed_run(take n: Int) -> \
+Array[Int]` gives `n` down to 1, empty for `n <= 0`. `main` sorts \
+`reversed_run(20)` and exits with its swap count, 10."""
+notes = """
+The counts come back in one `Tally` record next to the split index, so \
+the partition stays an ordinary function whose work a spec can read \
+field by field. `within_bounds` takes the record `in`, a read-only \
+borrow, and `sort_tallied` checks every pass before recursing on its \
+`cut`."""
+run_exit = 10
+tier = "executable"
+difficulty = 4

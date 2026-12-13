@@ -1,0 +1,24 @@
+task = """
+Harden a Hoare-partition quicksort so that no input can make it trap or \
+recurse without end. `guarded_split(mut xs: Array[Int], take lo: Int, \
+take hi: Int) -> Int` is Hoare's partition of a valid range `xs[lo..=hi]` \
+around `xs[lo]`, returning `p` with `lo <= p < hi`. `sort_within(mut xs: \
+Array[Int], take lo: Int, take hi: Int, take depth_left: Int) -> Bool` \
+sorts the range by recursing on `lo..=p` and `p + 1..=hi` with one less \
+depth each time; it returns true for a range with `lo >= hi`, and false \
+once a longer range meets a depth of 0. `guarded_sort(mut xs: \
+Array[Int], take lo: Int, take hi: Int, take budget: Int) -> Result[Int, \
+Str]` validates its input first and returns `Err` with \"negative \
+budget\", \"range outside array\" (`lo < 0` or `hi >= len(xs)`) or \
+\"inverted range\" (`lo > hi + 1`); otherwise it sorts with `budget` as \
+the depth and returns `Ok` with the number of elements in the range (0 \
+for `lo == hi + 1`) or `Err` \"depth budget exhausted\". `reason(in r: \
+Result[Int, Str]) -> Str` is the error text, or \"\" for `Ok`."""
+notes = """
+The depth budget turns a partition that fails to shrink its range into \
+an ordinary `Err` value. Without it, endless recursion would end in the \
+spec sandbox's call-depth trap, and natively in a stack overflow. \
+Every index check happens in `guarded_sort` before the first `xs[...]` \
+read, since an out-of-range index traps rather than returning an error."""
+tier = "executable"
+difficulty = 4

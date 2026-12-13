@@ -1,0 +1,24 @@
+task = """
+Make a Hoare quicksort generic over the ordering by passing the order in \
+as a function value. The order is a strict \"belongs before\" test of type \
+`fn(take Int, take Int) -> Bool`, false for two equal elements. Provide \
+three: `rising` (`a < b`), `falling` (`a > b`) and `nearer_fifty`, true \
+when `a` is strictly closer to 50 than `b`. `split_with(mut xs: \
+Array[Int], take lo: Int, take hi: Int, take before: fn(take Int, take \
+Int) -> Bool) -> Int` is Hoare's partition of `xs[lo..=hi]` around \
+`xs[lo]`: the left cursor skips elements that belong before the pivot, \
+the right cursor skips elements the pivot belongs before, and the \
+returned `p` satisfies `lo <= p < hi`. `order_with` takes the same \
+parameters, returns `()`, and sorts the range by recursing on `lo..=p` \
+and `p + 1..=hi`; an empty or single-element range (`lo >= hi`) is left \
+as it is. `main` orders `[12, 61, 90, 47, 55]` by `nearer_fifty` and \
+exits with the first element, 47."""
+notes = """
+Passing the bare name `rising` creates a `Copy` function value, so \
+`order_with` hands `before` to both recursive calls without moving it \
+twice. The order must be strict: a `<=` order would make the left cursor \
+step over elements equal to the pivot, and on a run of equal keys it \
+would leave the range and trap."""
+run_exit = 47
+tier = "executable"
+difficulty = 3

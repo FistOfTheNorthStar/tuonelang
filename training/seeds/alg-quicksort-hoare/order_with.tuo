@@ -1,0 +1,162 @@
+module app;
+
+/// Strict ascending order: true when `a` belongs before `b`.
+fn rising(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// Strict descending order: true when `a` belongs before `b`.
+fn falling(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Strict order by distance from 50: nearer values come first, and two
+/// values at the same distance are tied.
+fn nearer_fifty(take a: Int, take b: Int) -> Bool {
+    std::core::abs(a - 50) < std::core::abs(b - 50)
+}
+
+/// Hoare partition of `xs[lo..=hi]` under the strict order `before`,
+/// around `xs[lo]`. Returns `p`, `lo <= p < hi` when `lo < hi`, such that
+/// no element of `xs[p + 1..=hi]` belongs before any element of
+/// `xs[lo..=p]`.
+fn split_with(mut xs: Array[Int], take lo: Int, take hi: Int, take before: fn(take Int, take Int) -> Bool) -> Int {
+    let pivot = xs[lo];
+    var i = lo - 1;
+    var j = hi + 1;
+    loop {
+        i = i + 1;
+        while before(xs[i], pivot) {
+            i = i + 1;
+        }
+        j = j - 1;
+        while before(pivot, xs[j]) {
+            j = j - 1;
+        }
+        if i >= j {
+            return j;
+        }
+        let moved = xs[i];
+        xs[i] = xs[j];
+        xs[j] = moved;
+    }
+}
+
+/// Sorts `xs[lo..=hi]` in place into the order `before` describes, with
+/// Hoare quicksort; nothing happens when `lo >= hi`. `before` must be a
+/// strict order: false for equal elements.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case calls of
+/// `before`. Invariant of the partition loop: no element before `i`
+/// belongs after the pivot, and no element after `j` belongs before it.
+fn order_with(mut xs: Array[Int], take lo: Int, take hi: Int, take before: fn(take Int, take Int) -> Bool) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = split_with(xs, lo, hi, before);
+    order_with(xs, lo, p, before);
+    order_with(xs, p + 1, hi, before);
+}
+
+spec rising {
+    then rising(1, 2);
+    then !rising(2, 2);
+    then !rising(3, 2);
+}
+
+spec falling {
+    then falling(3, 2);
+    then !falling(2, 2);
+    then !falling(1, 2);
+}
+
+spec nearer_fifty {
+    then nearer_fifty(48, 40);
+    then nearer_fifty(55, 70);
+    then !nearer_fifty(45, 55);
+    then !nearer_fifty(55, 45);
+}
+
+spec split_with {
+    when var xs: Array[Int] = [5, 3, 8, 1, 9, 2, 7];
+    when let p = split_with(xs, 0, 6, rising);
+    then p == 2;
+    then 0 <= p;
+    then p < 6;
+    then std::core::max(std::core::max(xs[0], xs[1]), xs[2]) <= std::core::min(std::core::min(xs[3], xs[4]), std::core::min(xs[5], xs[6]));
+    when var ys: Array[Int] = [5, 3, 8, 1, 9, 2, 7];
+    when let q = split_with(ys, 0, 6, falling);
+    then q == 2;
+    then std::core::min(std::core::min(ys[0], ys[1]), ys[2]) >= std::core::max(std::core::max(ys[3], ys[4]), std::core::max(ys[5], ys[6]));
+    when var framed: Array[Int] = [1, 4, 4, 4, 9];
+    when let r = split_with(framed, 1, 3, rising);
+    then r == 2;
+    then framed[0] == 1;
+    then framed[1] == 4;
+    then framed[2] == 4;
+    then framed[3] == 4;
+    then framed[4] == 9;
+}
+
+spec order_with {
+    when var up: Array[Int] = [31, -4, 18, 0, 18, 7, -12, 25];
+    when let want_up = std::collections::sorted_ascending(up);
+    when order_with(up, 0, 7, rising);
+    then up[0] == want_up[0];
+    then up[1] == want_up[1];
+    then up[2] == want_up[2];
+    then up[3] == want_up[3];
+    then up[4] == want_up[4];
+    then up[5] == want_up[5];
+    then up[6] == want_up[6];
+    then up[7] == want_up[7];
+    when var down: Array[Int] = [31, -4, 18, 0, 18, 7, -12, 25];
+    when let want_down = std::collections::sorted_descending(down);
+    when order_with(down, 0, 7, falling);
+    then down[0] == want_down[0];
+    then down[1] == want_down[1];
+    then down[2] == want_down[2];
+    then down[3] == want_down[3];
+    then down[4] == want_down[4];
+    then down[5] == want_down[5];
+    then down[6] == want_down[6];
+    then down[7] == want_down[7];
+    when var near: Array[Int] = [90, 52, 10, 49, 75];
+    when order_with(near, 0, 4, nearer_fifty);
+    then near[0] == 49;
+    then near[1] == 52;
+    then near[2] == 75;
+    then near[3] == 90;
+    then near[4] == 10;
+}
+
+spec "order_with boundaries" {
+    when var empty: Array[Int] = [];
+    when order_with(empty, 0, -1, rising);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [6];
+    when order_with(one, 0, 0, falling);
+    then one[0] == 6;
+    when var same: Array[Int] = [2, 2, 2, 2, 2];
+    when order_with(same, 0, 4, falling);
+    then same[0] == 2;
+    then same[1] == 2;
+    then same[2] == 2;
+    then same[3] == 2;
+    then same[4] == 2;
+    when var framed: Array[Int] = [0, 5, 5, 5, 3];
+    when order_with(framed, 1, 3, rising);
+    then framed[0] == 0;
+    then framed[1] == 5;
+    then framed[2] == 5;
+    then framed[3] == 5;
+    then framed[4] == 3;
+}
+
+/// Orders five readings by their distance from 50 and exits with the
+/// nearest, 47.
+fn main() -> Int {
+    var readings: Array[Int] = [12, 61, 90, 47, 55];
+    order_with(readings, 0, 4, nearer_fifty);
+    readings[0]
+}
