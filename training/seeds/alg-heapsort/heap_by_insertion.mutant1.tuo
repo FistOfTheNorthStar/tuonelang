@@ -1,0 +1,238 @@
+/// Lifts `xs[i]` towards the root while it is larger than its parent at
+/// `(i - 1) / 2`.
+fn sift_up(mut xs: Array[Int], take i: Int) -> () {
+    var k = i;
+    while k > 0 && xs[k] > xs[k / 2] {
+        let up = k / 2;
+        let held = xs[up];
+        xs[up] = xs[k];
+        xs[k] = held;
+        k = up;
+    }
+}
+
+/// Lowers `xs[i]` below any larger child inside the first `size` slots.
+fn sift_down(mut xs: Array[Int], take size: Int, take i: Int) -> () {
+    var k = i;
+    loop {
+        var big = k;
+        if 2 * k + 1 < size && xs[2 * k + 1] > xs[big] {
+            big = 2 * k + 1;
+        }
+        if 2 * k + 2 < size && xs[2 * k + 2] > xs[big] {
+            big = 2 * k + 2;
+        }
+        if big == k {
+            break;
+        }
+        let held = xs[big];
+        xs[big] = xs[k];
+        xs[k] = held;
+        k = big;
+    }
+}
+
+/// Builds a max-heap by successive insertions (Williams' method): the
+/// prefix `xs[0..i]` is already a heap, and `xs[i]` joins it by a sift-up.
+/// O(n log n) in the worst case, against O(n) for the bottom-up build.
+fn build_by_insertion(mut xs: Array[Int]) -> () {
+    var i = 1;
+    while i < std::array::len(xs) {
+        sift_up(xs, i);
+        i = i + 1;
+    }
+}
+
+/// Builds a max-heap bottom-up (Floyd's method): every internal node from
+/// the last one back to the root is sifted down. O(n).
+fn build_bottom_up(mut xs: Array[Int]) -> () {
+    let n = std::array::len(xs);
+    var i = n / 2 - 1;
+    while i >= 0 {
+        sift_down(xs, n, i);
+        i = i - 1;
+    }
+}
+
+/// Heapsort whose heap comes from `build_by_insertion`; sorts `xs`
+/// ascending in place and leaves an empty or single array alone.
+///
+/// Running time: O(n log n). Loop invariant: `xs[0..end]` is a max-heap,
+/// and `xs[end..n]` is the ascending run of the `n - end` largest values.
+fn insertion_heapsort(mut xs: Array[Int]) -> () {
+    build_by_insertion(xs);
+    var end = std::array::len(xs) - 1;
+    while end > 0 {
+        let top = xs[0];
+        xs[0] = xs[end];
+        xs[end] = top;
+        sift_down(xs, end, 0);
+        end = end - 1;
+    }
+}
+
+/// Whether every element of `xs` is at most its parent.
+fn valid_heap(in xs: Array[Int]) -> Bool {
+    var i = std::array::len(xs) - 1;
+    while i > 0 {
+        if xs[i] > xs[(i - 1) / 2] {
+            return false;
+        }
+        i = i - 1;
+    }
+    true
+}
+
+/// Whether `b` is ascending and every element of `a` can be paired with a
+/// distinct equal element of `b`.
+fn pairs_up_sorted(in a: Array[Int], in b: Array[Int]) -> Bool {
+    let n = std::array::len(b);
+    if std::array::len(a) != n {
+        return false;
+    }
+    var used = std::array::filled(n, false);
+    for x in a {
+        var j = 0;
+        while j < n && (used[j] || b[j] != x) {
+            j = j + 1;
+        }
+        if j == n {
+            return false;
+        }
+        used[j] = true;
+    }
+    var j = 1;
+    while j < n {
+        if b[j] < b[j - 1] {
+            return false;
+        }
+        j = j + 1;
+    }
+    true
+}
+
+/// Whether `insertion_heapsort` sorts the lengths 0 through 9, each input
+/// counting down from `len / 2` and then wrapping, so values repeat.
+fn insertion_sorts_all_lengths() -> Bool {
+    var len = 0;
+    while len <= 9 {
+        var before: Array[Int] = [];
+        var k = 0;
+        while k < len {
+            std::array::push(before, (len / 2 - k + 10) % 4);
+            k = k + 1;
+        }
+        var after = std::array::filled(len, 0);
+        k = 0;
+        while k < len {
+            after[k] = before[k];
+            k = k + 1;
+        }
+        insertion_heapsort(after);
+        if !pairs_up_sorted(before, after) {
+            return false;
+        }
+        len = len + 1;
+    }
+    true
+}
+
+spec insertion_heapsort {
+    when var xs: Array[Int] = [4, 10, 3, 5, 1, 4];
+    when insertion_heapsort(xs);
+    then xs[0] == 1;
+    then xs[1] == 3;
+    then xs[2] == 4;
+    then xs[3] == 4;
+    then xs[4] == 5;
+    then xs[5] == 10;
+    then insertion_sorts_all_lengths();
+}
+
+spec "insertion_heapsort on boundary arrays" {
+    when var empty: Array[Int] = [];
+    when insertion_heapsort(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [42];
+    when insertion_heapsort(one);
+    then one[0] == 42;
+    when var two: Array[Int] = [2, 1];
+    when insertion_heapsort(two);
+    then two[0] == 1;
+    then two[1] == 2;
+}
+
+spec "both builds give a heap, but not the same heap" {
+    when var a: Array[Int] = [1, 2, 3, 4, 5, 6, 7];
+    when var b: Array[Int] = [1, 2, 3, 4, 5, 6, 7];
+    when build_by_insertion(a);
+    when build_bottom_up(b);
+    then valid_heap(a);
+    then valid_heap(b);
+    then a[0] == 7;
+    then b[0] == 7;
+    then a[1] == 4;
+    then b[1] == 5;
+    then a[3] == 1;
+    then b[3] == 4;
+}
+
+spec build_by_insertion {
+    when var xs: Array[Int] = [2, 9, 4, 9, 1];
+    when build_by_insertion(xs);
+    then valid_heap(xs);
+    then xs[0] == 9;
+    then xs[1] == 9;
+    when var one: Array[Int] = [3];
+    when build_by_insertion(one);
+    then one[0] == 3;
+}
+
+spec build_bottom_up {
+    when var xs: Array[Int] = [2, 9, 4, 9, 1];
+    when build_bottom_up(xs);
+    then valid_heap(xs);
+    then xs[0] == 9;
+    when var none: Array[Int] = [];
+    when build_bottom_up(none);
+    then std::array::len(none) == 0;
+}
+
+spec sift_up {
+    when var xs: Array[Int] = [9, 5, 8, 1, 7];
+    when sift_up(xs, 4);
+    then xs[1] == 7;
+    then xs[4] == 5;
+    then xs[0] == 9;
+    when var top: Array[Int] = [3, 1, 9];
+    when sift_up(top, 2);
+    then top[0] == 9;
+    then top[2] == 3;
+}
+
+spec sift_down {
+    when var heap: Array[Int] = [9, 5, 8, 1, 4];
+    when sift_down(heap, 5, 0);
+    then heap[0] == 9;
+    then heap[1] == 5;
+    then heap[2] == 8;
+    then heap[3] == 1;
+    then heap[4] == 4;
+    when var low: Array[Int] = [2, 5, 8, 1, 4];
+    when sift_down(low, 5, 0);
+    then low[0] == 8;
+    then low[2] == 2;
+}
+
+spec valid_heap {
+    then valid_heap([7, 5, 6, 4, 2, 1, 3]);
+    then valid_heap([7, 5, 6, 4, 2, 9, 3]) == false;
+    then valid_heap([]);
+}
+
+spec pairs_up_sorted {
+    then pairs_up_sorted([2, 1, 2], [1, 2, 2]);
+    then pairs_up_sorted([2, 1, 1], [1, 2, 2]) == false;
+    then pairs_up_sorted([2, 1], [2, 1]) == false;
+    then pairs_up_sorted([], []);
+}

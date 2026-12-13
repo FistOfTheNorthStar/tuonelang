@@ -1,0 +1,22 @@
+task = """
+Heapsort an `Array[Float]` of measurements into ascending order in \
+place. `sink(mut xs: Array[Float], take size: Int, take i: Int) -> ()` \
+restores the max-heap below `i` in `xs[0..size]` by moving a hole down \
+instead of swapping at every level. \
+`heapsort_floats(mut xs: Array[Float]) -> ()` sorts; an empty or \
+one-element array stays as it is, and NaN inputs are not supported (they \
+end up in an unspecified place). Because specs compare scalars, not \
+arrays, also write \
+`floats_match(in xs: Array[Float], in want: Array[Float]) -> Bool`, \
+`copies_of(in xs: Array[Float], take x: Float) -> Int`, \
+`sorted_rearrangement(in before: Array[Float], in after: Array[Float]) -> Bool` \
+and `floats_sort_at_every_length() -> Bool` for lengths 0 to 9."""
+notes = """
+The sift holds `xs[i]` in a `let` and writes it back once at the end: \
+`Float` is `Copy`, so reading `xs[i]` copies the value out and the \
+indexed writes `xs[hole] = xs[child]` move children up without any \
+swap temporaries. A spec compares scalars, never two arrays, so whole \
+results are checked through `floats_match`, which returns a `Bool`; the \
+values used are exact binary fractions, so `==` on them is safe."""
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,21 @@
+task = """
+Write heapsort around the recursive MAX-HEAPIFY of the textbook. \
+`largest_of_three(in xs: Array[Int], take size: Int, take i: Int) -> Int` \
+returns whichever of `i`, `2i + 1` and `2i + 2` holds the largest value, \
+counting a child only when its index is below `size` and keeping `i` on \
+a tie. `max_heapify(mut xs: Array[Int], take size: Int, take i: Int) -> ()` \
+swaps `xs[i]` with that child and calls itself on the child's index. \
+`sorted_by_heap(in xs: Array[Int]) -> Array[Int]` returns a new array \
+holding the values of `xs` in ascending order and leaves `xs` as it was; \
+an empty input gives an empty result. Add \
+`same_values(in a: Array[Int], in b: Array[Int]) -> Bool`, elementwise \
+equality, so the specs can compare against \
+`std::collections::sorted_ascending`."""
+notes = """
+`sorted_by_heap` borrows its input `in` and pushes every element into a \
+fresh `var out` before sorting, because an `in` parameter cannot be \
+written: the caller keeps its array untouched, and only the copy is \
+handed `mut` to the recursive `max_heapify`, one exclusive borrow per \
+recursion level."""
+tier = "executable"
+difficulty = 2

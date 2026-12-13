@@ -1,0 +1,181 @@
+/// A queued job: its ticket number and its priority, the sort key.
+struct Job {
+    ticket: Int,
+    priority: Int,
+}
+
+/// The priority of the job at index `i`.
+fn key_at(in jobs: Array[Job], take i: Int) -> Int {
+    jobs[i].priority
+}
+
+/// Exchanges the jobs at indices `a` and `b`.
+fn swap_jobs(mut jobs: Array[Job], take a: Int, take b: Int) -> () {
+    let first = jobs[a];
+    jobs[a] = jobs[b];
+    jobs[b] = first;
+}
+
+/// Sifts the job at `i` down the max-heap on priority held in
+/// `jobs[0..size]`.
+fn settle(mut jobs: Array[Job], take size: Int, take i: Int) -> () {
+    var at = i;
+    loop {
+        var top = at;
+        let l = 2 * at + 1;
+        if l < size && key_at(jobs, l) > key_at(jobs, top) {
+            top = l;
+        }
+        if l + 1 < size && key_at(jobs, l + 1) > key_at(jobs, top) {
+            top = l + 1;
+        }
+        if top == at {
+            break;
+        }
+        swap_jobs(jobs, at, top);
+        at = top;
+    }
+}
+
+/// Sorts `jobs` by ascending priority in place with heapsort. Jobs of
+/// equal priority may change their relative order (heapsort is not
+/// stable). An empty or single list is unchanged.
+///
+/// Running time: O(n log n). Loop invariant: `jobs[0..end]` is a
+/// max-heap on priority, and `jobs[end..]` holds the highest-priority
+/// jobs in ascending order.
+fn sort_jobs(mut jobs: Array[Job]) -> () {
+    let n = std::array::len(jobs);
+    var i = n / 2 - 1;
+    while i >= 0 {
+        settle(jobs, n, i);
+        i = i - 1;
+    }
+    var end = n - 1;
+    while end >= 1 {
+        swap_jobs(jobs, 0, end);
+        settle(jobs, end, 0);
+        end = end - 1;
+    }
+}
+
+/// `n` jobs whose tickets are 0 to n - 1 and whose priorities repeat
+/// through 0 to 3.
+fn queue_of(take n: Int) -> Array[Job] {
+    var jobs: Array[Job] = [];
+    var t = 0;
+    while t < n {
+        std::array::push(jobs, Job { ticket: t, priority: (5 * t + 2) % 4 });
+        t = t + 1;
+    }
+    jobs
+}
+
+/// Whether `jobs` is in ascending priority, and its tickets are exactly
+/// 0 to n - 1 with each job keeping the priority `queue_of` gave it.
+fn is_sorted_queue(in jobs: Array[Job]) -> Bool {
+    let n = std::array::len(jobs);
+    var seen = std::array::filled(n, false);
+    var i = 0;
+    while i < n {
+        let j = jobs[i];
+        if j.ticket < 0 || j.ticket >= n || seen[j.ticket] {
+            return false;
+        }
+        if j.priority != (5 * j.ticket + 2) % 4 {
+            return false;
+        }
+        seen[j.ticket] = true;
+        if i > 0 && key_at(jobs, i - 1) > j.priority {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether `sort_jobs` sorts `queue_of(n)` for every `n` from 0 to 9.
+fn queues_sort_at_every_length() -> Bool {
+    var n = 0;
+    while n <= 9 {
+        var jobs = queue_of(n);
+        sort_jobs(jobs);
+        if !is_sorted_queue(jobs) {
+            return false;
+        }
+        n = n + 1;
+    }
+    true
+}
+
+spec sort_jobs {
+    when var jobs: Array[Job] = [Job { ticket: 1, priority: 30 }, Job { ticket: 2, priority: 10 }, Job { ticket: 3, priority: 20 }, Job { ticket: 4, priority: 10 }];
+    when sort_jobs(jobs);
+    then key_at(jobs, 0) == 10;
+    then key_at(jobs, 1) == 10;
+    then key_at(jobs, 2) == 20;
+    then key_at(jobs, 3) == 30;
+    then jobs[2].ticket == 3;
+    then jobs[3].ticket == 1;
+    then queues_sort_at_every_length();
+}
+
+spec "sort_jobs on boundary queues" {
+    when var none: Array[Job] = [];
+    when sort_jobs(none);
+    then std::array::len(none) == 0;
+    when var one = queue_of(1);
+    when sort_jobs(one);
+    then one[0].ticket == 0;
+    then key_at(one, 0) == 2;
+}
+
+spec settle {
+    when var heap: Array[Job] = [Job { ticket: 7, priority: 9 }, Job { ticket: 8, priority: 4 }, Job { ticket: 9, priority: 6 }];
+    when settle(heap, 3, 0);
+    then heap[0].ticket == 7;
+    then heap[2].ticket == 9;
+    when var low: Array[Job] = [Job { ticket: 7, priority: 1 }, Job { ticket: 8, priority: 4 }, Job { ticket: 9, priority: 6 }];
+    when settle(low, 3, 0);
+    then low[0].ticket == 9;
+    then low[2].ticket == 7;
+}
+
+spec swap_jobs {
+    when var jobs = queue_of(3);
+    when swap_jobs(jobs, 0, 2);
+    then jobs[0].ticket == 2;
+    then jobs[2].ticket == 0;
+    then key_at(jobs, 0) == 0;
+}
+
+spec key_at {
+    then key_at(queue_of(4), 0) == 2;
+    then key_at(queue_of(4), 1) == 3;
+    then key_at(queue_of(4), 2) == 0;
+}
+
+spec queue_of {
+    then std::array::len(queue_of(6)) == 6;
+    then queue_of(6)[5].ticket == 5;
+    then std::array::len(queue_of(0)) == 0;
+}
+
+spec is_sorted_queue {
+    when var sorted = queue_of(3);
+    when swap_jobs(sorted, 0, 2);
+    when swap_jobs(sorted, 1, 2);
+    then is_sorted_queue(sorted);
+    then is_sorted_queue(queue_of(2));
+    then is_sorted_queue(queue_of(3)) == false;
+    then is_sorted_queue([Job { ticket: 0, priority: 2 }, Job { ticket: 0, priority: 2 }]) == false;
+}
+
+/// Sorts six jobs by priority and exits with the tickets of the first
+/// and last jobs as two decimal digits: ticket 4 (priority 1) and
+/// ticket 2 (priority 9), so 42.
+fn main() -> Int {
+    var jobs: Array[Job] = [Job { ticket: 1, priority: 5 }, Job { ticket: 2, priority: 9 }, Job { ticket: 3, priority: 3 }, Job { ticket: 4, priority: 1 }, Job { ticket: 5, priority: 7 }, Job { ticket: 6, priority: 5 }];
+    sort_jobs(jobs);
+    10 * jobs[0].ticket + jobs[5].ticket
+}

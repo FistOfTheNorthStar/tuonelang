@@ -1,0 +1,28 @@
+task = """
+Heapsort over an explicit binary tree stored in an index arena rather \
+than over implicit array positions. The tree is \
+`struct Arena { key: Array[Int], lo: Array[Int], hi: Array[Int], up: Array[Int] }`, \
+where node `v` has key `key[v]`, children `lo[v]` and `hi[v]` and parent \
+`up[v]`, -1 meaning none. Write `plant(in xs: Array[Int]) -> Arena` (the \
+complete tree over `xs` in level order), \
+`sink_node(mut a: Arena, take node: Int) -> ()` (sift a key down the \
+links), `detach(mut a: Arena, take node: Int) -> ()` (unlink a node from \
+its parent; a node with no parent is left alone), \
+`linked_heap_ok(in a: Arena, take node: Int) -> Bool` (recursive \
+max-heap check of the linked subtree) and \
+`arena_heapsort(in xs: Array[Int]) -> Array[Int]`, which returns the \
+values ascending and an empty array for an empty input. Add \
+`multiplicity(in xs: Array[Int], take x: Int) -> Int` and \
+`arena_sorts_every_length() -> Bool` for lengths 0 to 9. `main` sorts \
+`[5, 13, 2, 25, 7, 17, 20, 8, 4, 7]` and exits with the largest minus \
+the smallest, 23."""
+notes = """
+The four parallel arrays live in one struct passed `mut`, and \
+`a.key[v] = x` writes an element of a field in place, so `sink_node` \
+and `detach` edit the caller's arena directly. Arrays cannot nest and \
+a `Box` cannot sit in a growable array, so the links are plain `Int` \
+indices with -1 for a missing child. The mutant forgets `detach`, so \
+the node whose key was just taken stays linked to the heap."""
+run_exit = 23
+tier = "executable"
+difficulty = 4

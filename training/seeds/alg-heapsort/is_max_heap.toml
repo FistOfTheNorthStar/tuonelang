@@ -1,0 +1,23 @@
+task = """
+Write the invariant checker that heapsort relies on. \
+`is_max_heap(in xs: Array[Int], take size: Int) -> Bool` says whether \
+the first `size` elements form a max-heap with zero-based children \
+`2p + 1` and `2p + 2`, ignoring everything from index `size` on; a \
+negative `size` or one larger than the array is reported as not a heap. \
+`first_violation(in xs: Array[Int], take size: Int) -> Int` gives the \
+smallest index whose element exceeds its parent, or -1 if there is \
+none, and `heap_prefix(in xs: Array[Int]) -> Int` the length of the \
+longest prefix of `xs` that is a heap (0 for an empty array). `main` \
+returns the heap prefixes of the CLRS array \
+`[16, 4, 10, 14, 7, 9, 3, 2, 8, 1]`, its heapified form \
+`[16, 14, 10, 8, 7, 9, 3, 2, 4, 1]`, `[1, 2]` and `[]` added together: \
+14."""
+notes = """
+Every child index is checked against `size` before it is read, and \
+`&&` evaluates its right side only when the left holds: \
+`2 * p + 2 < size && xs[2 * p + 2] > xs[p]` never indexes past the \
+heap, so a parent with only a left child, or a heap shorter than its \
+array, neither traps nor compares against slots outside the heap."""
+run_exit = 14
+tier = "executable"
+difficulty = 2

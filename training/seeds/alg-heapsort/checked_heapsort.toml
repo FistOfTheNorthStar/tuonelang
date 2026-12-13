@@ -1,0 +1,27 @@
+task = """
+Write a heapsort that reports bad arguments instead of trapping. \
+`sift(mut xs: Array[Int], take size: Int, take i: Int) -> Int` is the \
+unchecked sift-down and returns the index where the value stops. \
+`sift_checked(mut xs: Array[Int], take size: Int, take i: Int) -> Result[Int, Str]` \
+returns `Err` with \"size out of range\" for a `size` outside \
+`0..=len(xs)` and \"index out of range\" for an `i` outside `0..size` \
+(so any `i` for an empty heap), and otherwise `Ok` with the resting \
+index. `sorted_range(in xs: Array[Int], take lo: Int, take hi: Int) -> Result[Array[Int], Str]` \
+heapsorts a copy of `xs[lo..hi]`, returning `Err` with \"bad range\" \
+when `lo < 0`, `hi > len(xs)` or `lo > hi`, and an empty array for an \
+empty range. Readers for the specs: \
+`sift_error(in r: Result[Int, Str]) -> Str` and \
+`range_error(in r: Result[Array[Int], Str]) -> Str` (\"\" on success), \
+`element(in r: Result[Array[Int], Str], take k: Int) -> Int` (-1 when \
+missing) and `ranges_sort_at_every_length() -> Bool` for prefixes of \
+length 0 to 9. `main` exits with 10 times the number of failing calls \
+among three bad ranges plus the smallest value of a good one: 32."""
+notes = """
+`Result` payloads are named fields, `Ok { value: out }` and \
+`Err { error: \"bad range\" }`, and the readers take the result `in`: \
+matching a borrowed `Result[Array[Int], Str]` lends its array to the \
+arm, so `element` can index `value[k]` without copying or moving the \
+sorted array out of the caller's binding."""
+run_exit = 32
+tier = "executable"
+difficulty = 4

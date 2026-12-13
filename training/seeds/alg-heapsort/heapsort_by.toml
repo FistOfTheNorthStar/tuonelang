@@ -1,0 +1,22 @@
+task = """
+Write a heapsort that takes its ordering as a function value. \
+`heapsort_by(mut xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> ()` \
+sorts `xs` in place so that no element is followed by one that \
+`before` says should come first; `before` must be a strict order, and \
+empty or single arrays are unchanged. The sift-down is \
+`sift_by(mut xs: Array[Int], take size: Int, take i: Int, take before: fn(take Int, take Int) -> Bool) -> ()`. \
+Provide three orders, `ascending`, `descending` and `by_last_digit` \
+(last decimal digit first, then the value), each \
+`(take a: Int, take b: Int) -> Bool`, and the checks \
+`ordered_by(in xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Bool`, \
+`same_counts(in a: Array[Int], in b: Array[Int]) -> Bool` and \
+`every_length_by(take order: fn(take Int, take Int) -> Bool) -> Bool`, \
+which sorts inputs of every length from 0 to 9 under `order`."""
+notes = """
+A top-level `fn` named without a call is a value of type \
+`fn(take Int, take Int) -> Bool`, so the specs pass `ascending` or \
+`by_last_digit` straight to `heapsort_by`. Function values capture \
+nothing and are `Copy`, which is why `before` can be passed `take` \
+to `sift_by` on every turn of both loops without being used up."""
+tier = "executable"
+difficulty = 3

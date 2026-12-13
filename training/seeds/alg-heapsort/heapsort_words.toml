@@ -1,0 +1,23 @@
+task = """
+Alphabetise a list of words with heapsort. \
+`str_before(in a: Str, in b: Str) -> Bool` is strict byte-order \
+comparison: the first differing byte decides, a proper prefix comes \
+first, and equal words are not before each other. \
+`sift_word(mut words: Array[Str], take size: Int, take i: Int) -> ()` \
+sifts down within `words[0..size]` so that no parent comes before a \
+child, and `heapsort_words(mut words: Array[Str]) -> ()` sorts in \
+place, leaving an empty or one-word list unchanged; the empty word \
+sorts first. Checks: \
+`word_count(in words: Array[Str], in w: Str) -> Int`, \
+`alphabetised(in before: Array[Str], in after: Array[Str]) -> Bool` and \
+`words_sort_at_every_length() -> Bool` for 0 to 9 words. `main` sorts \
+`["pear", "apple", "fig", "apple", "kiwi"]` and exits with ten times \
+the length of the last word plus the length of the first, 45."""
+notes = """
+`Str` is a borrowed view of static text and is `Copy`, so an \
+`Array[Str]` takes indexed writes like an `Array[Int]`: the swap is \
+`words[p] = words[last]` with a `let` temporary. An `Array[String]` of \
+owned strings could not do that; it would need `std::array::set`."""
+run_exit = 45
+tier = "executable"
+difficulty = 3

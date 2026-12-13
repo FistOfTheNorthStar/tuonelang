@@ -1,0 +1,25 @@
+task = """
+Order a job queue by priority with heapsort. A job is \
+`struct Job { ticket: Int, priority: Int }`, and the sort key is the \
+`priority` field. Write `key_at(in jobs: Array[Job], take i: Int) -> Int`, \
+`swap_jobs(mut jobs: Array[Job], take a: Int, take b: Int) -> ()`, the \
+sift-down `settle(mut jobs: Array[Job], take size: Int, take i: Int) -> ()` \
+and `sort_jobs(mut jobs: Array[Job]) -> ()`, which sorts ascending by \
+priority in place; equal priorities may come out in either order, and \
+an empty or one-job queue is unchanged. For the specs write \
+`queue_of(take n: Int) -> Array[Job]` (tickets 0 to n - 1, priority \
+`(5 * ticket + 2) % 4`), `is_sorted_queue(in jobs: Array[Job]) -> Bool` \
+and `queues_sort_at_every_length() -> Bool` for n from 0 to 9. `main` \
+sorts six jobs and exits with 10 times the first job's ticket plus the \
+last job's ticket, 42."""
+notes = """
+`Job` has only `Int` fields, so it is `Copy` like an `Int`: `jobs[a] = \
+jobs[b]` copies a whole record into place and `let first = jobs[a]` \
+keeps a copy for the swap, with no `std::array::set` needed. A field \
+holding an owned `String` would make the struct owning, and then each \
+write would have to go through `std::array::set`. The mutant sifts \
+over all `n` slots after each swap instead of the shrunken heap, so the \
+job just placed at the end is pulled back in."""
+run_exit = 42
+tier = "executable"
+difficulty = 3

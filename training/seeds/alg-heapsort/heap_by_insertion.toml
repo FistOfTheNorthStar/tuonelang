@@ -1,0 +1,25 @@
+task = """
+Build a max-heap by inserting the elements one at a time, and contrast \
+it with the bottom-up build. Write \
+`sift_up(mut xs: Array[Int], take i: Int) -> ()` (move `xs[i]` up while \
+it beats its parent `(i - 1) / 2`), \
+`sift_down(mut xs: Array[Int], take size: Int, take i: Int) -> ()`, \
+`build_by_insertion(mut xs: Array[Int]) -> ()` (sift up each index from \
+1 to the end), `build_bottom_up(mut xs: Array[Int]) -> ()` (sift down \
+each internal node from the last to the root), and \
+`insertion_heapsort(mut xs: Array[Int]) -> ()`, a heapsort whose heap \
+comes from the insertion build. The checks are \
+`valid_heap(in xs: Array[Int]) -> Bool`, \
+`pairs_up_sorted(in a: Array[Int], in b: Array[Int]) -> Bool` (b is \
+ascending and a permutation of a) and \
+`insertion_sorts_all_lengths() -> Bool` for lengths 0 to 9. On \
+`[1, 2, 3, 4, 5, 6, 7]` both builds produce valid heaps with 7 on top, \
+but different arrays. Arrays of length 0 or 1 are left untouched."""
+notes = """
+`sift_up` reads the parent through an `Int` index expression, \
+`xs[(k - 1) / 2]`, inside the loop condition; the `k > 0 &&` before it \
+short-circuits, so the root never asks for its own parent and the \
+expression never evaluates at index 0 where `(0 - 1) / 2` would point \
+back at the root itself."""
+tier = "executable"
+difficulty = 3
