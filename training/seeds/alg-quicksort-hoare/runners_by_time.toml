@@ -1,0 +1,23 @@
+task = """
+Rank race finishers by time using Hoare's partition on whole records. \
+`struct Runner { seconds: Int, bib: Int, age: Int }`; `seconds` is the \
+key. `split_runners(mut field: Array[Runner], take lo: Int, take hi: Int) \
+-> Int` partitions `field[lo..=hi]` around `field[lo].seconds`, \
+exchanging complete records so a runner's bib and age always stay with \
+their time, and returns the crossing index `p` (`lo <= p < hi`; no time \
+left of the split exceeds any time right of it). `sort_runners(mut \
+field: Array[Runner], take lo: Int, take hi: Int) -> ()` orders the range \
+fastest first by recursing on `lo..=p` and `p + 1..=hi`, and does \
+nothing if `lo >= hi`; equal times end in no guaranteed order. \
+`times_of(in field: Array[Runner]) -> Array[Int]` lists the times in \
+the current order. `main` sorts a five-runner field and exits with the \
+winner's bib, 27."""
+notes = """
+`Runner` has only `Int` fields, so it is `Copy`: `let ahead = field[i]` \
+copies the whole record and `field[i] = field[j]` overwrites one, which \
+moves bib and age along with the key. A struct with a `String` field \
+would need `std::array::set` instead. The spec compares times through \
+`times_of`, since `sorted_ascending` only takes an `Array[Int]`."""
+run_exit = 27
+tier = "executable"
+difficulty = 3

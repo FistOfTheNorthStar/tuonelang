@@ -1,0 +1,23 @@
+task = """
+Alphabetise names held as `Str` values with a Hoare quicksort and a \
+comparison you write yourself, since `Str` has `==` but no `<`. \
+`compare_bytes(in a: Str, in b: Str) -> Int` compares byte by byte and \
+returns -1, 0 or 1 for before, equal and after; when one string is a \
+proper prefix of the other the shorter comes first, and an empty string \
+precedes every non-empty one. `split_names(mut names: Array[Str], take \
+lo: Int, take hi: Int) -> Int` is Hoare's partition of `names[lo..=hi]` \
+around `names[lo]` under that order and returns `p`, `lo <= p < hi`, \
+with no name left of the split ordered after a name right of it. \
+`sort_names(mut names: Array[Str], take lo: Int, take hi: Int) -> ()` \
+sorts the range by recursing on `lo..=p` and `p + 1..=hi` and does \
+nothing when `lo >= hi`. `main` sorts eight Finnish town names and \
+exits with the index where \"Porvoo\" lands, 5 (or -1 if it is missing)."""
+notes = """
+A `Str` is a borrowed view of static text and is `Copy`, so \
+`names[i] = names[j]` exchanges views without copying any bytes; an \
+array of owned `String`s would need `std::array::set` instead. \
+`compare_bytes` stops at the shorter length before calling \
+`std::str::byte_at`, which traps past the end."""
+run_exit = 5
+tier = "executable"
+difficulty = 3

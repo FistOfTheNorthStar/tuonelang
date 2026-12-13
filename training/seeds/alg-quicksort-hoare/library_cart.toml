@@ -1,0 +1,25 @@
+task = """
+A library returns cart holds books identified by integer call numbers, \
+and they must go back on the shelves in ascending order. Solve it with \
+Hoare's quicksort, but name the functions after the job. \
+`divide_cart(mut cart: Array[Int], take lo: Int, take hi: Int) -> Int` \
+takes the call number of `cart[lo]` as the marker and has two clerks \
+walk in from both ends of `cart[lo..=hi]`, the front one stopping at a \
+book numbered at least the marker and the back one at a book numbered at \
+most the marker, trading those two books until they meet. It returns \
+the back clerk's position `p` (`lo <= p < hi`); every book up to `p` is \
+numbered no higher than any book after it. `shelve(mut cart: Array[Int], \
+take lo: Int, take hi: Int) -> ()` orders the section by dividing it and \
+shelving `lo..=p` and `p + 1..=hi`, and does nothing when `lo >= hi`. \
+`books_before(in cart: Array[Int], take boundary: Int) -> Int` counts the \
+books of a shelved cart numbered below `boundary`. `main` shelves a \
+ten-book cart and exits with the count below 500, which is 6."""
+notes = """
+The exchange needs the `let book = cart[front]` temporary: two plain \
+assignments would copy one call number over the other and lose a book. \
+In `books_before` the bounds test comes first in the `&&`, which \
+short-circuits, so `cart[count]` is never read past the end, where it \
+would trap."""
+run_exit = 6
+tier = "executable"
+difficulty = 2

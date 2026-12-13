@@ -1,0 +1,159 @@
+module app;
+
+/// Hoare partition of `xs[lo..=hi]` around the value in the middle slot,
+/// `xs[lo + (hi - lo) / 2]` (rounded down). Returns the split index `p`,
+/// `lo <= p < hi` for a range of two or more elements, with every element
+/// of `xs[lo..=p]` `<=` every element of `xs[p + 1..=hi]`.
+fn split_middle(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let pivot = xs[lo + (hi - lo) / 2];
+    var left = lo;
+    var right = hi;
+    loop {
+        while xs[left] < pivot {
+            left = left + 1;
+        }
+        while xs[right] > pivot {
+            right = right - 1;
+        }
+        if left >= right {
+            return right;
+        }
+        let held = xs[left];
+        xs[left] = xs[right];
+        xs[right] = held;
+        left = left + 1;
+    }
+}
+
+/// Sorts `xs[lo..=hi]` ascending in place, splitting each range at the
+/// middle element's value; `lo >= hi` leaves the array alone.
+///
+/// Running time: O(n log n) expected and on already sorted or reversed
+/// input, where the middle value splits the range in half; O(n^2) in the
+/// worst case. Invariant of the partition loop: every element left of
+/// `left` is `<=` the pivot and every element right of `right` is `>=` it.
+fn sort_middle(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    if lo < hi {
+        let p = split_middle(xs, lo, hi);
+        sort_middle(xs, lo, p);
+        sort_middle(xs, p + 1, hi);
+    }
+}
+
+/// The numbers `n, n - 1, ..., 1`: strictly descending input, empty for
+/// `n <= 0`.
+fn countdown(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var k = n;
+    while k > 0 {
+        std::array::push(out, k);
+        k = k - 1;
+    }
+    out
+}
+
+spec split_middle {
+    when var xs: Array[Int] = [9, 4, 7, 1, 8, 2, 6, 3];
+    when let p = split_middle(xs, 0, 7);
+    then p == 0;
+    then xs[0] == 1;
+    then xs[1] == 4;
+    then xs[2] == 7;
+    then xs[3] == 9;
+    then xs[4] == 8;
+    then xs[5] == 2;
+    then xs[6] == 6;
+    then xs[7] == 3;
+    when var ys: Array[Int] = [3, 8, 6, 5, 9, 1, 7];
+    when let q = split_middle(ys, 0, 6);
+    then q == 2;
+    then 0 <= q;
+    then q < 6;
+    then ys[0] == 3;
+    then ys[1] == 1;
+    then ys[2] == 5;
+    then ys[3] == 6;
+    then ys[4] == 9;
+    then ys[5] == 8;
+    then ys[6] == 7;
+    then std::core::max(std::core::max(ys[0], ys[1]), ys[2]) <= std::core::min(std::core::min(ys[3], ys[4]), std::core::min(ys[5], ys[6]));
+}
+
+spec "split_middle on equal values and a sub-range" {
+    when var same: Array[Int] = [2, 2, 2, 2, 2, 2];
+    when let p = split_middle(same, 0, 5);
+    then p == 2;
+    then same[0] == 2;
+    then same[1] == 2;
+    then same[2] == 2;
+    then same[3] == 2;
+    then same[4] == 2;
+    then same[5] == 2;
+    when var pair: Array[Int] = [7, 5, 1, 9];
+    when let q = split_middle(pair, 1, 2);
+    then q == 1;
+    then pair[0] == 7;
+    then pair[1] == 1;
+    then pair[2] == 5;
+    then pair[3] == 9;
+}
+
+spec sort_middle {
+    when var xs: Array[Int] = [14, -2, 9, 9, 0, 31, -8, 5, 3];
+    when let want = std::collections::sorted_ascending(xs);
+    when sort_middle(xs, 0, 8);
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then xs[7] == want[7];
+    then xs[8] == want[8];
+    when var down = countdown(30);
+    when sort_middle(down, 0, 29);
+    then std::collections::is_sorted(down);
+    then down[0] == 1;
+    then down[29] == 30;
+}
+
+spec "sort_middle boundaries" {
+    when var empty: Array[Int] = [];
+    when sort_middle(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [-4];
+    when sort_middle(one, 0, 0);
+    then one[0] == -4;
+    when var flat: Array[Int] = [8, 8, 8, 8, 8];
+    when sort_middle(flat, 0, 4);
+    then flat[0] == 8;
+    then flat[1] == 8;
+    then flat[2] == 8;
+    then flat[3] == 8;
+    then flat[4] == 8;
+    when var framed: Array[Int] = [100, 3, 2, 1, -100];
+    when sort_middle(framed, 1, 3);
+    then framed[0] == 100;
+    then framed[1] == 1;
+    then framed[2] == 2;
+    then framed[3] == 3;
+    then framed[4] == -100;
+}
+
+spec countdown {
+    when let xs = countdown(4);
+    then std::array::len(xs) == 4;
+    then xs[0] == 4;
+    then xs[3] == 1;
+    then std::array::len(countdown(0)) == 0;
+    then std::array::len(countdown(-3)) == 0;
+}
+
+/// Sorts 200 descending numbers and exits with the element now at index
+/// 41, which is 42.
+fn main() -> Int {
+    var xs = countdown(200);
+    sort_middle(xs, 0, 199);
+    xs[41]
+}

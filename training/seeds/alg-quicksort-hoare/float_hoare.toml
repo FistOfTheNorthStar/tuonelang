@@ -1,0 +1,25 @@
+task = """
+Sort lap times stored as `Float`s with a Hoare quicksort. \
+`split_floats(mut laps: Array[Float], take lo: Int, take hi: Int) -> \
+Int` partitions `laps[lo..=hi]` around the value of `laps[lo]` by \
+walking two cursors toward each other and swapping misplaced pairs, and \
+returns the right cursor `p` where they cross (`lo <= p < hi`, left part \
+`<=` right part). `sort_floats(mut laps: Array[Float], take lo: Int, take \
+hi: Int) -> ()` sorts the range ascending by recursing on `lo..=p` and \
+`p + 1..=hi`; it leaves the array alone when `lo >= hi`. For checking, \
+write `insertion_floats(mut laps: Array[Float], take lo: Int, take hi: \
+Int) -> ()`, an insertion sort of the same range, and `same_floats(in a: \
+Array[Float], in b: Array[Float]) -> Bool`, element-by-element \
+equality. The input holds no NaN. `main` sorts `[58.4, 56.9, 61.2, 55.7, \
+57.3, 59.8, 56.1]` and exits with the fastest time truncated to whole \
+seconds, 55."""
+notes = """
+The pivot is copied into `let pivot = laps[lo]` before the loop starts: \
+`laps[lo]` is the first slot the cursors swap, so comparing against \
+`laps[lo]` itself would change the pivot halfway through a pass. A \
+`Float` is `Copy`, so `laps[j] = laps[i]` writes through the `mut` \
+borrow directly, and `as Int` truncates the result toward zero for the \
+exit status."""
+run_exit = 55
+tier = "executable"
+difficulty = 2

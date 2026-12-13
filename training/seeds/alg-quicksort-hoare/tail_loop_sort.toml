@@ -1,0 +1,22 @@
+task = """
+Remove one of the two recursive calls from a Hoare-partition quicksort. \
+`hoare_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int` \
+partitions `xs[lo..=hi]` around `xs[lo]` with two converging cursors and \
+returns the split `p` (`lo <= p < hi`, left part `<=` right part), using \
+`swap_cells(mut xs: Array[Int], take a: Int, take b: Int) -> ()` for \
+every exchange. `sort_tail(mut xs: Array[Int], take lo: Int, take hi: \
+Int) -> ()` sorts the range ascending: it keeps a cursor `from`, and \
+while `from < hi` it partitions `from..=hi`, recurses only on \
+`from..=p`, and continues the loop with `from = p + 1` in place of the \
+second call. A range with `lo >= hi` is not touched. \
+`scrambled(take n: Int, take step: Int) -> Array[Int]` returns `(k * \
+step) % n` for `k` in `0..n` (empty when `n <= 0`). `main` sorts \
+`scrambled(101, 37)` and exits with the median, 50."""
+notes = """
+`lo` is a `take` parameter and so an immutable binding inside the body; \
+the loop needs a `var from = lo` copy it can advance. `swap_cells` \
+borrows the array `mut` for just the exchange, so the partition can lend \
+its own `mut` borrow onward without copying anything."""
+run_exit = 50
+tier = "executable"
+difficulty = 3

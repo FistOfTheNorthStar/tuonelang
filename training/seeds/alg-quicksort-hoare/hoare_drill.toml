@@ -1,0 +1,30 @@
+task = """
+Write a complete self-checking program around a Hoare quicksort and \
+report the verdict as the exit status. With `const MASK: Int = \
+4294967295;` write `next_word(take state: Int) -> Int`, a 32-bit \
+xorshift step (`x ^= (x << 13) & MASK`, `x ^= x >> 17`, `x ^= (x << 5) & \
+MASK`); `draw(take n: Int, take seed: Int, take modulus: Int) -> \
+Array[Int]`, the next `n` states after `seed` reduced `% modulus` (empty \
+for `n <= 0`); `hoare_step(mut xs: Array[Int], take lo: Int, take hi: \
+Int) -> Int`, Hoare's partition around `xs[lo]` returning `p` with `lo <= \
+p < hi`; `sort_span(mut xs: Array[Int], take lo: Int, take hi: Int) -> \
+()`, recursing on `lo..=p` and `p + 1..=hi` (a no-op when `lo >= hi`); \
+`counted_order(in xs: Array[Int], take modulus: Int) -> Array[Int]`, a \
+counting sort of the values in `0..modulus` used as the reference; \
+`ascending_ok(in xs: Array[Int]) -> Bool`; `matches(in a: Array[Int], in \
+b: Array[Int]) -> Bool`; and `drill(take n: Int, take seed: Int, take \
+modulus: Int) -> Int`, which sorts `draw(n, seed, modulus)` and returns \
+0 if it equals the reference, 1 if it is not ascending, 2 if values \
+changed, and -1 for `n < 0` or `modulus < 1`. `main` drills sizes 0, 1, \
+2, 7, 64, 300 (position k uses seed `11 * (k + 1)` and modulus `n / 2 + \
+1`) and exits 77 if all pass, else 100 plus the first failing position."""
+notes = """
+The generator masks after each left shift so the state stays within 32 \
+bits; without the mask `x << 13` would carry bits past bit 31 and the \
+sequence would no longer be the 32-bit xorshift the specs pin. The \
+reference copy is taken with `counted_order(xs, modulus)` before \
+`sort_span` borrows `xs` as `mut`, so the program never needs a second \
+copy of the input."""
+run_exit = 77
+tier = "executable"
+difficulty = 5

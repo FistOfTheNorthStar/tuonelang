@@ -1,0 +1,22 @@
+task = """
+Sort a fixed-size `[Int; 8]` with Hoare's partition scheme, no growable \
+array involved. `part_fixed(mut xs: [Int; 8], take lo: Int, take hi: \
+Int) -> Int` partitions slots `lo..=hi` around the value in slot `lo`, \
+moving a left index up and a right index down and swapping misplaced \
+pairs, and returns the right index once the two cross: `lo <= p < hi`, \
+with nothing in slots `lo..=p` larger than anything in slots `p + \
+1..=hi`. `sort_fixed(mut xs: [Int; 8], take lo: Int, take hi: Int) -> \
+()` sorts those slots ascending, recursing on `lo..=p` and `p + 1..=hi`; \
+`lo >= hi` is a no-op. `sorted_copy(take rolls: [Int; 8]) -> [Int; 8]` \
+returns a sorted copy and leaves the caller's array unchanged. `main` \
+sorts the dice rolls `[3, 5, 1, 6, 2, 2, 4, 6]` and exits with ten times \
+the lowest roll plus the highest, 16."""
+notes = """
+A `[Int; 8]` is a value, not a handle: `sorted_copy` takes it with \
+`take`, sorts a `var copy = rolls`, and returns the copy, so the caller \
+can still read its original rolls afterwards. The sort itself borrows \
+the array `mut`, the same as for a growable one, and both cursors index \
+with plain `Int`s."""
+run_exit = 16
+tier = "executable"
+difficulty = 2

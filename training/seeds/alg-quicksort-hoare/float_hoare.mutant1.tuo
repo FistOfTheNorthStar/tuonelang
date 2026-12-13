@@ -1,0 +1,160 @@
+module app;
+
+/// Hoare partition of the lap times `laps[lo..=hi]` around the value of
+/// `laps[lo]`. Returns `p`, `lo <= p < hi` when `lo < hi`, with every time
+/// in `laps[lo..=p]` `<=` every time in `laps[p + 1..=hi]`.
+fn split_floats(mut laps: Array[Float], take lo: Int, take hi: Int) -> Int {
+    let pivot = laps[lo];
+    var i = lo - 1;
+    var j = hi + 1;
+    loop {
+        i = i + 1;
+        while laps[i] < pivot {
+            i = i + 1;
+        }
+        j = j - 1;
+        while laps[j] > pivot {
+            j = j - 1;
+        }
+        if i >= j {
+            return i;
+        }
+        let quicker = laps[j];
+        laps[j] = laps[i];
+        laps[i] = quicker;
+    }
+}
+
+/// Sorts `laps[lo..=hi]` ascending in place with Hoare quicksort; does
+/// nothing when `lo >= hi`.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of the
+/// partition loop: `laps[lo..i]` holds times `<=` the pivot and
+/// `laps[j + 1..=hi]` times `>=` it.
+fn sort_floats(mut laps: Array[Float], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = split_floats(laps, lo, hi);
+    sort_floats(laps, lo, p);
+    sort_floats(laps, p + 1, hi);
+}
+
+/// Reference sort for the specs: insertion sort of `laps[lo..=hi]`,
+/// ascending, O(n^2); does nothing when `lo >= hi`.
+fn insertion_floats(mut laps: Array[Float], take lo: Int, take hi: Int) -> () {
+    var k = lo + 1;
+    while k <= hi {
+        let moving = laps[k];
+        var slot = k;
+        while slot > lo && laps[slot - 1] > moving {
+            laps[slot] = laps[slot - 1];
+            slot = slot - 1;
+        }
+        laps[slot] = moving;
+        k = k + 1;
+    }
+}
+
+/// True when `a` and `b` have the same length and equal values at every
+/// index.
+fn same_floats(in a: Array[Float], in b: Array[Float]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var k = 0;
+    while k < std::array::len(a) {
+        if a[k] != b[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec split_floats {
+    when var laps: Array[Float] = [61.5, 58.25, 64.0, 57.75, 66.5, 59.0];
+    when let p = split_floats(laps, 0, 5);
+    then p == 2;
+    then 0 <= p;
+    then p < 5;
+    then laps[0] == 59.0;
+    then laps[1] == 58.25;
+    then laps[2] == 57.75;
+    then laps[3] == 64.0;
+    then laps[4] == 66.5;
+    then laps[5] == 61.5;
+    then std::math::fmax(std::math::fmax(laps[0], laps[1]), laps[2]) <= std::math::fmin(std::math::fmin(laps[3], laps[4]), laps[5]);
+    when var flat: Array[Float] = [1.5, 1.5, 1.5, 1.5];
+    when let q = split_floats(flat, 0, 3);
+    then q == 1;
+    then flat[0] == 1.5;
+    then flat[1] == 1.5;
+    then flat[2] == 1.5;
+    then flat[3] == 1.5;
+}
+
+spec sort_floats {
+    when var laps: Array[Float] = [3.25, -0.5, 2.0, 3.25, 0.0, -7.75, 12.5, 1.0];
+    when var check: Array[Float] = [3.25, -0.5, 2.0, 3.25, 0.0, -7.75, 12.5, 1.0];
+    when sort_floats(laps, 0, 7);
+    when insertion_floats(check, 0, 7);
+    then same_floats(laps, check);
+    then laps[0] == -7.75;
+    then laps[1] == -0.5;
+    then laps[2] == 0.0;
+    then laps[3] == 1.0;
+    then laps[4] == 2.0;
+    then laps[5] == 3.25;
+    then laps[6] == 3.25;
+    then laps[7] == 12.5;
+}
+
+spec "sort_floats boundaries" {
+    when var empty: Array[Float] = [];
+    when sort_floats(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Float] = [9.5];
+    when sort_floats(one, 0, 0);
+    then one[0] == 9.5;
+    when var flat: Array[Float] = [0.25, 0.25, 0.25];
+    when sort_floats(flat, 0, 2);
+    then flat[0] == 0.25;
+    then flat[1] == 0.25;
+    then flat[2] == 0.25;
+    when var framed: Array[Float] = [100.0, 2.5, 1.5, 0.5, -100.0];
+    when sort_floats(framed, 1, 3);
+    then framed[0] == 100.0;
+    then framed[1] == 0.5;
+    then framed[2] == 1.5;
+    then framed[3] == 2.5;
+    then framed[4] == -100.0;
+}
+
+spec insertion_floats {
+    when var xs: Array[Float] = [2.5, -1.0, 2.0];
+    when insertion_floats(xs, 0, 2);
+    then xs[0] == -1.0;
+    then xs[1] == 2.0;
+    then xs[2] == 2.5;
+    when var part: Array[Float] = [9.0, 3.0, 1.0, 0.0];
+    when insertion_floats(part, 1, 2);
+    then part[0] == 9.0;
+    then part[1] == 1.0;
+    then part[2] == 3.0;
+    then part[3] == 0.0;
+}
+
+spec same_floats {
+    then same_floats([1.0, 2.0], [1.0, 2.0]);
+    then !same_floats([1.0, 2.0], [2.0, 1.0]);
+    then !same_floats([1.0], [1.0, 1.0]);
+}
+
+/// Sorts seven lap times and exits with the fastest lap's whole seconds,
+/// 55.
+fn main() -> Int {
+    var laps: Array[Float] = [58.4, 56.9, 61.2, 55.7, 57.3, 59.8, 56.1];
+    sort_floats(laps, 0, 6);
+    laps[0] as Int
+}

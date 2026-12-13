@@ -1,0 +1,247 @@
+module app;
+
+const MASK: Int = 4294967295;
+
+/// One step of a 32-bit xorshift generator (shifts 13, 17, 5); the state
+/// stays in `1..2^32` for any non-zero start.
+fn next_word(take state: Int) -> Int {
+    var x = state;
+    x = x ^ ((x << 13) & MASK);
+    x = x ^ (x >> 17);
+    x = x ^ ((x << 5) & MASK);
+    x
+}
+
+/// `n` values in `0..modulus` taken from successive xorshift states after
+/// `seed`; empty when `n <= 0`.
+fn draw(take n: Int, take seed: Int, take modulus: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var state = seed;
+    var k = 0;
+    while k < n {
+        state = next_word(state);
+        std::array::push(out, state % modulus);
+        k = k + 1;
+    }
+    out
+}
+
+/// Hoare partition of `xs[lo..=hi]` around `xs[lo]`: returns `p`,
+/// `lo <= p < hi` when `lo < hi`, with `xs[lo..=p]` `<=` `xs[p + 1..=hi]`.
+fn hoare_step(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let pivot = xs[lo];
+    var i = lo - 1;
+    var j = hi + 1;
+    loop {
+        i = i + 1;
+        while xs[i] < pivot {
+            i = i + 1;
+        }
+        j = j - 1;
+        while xs[j] > pivot {
+            j = j - 1;
+        }
+        if i >= j {
+            return j;
+        }
+        let held = xs[i];
+        xs[i] = xs[j];
+        xs[j] = held;
+    }
+}
+
+/// Sorts `xs[lo..=hi]` ascending with Hoare quicksort, recursing on
+/// `lo..=p` and `p + 1..=hi`; `lo >= hi` does nothing.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of the
+/// partition loop: `xs[lo..i]` is `<=` the pivot and `xs[j + 1..=hi]` is
+/// `>=` it.
+fn sort_span(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    if lo < hi {
+        let p = hoare_step(xs, lo, hi);
+        sort_span(xs, lo, p);
+        sort_span(xs, p + 1, hi);
+    }
+}
+
+/// The independent reference: the values of `xs`, all in `0..modulus`,
+/// in ascending order by counting sort. Values outside the range are left
+/// out.
+fn counted_order(in xs: Array[Int], take modulus: Int) -> Array[Int] {
+    var tally = std::array::filled(modulus, 0);
+    for x in xs {
+        if 0 <= x && x < modulus {
+            tally[x] = tally[x] + 1;
+        }
+    }
+    var out: Array[Int] = [];
+    var v = 0;
+    while v < modulus {
+        var left = tally[v];
+        while left > 0 {
+            std::array::push(out, v);
+            left = left - 1;
+        }
+        v = v + 1;
+    }
+    out
+}
+
+/// True when no element of `xs` is smaller than the one before it.
+fn ascending_ok(in xs: Array[Int]) -> Bool {
+    var k = 1;
+    while k < std::array::len(xs) {
+        if xs[k] < xs[k - 1] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// True when `a` and `b` have the same length and agree at every index.
+fn matches(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var k = 0;
+    while k < std::array::len(a) {
+        if a[k] != b[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// Draws `n` values below `modulus` from `seed`, sorts them with
+/// `sort_span`, and grades the result: 0 when it equals the counting-sort
+/// reference, 1 when it is not ascending, 2 when it is ascending but
+/// values were lost or invented, and -1 when `n < 0` or `modulus < 1`.
+fn drill(take n: Int, take seed: Int, take modulus: Int) -> Int {
+    if n < 0 || modulus < 1 {
+        return -1;
+    }
+    var xs = draw(n, seed, modulus);
+    let reference = counted_order(xs, modulus);
+    sort_span(xs, 0, n - 1);
+    if !ascending_ok(xs) {
+        return 1;
+    }
+    if !matches(xs, reference) {
+        return 2;
+    }
+    0
+}
+
+spec next_word {
+    then next_word(1) == 270369;
+    then next_word(270369) == 67634689;
+    then next_word(MASK) == 253983;
+}
+
+spec draw {
+    when let xs = draw(3, 1, 100);
+    then std::array::len(xs) == 3;
+    then xs[0] == 69;
+    then xs[1] == 89;
+    then xs[2] == 61;
+    then std::array::len(draw(0, 1, 100)) == 0;
+}
+
+spec hoare_step {
+    when var xs: Array[Int] = [55, 20, 90, 15, 70, 40, 85];
+    when let p = hoare_step(xs, 0, 6);
+    then p == 2;
+    then 0 <= p;
+    then p < 6;
+    then std::core::max(std::core::max(xs[0], xs[1]), xs[2]) <= std::core::min(std::core::min(xs[3], xs[4]), std::core::min(xs[5], xs[6]));
+    when var same: Array[Int] = [8, 8, 8, 8, 8];
+    when let q = hoare_step(same, 0, 4);
+    then q == 2;
+    then same[0] == 8;
+    then same[1] == 8;
+    then same[2] == 8;
+    then same[3] == 8;
+    then same[4] == 8;
+}
+
+spec sort_span {
+    when var xs = draw(12, 99, 50);
+    when let want = std::collections::sorted_ascending(xs);
+    when sort_span(xs, 0, 11);
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then xs[7] == want[7];
+    then xs[8] == want[8];
+    then xs[9] == want[9];
+    then xs[10] == want[10];
+    then xs[11] == want[11];
+}
+
+spec "sort_span boundaries" {
+    when var empty: Array[Int] = [];
+    when sort_span(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [3];
+    when sort_span(one, 0, 0);
+    then one[0] == 3;
+    when var same: Array[Int] = [1, 1, 1, 1];
+    when sort_span(same, 0, 3);
+    then same[0] == 1;
+    then same[1] == 1;
+    then same[2] == 1;
+    then same[3] == 1;
+}
+
+spec counted_order {
+    when let xs = counted_order([3, 0, 3, 1], 4);
+    then std::array::len(xs) == 4;
+    then xs[0] == 0;
+    then xs[1] == 1;
+    then xs[2] == 3;
+    then xs[3] == 3;
+    then std::array::len(counted_order([7, -1, 2], 5)) == 1;
+}
+
+spec ascending_ok {
+    then ascending_ok([1, 1, 2, 5]);
+    then !ascending_ok([1, 3, 2]);
+    then ascending_ok([]);
+}
+
+spec matches {
+    then matches([1, 2], [1, 2]);
+    then !matches([1, 2], [2, 1]);
+    then !matches([1], [1, 1]);
+}
+
+spec drill {
+    then drill(40, 7, 30) == 0;
+    then drill(25, 12345, 3) == 0;
+    then drill(1, 5, 10) == 0;
+    then drill(0, 5, 10) == 0;
+    then drill(-1, 5, 10) == -1;
+    then drill(5, 5, 0) == -1;
+}
+
+/// Drills sizes 0, 1, 2, 7, 64 and 300 with seeds 11, 22, ... and moduli
+/// that force duplicates. Exits 77 when every drill passes, otherwise 100
+/// plus the position of the first failing size.
+fn main() -> Int {
+    let sizes: Array[Int] = [0, 1, 2, 7, 64, 300];
+    var k = 0;
+    while k < 6 {
+        let n = sizes[k];
+        if drill(n, 11 * (k + 1), n / 2 + 1) != 0 {
+            return 100 + k;
+        }
+        k = k + 1;
+    }
+    77
+}

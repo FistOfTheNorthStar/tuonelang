@@ -1,0 +1,222 @@
+module app;
+
+/// Lomuto partition of `xs[lo..=hi]` around the last element: everything
+/// strictly smaller is moved in front of a boundary, then the pivot is
+/// exchanged onto it. Adds one to `swaps` for every exchange performed,
+/// self-exchanges included, and returns the pivot's final index.
+fn lomuto_round(mut xs: Array[Int], take lo: Int, take hi: Int, mut swaps: Int) -> Int {
+    let pivot = xs[hi];
+    var boundary = lo;
+    var k = lo;
+    while k < hi {
+        if xs[k] < pivot {
+            let held = xs[k];
+            xs[k] = xs[boundary];
+            xs[boundary] = held;
+            swaps = swaps + 1;
+            boundary = boundary + 1;
+        }
+        k = k + 1;
+    }
+    xs[hi] = xs[boundary];
+    xs[boundary] = pivot;
+    swaps = swaps + 1;
+    boundary
+}
+
+/// Hoare partition of `xs[lo..=hi]` around the first element. Adds one to
+/// `swaps` for every exchange of an out-of-place pair and returns the
+/// split `p`, `lo <= p < hi`, with `xs[lo..=p]` `<=` `xs[p + 1..=hi]`.
+fn hoare_round(mut xs: Array[Int], take lo: Int, take hi: Int, mut swaps: Int) -> Int {
+    let pivot = xs[lo];
+    var up = lo - 1;
+    var down = hi + 1;
+    loop {
+        up = up + 1;
+        while xs[up] < pivot {
+            up = up + 1;
+        }
+        down = down - 1;
+        while xs[down] > pivot {
+            down = down - 1;
+        }
+        if up >= down {
+            return down;
+        }
+        let held = xs[up];
+        xs[up] = xs[down];
+        xs[down] = held;
+        swaps = swaps + 1;
+    }
+}
+
+/// Sorts `xs[lo..=hi]` ascending with Lomuto quicksort (recursing on
+/// `lo..=p - 1` and `p + 1..=hi`) and returns the total number of swaps;
+/// a range with `lo >= hi` costs 0.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case (sorted input).
+/// Invariant of each round: `xs[lo..boundary]` is `<` the pivot and
+/// `xs[boundary..k]` is `>=` it.
+fn lomuto_tally(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if lo >= hi {
+        return 0;
+    }
+    var swaps = 0;
+    let p = lomuto_round(xs, lo, hi, swaps);
+    swaps + lomuto_tally(xs, lo, p - 1) + lomuto_tally(xs, p + 1, hi)
+}
+
+/// Sorts `xs[lo..=hi]` ascending with Hoare quicksort (recursing on
+/// `lo..=p` and `p + 1..=hi`) and returns the total number of swaps; a
+/// range with `lo >= hi` costs 0.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of each
+/// round: `xs[lo..up]` is `<=` the pivot and `xs[down + 1..=hi]` is `>=`
+/// it.
+fn hoare_tally(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if lo >= hi {
+        return 0;
+    }
+    var swaps = 0;
+    let p = hoare_round(xs, lo, hi, swaps);
+    swaps + hoare_tally(xs, lo, p) + hoare_tally(xs, p + 1, hi)
+}
+
+/// True when both arrays have the same length and equal elements at every
+/// index.
+fn same_order(in a: Array[Int], in b: Array[Int]) -> Bool {
+    let n = std::array::len(a);
+    if n != std::array::len(b) {
+        return false;
+    }
+    var k = 0;
+    while k < n {
+        if a[k] != b[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec hoare_round {
+    when var xs: Array[Int] = [8, 3, 5, 1, 9, 6, 2, 7, 4];
+    when var swaps = 0;
+    when let p = hoare_round(xs, 0, 8, swaps);
+    then swaps == 2;
+    then p == 6;
+    then 0 <= p;
+    then p < 8;
+    then xs[0] == 4;
+    then xs[1] == 3;
+    then xs[2] == 5;
+    then xs[3] == 1;
+    then xs[4] == 7;
+    then xs[5] == 6;
+    then xs[6] == 2;
+    then xs[7] == 9;
+    then xs[8] == 8;
+    then std::core::max(std::core::max(std::core::max(xs[0], xs[1]), std::core::max(xs[2], xs[3])), std::core::max(std::core::max(xs[4], xs[5]), xs[6])) <= std::core::min(xs[7], xs[8]);
+    when var same: Array[Int] = [5, 5, 5, 5];
+    when var n = 0;
+    when let q = hoare_round(same, 0, 3, n);
+    then q == 1;
+    then n == 2;
+    then same[0] == 5;
+    then same[1] == 5;
+    then same[2] == 5;
+    then same[3] == 5;
+}
+
+spec lomuto_round {
+    when var xs: Array[Int] = [8, 3, 5, 1, 9, 6, 2, 7, 4];
+    when var swaps = 0;
+    when let p = lomuto_round(xs, 0, 8, swaps);
+    then swaps == 4;
+    then p == 3;
+    then xs[0] == 3;
+    then xs[1] == 1;
+    then xs[2] == 2;
+    then xs[3] == 4;
+    then xs[4] == 9;
+    then xs[8] == 8;
+}
+
+spec hoare_tally {
+    when var h: Array[Int] = [8, 3, 5, 1, 9, 6, 2, 7, 4];
+    when var l: Array[Int] = [8, 3, 5, 1, 9, 6, 2, 7, 4];
+    when let want = std::collections::sorted_ascending(h);
+    when let hs = hoare_tally(h, 0, 8);
+    when let ls = lomuto_tally(l, 0, 8);
+    then hs == 9;
+    then ls == 14;
+    then hs < ls;
+    then same_order(h, l);
+    then same_order(h, want);
+    when var up: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when var up2: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when let up_h = hoare_tally(up, 0, 5);
+    when let up_l = lomuto_tally(up2, 0, 5);
+    then up_h == 0;
+    then up_l == 20;
+    then same_order(up, up2);
+    when var down: Array[Int] = [6, 5, 4, 3, 2, 1];
+    when var down2: Array[Int] = [6, 5, 4, 3, 2, 1];
+    when let down_h = hoare_tally(down, 0, 5);
+    when let down_l = lomuto_tally(down2, 0, 5);
+    then down_h == 3;
+    then down_l == 11;
+    then same_order(down, down2);
+    then down[0] == 1;
+    then down[5] == 6;
+}
+
+spec "tallies on equal keys and tiny ranges" {
+    when var same: Array[Int] = [5, 5, 5, 5];
+    when var same2: Array[Int] = [5, 5, 5, 5];
+    when let same_h = hoare_tally(same, 0, 3);
+    when let same_l = lomuto_tally(same2, 0, 3);
+    then same_h == 4;
+    then same_l == 3;
+    then same[0] == 5;
+    then same[1] == 5;
+    then same[2] == 5;
+    then same[3] == 5;
+    then same_order(same, same2);
+    when var empty: Array[Int] = [];
+    then hoare_tally(empty, 0, -1) == 0;
+    then lomuto_tally(empty, 0, -1) == 0;
+    when var one: Array[Int] = [3];
+    when let one_h = hoare_tally(one, 0, 0);
+    then one_h == 0;
+    then one[0] == 3;
+}
+
+spec lomuto_tally {
+    when var xs: Array[Int] = [12, 4, 9, 15, 1, 7, 10, 3, 14, 6, 11, 2];
+    when let want = std::collections::sorted_ascending(xs);
+    when let n = lomuto_tally(xs, 0, 11);
+    then n == 23;
+    then same_order(xs, want);
+}
+
+spec same_order {
+    then same_order([1, 2, 3], [1, 2, 3]);
+    then !same_order([1, 2, 3], [1, 3, 2]);
+    then !same_order([1, 2], [1, 2, 3]);
+    then same_order([], []);
+}
+
+/// Sorts one twelve-element input with both schemes and exits with the
+/// Lomuto swap count minus the Hoare count (23 - 13 = 10), or 255 when the
+/// two sorted results disagree.
+fn main() -> Int {
+    var by_lomuto: Array[Int] = [12, 4, 9, 15, 1, 7, 10, 3, 14, 6, 11, 2];
+    var by_hoare: Array[Int] = [12, 4, 9, 15, 1, 7, 10, 3, 14, 6, 11, 2];
+    let lomuto_swaps = lomuto_tally(by_lomuto, 0, 11);
+    let hoare_swaps = hoare_tally(by_hoare, 0, 11);
+    if !same_order(by_lomuto, by_hoare) {
+        return 255;
+    }
+    lomuto_swaps - hoare_swaps
+}
