@@ -1,0 +1,79 @@
+module app;
+
+/// The index of the first element of `xs` for which `accept` is true, or
+/// `None` when it holds for none of them.
+///
+/// Running time: O(n) calls of `accept`. Loop invariant: `accept` is
+/// false for every element before index `i`.
+fn find_where(in xs: Array[Int], take accept: fn(take Int) -> Bool) -> Option[Int] {
+    var i = 0;
+    let n = std::array::len(xs);
+    while i < n {
+        if accept(xs[i]) {
+            return Some { value: i };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// Whether `x` is below zero.
+fn is_negative(take x: Int) -> Bool {
+    x < 0
+}
+
+/// Whether `x` is a two-digit number, 10 to 99 inclusive.
+fn is_two_digit(take x: Int) -> Bool {
+    x >= 10 && x <= 99
+}
+
+/// Whether `x` is divisible by 7.
+fn is_multiple_of_seven(take x: Int) -> Bool {
+    x % 7 == 0
+}
+
+/// The index inside `found`, or -1 for `None`.
+fn unwrap_index(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+spec find_where {
+    when let xs: Array[Int] = [-3, 5, 42, 8, 700];
+    then unwrap_index(find_where(xs, is_negative)) == 0;
+    then unwrap_index(find_where(xs, is_two_digit)) == 2;
+    then unwrap_index(find_where([1, 2, 3, 14], is_multiple_of_seven)) == 3;
+}
+
+spec "find_where on absent matches, empty input and several matches" {
+    then std::core::is_none(find_where([1, 2, 3], is_negative));
+    then std::core::is_none(find_where([], is_two_digit));
+    then unwrap_index(find_where([3, 21, 14, 49], is_multiple_of_seven)) == 1;
+    then unwrap_index(find_where([-1, -2, -3], is_negative)) == 0;
+    then unwrap_index(find_where([5, 10, 99, 100], is_two_digit)) == 1;
+}
+
+spec is_negative {
+    then is_negative(-1);
+    then !is_negative(0);
+}
+
+spec is_two_digit {
+    then is_two_digit(10);
+    then is_two_digit(99);
+    then !is_two_digit(9);
+    then !is_two_digit(100);
+}
+
+spec is_multiple_of_seven {
+    then is_multiple_of_seven(0);
+    then is_multiple_of_seven(-14);
+    then !is_multiple_of_seven(15);
+}
+
+spec unwrap_index {
+    then unwrap_index(Some { value: 2 }) == 2;
+    then unwrap_index(None) == -1;
+}

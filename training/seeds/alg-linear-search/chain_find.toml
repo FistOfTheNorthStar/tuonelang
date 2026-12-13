@@ -1,0 +1,21 @@
+task = """
+Write a complete program that runs a linear search along a linked list \
+stored in an index arena. Declare `struct Chain { keys: Array[Int], next: \
+Array[Int], head: Int }`, where -1 ends the list. Write `empty_chain() -> \
+Chain`, `push_front(mut c: Chain, take key: Int) -> ()`, `chain_of(in \
+keys: Array[Int]) -> Chain` (the head holds `keys[0]`) and \
+`chain_find(in c: Chain, take key: Int) -> Option[Int]`, which follows \
+the links from the head and returns the position (not the arena slot) of \
+the first node with that key, or `None` for an empty chain, a missing \
+key, or links that run longer than the arena. Add `position_or(in found: \
+Option[Int]) -> Int` (-1 for `None`). `main` builds 14, 3, 27, 8, 61 and \
+exits with 10 times the position of 8 plus that of 3, 31."""
+notes = """
+A `Box` cannot be an array element, so the list lives in two parallel \
+`Array[Int]` fields and a link is just a slot number. Because nothing in \
+the type stops a link from pointing backwards, the walk also counts its \
+steps and gives up after as many steps as there are slots."""
+run_exit = 31
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

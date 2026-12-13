@@ -1,0 +1,19 @@
+task = """
+Write a complete program for a self-organising list: a linear search \
+with the move-to-front heuristic. `move_to_front(mut xs: Array[Int], take \
+needle: Int) -> Option[Int]` finds the first element equal to `needle`, \
+reports the index it was found at, and moves it to position 0, shifting \
+everything before it one place to the right. A miss, including on an \
+empty array, returns `None` and leaves `xs` untouched. Add \
+`digits(in xs: Array[Int]) -> Int` (the elements read as one decimal \
+number) and `hit_index(in found: Option[Int]) -> Int` (-1 for `None`). \
+`main` looks up 9, 9 and 4 in `[1, 2, 3, 9, 4]` and exits with the sum of \
+the three indices, 7."""
+notes = """
+The array is reordered in place, so it is a `mut` parameter and the \
+shift writes `xs[j] = xs[j - 1]` directly, which works because `Int` is \
+`Copy`. A spec compares only scalars, so a whole small array is folded \
+into one number to pin its order in a single `then`."""
+run_exit = 7
+tier = "executable"
+difficulty = 3

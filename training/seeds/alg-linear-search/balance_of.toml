@@ -1,0 +1,20 @@
+task = """
+Write a complete program that looks up a record by key with a linear \
+search. Declare `struct Account { number: Int, balance: Int }` and write \
+`balance_of(in ledger: Array[Account], take number: Int) -> \
+Option[Int]`, which returns the balance field of the first account whose \
+number matches, so a number used twice reports its earlier record. A \
+number that is not present, or an empty ledger, gives `None`; a balance is \
+never matched as if it were a key. Add `sample_ledger() -> \
+Array[Account]` (100: 2500, 300: 75, 200: 0, 300: 9100) and \
+`balance_or_minus_one(in found: Option[Int]) -> Int`. `main` exits with \
+account 300's balance, 75."""
+notes = """
+An array of structs is indexed and then projected, `ledger[i].number`, \
+which reads one `Int` field in place; the record itself is never copied \
+or moved out of the borrowed array. A balance of 0 is a real answer, \
+which is why the lookup returns `Option` instead of a zero default."""
+run_exit = 75
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

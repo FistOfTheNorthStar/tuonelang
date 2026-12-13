@@ -1,0 +1,15 @@
+task = """
+Implement a reverse linear search for the last occurrence. Write \
+`last_index_of(in xs: Array[Int], take needle: Int) -> Option[Int]`, which \
+walks from the final index down to 0 and stops at the first hit, so on \
+duplicates it answers the greatest matching index. It gives `None` for an \
+empty array or a needle that never occurs. Also write `position_code(in \
+found: Option[Int]) -> Int`, mapping `Some { value: i }` to `i + 1` and \
+`None` to 0, for the specs to compare."""
+notes = """
+Indexing traps below zero, so a backward loop cannot test `i >= 0` after \
+the decrement. It starts at the length, tests `i > 0`, and decrements \
+before the read, so the index is always in range."""
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

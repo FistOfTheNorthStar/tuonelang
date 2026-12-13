@@ -1,0 +1,22 @@
+task = """
+Write a complete program with a sentinel linear search. \
+`sentinel_search(mut xs: Array[Int], take needle: Int) -> Option[Int]` \
+appends `needle` to `xs`, scans from index 0 with no length test in the \
+loop condition, pops the sentinel again, and only then decides: an index \
+below the original length is `Some`, the sentinel's own index is `None`. \
+Duplicates report the first index, and an empty array gives `None`. The \
+array must have the same length and contents after the call. Add \
+`found_or(in found: Option[Int], take missing: Int) -> Int` and \
+`total(in xs: Array[Int]) -> Int` for the specs. `main` searches \
+`[21, 4, 16, 9, 30]` for 9 and exits with 10 times the index plus the \
+length afterwards, 35."""
+notes = """
+Pushing and popping need the array `mut`, so the caller lends it with a \
+`var` binding and can read it again after the call. `std::array::pop` \
+returns an `Option`, which is bound to a name and ignored. Indexing still \
+checks bounds, so the sentinel saves the loop's own length test, not \
+the safety check."""
+run_exit = 35
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

@@ -1,0 +1,19 @@
+task = """
+Write a complete program that does a linear search for a word. \
+`find_word(in words: Array[String], in needle: Str) -> Option[Int]` \
+compares each owned word with the borrowed needle and returns the first \
+index whose text is exactly equal; a prefix of a word is not a match, and \
+an empty list or a missing word gives `None`. Build input with \
+`word_list(in text: Str) -> Array[String]`, splitting on single spaces, \
+and add `index_of_word(in found: Option[Int]) -> Int` (-1 for `None`) for \
+the specs. `main` looks up \"west\" in \"north east south west up\" and \
+exits with its index, 3."""
+notes = """
+An `Array[String]` holds owned strings, and `==` compares `Str` views, so \
+each element is viewed with `std::string::as_str`, which borrows it \
+without a copy. The needle stays a borrowed `Str` and is never turned \
+into an owned `String`."""
+run_exit = 3
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core", "str"]

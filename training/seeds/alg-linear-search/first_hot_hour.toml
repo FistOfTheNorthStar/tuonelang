@@ -1,0 +1,15 @@
+task = """
+A greenhouse logs one temperature per hour, starting at hour 0. Write \
+`first_hot_hour(in temps: Array[Float], take limit: Float) -> \
+Option[Int]`, giving the earliest hour whose reading is strictly greater \
+than `limit`; a reading equal to the limit does not count. When no \
+reading exceeds the limit, or nothing was logged, the answer is `None`. \
+Also write `hour_or_never(in found: Option[Int]) -> Int`, which turns the \
+answer into an hour or 24 for `None`, so results can be compared."""
+notes = """
+An `Array[Float]` is indexed and compared just like an `Array[Int]`; \
+only the literals change, and they need a decimal point (`40.0`, not \
+`40`), since an integer literal is never silently converted to `Float`."""
+tier = "executable"
+difficulty = 1
+stdlib_deps = ["core"]

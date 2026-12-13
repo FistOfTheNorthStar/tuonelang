@@ -1,0 +1,48 @@
+module app;
+
+/// The index of the last element of `xs` equal to `needle`, found by
+/// scanning from the back, or `None` when no element is.
+///
+/// Running time: O(n) for n elements, and O(n - i) when the last match is
+/// at index i. Loop invariant: no element of `xs[i..n]` equals `needle`.
+fn last_index_of(in xs: Array[Int], take needle: Int) -> Option[Int] {
+    var i = 0;
+    while i < std::array::len(xs) {
+        if xs[i] == needle {
+            return Some { value: i };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// 1 plus the index inside `found`, or 0 for `None`, so that every
+/// outcome is a distinct non-negative scalar.
+fn position_code(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value + 1,
+        None => 0,
+    }
+}
+
+spec last_index_of {
+    when let xs: Array[Int] = [8, 1, 6, 3, 2];
+    then position_code(last_index_of(xs, 8)) == 1;
+    then position_code(last_index_of(xs, 6)) == 3;
+    then position_code(last_index_of(xs, 2)) == 5;
+}
+
+spec "last_index_of on duplicates, absent needles and empty input" {
+    when let xs: Array[Int] = [5, 9, 5, 9, 4];
+    then position_code(last_index_of(xs, 5)) == 3;
+    then position_code(last_index_of(xs, 9)) == 4;
+    then position_code(last_index_of(xs, 4)) == 5;
+    then position_code(last_index_of([7, 7, 7], 7)) == 3;
+    then std::core::is_none(last_index_of(xs, 6));
+    then std::core::is_none(last_index_of([], 6));
+}
+
+spec position_code {
+    then position_code(Some { value: 0 }) == 1;
+    then position_code(None) == 0;
+}

@@ -1,0 +1,113 @@
+module app;
+
+/// A singly linked list kept in an index arena: node `k` holds `keys[k]`
+/// and links to node `next[k]`, with -1 ending the list. `head` is the
+/// first node, or -1 for an empty list.
+struct Chain {
+    keys: Array[Int],
+    next: Array[Int],
+    head: Int,
+}
+
+/// An empty chain.
+fn empty_chain() -> Chain {
+    Chain { keys: [], next: [], head: -1 }
+}
+
+/// Adds `key` at the front of `c`, in a new arena slot.
+fn push_front(mut c: Chain, take key: Int) -> () {
+    std::array::push(c.keys, key);
+    std::array::push(c.next, c.head);
+    c.head = std::array::len(c.keys) - 1;
+}
+
+/// The position, counted from the head, of the first node of `c` whose
+/// key is `key`, or `None`. A chain whose links run longer than its
+/// arena is malformed and also gives `None` instead of looping.
+///
+/// Running time: O(n) for n nodes. Loop invariant: `node` is the node at
+/// position `steps`, and none of the `steps` nodes before it holds `key`.
+fn chain_find(in c: Chain, take key: Int) -> Option[Int] {
+    var node = c.head;
+    var steps = 0;
+    while node != -1 && steps < std::array::len(c.keys) {
+        if c.keys[node] == key {
+            return Some { value: steps };
+        }
+        node = c.next[node];
+        steps = steps + 1;
+    }
+    None
+}
+
+/// The chain whose keys, from the head, are `keys` in order.
+fn chain_of(in keys: Array[Int]) -> Chain {
+    var c = empty_chain();
+    var i = std::array::len(keys);
+    while i > 0 {
+        i = i - 1;
+        push_front(c, keys[i]);
+    }
+    c
+}
+
+/// The position inside `found`, or -1 for `None`.
+fn position_or(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+spec chain_find {
+    when let c = chain_of([14, 3, 27, 8, 61]);
+    then position_or(chain_find(c, 14)) == 0;
+    then position_or(chain_find(c, 27)) == 2;
+    then position_or(chain_find(c, 61)) == 4;
+}
+
+spec "chain_find on absent keys, an empty chain, repeats and a cycle" {
+    when let repeats = chain_of([5, 2, 5, 2]);
+    when let cycle = Chain { keys: [1, 2], next: [1, 0], head: 0 };
+    then std::core::is_none(chain_find(chain_of([14, 3]), 4));
+    then std::core::is_none(chain_find(empty_chain(), 4));
+    then position_or(chain_find(repeats, 5)) == 0;
+    then position_or(chain_find(repeats, 2)) == 1;
+    then position_or(chain_find(cycle, 2)) == 1;
+    then std::core::is_none(chain_find(cycle, 3));
+}
+
+spec empty_chain {
+    when let c = empty_chain();
+    then c.head == -1;
+    then std::array::len(c.keys) == 0;
+}
+
+spec push_front {
+    when var c = empty_chain();
+    when let a = push_front(c, 7);
+    when let b = push_front(c, 9);
+    then c.head == 1;
+    then c.keys[1] == 9;
+    then c.next[1] == 0;
+    then c.next[0] == -1;
+}
+
+spec chain_of {
+    when let c = chain_of([4, 5, 6]);
+    then c.keys[c.head] == 4;
+    then c.keys[c.next[c.head]] == 5;
+    then std::array::len(c.keys) == 3;
+}
+
+spec position_or {
+    then position_or(Some { value: 1 }) == 1;
+    then position_or(None) == -1;
+}
+
+/// Builds the chain 14, 3, 27, 8, 61 and exits with 10 times the position
+/// of 8 plus the position of 3: 30 + 1 = 31.
+fn main() -> Int {
+    let c = chain_of([14, 3, 27, 8, 61]);
+    10 * position_or(chain_find(c, 8)) + position_or(chain_find(c, 3))
+}

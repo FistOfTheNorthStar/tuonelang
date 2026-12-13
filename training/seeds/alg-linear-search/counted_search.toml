@@ -1,0 +1,21 @@
+task = """
+Write a complete program with an instrumented linear search that counts \
+the element comparisons it makes. Declare `struct Probe { found: \
+Option[Int], comparisons: Int }` and write `counted_search(in xs: \
+Array[Int], take needle: Int) -> Probe`: the first matching index, or \
+`None` for an empty array or an absent needle, together with the count, \
+which must be exactly i + 1 for a hit at index i and n for a miss over n \
+elements. Also write `within_bound(in p: Probe, take n: Int) -> Bool`, \
+which checks that bound, and `found_at(in p: Probe) -> Int` (-1 for \
+`None`). `main` searches `[17, 2, 95, 40, 63, 8]` for each of its values \
+and then for 50, and exits with the total comparisons, 27, or 1 if any \
+search breaks the bound."""
+notes = """
+A function that returns two results returns a struct, since there are \
+no tuples; the field shorthand `Probe { found: ..., comparisons }` takes \
+the local of the same name. `std::core::unwrap_or` reads the `Option` \
+field through the borrowed struct without moving it."""
+run_exit = 27
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

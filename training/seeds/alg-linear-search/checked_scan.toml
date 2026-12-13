@@ -1,0 +1,20 @@
+task = """
+Write a complete program that pairs a first-occurrence linear search with \
+a separate checker for its postcondition. `scan_first(in xs: Array[Int], \
+take needle: Int) -> Option[Int]` returns the first index holding \
+`needle`, or `None` for an empty array or an absent value. \
+`is_first_match(in xs: Array[Int], take needle: Int, in answer: \
+Option[Int]) -> Bool` accepts `Some { value: i }` only if `i` is in range, \
+`xs[i] == needle` and no earlier element equals `needle`, and accepts \
+`None` only if no element does. `main` checks the search against the \
+checker for needles 0 to 9 over `[3, 1, 4, 1, 5, 9, 2, 6, 5, 3]` and exits \
+with how many passed, 10."""
+notes = """
+A `match` is an expression, so the checker folds both outcomes into one \
+`limit` up to which no match may occur, and checks the rest against it. \
+The checker is specced on wrong answers as well as right ones, since a \
+checker that accepts everything would pass every positive case."""
+run_exit = 10
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

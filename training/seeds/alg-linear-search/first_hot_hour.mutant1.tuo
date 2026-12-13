@@ -1,0 +1,46 @@
+module app;
+
+/// The first hour, counted from 0, whose reading in `temps` is strictly
+/// above `limit`, or `None` when no hour is.
+///
+/// Running time: O(n) for n hourly readings. Loop invariant: every
+/// reading before `hour` is at or below `limit`.
+fn first_hot_hour(in temps: Array[Float], take limit: Float) -> Option[Int] {
+    var hour = 0;
+    while hour < std::array::len(temps) {
+        if temps[hour] >= limit {
+            return Some { value: hour };
+        }
+        hour = hour + 1;
+    }
+    None
+}
+
+/// The hour inside `found`, or 24 (no hour of the day) for `None`.
+fn hour_or_never(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => 24,
+    }
+}
+
+spec first_hot_hour {
+    when let day: Array[Float] = [18.5, 21.0, 26.5, 24.0, 29.5];
+    then hour_or_never(first_hot_hour(day, 15.0)) == 0;
+    then hour_or_never(first_hot_hour(day, 25.0)) == 2;
+    then hour_or_never(first_hot_hour(day, 27.0)) == 4;
+}
+
+spec "first_hot_hour on cool days, no readings and ties" {
+    when let day: Array[Float] = [18.5, 21.0, 26.5, 24.0, 29.5];
+    then std::core::is_none(first_hot_hour(day, 29.5));
+    then std::core::is_none(first_hot_hour(day, 40.0));
+    then std::core::is_none(first_hot_hour([], 0.0));
+    then hour_or_never(first_hot_hour(day, 26.5)) == 4;
+    then hour_or_never(first_hot_hour([30.0, 30.0, 30.0], 29.9)) == 0;
+}
+
+spec hour_or_never {
+    then hour_or_never(Some { value: 7 }) == 7;
+    then hour_or_never(None) == 24;
+}

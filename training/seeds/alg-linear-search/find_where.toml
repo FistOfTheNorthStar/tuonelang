@@ -1,0 +1,17 @@
+task = """
+Generalise linear search to a test supplied by the caller. Write \
+`find_where(in xs: Array[Int], take accept: fn(take Int) -> Bool) -> \
+Option[Int]`, returning the first index whose element satisfies `accept`, \
+or `None` if no element does or the array is empty. Provide three \
+predicates to pass by name, `is_negative(take x: Int) -> Bool`, \
+`is_two_digit(take x: Int) -> Bool` (10 to 99) and \
+`is_multiple_of_seven(take x: Int) -> Bool`, and a spec helper \
+`unwrap_index(in found: Option[Int]) -> Int` giving -1 for `None`."""
+notes = """
+A predicate is a non-capturing function value: a bare top-level `fn` name \
+has the type `fn(take Int) -> Bool` and is passed like any argument. \
+There are no closures, so a threshold cannot be captured; each test is \
+its own named function."""
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

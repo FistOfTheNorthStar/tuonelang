@@ -1,0 +1,19 @@
+task = """
+Write a complete program that finds an id in a fixed table by linear \
+search. The table is `[Int; 8]`, with 0 marking a free slot. \
+`slot_of(in slots: [Int; 8], take id: Int) -> Option[Int]` walks the \
+slots in order with `for` and returns the first slot holding `id`, or \
+`None` if no slot does; searching for 0 therefore finds the first free \
+slot. Also write `free_slots(in slots: [Int; 8]) -> Int` and \
+`slot_or_end(in found: Option[Int]) -> Int`, which maps `None` to 8. \
+`main` uses `[501, 0, 733, 0, 920, 418, 0, 377]` and exits with 10 times \
+the slot of 733 plus the number of free slots, 23."""
+notes = """
+A fixed `[Int; 8]` can never be empty, so its boundary cases are the \
+first and last slot and a table filled with one value. `for` over it \
+yields elements, not indices, so the slot number is a separate counter \
+that is advanced after the comparison."""
+run_exit = 23
+tier = "executable"
+difficulty = 1
+stdlib_deps = ["core"]

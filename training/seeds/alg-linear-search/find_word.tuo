@@ -1,0 +1,67 @@
+module app;
+
+/// The index of the first word in `words` whose text equals `needle`, or
+/// `None` when no word does.
+///
+/// Running time: O(n) string comparisons, each O(m) in the needle's
+/// length m, so O(n m) in all. Loop invariant: no word before index `i`
+/// equals `needle`.
+fn find_word(in words: Array[String], in needle: Str) -> Option[Int] {
+    var i = 0;
+    while i < std::array::len(words) {
+        if std::string::as_str(words[i]) == needle {
+            return Some { value: i };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// An owned array of the words in the space-separated `text`.
+fn word_list(in text: Str) -> Array[String] {
+    std::str::split(text, " ")
+}
+
+/// The index inside `found`, or -1 for `None`.
+fn index_of_word(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+spec find_word {
+    when let words = word_list("north east south west up");
+    then index_of_word(find_word(words, "north")) == 0;
+    then index_of_word(find_word(words, "south")) == 2;
+    then index_of_word(find_word(words, "up")) == 4;
+}
+
+spec "find_word on absent words, empty input and repeats" {
+    when let words = word_list("tea coffee tea milk coffee");
+    when let empty: Array[String] = [];
+    then index_of_word(find_word(words, "tea")) == 0;
+    then index_of_word(find_word(words, "coffee")) == 1;
+    then std::core::is_none(find_word(words, "te"));
+    then std::core::is_none(find_word(words, "teas"));
+    then std::core::is_none(find_word(words, ""));
+    then std::core::is_none(find_word(empty, "tea"));
+}
+
+spec word_list {
+    when let words = word_list("a bb ccc");
+    then std::array::len(words) == 3;
+    then std::string::as_str(words[2]) == "ccc";
+}
+
+spec index_of_word {
+    then index_of_word(Some { value: 1 }) == 1;
+    then index_of_word(None) == -1;
+}
+
+/// Exits with the index of "west" among the four compass points and
+/// "up", 3.
+fn main() -> Int {
+    let words = word_list("north east south west up");
+    index_of_word(find_word(words, "west"))
+}

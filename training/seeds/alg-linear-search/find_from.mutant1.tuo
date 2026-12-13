@@ -1,0 +1,59 @@
+module app;
+
+/// The first index at or after `from` whose element of `xs` equals
+/// `needle`, or `None`, by recursion on the index.
+///
+/// Running time: O(n - from) calls, each O(1), with recursion depth up
+/// to n - from. Recursion invariant: a call at `from + 1` is made only
+/// after `xs[from]` was ruled out, so starting from 0 the first hit found
+/// is the first hit overall.
+fn find_from(in xs: Array[Int], take needle: Int, take from: Int) -> Option[Int] {
+    if from >= std::array::len(xs) - 1 {
+        None
+    } else if xs[from] == needle {
+        Some { value: from }
+    } else {
+        find_from(xs, needle, from + 1)
+    }
+}
+
+/// The first index of `needle` in the whole of `xs`, or `None`.
+fn find_recursive(in xs: Array[Int], take needle: Int) -> Option[Int] {
+    find_from(xs, needle, 0)
+}
+
+/// The index inside `found`, or -1 for `None`.
+fn or_minus_one(in found: Option[Int]) -> Int {
+    match found {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+spec find_recursive {
+    when let xs: Array[Int] = [11, 22, 33, 44, 55, 66];
+    then or_minus_one(find_recursive(xs, 11)) == 0;
+    then or_minus_one(find_recursive(xs, 33)) == 2;
+    then or_minus_one(find_recursive(xs, 66)) == 5;
+}
+
+spec "find_recursive on absent needles, empty input and repeats" {
+    then std::core::is_none(find_recursive([11, 22], 12));
+    then std::core::is_none(find_recursive([], 12));
+    then or_minus_one(find_recursive([8], 8)) == 0;
+    then or_minus_one(find_recursive([1, 4, 1, 4], 4)) == 1;
+    then or_minus_one(find_recursive([3, 3, 3], 3)) == 0;
+}
+
+spec find_from {
+    when let xs: Array[Int] = [1, 4, 1, 4];
+    then or_minus_one(find_from(xs, 1, 1)) == 2;
+    then or_minus_one(find_from(xs, 4, 3)) == 3;
+    then std::core::is_none(find_from(xs, 1, 3));
+    then std::core::is_none(find_from(xs, 4, 4));
+}
+
+spec or_minus_one {
+    then or_minus_one(Some { value: 0 }) == 0;
+    then or_minus_one(None) == -1;
+}

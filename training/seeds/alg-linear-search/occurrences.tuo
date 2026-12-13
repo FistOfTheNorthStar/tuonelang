@@ -1,0 +1,84 @@
+module app;
+
+/// How many elements of `xs` equal `needle`.
+///
+/// Running time: O(n), one comparison per element. Loop invariant: `seen`
+/// is the number of matches in the elements already walked.
+fn count_of(in xs: Array[Int], take needle: Int) -> Int {
+    var seen = 0;
+    for x in xs {
+        if x == needle {
+            seen = seen + 1;
+        }
+    }
+    seen
+}
+
+/// Every index `i` with `xs[i] == needle`, in ascending order; empty when
+/// the needle is absent.
+///
+/// Running time: O(n). Loop invariant: `hits` holds, in order, exactly the
+/// matching indices below `i`.
+fn indices_of(in xs: Array[Int], take needle: Int) -> Array[Int] {
+    var hits: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(xs) {
+        if xs[i] == needle {
+            std::array::push(hits, i);
+        }
+        i = i + 1;
+    }
+    hits
+}
+
+/// The sum of the indices in `hits`, a single scalar that pins every one
+/// of them once the count is known.
+fn index_sum(in hits: Array[Int]) -> Int {
+    var total = 0;
+    for h in hits {
+        total = total + h;
+    }
+    total
+}
+
+spec count_of {
+    when let xs: Array[Int] = [4, 1, 4, 6, 4, 2];
+    then count_of(xs, 4) == 3;
+    then count_of(xs, 1) == 1;
+    then count_of(xs, 2) == 1;
+    then count_of(xs, 6) == 1;
+    then count_of(xs, 5) == 0;
+    then count_of([], 5) == 0;
+}
+
+spec indices_of {
+    when let xs: Array[Int] = [4, 1, 4, 6, 4, 2];
+    when let fours = indices_of(xs, 4);
+    then std::array::len(fours) == 3;
+    then fours[0] == 0;
+    then fours[1] == 2;
+    then fours[2] == 4;
+    then indices_of(xs, 6)[0] == 3;
+    then std::array::len(indices_of(xs, 2)) == 1;
+    then indices_of(xs, 2)[0] == 5;
+}
+
+spec "indices_of on boundaries" {
+    then std::array::len(indices_of([3, 8], 9)) == 0;
+    then std::array::len(indices_of([], 9)) == 0;
+    then std::array::len(indices_of([7, 7, 7, 7], 7)) == 4;
+    then index_sum(indices_of([7, 7, 7, 7], 7)) == 6;
+    then indices_of([2, 9], 2)[0] == 0;
+}
+
+spec index_sum {
+    then index_sum([]) == 0;
+    then index_sum([1, 5, 9]) == 15;
+}
+
+/// Exits with 10 times the number of 4s in a sample plus the sum of their
+/// indices: 3 matches at 0, 2 and 4 give 36.
+fn main() -> Int {
+    let xs: Array[Int] = [4, 1, 4, 6, 4, 2];
+    10 * count_of(xs, 4) + index_sum(indices_of(xs, 4))
+}
