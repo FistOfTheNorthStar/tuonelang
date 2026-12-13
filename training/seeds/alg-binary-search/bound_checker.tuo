@@ -1,0 +1,149 @@
+module app;
+
+/// Whether `xs` never decreases from one slot to the next.
+fn is_ascending(in xs: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The postcondition of a lower bound, checked directly: `at` is in
+/// `0..=len(xs)`, every value before it is below `needle`, and every value
+/// from it on is at least `needle`. O(n).
+fn is_lower_bound(in xs: Array[Int], take needle: Int, take at: Int) -> Bool {
+    let n = std::array::len(xs);
+    if at < 0 || at > n {
+        return false;
+    }
+    var i = 0;
+    while i < n {
+        let below = xs[i] < needle;
+        if below != (i < at) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The first index of the ascending array `xs` whose value is at least
+/// `needle`, or `len(xs)`, by stepping over half of the remaining `count`
+/// elements at a time. Time O(log n). Loop invariant: values before `first`
+/// are below `needle`, the answer lies in `first..=first + count`, and
+/// `count` shrinks every round.
+fn first_not_below(in xs: Array[Int], take needle: Int) -> Int {
+    var first = 0;
+    var count = std::array::len(xs);
+    while count > 0 {
+        let step = count / 2;
+        let probe = first + step;
+        if xs[probe] < needle {
+            first = probe + 1;
+            count = count - step - 1;
+        } else {
+            count = step;
+        }
+    }
+    first
+}
+
+/// How many needles from one below the smallest value to one above the
+/// largest get an answer from `first_not_below` that fails
+/// `is_lower_bound`; -1 when `xs` is not ascending. 0 for an empty array.
+fn audit(in xs: Array[Int]) -> Int {
+    if !is_ascending(xs) {
+        return 0 - 1;
+    }
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0;
+    }
+    var failures = 0;
+    var needle = xs[0] - 1;
+    while needle <= xs[n - 1] + 1 {
+        if !is_lower_bound(xs, needle, first_not_below(xs, needle)) {
+            failures = failures + 1;
+        }
+        needle = needle + 1;
+    }
+    failures
+}
+
+spec first_not_below {
+    when let xs: Array[Int] = [10, 20, 20, 20, 30, 40];
+    then first_not_below(xs, 9) == 0;
+    then first_not_below(xs, 10) == 0;
+    then first_not_below(xs, 11) == 1;
+    then first_not_below(xs, 20) == 1;
+    then first_not_below(xs, 21) == 4;
+    then first_not_below(xs, 30) == 4;
+    then first_not_below(xs, 40) == 5;
+    then first_not_below(xs, 41) == 6;
+    then audit(xs) == 0;
+}
+
+spec "first_not_below on boundary lengths" {
+    then first_not_below([], 3) == 0;
+    then first_not_below([5], 4) == 0;
+    then first_not_below([5], 5) == 0;
+    then first_not_below([5], 6) == 1;
+    then first_not_below([5, 7], 4) == 0;
+    then first_not_below([5, 7], 5) == 0;
+    then first_not_below([5, 7], 6) == 1;
+    then first_not_below([5, 7], 7) == 1;
+    then first_not_below([5, 7], 8) == 2;
+    then first_not_below([5, 7, 9], 4) == 0;
+    then first_not_below([5, 7, 9], 5) == 0;
+    then first_not_below([5, 7, 9], 6) == 1;
+    then first_not_below([5, 7, 9], 7) == 1;
+    then first_not_below([5, 7, 9], 8) == 2;
+    then first_not_below([5, 7, 9], 9) == 2;
+    then first_not_below([5, 7, 9], 10) == 3;
+    then first_not_below([7, 7, 7], 7) == 0;
+    then audit([5, 7, 9]) == 0;
+    then audit([5, 5]) == 0;
+}
+
+spec is_ascending {
+    then is_ascending([]);
+    then is_ascending([4]);
+    then is_ascending([1, 1, 2]);
+    then !is_ascending([2, 1]);
+}
+
+spec is_lower_bound {
+    then is_lower_bound([1, 3, 3, 5], 3, 1);
+    then !is_lower_bound([1, 3, 3, 5], 3, 2);
+    then !is_lower_bound([1, 3, 3, 5], 3, 0);
+    then is_lower_bound([1, 3, 3, 5], 9, 4);
+    then !is_lower_bound([1, 3, 3, 5], 9, 5);
+    then is_lower_bound([], 9, 0);
+}
+
+spec audit {
+    then audit([2, 4, 4, 8, 16, 16, 16, 30]) == 0;
+    then audit([3, 1]) == 0 - 1;
+    then audit([]) == 0;
+}
+
+/// Exits with the number of needles a lower bound over the multiples of 5
+/// up to 100 gets wrong, which must be 0, plus 100 when the audit ran over
+/// a sorted array at all: 100.
+fn main() -> Int {
+    var xs: Array[Int] = [];
+    var v = 0;
+    while v <= 100 {
+        std::array::push(xs, v);
+        v = v + 5;
+    }
+    let failures = audit(xs);
+    if failures < 0 {
+        return 0;
+    }
+    100 + failures
+}

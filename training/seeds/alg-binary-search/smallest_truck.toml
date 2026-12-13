@@ -1,0 +1,22 @@
+task = """
+Parcels must leave a depot in the given order, a truck takes as many as \
+fit each day, and they must all be gone within a number of days. Find \
+the smallest truck capacity that manages it, using binary search on the \
+answer over a monotone feasibility test, without naming the search in \
+any function. `days_needed(in parcels: Array[Int], take capacity: Int) -> Int` \
+simulates the loading (a parcel heavier than the truck makes it return \
+one more than the number of parcels). \
+`smallest_truck(in parcels: Array[Int], take days: Int) -> Int` searches \
+between the heaviest parcel and the total weight; it returns 0 for no \
+parcels and -1 for `days < 1` or a parcel lighter than 1 kg. `main` \
+moves parcels of 1 to 10 kg within five days and exits with the \
+capacity, 15."""
+notes = """
+The search runs over capacities, not over an array: `lo` and `hi` are \
+candidate answers and `days_needed` is the monotone test, so the loop is \
+`hi = mid` on success. The impossible result of `days_needed` is a \
+number larger than any real answer rather than a sentinel like -1, so \
+the comparison `<= days` stays correct without a special case."""
+run_exit = 15
+tier = "executable"
+difficulty = 3

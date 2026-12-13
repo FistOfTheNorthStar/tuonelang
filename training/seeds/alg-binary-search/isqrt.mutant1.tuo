@@ -1,0 +1,68 @@
+module app;
+
+/// Whether `r * r <= n` for a positive `r` and a non-negative `n`, decided
+/// by division so that no product is formed and nothing can overflow.
+fn square_fits(take r: Int, take n: Int) -> Bool {
+    r < n / r
+}
+
+/// The integer square root of `n`: the largest `r` with `r * r <= n`, or -1
+/// when `n` is negative. Binary search on the answer over the closed
+/// window `1..=n`. Time O(log n). Loop invariant: `best` squares to at most
+/// `n`, every candidate below `lo` does too, and every candidate above `hi`
+/// squares to more than `n`.
+fn isqrt(take n: Int) -> Int {
+    if n < 0 {
+        return 0 - 1;
+    }
+    var best = 0;
+    var lo = 1;
+    var hi = n;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        if square_fits(mid, n) {
+            best = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    best
+}
+
+spec isqrt {
+    then isqrt(15) == 3;
+    then isqrt(16) == 4;
+    then isqrt(17) == 4;
+    then isqrt(99) == 9;
+    then isqrt(100) == 10;
+    then isqrt(101) == 10;
+    then isqrt(1000000) == 1000;
+    then isqrt(999999) == 999;
+    then isqrt(12345) == std::math::floor(std::math::sqrt(12345.0)) as Int;
+}
+
+spec "isqrt on boundary inputs" {
+    then isqrt(0) == 0;
+    then isqrt(1) == 1;
+    then isqrt(2) == 1;
+    then isqrt(3) == 1;
+    then isqrt(4) == 2;
+    then isqrt(0 - 1) == 0 - 1;
+    then isqrt(9223372036854775807) == 3037000499;
+    then isqrt(9223372030926249001) == 3037000499;
+    then isqrt(9223372030926249000) == 3037000498;
+}
+
+spec square_fits {
+    then square_fits(3, 9);
+    then square_fits(3, 10);
+    then !square_fits(3, 8);
+    then square_fits(1, 1);
+    then !square_fits(3037000500, 9223372036854775807);
+}
+
+/// Exits with the integer square root of 2026, 45.
+fn main() -> Int {
+    isqrt(2026)
+}

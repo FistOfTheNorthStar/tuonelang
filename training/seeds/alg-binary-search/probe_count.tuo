@@ -1,0 +1,150 @@
+module app;
+
+/// The most halvings any search may take: an `Int` range has fewer than
+/// 2^63 slots, so a correct search never reaches it.
+const STEP_BUDGET: Int = 64;
+
+/// What one search reports: the index found (-1 when the value is absent,
+/// -2 when the step budget ran out) and how many probes of the array it
+/// made.
+struct Probe {
+    index: Int,
+    probes: Int,
+}
+
+/// Searches the ascending array `xs` for `needle` by halving towards its
+/// lower bound, counting every element it reads inside the loop. Time
+/// O(log n), at most `ceil_log2(n + 1)` probes. Loop invariant: slots
+/// before `lo` are below `needle`, slots from `hi` on are at least
+/// `needle`, and `probes` never exceeds `STEP_BUDGET`.
+fn counted_search(in xs: Array[Int], take needle: Int) -> Probe {
+    var lo = 0;
+    var hi = std::array::len(xs);
+    var probes = 0;
+    while lo < hi {
+        if probes == STEP_BUDGET {
+            return Probe { index: 0 - 2, probes: probes };
+        }
+        let mid = lo + (hi - lo) / 2;
+        probes = probes + 1;
+        if xs[mid] < needle {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo < std::array::len(xs) && xs[lo] == needle {
+        Probe { index: lo, probes: probes }
+    } else {
+        Probe { index: 0 - 1, probes: probes }
+    }
+}
+
+/// The smallest `k` with `2^k >= n`; 0 for `n <= 1`.
+fn ceil_log2(take n: Int) -> Int {
+    var k = 0;
+    var reach = 1;
+    while reach < n {
+        reach = reach * 2;
+        k = k + 1;
+    }
+    k
+}
+
+/// The most probes `counted_search` makes on `xs` over every element and
+/// every gap: below the first, between neighbours, above the last.
+fn worst_probes(in xs: Array[Int]) -> Int {
+    var worst = counted_search(xs, 0 - 1000000).probes;
+    for x in xs {
+        let hit = counted_search(xs, x).probes;
+        let miss = counted_search(xs, x + 1).probes;
+        worst = std::core::max(worst, std::core::max(hit, miss));
+    }
+    worst
+}
+
+/// The odd numbers 1, 3, 5, ... below `2 * n`.
+fn odds(take n: Int) -> Array[Int] {
+    var xs = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        xs[i] = 2 * i + 1;
+        i = i + 1;
+    }
+    xs
+}
+
+spec counted_search {
+    when let xs = odds(7);
+    then counted_search(xs, 1).index == 0;
+    then counted_search(xs, 3).index == 1;
+    then counted_search(xs, 5).index == 2;
+    then counted_search(xs, 7).index == 3;
+    then counted_search(xs, 9).index == 4;
+    then counted_search(xs, 11).index == 5;
+    then counted_search(xs, 13).index == 6;
+    then counted_search(xs, 0).index == 0 - 1;
+    then counted_search(xs, 6).index == 0 - 1;
+    then counted_search(xs, 14).index == 0 - 1;
+    then counted_search(xs, 7).probes == 3;
+    then counted_search(xs, 14).probes == 3;
+    then worst_probes(odds(100)) <= ceil_log2(101);
+    then worst_probes(odds(100)) == 7;
+}
+
+spec "counted_search on boundary lengths" {
+    then counted_search(odds(0), 1).index == 0 - 1;
+    then counted_search(odds(0), 1).probes == 0;
+    then counted_search(odds(1), 1).index == 0;
+    then counted_search(odds(1), 0).index == 0 - 1;
+    then counted_search(odds(1), 2).index == 0 - 1;
+    then counted_search(odds(1), 1).probes == 1;
+    then counted_search(odds(2), 1).index == 0;
+    then counted_search(odds(2), 3).index == 1;
+    then counted_search(odds(2), 0).index == 0 - 1;
+    then counted_search(odds(2), 2).index == 0 - 1;
+    then counted_search(odds(2), 4).index == 0 - 1;
+    then counted_search(odds(2), 2).probes == 2;
+    then counted_search(odds(3), 1).index == 0;
+    then counted_search(odds(3), 3).index == 1;
+    then counted_search(odds(3), 5).index == 2;
+    then counted_search(odds(3), 0).index == 0 - 1;
+    then counted_search(odds(3), 2).index == 0 - 1;
+    then counted_search(odds(3), 4).index == 0 - 1;
+    then counted_search(odds(3), 6).index == 0 - 1;
+    then worst_probes(odds(3)) == 2;
+}
+
+spec ceil_log2 {
+    then ceil_log2(0) == 0;
+    then ceil_log2(1) == 0;
+    then ceil_log2(2) == 1;
+    then ceil_log2(3) == 2;
+    then ceil_log2(1024) == 10;
+    then ceil_log2(1025) == 11;
+}
+
+spec worst_probes {
+    then worst_probes(odds(0)) == 0;
+    then worst_probes(odds(1)) == 1;
+    then worst_probes(odds(7)) == 3;
+    then worst_probes(odds(8)) == 4;
+}
+
+spec odds {
+    when let xs = odds(3);
+    then std::array::len(xs) == 3;
+    then xs[0] == 1;
+    then xs[1] == 3;
+    then xs[2] == 5;
+}
+
+/// Exits with the most probes a search of 1000 odd numbers needs, 10, or
+/// 0 if that breaks the bound `ceil_log2(1001)`.
+fn main() -> Int {
+    let worst = worst_probes(odds(1000));
+    if worst > ceil_log2(1001) {
+        return 0;
+    }
+    worst
+}

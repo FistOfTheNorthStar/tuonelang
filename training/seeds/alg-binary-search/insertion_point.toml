@@ -1,0 +1,20 @@
+task = """
+Find the insertion point for a word in a sorted `Array[String]` by \
+binary search, then use it to insert. \
+`compare_text(in a: Str, in b: Str) -> Int` orders two strings by bytes \
+(-1, 0 or 1; a proper prefix comes first). \
+`insertion_point(in words: Array[String], in word: Str) -> Int` returns \
+the first index whose entry is not less than `word`, which is 0 for an \
+empty list and `len(words)` when `word` sorts after everything. \
+`insert_word(mut words: Array[String], in word: Str) -> Int` inserts the \
+word there, shifting later entries, and returns the index. \
+`birds() -> Array[String]` is crow, finch, heron, owl, wren. `main` \
+inserts `gull` and exits with its index plus ten times the new length, 62."""
+notes = """
+The list owns `String`s but the comparison takes `Str`: \
+`std::string::as_str(words[mid])` turns the element into a `Str` view \
+for each comparison. Writing an element needs `std::array::set`, since the \
+indexed assignment `xs[i] = v` is only for `Copy` elements like `Int`."""
+run_exit = 62
+tier = "executable"
+difficulty = 3

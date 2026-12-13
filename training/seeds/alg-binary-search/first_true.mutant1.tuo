@@ -1,0 +1,78 @@
+module app;
+
+/// The smallest `x` in the half-open range `lo..hi` for which `holds(x)`
+/// is true, where `holds` is monotone (false, then true from some point
+/// on); `hi` when it is false everywhere, including when the range is
+/// empty. Time O(log(hi - lo)) calls of `holds`. Loop invariant: `holds` is
+/// false on every value below `lo`, and true on `hi` or `hi` is the end.
+fn first_true(take lo: Int, take hi: Int, take holds: fn(take Int) -> Bool) -> Int {
+    var a = lo;
+    var b = hi;
+    while a < b {
+        let mid = a + (b - a) / 2;
+        if holds(mid) {
+            b = mid - 1;
+        } else {
+            a = mid + 1;
+        }
+    }
+    a
+}
+
+/// Whether the cube of `x` exceeds 1000.
+fn cube_over_thousand(take x: Int) -> Bool {
+    x * x * x > 1000
+}
+
+/// Whether `x` is at least 42.
+fn at_least_42(take x: Int) -> Bool {
+    x >= 42
+}
+
+/// Whether doubling 1 `x` times reaches a million.
+fn doublings_reach_million(take x: Int) -> Bool {
+    std::math::pow(2, x) >= 1000000
+}
+
+spec first_true {
+    then first_true(0, 100, cube_over_thousand) == 11;
+    then first_true(0, 100, at_least_42) == 42;
+    then first_true(0, 63, doublings_reach_million) == 20;
+    then first_true(0 - 50, 50, at_least_42) == 42;
+    then first_true(0, 42, at_least_42) == 42;
+    then first_true(0, 10, cube_over_thousand) == 10;
+}
+
+spec "first_true on boundary ranges" {
+    then first_true(5, 5, at_least_42) == 5;
+    then first_true(42, 43, at_least_42) == 42;
+    then first_true(41, 42, at_least_42) == 42;
+    then first_true(40, 42, at_least_42) == 42;
+    then first_true(41, 43, at_least_42) == 42;
+    then first_true(42, 44, at_least_42) == 42;
+    then first_true(40, 43, at_least_42) == 42;
+    then first_true(41, 44, at_least_42) == 42;
+    then first_true(42, 45, at_least_42) == 42;
+    then first_true(39, 42, at_least_42) == 42;
+}
+
+spec cube_over_thousand {
+    then !cube_over_thousand(10);
+    then cube_over_thousand(11);
+    then !cube_over_thousand(0);
+}
+
+spec at_least_42 {
+    then at_least_42(42);
+    then !at_least_42(41);
+}
+
+spec doublings_reach_million {
+    then !doublings_reach_million(19);
+    then doublings_reach_million(20);
+}
+
+/// Exits with the smallest whole number whose cube exceeds 1000, 11.
+fn main() -> Int {
+    first_true(0, 1000, cube_over_thousand)
+}

@@ -1,0 +1,27 @@
+task = """
+Write a complete bus-stop program that answers the question of when the next bus leaves \
+with binary search and proves the answer against a scan. \
+`timetable(take first: Int, take last: Int, take headway: Int, in extra: Array[Int]) -> Array[Int]` \
+lists departure minutes every `headway` from `first` to `last`, merged \
+in order with the ascending `extra` departures (a duplicate kept once); \
+it is empty for `headway < 1` or `first > last`. \
+`next_departure(in times: Array[Int], take now: Int) -> Int` is the index \
+of the first departure at or after `now`, or -1 when none is left or the \
+list is empty. `next_by_scan(in times: Array[Int], take now: Int) -> Int` \
+answers the same by a \
+linear scan; `disagreements(in times: Array[Int]) -> Int` counts the \
+minutes of the day where the two differ; \
+`wait_minutes(in times: Array[Int], take now: Int) -> Int` is the wait, \
+or -1. `route_seven() -> Array[Int]` runs every 20 minutes from 330 to \
+1410 with extras at 435, 465, 1005 and 1035. `main` exits 1 if the \
+search and scan ever disagree, else with 100 plus the waits at minutes \
+420, 440 and 1010: 120."""
+notes = """
+The verifier is a second, obviously correct algorithm run over every \
+possible input (all 1440 minutes), so `main`'s exit byte certifies the \
+search on the real data instead of on hand-picked cases. Both answers are \
+plain `Int` indices with -1 for none, so comparing them is a single \
+`!=`."""
+run_exit = 120
+tier = "executable"
+difficulty = 5

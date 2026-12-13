@@ -1,0 +1,113 @@
+module app;
+
+/// The index of `needle` in the ascending array `xs`, or `None` when it is
+/// absent; with duplicates, the index of any one of them. Time O(log n).
+/// Loop invariant: if `needle` is in `xs`, it is in the half-open window
+/// `lo..hi`; every slot before `lo` holds a smaller value and every slot
+/// from `hi` on a larger one.
+fn binary_search(in xs: Array[Int], take needle: Int) -> Option[Int] {
+    var lo = 0;
+    var hi = std::array::len(xs);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] == needle {
+            return Some { value: mid };
+        }
+        if xs[mid] < needle {
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    None
+}
+
+/// The multiples of `step` from 0 up to but not including `count * step`,
+/// in ascending order.
+fn multiples(take count: Int, take step: Int) -> Array[Int] {
+    var xs = std::array::empty();
+    var i = 0;
+    while i < count {
+        std::array::push(xs, i * step);
+        i = i + 1;
+    }
+    xs
+}
+
+/// How many of the needles `0..limit` `binary_search` finds in `xs`.
+fn hits_below(in xs: Array[Int], take limit: Int) -> Int {
+    var found = 0;
+    var needle = 0;
+    while needle < limit {
+        if std::core::is_some(binary_search(xs, needle)) {
+            found = found + 1;
+        }
+        needle = needle + 1;
+    }
+    found
+}
+
+spec binary_search {
+    when let xs: Array[Int] = [2, 3, 5, 7, 11, 13, 17];
+    then std::core::unwrap_or(binary_search(xs, 2), 0 - 1) == 0;
+    then std::core::unwrap_or(binary_search(xs, 3), 0 - 1) == 1;
+    then std::core::unwrap_or(binary_search(xs, 5), 0 - 1) == 2;
+    then std::core::unwrap_or(binary_search(xs, 7), 0 - 1) == 3;
+    then std::core::unwrap_or(binary_search(xs, 11), 0 - 1) == 4;
+    then std::core::unwrap_or(binary_search(xs, 13), 0 - 1) == 5;
+    then std::core::unwrap_or(binary_search(xs, 17), 0 - 1) == 6;
+    then std::core::is_none(binary_search(xs, 1));
+    then std::core::is_none(binary_search(xs, 4));
+    then std::core::is_none(binary_search(xs, 12));
+    then std::core::is_none(binary_search(xs, 18));
+    then std::core::unwrap_or(binary_search(xs, 13), 0 - 1) == std::core::unwrap_or(std::collections::binary_search(xs, 13), 0 - 2);
+}
+
+spec "binary_search on boundary lengths" {
+    when let none: Array[Int] = [];
+    then std::core::is_none(binary_search(none, 5));
+    when let one: Array[Int] = [5];
+    then std::core::unwrap_or(binary_search(one, 5), 0 - 1) == 0;
+    then std::core::is_none(binary_search(one, 4));
+    then std::core::is_none(binary_search(one, 6));
+    when let two: Array[Int] = [5, 7];
+    then std::core::unwrap_or(binary_search(two, 5), 0 - 1) == 0;
+    then std::core::unwrap_or(binary_search(two, 7), 0 - 1) == 1;
+    then std::core::is_none(binary_search(two, 4));
+    then std::core::is_none(binary_search(two, 6));
+    then std::core::is_none(binary_search(two, 8));
+    when let three: Array[Int] = [5, 7, 9];
+    then std::core::unwrap_or(binary_search(three, 5), 0 - 1) == 0;
+    then std::core::unwrap_or(binary_search(three, 7), 0 - 1) == 1;
+    then std::core::unwrap_or(binary_search(three, 9), 0 - 1) == 2;
+    then std::core::is_none(binary_search(three, 4));
+    then std::core::is_none(binary_search(three, 6));
+    then std::core::is_none(binary_search(three, 8));
+    then std::core::is_none(binary_search(three, 10));
+    when let same: Array[Int] = [4, 4, 4];
+    then std::core::unwrap_or(binary_search(same, 4), 0 - 1) == 1;
+}
+
+spec multiples {
+    when let xs = multiples(4, 3);
+    then std::array::len(xs) == 4;
+    then xs[0] == 0;
+    then xs[1] == 3;
+    then xs[2] == 6;
+    then xs[3] == 9;
+    then std::array::len(multiples(0, 3)) == 0;
+}
+
+spec hits_below {
+    then hits_below(multiples(4, 3), 10) == 4;
+    then hits_below(multiples(4, 3), 9) == 3;
+    then hits_below(multiples(10, 1), 10) == 10;
+    then hits_below(multiples(0, 1), 10) == 0;
+}
+
+/// Exits with how many of the needles 0 to 99 are multiples of 7 below
+/// 140, found by search: 15 (0, 7, ..., 98).
+fn main() -> Int {
+    let sevens = multiples(20, 7);
+    hits_below(sevens, 100)
+}

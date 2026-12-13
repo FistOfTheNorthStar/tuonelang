@@ -1,0 +1,115 @@
+module app;
+
+/// The usual order: `a` comes before `b` when it is smaller.
+fn ascending(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// The reverse order: `a` comes before `b` when it is larger.
+fn descending(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Order by distance from zero, a negative value before the positive one
+/// of the same size.
+fn by_magnitude(take a: Int, take b: Int) -> Bool {
+    let x = std::core::abs(a);
+    let y = std::core::abs(b);
+    x < y || (x == y && a < b)
+}
+
+/// The index of `needle` in `xs`, which is sorted by the strict order
+/// `before`, or -1 when absent. Binary search for the first element that
+/// does not come before `needle`, then a check that it is not after it
+/// either. Time O(log n) calls of `before`. Loop invariant: elements before
+/// `lo` come before `needle`; elements from `hi` on do not.
+fn search_by(in xs: Array[Int], take needle: Int, take before: fn(take Int, take Int) -> Bool) -> Int {
+    var lo = 0;
+    var hi = std::array::len(xs);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if before(xs[mid], needle) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo < std::array::len(xs) && !before(needle, xs[lo]) {
+        lo
+    } else {
+        0 - 1
+    }
+}
+
+spec search_by {
+    when let up: Array[Int] = [1, 4, 9, 16, 25];
+    then search_by(up, 1, ascending) == 0;
+    then search_by(up, 4, ascending) == 1;
+    then search_by(up, 9, ascending) == 2;
+    then search_by(up, 16, ascending) == 3;
+    then search_by(up, 25, ascending) == 4;
+    then search_by(up, 0, ascending) == 0 - 1;
+    then search_by(up, 10, ascending) == 0 - 1;
+    then search_by(up, 26, ascending) == 0 - 1;
+    when let down: Array[Int] = [25, 16, 9, 4, 1];
+    then search_by(down, 25, descending) == 0;
+    then search_by(down, 16, descending) == 1;
+    then search_by(down, 9, descending) == 2;
+    then search_by(down, 4, descending) == 3;
+    then search_by(down, 1, descending) == 4;
+    then search_by(down, 30, descending) == 0 - 1;
+    then search_by(down, 5, descending) == 0 - 1;
+    then search_by(down, 0, descending) == 0 - 1;
+    when let mixed: Array[Int] = [0, 0 - 1, 2, 0 - 3, 3, 7, 0 - 8];
+    then search_by(mixed, 0, by_magnitude) == 0;
+    then search_by(mixed, 0 - 1, by_magnitude) == 1;
+    then search_by(mixed, 2, by_magnitude) == 2;
+    then search_by(mixed, 0 - 3, by_magnitude) == 3;
+    then search_by(mixed, 3, by_magnitude) == 4;
+    then search_by(mixed, 7, by_magnitude) == 5;
+    then search_by(mixed, 0 - 8, by_magnitude) == 6;
+    then search_by(mixed, 1, by_magnitude) == 0 - 1;
+    then search_by(mixed, 0 - 2, by_magnitude) == 0 - 1;
+    then search_by(mixed, 8, by_magnitude) == 0 - 1;
+}
+
+spec "search_by on boundary lengths" {
+    then search_by([], 5, ascending) == 0 - 1;
+    then search_by([5], 5, descending) == 0;
+    then search_by([5], 4, descending) == 0 - 1;
+    then search_by([5], 6, descending) == 0 - 1;
+    then search_by([7, 5], 7, descending) == 0;
+    then search_by([7, 5], 5, descending) == 1;
+    then search_by([7, 5], 8, descending) == 0 - 1;
+    then search_by([7, 5], 6, descending) == 0 - 1;
+    then search_by([7, 5], 4, descending) == 0 - 1;
+    then search_by([9, 7, 5], 9, descending) == 0;
+    then search_by([9, 7, 5], 7, descending) == 1;
+    then search_by([9, 7, 5], 5, descending) == 2;
+    then search_by([9, 7, 5], 10, descending) == 0 - 1;
+    then search_by([9, 7, 5], 8, descending) == 0 - 1;
+    then search_by([9, 7, 5], 6, descending) == 0 - 1;
+    then search_by([9, 7, 5], 4, descending) == 0 - 1;
+    then search_by([5, 7], 7, ascending) == 1;
+    then search_by([5, 7, 9], 9, ascending) == 2;
+}
+
+spec ascending {
+    then ascending(1, 2);
+    then !ascending(2, 2);
+    then !ascending(3, 2);
+}
+
+spec descending {
+    then descending(3, 2);
+    then !descending(2, 2);
+    then !descending(1, 2);
+}
+
+spec by_magnitude {
+    then by_magnitude(1, 0 - 2);
+    then by_magnitude(0 - 2, 2);
+    then !by_magnitude(2, 0 - 2);
+    then !by_magnitude(0 - 5, 4);
+    then !by_magnitude(3, 3);
+}

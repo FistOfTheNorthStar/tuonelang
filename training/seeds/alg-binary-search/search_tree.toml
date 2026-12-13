@@ -1,0 +1,22 @@
+task = """
+Make binary search's decision tree explicit as a linked structure of \
+boxed nodes. Declare \
+`struct Node { key: Int, index: Int, left: Option[Box[Node]], right: Option[Box[Node]] }`. \
+`build(in xs: Array[Int], take lo: Int, take hi: Int) -> Option[Box[Node]]` \
+puts the midpoint `lo + (hi - lo) / 2` of the ascending slice `lo..hi` \
+at the root and builds each half below it (`None` for an empty slice). \
+`find_in(in node: Node, take needle: Int) -> Int` and \
+`find_in_tree(in tree: Option[Box[Node]], take needle: Int) -> Int` \
+return the stored array index of `needle` or -1; `height` and `height_of` \
+(same parameter shapes, returning `Int`) measure the tree, 0 for `None`. \
+`tree_search(in xs: Array[Int], take needle: Int) -> Int` builds and \
+searches, -1 for an empty array. `main` exits with the index of 233 in \
+the twelve Fibonacci numbers from 1, 2 plus ten times the tree height, 51."""
+notes = """
+A recursive struct needs an indirection, so each child is an \
+`Option[Box[Node]]`. The walk goes through `in` borrows: matching an `in` \
+option lends its box, and `std::boxed::get(value)` passed straight to an \
+`in` parameter lends the node instead of copying the subtree."""
+run_exit = 51
+tier = "executable"
+difficulty = 4

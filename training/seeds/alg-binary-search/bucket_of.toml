@@ -1,0 +1,19 @@
+task = """
+Place `Float` samples into histogram buckets with a binary search over \
+the bucket edges. `bucket_of(in edges: Array[Float], take x: Float) -> Int` \
+returns the `i` with `edges[i] <= x < edges[i + 1]` for ascending edges, \
+found as the first edge above `x` minus one; it returns -1 when `x` is \
+below the first edge, at or above the last, or there are fewer than two \
+edges. `histogram(in edges: Array[Float], in samples: Array[Float]) -> Array[Int]` \
+counts the samples per bucket, ignoring the rest, and is empty for fewer \
+than two edges. `main` buckets ten reaction times into 0-0.2, 0.2-0.3, \
+0.3-0.5 and 0.5-1.0 and exits with ten times the busiest bucket's count \
+plus its index, 41."""
+notes = """
+Negative `Float` literals are written `0.0 - 0.1`, since `-0.1` in an \
+argument is unary minus on a literal. The search orders an edge against \
+`x` with `<=` and never tests two computed floats for equality, and it \
+returns an `Int` index, so every spec compares integers."""
+run_exit = 41
+tier = "executable"
+difficulty = 3

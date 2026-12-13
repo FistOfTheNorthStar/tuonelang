@@ -1,0 +1,18 @@
+task = """
+Write binary search recursively over a growable, ascending \
+`Array[Int]`. `descend(in xs: Array[Int], take needle: Int, take lo: Int, take hi: Int) -> Option[Int]` \
+searches the half-open slice `lo..hi` and calls itself on one half; it \
+returns `None` for an empty slice. \
+`search_rec(in xs: Array[Int], take needle: Int) -> Option[Int]` starts it \
+on the whole array, so an empty array gives `None`. \
+`squares(take n: Int) -> Array[Int]` builds the squares of 1 to `n`. \
+`main` finds 144 among the squares of 1 to 100 and exits with its index, \
+11 (255 if it were missing)."""
+notes = """
+The array is passed `in` at every level of the recursion, so no call \
+copies or owns it; only the two `Int` bounds are taken by value. The \
+`if` / `else if` / `else` chain is the function's tail expression, so \
+each arm yields its `Option` without a `return`."""
+run_exit = 11
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,107 @@
+module app;
+
+/// The histogram bucket of `x`: the `i` with `edges[i] <= x < edges[i + 1]`
+/// for ascending bucket edges, or -1 when `x` is below the first edge, at
+/// or above the last, or there are fewer than two edges. Binary search for
+/// the first edge above `x`. Time O(log n). Loop invariant: edges before
+/// `lo` are at most `x`, edges from `hi` on are above it.
+fn bucket_of(in edges: Array[Float], take x: Float) -> Int {
+    let n = std::array::len(edges);
+    if n < 2 {
+        return 0 - 1;
+    }
+    var lo = 0;
+    var hi = n;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if edges[mid] < x {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo == 0 || lo == n {
+        0 - 1
+    } else {
+        lo - 1
+    }
+}
+
+/// How many of `samples` fall in each of the `len(edges) - 1` buckets;
+/// samples outside every bucket are not counted. Empty for fewer than two
+/// edges.
+fn histogram(in edges: Array[Float], in samples: Array[Float]) -> Array[Int] {
+    let buckets = std::core::max(std::array::len(edges) - 1, 0);
+    var counts = std::array::filled(buckets, 0);
+    for s in samples {
+        let b = bucket_of(edges, s);
+        if b >= 0 {
+            counts[b] = counts[b] + 1;
+        }
+    }
+    counts
+}
+
+spec bucket_of {
+    when let edges: Array[Float] = [0.0, 0.5, 1.5, 2.5, 10.0];
+    then bucket_of(edges, 0.0) == 0;
+    then bucket_of(edges, 0.25) == 0;
+    then bucket_of(edges, 0.5) == 1;
+    then bucket_of(edges, 1.0) == 1;
+    then bucket_of(edges, 1.5) == 2;
+    then bucket_of(edges, 2.5) == 3;
+    then bucket_of(edges, 9.99) == 3;
+    then bucket_of(edges, 10.0) == 0 - 1;
+    then bucket_of(edges, 0.0 - 0.1) == 0 - 1;
+    then bucket_of(edges, 50.0) == 0 - 1;
+}
+
+spec "bucket_of on boundary lengths" {
+    when let none: Array[Float] = [];
+    then bucket_of(none, 1.0) == 0 - 1;
+    when let one: Array[Float] = [1.0];
+    then bucket_of(one, 1.0) == 0 - 1;
+    then bucket_of(one, 0.5) == 0 - 1;
+    when let two: Array[Float] = [1.0, 2.0];
+    then bucket_of(two, 0.5) == 0 - 1;
+    then bucket_of(two, 1.0) == 0;
+    then bucket_of(two, 1.5) == 0;
+    then bucket_of(two, 2.0) == 0 - 1;
+    then bucket_of(two, 2.5) == 0 - 1;
+    when let three: Array[Float] = [1.0, 2.0, 3.0];
+    then bucket_of(three, 0.5) == 0 - 1;
+    then bucket_of(three, 1.0) == 0;
+    then bucket_of(three, 1.5) == 0;
+    then bucket_of(three, 2.0) == 1;
+    then bucket_of(three, 2.5) == 1;
+    then bucket_of(three, 3.0) == 0 - 1;
+    then bucket_of(three, 3.5) == 0 - 1;
+}
+
+spec histogram {
+    when let edges: Array[Float] = [0.0, 1.0, 2.0, 4.0];
+    when let h = histogram(edges, [0.5, 1.0, 1.25, 3.0, 3.75, 3.99, 4.0, 0.0 - 1.0]);
+    then std::array::len(h) == 3;
+    then h[0] == 1;
+    then h[1] == 2;
+    then h[2] == 3;
+    then std::array::len(histogram([], [1.0])) == 0;
+}
+
+/// Buckets ten reaction times in seconds into 0-0.2, 0.2-0.3, 0.3-0.5 and
+/// 0.5-1.0 (counts 1, 4, 3, 2) and exits with ten times the count of the
+/// busiest bucket, 4, plus its index, 1: 41.
+fn main() -> Int {
+    let edges: Array[Float] = [0.0, 0.2, 0.3, 0.5, 1.0];
+    let times: Array[Float] = [0.18, 0.21, 0.25, 0.25, 0.29, 0.31, 0.42, 0.45, 0.6, 0.95];
+    let h = histogram(edges, times);
+    var best = 0;
+    var i = 1;
+    while i < std::array::len(h) {
+        if h[i] > h[best] {
+            best = i;
+        }
+        i = i + 1;
+    }
+    10 * h[best] + best
+}

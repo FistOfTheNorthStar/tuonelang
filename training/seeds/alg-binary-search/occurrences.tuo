@@ -1,0 +1,122 @@
+module app;
+
+/// The smallest index holding `needle` in the ascending array `xs`, or -1
+/// when it is absent. Time O(log n). Loop invariant: `answer` is the
+/// leftmost match seen so far (or -1), and any match left of it lies in
+/// the closed window `lo..=hi`.
+fn first_occurrence(in xs: Array[Int], take needle: Int) -> Int {
+    var answer = 0 - 1;
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] == needle {
+            answer = mid;
+            hi = mid - 1;
+        } else if xs[mid] < needle {
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    answer
+}
+
+/// The largest index holding `needle` in the ascending array `xs`, or -1
+/// when it is absent. Time O(log n). Loop invariant: `answer` is the
+/// rightmost match seen so far (or -1), and any match right of it lies in
+/// the closed window `lo..=hi`.
+fn last_occurrence(in xs: Array[Int], take needle: Int) -> Int {
+    var answer = 0 - 1;
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] == needle {
+            answer = mid;
+            lo = mid + 1;
+        } else if xs[mid] < needle {
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    answer
+}
+
+/// How many times `needle` occurs in the ascending array `xs`: the
+/// distance from its first to its last index plus one, or 0 when absent.
+fn count_of(in xs: Array[Int], take needle: Int) -> Int {
+    let first = first_occurrence(xs, needle);
+    if first < 0 {
+        return 0;
+    }
+    last_occurrence(xs, needle) - first + 1
+}
+
+spec first_occurrence {
+    when let xs: Array[Int] = [2, 4, 4, 4, 4, 7, 9, 9];
+    then first_occurrence(xs, 2) == 0;
+    then first_occurrence(xs, 4) == 1;
+    then first_occurrence(xs, 7) == 5;
+    then first_occurrence(xs, 9) == 6;
+    then first_occurrence(xs, 1) == 0 - 1;
+    then first_occurrence(xs, 5) == 0 - 1;
+    then first_occurrence(xs, 10) == 0 - 1;
+}
+
+spec last_occurrence {
+    when let xs: Array[Int] = [2, 4, 4, 4, 4, 7, 9, 9];
+    then last_occurrence(xs, 2) == 0;
+    then last_occurrence(xs, 4) == 4;
+    then last_occurrence(xs, 7) == 5;
+    then last_occurrence(xs, 9) == 7;
+    then last_occurrence(xs, 1) == 0 - 1;
+    then last_occurrence(xs, 8) == 0 - 1;
+    then last_occurrence(xs, 10) == 0 - 1;
+}
+
+spec "occurrences on boundary lengths" {
+    when let none: Array[Int] = [];
+    then first_occurrence(none, 5) == 0 - 1;
+    then last_occurrence(none, 5) == 0 - 1;
+    when let one: Array[Int] = [5];
+    then first_occurrence(one, 5) == 0;
+    then last_occurrence(one, 5) == 0;
+    then first_occurrence(one, 4) == 0 - 1;
+    then last_occurrence(one, 6) == 0 - 1;
+    when let two: Array[Int] = [5, 7];
+    then first_occurrence(two, 5) == 0;
+    then first_occurrence(two, 7) == 1;
+    then last_occurrence(two, 5) == 0;
+    then last_occurrence(two, 7) == 1;
+    then first_occurrence(two, 4) == 0 - 1;
+    then first_occurrence(two, 6) == 0 - 1;
+    then last_occurrence(two, 8) == 0 - 1;
+    when let pair: Array[Int] = [5, 5];
+    then first_occurrence(pair, 5) == 0;
+    then last_occurrence(pair, 5) == 1;
+    when let three: Array[Int] = [5, 7, 9];
+    then first_occurrence(three, 5) == 0;
+    then first_occurrence(three, 7) == 1;
+    then first_occurrence(three, 9) == 2;
+    then last_occurrence(three, 5) == 0;
+    then last_occurrence(three, 7) == 1;
+    then last_occurrence(three, 9) == 2;
+    then first_occurrence(three, 4) == 0 - 1;
+    then first_occurrence(three, 6) == 0 - 1;
+    then last_occurrence(three, 8) == 0 - 1;
+    then last_occurrence(three, 10) == 0 - 1;
+    when let triple: Array[Int] = [5, 5, 5];
+    then first_occurrence(triple, 5) == 0;
+    then last_occurrence(triple, 5) == 2;
+}
+
+spec count_of {
+    when let xs: Array[Int] = [2, 4, 4, 4, 4, 7, 9, 9];
+    then count_of(xs, 4) == 4;
+    then count_of(xs, 9) == 2;
+    then count_of(xs, 2) == 1;
+    then count_of(xs, 3) == 0;
+    then count_of(xs, 7) == std::core::unwrap_or(std::map::get(std::collections::counts(xs), 7), 0);
+}

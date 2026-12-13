@@ -1,0 +1,20 @@
+task = """
+A sensor log is an `Array[Reading]` of \
+`struct Reading { minute: Int, celsius: Int }` sorted by strictly \
+increasing `minute`. Use binary search on the key field to find what the sensor \
+last said at a given minute. \
+`latest_index(in log: Array[Reading], take minute: Int) -> Int` returns \
+the index of the last reading taken at or before `minute`, or -1 when \
+there is none (also for an empty log). \
+`temperature_at(in log: Array[Reading], take minute: Int) -> Option[Int]` \
+returns that reading's `celsius`, or `None`. `morning() -> Array[Reading]` \
+holds readings at minutes 5, 20, 35, 50, 65 (11, 13, 14, 17, 19 degrees). \
+`main` exits with the temperature at minute 47, 14."""
+notes = """
+The search compares one field read through the array, `log[mid].minute`; \
+there are no methods, so a key is a field path or a free function, never \
+`reading.key()`. A list of struct literals becomes an `Array[Reading]` \
+because the declared return type asks for one."""
+run_exit = 14
+tier = "executable"
+difficulty = 2

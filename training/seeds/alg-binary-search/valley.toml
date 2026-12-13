@@ -1,0 +1,20 @@
+task = """
+Find the minimum of a unimodal sequence by ternary search. The array \
+strictly decreases and then strictly increases (either part may be \
+empty). `valley(in xs: Array[Int]) -> Int` keeps a closed window, probes \
+`m1 = lo + (hi - lo) / 3` and `m2 = hi - (hi - lo) / 3`, discards the \
+third on the higher side, and once three or fewer slots remain hands them \
+to `scan_min(in xs: Array[Int], take lo: Int, take hi: Int) -> Int`, a \
+linear scan returning the first smallest index of `lo..=hi`. `valley` \
+returns -1 for an empty array. \
+`parabola(take n: Int, take vertex: Int, take floor: Int) -> Array[Int]` \
+samples `(i - vertex)^2 + floor`. `main` exits with the index of the \
+lowest of 40 samples (vertex 13, floor 7) plus ten times its value, 83."""
+notes = """
+The output buffer is made with `std::array::filled(n, 0)` and written \
+with `out[i] = ...`, one allocation instead of a push per sample; an \
+indexed write needs the array in a `var`. Both probes are offsets from \
+an end of the window, so no sum of two indices is ever formed."""
+run_exit = 83
+tier = "executable"
+difficulty = 3

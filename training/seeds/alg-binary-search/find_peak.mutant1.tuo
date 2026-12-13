@@ -1,0 +1,67 @@
+module app;
+
+/// Whether index `i` of `xs` is a peak: no neighbour of it is larger, with
+/// the slots outside the array counting as minus infinity. False when `i`
+/// is not an index of `xs`.
+fn is_peak(in xs: Array[Int], take i: Int) -> Bool {
+    let n = std::array::len(xs);
+    if i < 0 || i >= n {
+        return false;
+    }
+    let left_ok = i == 0 || xs[i - 1] <= xs[i];
+    let right_ok = i == n - 1 || xs[i + 1] <= xs[i];
+    left_ok && right_ok
+}
+
+/// The index of a peak of `xs` (adjacent values distinct), found by
+/// walking uphill in halves, or -1 for an empty array. Time O(log n). Loop
+/// invariant: the closed window `lo..=hi` contains a peak of the whole
+/// array, because `xs[lo - 1] < xs[lo]` whenever `lo > 0` and
+/// `xs[hi] > xs[hi + 1]` whenever `hi < n - 1`.
+fn find_peak(in xs: Array[Int]) -> Int {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return 0 - 1;
+    }
+    var lo = 0;
+    var hi = n - 1;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] > xs[mid + 1] {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+spec find_peak {
+    then find_peak([1, 3, 20, 4, 1, 0]) == 2;
+    then find_peak([1, 2, 3, 4, 5, 6, 7]) == 6;
+    then find_peak([9, 7, 5, 3, 1]) == 0;
+    then find_peak([1, 5, 2, 8, 3, 9, 4]) == 1;
+    then is_peak([1, 5, 2, 8, 3, 9, 4], find_peak([1, 5, 2, 8, 3, 9, 4]));
+    then is_peak([2, 1, 3, 1, 4, 1, 5, 1], find_peak([2, 1, 3, 1, 4, 1, 5, 1]));
+}
+
+spec "find_peak on boundary lengths" {
+    then find_peak([]) == 0 - 1;
+    then find_peak([5]) == 0;
+    then find_peak([5, 7]) == 1;
+    then find_peak([7, 5]) == 0;
+    then find_peak([5, 7, 9]) == 2;
+    then find_peak([5, 9, 7]) == 1;
+    then find_peak([9, 5, 7]) == 2;
+    then find_peak([9, 7, 5]) == 0;
+    then find_peak([7, 5, 9]) == 2;
+}
+
+spec is_peak {
+    then is_peak([1, 3, 2], 1);
+    then !is_peak([1, 3, 2], 0);
+    then is_peak([1, 3, 2, 4], 3);
+    then is_peak([4, 3], 0);
+    then !is_peak([4, 3], 2);
+    then !is_peak([], 0);
+}

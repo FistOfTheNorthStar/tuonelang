@@ -1,0 +1,19 @@
+task = """
+Write binary search in its closed-interval form: the window is \
+`lo..=hi`, starting at `0` and `len - 1`, the loop condition is \
+`lo <= hi`, and the window shrinks with `lo = mid + 1` or `hi = mid - 1`. \
+`closed_search(in xs: Array[Int], take needle: Int) -> Int` returns the \
+index of `needle` in the ascending array, or -1 when it is absent or the \
+array is empty. Use it in \
+`has_all(in xs: Array[Int], in wanted: Array[Int]) -> Bool` and \
+`position_sum(in xs: Array[Int], in wanted: Array[Int]) -> Int` (absent \
+values count -1). `main` looks up 3, 7, 13 and 23 among the primes below \
+25 and exits with the sum of their positions, 17, or 0 if one is missing."""
+notes = """
+`for w in wanted` reads an `in` parameter without moving it, so the \
+two helpers can walk the same borrowed array that `main` still owns \
+afterwards. The closed form is kept apart from the half-open one because \
+its invariant differs: `hi` is a candidate here, never a sentinel."""
+run_exit = 17
+tier = "executable"
+difficulty = 2

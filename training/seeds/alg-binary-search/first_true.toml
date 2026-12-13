@@ -1,0 +1,18 @@
+task = """
+Binary search over a monotone predicate instead of an array. Write \
+`first_true(take lo: Int, take hi: Int, take holds: fn(take Int) -> Bool) -> Int`, \
+the smallest `x` in the half-open range `lo..hi` with `holds(x)` true, \
+assuming `holds` is false up to some point and true after it. It returns \
+`hi` when no value qualifies, which includes an empty range. Pass it the \
+top-level predicates `cube_over_thousand(take x: Int) -> Bool`, \
+`at_least_42(take x: Int) -> Bool` and \
+`doublings_reach_million(take x: Int) -> Bool` (`2^x >= 1000000`). \
+`main` exits with the smallest whole number whose cube exceeds 1000, 11."""
+notes = """
+The predicate is a first-class function value: a bare top-level `fn` \
+name has type `fn(take Int) -> Bool` and is passed with `take`. It cannot \
+capture anything, so a threshold like 42 is baked into a named function \
+rather than closed over."""
+run_exit = 11
+tier = "executable"
+difficulty = 3

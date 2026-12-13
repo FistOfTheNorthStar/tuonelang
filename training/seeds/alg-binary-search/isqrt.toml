@@ -1,0 +1,18 @@
+task = """
+Compute the integer square root by binary search on the answer, with \
+no overflow for any `Int`. `square_fits(take r: Int, take n: Int) -> Bool` \
+says whether `r * r <= n` for `r > 0` without multiplying, by testing \
+`r <= n / r`. `isqrt(take n: Int) -> Int` returns the largest `r` with \
+`r * r <= n`, searching the closed range `1..=n` and keeping the best \
+candidate; it returns 0 for 0 and -1 for a negative `n`. It must be exact \
+at the largest `Int`, 9223372036854775807, whose root is 3037000499. \
+`main` exits with the root of 2026, 45."""
+notes = """
+`mid * mid <= n` is the natural test and is wrong here: near the top of \
+the range the product exceeds the `Int` maximum, and tuonelang traps on \
+overflow rather than wrapping. Dividing instead keeps every intermediate \
+value below `n`. A `Float` root is only used as a cross-check inside a \
+spec, where `as Int` truncates it."""
+run_exit = 45
+tier = "executable"
+difficulty = 3
