@@ -1,0 +1,24 @@
+task = """
+Write a complete program that stably merge-sorts records by key. Declare \
+`struct Entry { key: Int, id: Int }`. \
+`sort_by_key(in items: Array[Entry]) -> Array[Entry]` returns a new array \
+ordered by ascending `key` in which records with equal keys stay in their \
+input order; empty and single-record inputs come back as copies. It splits \
+at the midpoint, copying halves with \
+`part(in items: Array[Entry], take lo: Int, take hi: Int) -> Array[Entry]`, \
+and combines them with \
+`merge_by_key(in left: Array[Entry], in right: Array[Entry]) -> Array[Entry]`, \
+which takes from `left` whenever the keys are equal. To test stability, \
+`numbered(take n: Int) -> Array[Entry]` makes keys `(i * 5) % 3` with ids \
+`i`, and `stable_order_of(in out: Array[Entry], take n: Int) -> Bool` checks \
+that `out` is exactly such an ordering of `numbered(n)`. `main` sorts four \
+tasks with priorities 2, 3, 1, 2 and returns the first three ids as digits, \
+203."""
+notes = """
+Struct elements of a growable array are read with `std::array::get`, \
+which returns a copy, and appended with `push`; the field is then read off \
+the copy. A spec cannot compare records, so stability is pinned through a \
+Bool checker that knows how the input was numbered."""
+run_exit = 203
+tier = "executable"
+difficulty = 3

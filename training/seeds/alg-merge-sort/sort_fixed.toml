@@ -1,0 +1,20 @@
+task = """
+Write a bottom-up merge sort over a fixed-size array `[Int; 8]` with no \
+heap allocation. `sort_prefix(mut xs: [Int; 8], take count: Int) -> Bool` \
+sorts the first `count` slots in place and returns true, leaving later slots \
+alone; for `count` below 0 or above 8 it returns false and changes nothing. \
+It runs widths 1, 2, 4 while the width is below `count`, each a call to \
+`fixed_pass(mut xs: [Int; 8], mut spare: [Int; 8], take count: Int, take width: Int) -> ()`, \
+which merges neighbouring runs of `xs[0..count]` into the stack buffer \
+`spare` (left first on ties) and copies them back. Check with \
+`prefix_sorted_from(in original: [Int; 8], in sorted: [Int; 8], take count: Int) -> Bool` \
+and `prefix_case(take count: Int) -> Bool`. `main` sorts \
+`[40, 97, 13, 4, 56, 21, 88, 35]` and returns largest minus smallest, 93."""
+notes = """
+A fixed `[Int; 8]` lives on the stack: the spare buffer is `[0; 8]`, a \
+repeat literal whose length must be a literal, and it never converts to a \
+growable `Array[Int]`. That is why the sort takes a `count` for a prefix \
+instead of a slice."""
+run_exit = 93
+tier = "executable"
+difficulty = 3

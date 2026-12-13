@@ -1,0 +1,27 @@
+task = """
+Write a complete program that simulates external merge sort, for a tape \
+of readings too long for memory. \
+`external_sort(in data: Array[Int], take memory: Int) -> Array[Int]` returns \
+the sorted tape, or an empty array when `memory` is below 1. Phase one copies \
+the tape, cuts it at `run_starts(take n: Int, take memory: Int) -> Array[Int]` \
+(each run start, then `n`; `[0]` for an empty tape) and sorts every run in \
+place with \
+`sort_chunk(mut tape: Array[Int], mut scratch: Array[Int], take lo: Int, take hi: Int) -> ()`, \
+a top-down merge sort. Phase two is one k-way merge, \
+`merge_runs_kway(in tape: Array[Int], in starts: Array[Int]) -> Array[Int]`, \
+which repeatedly takes the head chosen by \
+`smallest_head(in tape: Array[Int], in starts: Array[Int], in cursor: Array[Int]) -> Int` \
+(the smallest unread item, the earliest run on ties, -1 when all are used). \
+Also write `runs_needed(take n: Int, take memory: Int) -> Int`, \
+`sorted_version_of(in data: Array[Int], in out: Array[Int]) -> Bool` and \
+`readings(take n: Int) -> Array[Int]`, element `i` being \
+`(i * 17 + 5) % 23 - 11`. `main` sorts `readings(20)` with memory 6 and \
+returns `runs * 10 + (largest - smallest)`, 61."""
+notes = """
+With no tuples or nested arrays needed, the k runs are one flat tape plus \
+an `Array[Int]` of boundaries and an `Array[Int]` of cursors indexed by run \
+number; the merge reads the tape through `in` borrows while only the cursor \
+array is written."""
+run_exit = 61
+tier = "executable"
+difficulty = 5

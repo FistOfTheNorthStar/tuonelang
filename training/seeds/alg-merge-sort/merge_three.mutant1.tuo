@@ -1,0 +1,181 @@
+module app;
+
+/// `xs[i]`, or `fallback` once `i` is past the end: the head of a
+/// partly consumed run.
+fn head_or(in xs: Array[Int], take i: Int, take fallback: Int) -> Int {
+    if i < std::array::len(xs) {
+        xs[i]
+    } else {
+        fallback
+    }
+}
+
+/// The ascending merge of three ascending arrays, of length
+/// `len(a) + len(b) + len(c)`. Each step takes the smallest remaining head;
+/// among equal heads `a` beats `b` and `b` beats `c`. An exhausted run
+/// never wins, so empty inputs simply drop out.
+///
+/// Running time: O(n) for n elements in total, at most two comparisons
+/// per element. Invariant: `out` is ascending and holds exactly
+/// `a[0..i]`, `b[0..j]` and `c[0..k]`, each of which is no larger than any
+/// element still waiting.
+fn merge_three(in a: Array[Int], in b: Array[Int], in c: Array[Int]) -> Array[Int] {
+    let total = std::array::len(a) + std::array::len(b) + std::array::len(c);
+    var out: Array[Int] = [];
+    var i = 0;
+    var j = 0;
+    var k = 0;
+    while std::array::len(out) < total {
+        let a_live = i < std::array::len(a);
+        let b_live = j < std::array::len(b);
+        let c_live = k < std::array::len(c);
+        let ha = head_or(a, i, 0);
+        let hb = head_or(b, j, 0);
+        let hc = head_or(c, k, 0);
+        if a_live && (!b_live || ha <= hb) && (!c_live || ha <= hc) {
+            std::array::push(out, ha);
+            i = i + 1;
+        } else if b_live && (!c_live || ha <= hc) {
+            std::array::push(out, hb);
+            j = j + 1;
+        } else {
+            std::array::push(out, hc);
+            k = k + 1;
+        }
+    }
+    out
+}
+
+/// The elements `xs[lo..hi]` as a new array.
+fn piece(in xs: Array[Int], take lo: Int, take hi: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var p = lo;
+    while p < hi {
+        std::array::push(out, xs[p]);
+        p = p + 1;
+    }
+    out
+}
+
+/// A sorted copy of `xs` by three-way merge sort: cut at `n / 3` and
+/// halfway through the rest, sort the three pieces recursively, and
+/// combine them with one `merge_three`. Every piece is shorter than `xs`
+/// once `n >= 2`.
+fn sort_by_thirds(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    if n < 2 {
+        return piece(xs, 0, n);
+    }
+    let one = n / 3;
+    let two = one + (n - one) / 2;
+    merge_three(sort_by_thirds(piece(xs, 0, one)), sort_by_thirds(piece(xs, one, two)), sort_by_thirds(piece(xs, two, n)))
+}
+
+/// Whether no element of `xs` is larger than the next one.
+fn never_falls(in xs: Array[Int]) -> Bool {
+    var ok = true;
+    var i = 1;
+    while ok && i < std::array::len(xs) {
+        ok = xs[i - 1] <= xs[i];
+        i = i + 1;
+    }
+    ok
+}
+
+/// Whether `xs` and `ys` contain each value equally often, by comparing
+/// the counts of every value either one holds.
+fn same_bag(in xs: Array[Int], in ys: Array[Int]) -> Bool {
+    if std::array::len(xs) != std::array::len(ys) {
+        return false;
+    }
+    let xc = std::collections::counts(xs);
+    let yc = std::collections::counts(ys);
+    for key in std::map::keys(xc) {
+        if std::core::unwrap_or(std::map::get(xc, key), 0) != std::core::unwrap_or(std::map::get(yc, key), 0) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether `sort_by_thirds` sorts `(i * 4) % 7` for `i` in `0..n` into an
+/// ascending permutation.
+fn thirds_sort_length(take n: Int) -> Bool {
+    var input: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(input, i * 4 % 7);
+        i = i + 1;
+    }
+    let out = sort_by_thirds(input);
+    never_falls(out) && same_bag(input, out)
+}
+
+spec merge_three {
+    when let out = merge_three([1, 5, 9], [2, 5, 6, 10], [0, 7]);
+    then std::array::len(out) == 9;
+    then never_falls(out);
+    then out[0] == 0;
+    then out[1] == 1;
+    then out[2] == 2;
+    then out[3] == 5;
+    then out[5] == 6;
+    then out[8] == 10;
+    then same_bag(out, [0, 1, 2, 5, 5, 6, 7, 9, 10]);
+}
+
+spec "merge_three with empty and single runs" {
+    then std::array::len(merge_three([], [], [])) == 0;
+    then merge_three([], [4], [])[0] == 4;
+    then std::array::len(merge_three([1, 2], [], [])) == 2;
+    then merge_three([], [], [3, 8])[1] == 8;
+    then merge_three([3], [3], [3])[2] == 3;
+}
+
+spec sort_by_thirds {
+    when let out = sort_by_thirds([8, 3, 5, 1, 9, 2, 7]);
+    then std::array::len(out) == 7;
+    then out[0] == 1;
+    then out[3] == 5;
+    then out[6] == 9;
+    then std::array::len(sort_by_thirds([])) == 0;
+    then sort_by_thirds([6])[0] == 6;
+}
+
+spec "sort_by_thirds sorts and permutes lengths 0 to 9" {
+    then thirds_sort_length(0);
+    then thirds_sort_length(1);
+    then thirds_sort_length(2);
+    then thirds_sort_length(3);
+    then thirds_sort_length(4);
+    then thirds_sort_length(5);
+    then thirds_sort_length(6);
+    then thirds_sort_length(7);
+    then thirds_sort_length(8);
+    then thirds_sort_length(9);
+}
+
+spec head_or {
+    then head_or([4, 5], 1, 0) == 5;
+    then head_or([4, 5], 2, -1) == -1;
+}
+
+spec piece {
+    then std::array::len(piece([1, 2, 3], 1, 3)) == 2;
+    then piece([1, 2, 3], 1, 3)[0] == 2;
+}
+
+spec never_falls {
+    then never_falls([]);
+    then never_falls([2, 2, 3]);
+    then !never_falls([3, 2]);
+}
+
+spec same_bag {
+    then same_bag([1, 2, 1], [1, 1, 2]);
+    then !same_bag([1, 2, 2], [1, 1, 2]);
+}
+
+spec thirds_sort_length {
+    then thirds_sort_length(6);
+}

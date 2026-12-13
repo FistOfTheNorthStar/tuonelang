@@ -1,0 +1,21 @@
+task = """
+Write a complete program for natural merge sort, which merges the sorted \
+runs already in the input instead of starting from single elements. \
+`run_bounds(in xs: Array[Int]) -> Array[Int]` lists 0, the index where each \
+later maximal non-decreasing run starts, and `len(xs)`; for an empty array \
+it is just `[0]`. \
+`merge_adjacent(in src: Array[Int], mut dst: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> ()` \
+writes `src[lo..mid]` and `src[mid..hi]` merged into `dst[lo..hi]`, left \
+first on ties. `natural_sort(in xs: Array[Int]) -> Array[Int]` returns a new \
+ascending array: while more than one run remains it merges runs 0 and 1, 2 \
+and 3, and so on into a fresh buffer, copying an unpaired last run across. \
+An empty input gives an empty array. `main` takes \
+`[4, 6, 8, 1, 3, 5, 7, 2, 9]` and returns `runs * 10 + smallest`, 31."""
+notes = """
+The run boundaries are just an `Array[Int]` rebuilt on every pass, with no \
+tuple or range type, and an unpaired run is copied by calling the same \
+merge with an empty right side (`mid == hi`), so one function handles both \
+cases."""
+run_exit = 31
+tier = "executable"
+difficulty = 3

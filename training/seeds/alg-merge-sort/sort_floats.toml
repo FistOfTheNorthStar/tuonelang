@@ -1,0 +1,20 @@
+task = """
+Write an iterative merge sort for floating-point values. \
+`sort_floats(in xs: Array[Float]) -> Array[Float]` returns a new ascending \
+array (empty for empty input; NaN need not be handled). It copies `xs` into \
+a working array and, for width 1, 2, 4, ... below the length, merges every \
+pair of neighbouring runs with \
+`merge_float_runs(mut xs: Array[Float], mut tmp: Array[Float], take lo: Int, take mid: Int, take hi: Int) -> ()`, \
+which merges `xs[lo..mid]` and `xs[mid..hi]` into `tmp` (left first on \
+ties) and copies the range back. A run with no partner is left where it is. \
+Check results with `float_ascending(in xs: Array[Float]) -> Bool`, \
+`count_float(in xs: Array[Float], take v: Float) -> Int` and \
+`sorted_rearrangement(in xs: Array[Float], in ys: Array[Float]) -> Bool`, on \
+inputs from `wave(take n: Int) -> Array[Float]`. No `main` is needed."""
+notes = """
+`std::array::filled(n, 0.0)` makes a `Float` buffer because the element \
+type comes from the fill value, and an `Int` counter becomes a `Float` only \
+through an explicit `as Float` cast. Ties are detected as `!(right < left)` \
+so the left run still wins when two values are equal."""
+tier = "executable"
+difficulty = 3

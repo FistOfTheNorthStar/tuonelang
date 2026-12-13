@@ -1,0 +1,179 @@
+module app;
+
+/// Merges the adjacent ascending runs `xs[lo..mid]` and `xs[mid..hi]` in
+/// place: both runs are copied into the same positions of `scratch`, then
+/// written back to `xs` in order, the left run winning ties.
+fn merge_halves(mut xs: Array[Int], mut scratch: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> () {
+    var k = lo;
+    while k < hi {
+        scratch[k] = xs[k];
+        k = k + 1;
+    }
+    var a = lo;
+    var b = mid;
+    k = lo;
+    while k < hi {
+        if b >= hi || (a < mid && scratch[a] <= scratch[b]) {
+            xs[k] = scratch[a];
+            a = a + 1;
+        } else {
+            xs[k] = scratch[b];
+            b = b + 1;
+        }
+        k = k + 1;
+    }
+}
+
+/// Sorts the half-open range `xs[lo..hi]` in place, using `scratch` (at
+/// least as long as `xs`) as the merge buffer.
+///
+/// Running time: O(m log m) for a range of m elements. Invariant: when
+/// the two recursive calls return, `xs[lo..mid]` and `xs[mid..hi]` are
+/// each ascending, and positions outside `lo..hi` were never written.
+fn sort_range(mut xs: Array[Int], mut scratch: Array[Int], take lo: Int, take hi: Int) -> () {
+    if hi - lo < 2 {
+        return;
+    }
+    let mid = lo + (hi - lo) / 2;
+    sort_range(xs, scratch, lo, mid);
+    sort_range(xs, scratch, mid + 1, hi);
+    merge_halves(xs, scratch, lo, mid, hi);
+}
+
+/// Sorts all of `xs` in place, allocating the one scratch buffer the
+/// whole recursion shares.
+fn sort_in_place(mut xs: Array[Int]) -> () {
+    var scratch = std::array::filled(std::array::len(xs), 0);
+    sort_range(xs, scratch, 0, std::array::len(xs));
+}
+
+/// Whether `a` and `b` have the same length and equal elements.
+fn same_as(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// A test input of length `n`: element `i` is `(i * 5 + 2) % 7 - 3`.
+fn pseudo(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    while std::array::len(out) < n {
+        std::array::push(out, (std::array::len(out) * 5 + 2) % 7 - 3);
+    }
+    out
+}
+
+/// `pseudo(n)` after `sort_in_place`.
+fn sorted_pseudo(take n: Int) -> Array[Int] {
+    var xs = pseudo(n);
+    sort_in_place(xs);
+    xs
+}
+
+spec sort_range {
+    when var xs: Array[Int] = [9, 8, 7, 6, 5, 4, 3];
+    when var scratch = std::array::filled(7, 0);
+    when sort_range(xs, scratch, 2, 6);
+    then xs[0] == 9;
+    then xs[1] == 8;
+    then xs[2] == 4;
+    then xs[3] == 5;
+    then xs[4] == 6;
+    then xs[5] == 7;
+    then xs[6] == 3;
+}
+
+spec "sort_range on boundary ranges" {
+    when var xs: Array[Int] = [3, 1, 2];
+    when var scratch = std::array::filled(3, 0);
+    when sort_range(xs, scratch, 1, 1);
+    when sort_range(xs, scratch, 0, 1);
+    then xs[0] == 3;
+    then xs[1] == 1;
+    when var empty: Array[Int] = [];
+    when var none: Array[Int] = [];
+    when sort_range(empty, none, 0, 0);
+    then std::array::len(empty) == 0;
+    when sort_in_place(empty);
+    then std::array::len(empty) == 0;
+    when var single: Array[Int] = [42];
+    when sort_in_place(single);
+    then std::array::len(single) == 1;
+    then single[0] == 42;
+}
+
+spec sort_in_place {
+    when var xs: Array[Int] = [4, -2, 4, 0, 11, -2];
+    when sort_in_place(xs);
+    then xs[0] == -2;
+    then xs[1] == -2;
+    then xs[2] == 0;
+    then xs[3] == 4;
+    then xs[4] == 4;
+    then xs[5] == 11;
+}
+
+spec "sort_in_place matches the library sort for lengths 0 to 9" {
+    then same_as(sorted_pseudo(0), std::collections::sorted_ascending(pseudo(0)));
+    then same_as(sorted_pseudo(1), std::collections::sorted_ascending(pseudo(1)));
+    then same_as(sorted_pseudo(2), std::collections::sorted_ascending(pseudo(2)));
+    then same_as(sorted_pseudo(3), std::collections::sorted_ascending(pseudo(3)));
+    then same_as(sorted_pseudo(4), std::collections::sorted_ascending(pseudo(4)));
+    then same_as(sorted_pseudo(5), std::collections::sorted_ascending(pseudo(5)));
+    then same_as(sorted_pseudo(6), std::collections::sorted_ascending(pseudo(6)));
+    then same_as(sorted_pseudo(7), std::collections::sorted_ascending(pseudo(7)));
+    then same_as(sorted_pseudo(8), std::collections::sorted_ascending(pseudo(8)));
+    then same_as(sorted_pseudo(9), std::collections::sorted_ascending(pseudo(9)));
+}
+
+spec merge_halves {
+    when var xs: Array[Int] = [1, 4, 9, 2, 4, 5];
+    when var scratch = std::array::filled(6, 0);
+    when merge_halves(xs, scratch, 0, 3, 6);
+    then xs[0] == 1;
+    then xs[1] == 2;
+    then xs[2] == 4;
+    then xs[3] == 4;
+    then xs[4] == 5;
+    then xs[5] == 9;
+    when var left_only: Array[Int] = [6, 7];
+    when merge_halves(left_only, scratch, 0, 2, 2);
+    then left_only[0] == 6;
+    then left_only[1] == 7;
+}
+
+spec same_as {
+    then same_as([1, 2], [1, 2]);
+    then !same_as([1, 2], [2, 1]);
+    then !same_as([1], [1, 1]);
+}
+
+spec pseudo {
+    then std::array::len(pseudo(3)) == 3;
+    then pseudo(3)[0] == -1;
+    then pseudo(3)[1] == -3;
+}
+
+spec sorted_pseudo {
+    then sorted_pseudo(4)[0] == -3;
+}
+
+/// Sorts a batch in place and exits with its first and last elements
+/// as `first * 10 + last`, 1 * 10 + 8 = 18.
+fn main() -> Int {
+    var xs: Array[Int] = [5, 8, 1, 3, 3, 7];
+    sort_in_place(xs);
+    xs[0] * 10 + xs[5]
+}
+
+spec main {
+    then main() == 18;
+}

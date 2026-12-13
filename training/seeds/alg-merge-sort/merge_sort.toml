@@ -1,0 +1,20 @@
+task = """
+Write a complete program that sorts integers with top-down merge sort, \
+returning a new array. `merge(in left: Array[Int], in right: Array[Int]) -> Array[Int]` \
+combines two ascending arrays into one ascending array of length \
+`len(left) + len(right)`, taking the left element first when two are equal, \
+and returns a copy of the other array when one is empty. \
+`merge_sort(in xs: Array[Int]) -> Array[Int]` splits at `len / 2`, sorts \
+both halves recursively and merges them; an empty or one-element input comes \
+back as a copy. Copy a half out with \
+`take_range(in xs: Array[Int], take lo: Int, take hi: Int) -> Array[Int]`. \
+`main` sorts `[9, 1, 5, 7, 2]` and returns the middle element, 5."""
+notes = """
+The input is an `in` borrow, so the sort cannot reorder it: every level \
+copies its halves into fresh growable arrays with `std::array::push`, and the \
+result is a new array the caller owns. Because specs compare scalars only, \
+\"sorted\" and \"a permutation\" are checked through Bool-returning helpers \
+called once per length."""
+run_exit = 5
+tier = "executable"
+difficulty = 2

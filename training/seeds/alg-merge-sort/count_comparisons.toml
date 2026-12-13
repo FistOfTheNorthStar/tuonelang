@@ -1,0 +1,22 @@
+task = """
+Write a top-down merge sort instrumented to count element comparisons. \
+`merge_counting(in left: Array[Int], in right: Array[Int], mut comparisons: Int) -> Array[Int]` \
+merges two ascending arrays, adding 1 per comparison and copying leftovers \
+without comparing (left first on ties). \
+`sort_counting(in xs: Array[Int], take lo: Int, take hi: Int, mut comparisons: Int) -> Array[Int]` \
+sorts `xs[lo..hi]` into a new array, splitting at `lo + (hi - lo) / 2`. \
+`comparisons_for(in xs: Array[Int]) -> Int` returns the total, 0 for fewer \
+than two elements. `worst_case_bound(take n: Int) -> Int` is \
+`n * ceil(log2 n) - 2^ceil(log2 n) + 1` (0 for `n <= 1`) using \
+`ceil_log2(take n: Int) -> Int`. Spec the count against that bound and \
+`n / 2` for every length 0 to 9 with `sevenths(take n: Int) -> Array[Int]`, \
+`sorted_counting(in xs: Array[Int]) -> Array[Int]` and \
+`within_bounds(take n: Int) -> Bool`. `main` returns the count for \
+`[1, 5, 3, 7, 2, 6, 4, 8]`, 17."""
+notes = """
+The counter is a `mut comparisons: Int` parameter: the caller's own `var` \
+is borrowed exclusively for the call, so every level of the recursion adds \
+to the same integer without a global or a returned pair."""
+run_exit = 17
+tier = "executable"
+difficulty = 3

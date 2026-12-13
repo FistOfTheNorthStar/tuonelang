@@ -1,0 +1,260 @@
+module app;
+
+/// Sorts `tape[lo..hi]` in place by top-down merge sort, merging through
+/// the matching slots of `scratch`. This is the in-memory phase: one call
+/// per chunk that fits in memory.
+fn sort_chunk(mut tape: Array[Int], mut scratch: Array[Int], take lo: Int, take hi: Int) -> () {
+    if hi - lo <= 1 {
+        return;
+    }
+    let mid = (lo + hi) / 2;
+    sort_chunk(tape, scratch, lo, mid);
+    sort_chunk(tape, scratch, mid, hi);
+    var a = lo;
+    var b = mid;
+    var k = lo;
+    while k < hi {
+        if b == hi || (a < mid && tape[a] <= tape[b]) {
+            scratch[k] = tape[a];
+            a = a + 1;
+        } else {
+            scratch[k] = tape[b];
+            b = b + 1;
+        }
+        k = k + 1;
+    }
+    k = lo;
+    while k < hi {
+        tape[k] = scratch[k];
+        k = k + 1;
+    }
+}
+
+/// The start of every run when `n` items are cut into runs of `memory`
+/// items, followed by `n` itself; `[0]` when `n` is 0.
+fn run_starts(take n: Int, take memory: Int) -> Array[Int] {
+    var starts: Array[Int] = [];
+    var s = 0;
+    while s < n {
+        std::array::push(starts, s);
+        s = s + memory;
+    }
+    std::array::push(starts, n);
+    starts
+}
+
+/// The index of the run whose next unread item is smallest, the earliest
+/// run on a tie, or -1 when every run is used up. Run `r` occupies
+/// `tape[starts[r]..starts[r + 1]]` and its next unread item is at
+/// `cursor[r]`.
+fn smallest_head(in tape: Array[Int], in starts: Array[Int], in cursor: Array[Int]) -> Int {
+    var best = -1;
+    var r = 0;
+    while r < std::array::len(cursor) {
+        if cursor[r] < starts[r + 1] && best < 0 {
+            best = r;
+        }
+        r = r + 1;
+    }
+    best
+}
+
+/// The k-way merge of the sorted runs of `tape` delimited by `starts`:
+/// repeatedly takes the smallest head among all runs.
+fn merge_runs_kway(in tape: Array[Int], in starts: Array[Int]) -> Array[Int] {
+    let runs = std::array::len(starts) - 1;
+    var cursor = std::array::filled(runs, 0);
+    var r = 0;
+    while r < runs {
+        cursor[r] = starts[r];
+        r = r + 1;
+    }
+    var out: Array[Int] = [];
+    loop {
+        let pick = smallest_head(tape, starts, cursor);
+        if pick < 0 {
+            break;
+        }
+        std::array::push(out, tape[cursor[pick]]);
+        cursor[pick] = cursor[pick] + 1;
+    }
+    out
+}
+
+/// External merge sort, simulated: `data` is a tape too large for a
+/// memory of `memory` items. Phase one copies the tape, cuts it into runs
+/// of `memory` items, and sorts each run in memory; phase two merges all
+/// runs in one k-way pass. Returns the sorted tape, or an empty array when
+/// `memory` is below 1.
+///
+/// Running time: O(n log m) for the run sorts with m = `memory`, plus
+/// O(n * k) for the merge over k = ceil(n / m) runs, since each pick scans
+/// every run head. Invariant: during the merge, `out` is sorted and holds
+/// exactly the items before each run's cursor.
+fn external_sort(in data: Array[Int], take memory: Int) -> Array[Int] {
+    if memory < 1 {
+        return [];
+    }
+    let n = std::array::len(data);
+    var tape = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        tape[i] = data[i];
+        i = i + 1;
+    }
+    var scratch = std::array::filled(n, 0);
+    let starts = run_starts(n, memory);
+    var r = 0;
+    while r + 1 < std::array::len(starts) {
+        sort_chunk(tape, scratch, starts[r], starts[r + 1]);
+        r = r + 1;
+    }
+    merge_runs_kway(tape, starts)
+}
+
+/// How many runs phase one makes for `n` items and a memory of `memory`:
+/// `ceil(n / memory)`.
+fn runs_needed(take n: Int, take memory: Int) -> Int {
+    (n + memory - 1) / memory
+}
+
+/// Whether `out` is ascending and holds the values of `data` equally often.
+fn sorted_version_of(in data: Array[Int], in out: Array[Int]) -> Bool {
+    if std::array::len(data) != std::array::len(out) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(out) {
+        if i > 0 && out[i - 1] > out[i] {
+            return false;
+        }
+        var in_data = 0;
+        var in_out = 0;
+        var j = 0;
+        while j < std::array::len(out) {
+            if data[j] == out[i] {
+                in_data = in_data + 1;
+            }
+            if out[j] == out[i] {
+                in_out = in_out + 1;
+            }
+            j = j + 1;
+        }
+        if in_data != in_out {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// A tape of `n` sensor readings: `(i * 17 + 5) % 23 - 11`.
+fn readings(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, (i * 17 + 5) % 23 - 11);
+        i = i + 1;
+    }
+    out
+}
+
+spec external_sort {
+    when let out = external_sort([9, 4, 7, 1, 8, 2, 6, 3, 5, 0], 3);
+    then std::array::len(out) == 10;
+    then out[0] == 0;
+    then out[4] == 4;
+    then out[9] == 9;
+    then sorted_version_of(readings(20), external_sort(readings(20), 6));
+    then sorted_version_of(readings(20), external_sort(readings(20), 1));
+    then sorted_version_of(readings(20), external_sort(readings(20), 64));
+}
+
+spec "external_sort on boundary inputs" {
+    then std::array::len(external_sort([], 4)) == 0;
+    then external_sort([3], 4)[0] == 3;
+    then std::array::len(external_sort([3, 1], 0)) == 0;
+    then std::array::len(external_sort([3, 1], -2)) == 0;
+    then external_sort([3, 1], 1)[0] == 1;
+}
+
+spec "external_sort sorts every length from 0 to 9 with memory 2 and 4" {
+    then sorted_version_of(readings(0), external_sort(readings(0), 2));
+    then sorted_version_of(readings(1), external_sort(readings(1), 2));
+    then sorted_version_of(readings(2), external_sort(readings(2), 2));
+    then sorted_version_of(readings(3), external_sort(readings(3), 2));
+    then sorted_version_of(readings(4), external_sort(readings(4), 4));
+    then sorted_version_of(readings(5), external_sort(readings(5), 4));
+    then sorted_version_of(readings(6), external_sort(readings(6), 4));
+    then sorted_version_of(readings(7), external_sort(readings(7), 2));
+    then sorted_version_of(readings(8), external_sort(readings(8), 4));
+    then sorted_version_of(readings(9), external_sort(readings(9), 2));
+}
+
+spec sort_chunk {
+    when var tape: Array[Int] = [9, 5, 3, 8, 1, 0];
+    when var scratch = std::array::filled(6, 0);
+    when sort_chunk(tape, scratch, 1, 5);
+    then tape[0] == 9;
+    then tape[1] == 1;
+    then tape[2] == 3;
+    then tape[3] == 5;
+    then tape[4] == 8;
+    then tape[5] == 0;
+}
+
+spec run_starts {
+    when let starts = run_starts(7, 3);
+    then std::array::len(starts) == 4;
+    then starts[1] == 3;
+    then starts[2] == 6;
+    then starts[3] == 7;
+    then std::array::len(run_starts(0, 3)) == 1;
+}
+
+spec smallest_head {
+    then smallest_head([1, 4, 2, 3], [0, 2, 4], [1, 2]) == 1;
+    then smallest_head([1, 4, 2, 3], [0, 2, 4], [1, 3]) == 1;
+    then smallest_head([1, 4, 2, 3], [0, 2, 4], [2, 4]) == -1;
+    then smallest_head([5, 5], [0, 1, 2], [0, 1]) == 0;
+}
+
+spec merge_runs_kway {
+    when let out = merge_runs_kway([2, 6, 1, 7, 3, 4], [0, 2, 4, 6]);
+    then std::array::len(out) == 6;
+    then out[0] == 1;
+    then out[1] == 2;
+    then out[2] == 3;
+    then out[5] == 7;
+    then std::array::len(merge_runs_kway([], [0])) == 0;
+}
+
+spec runs_needed {
+    then runs_needed(20, 6) == 4;
+    then runs_needed(18, 6) == 3;
+    then runs_needed(0, 6) == 0;
+}
+
+spec sorted_version_of {
+    then sorted_version_of([2, 1, 2], [1, 2, 2]);
+    then !sorted_version_of([2, 1, 2], [1, 1, 2]);
+    then !sorted_version_of([2, 1], [2, 1]);
+}
+
+spec readings {
+    then readings(2)[0] == -6;
+    then readings(2)[1] == 11;
+}
+
+/// Sorts a tape of twenty readings with room for six at a time and exits
+/// with the number of runs times ten plus the spread of the sorted tape:
+/// 4 runs, and the readings run from -10 to 11, so 4 * 10 + 21 = 61.
+fn main() -> Int {
+    let tape = readings(20);
+    let out = external_sort(tape, 6);
+    runs_needed(std::array::len(tape), 6) * 10 + (out[19] - out[0])
+}
+
+spec main {
+    then main() == 61;
+}

@@ -1,0 +1,169 @@
+module app;
+
+/// Merges the ascending runs `src[lo..mid]` and `src[mid..hi]` into the
+/// same positions of `dst`, the left run winning ties.
+fn merge_runs(in src: Array[Int], mut dst: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> () {
+    var a = lo;
+    var b = mid;
+    var k = lo;
+    while a < mid && b < hi {
+        if src[b] < src[a] {
+            dst[k] = src[b];
+            b = b + 1;
+        } else {
+            dst[k] = src[a];
+            a = a + 1;
+        }
+        k = k + 1;
+    }
+    while a < mid {
+        dst[k] = src[a];
+        a = a + 1;
+        k = k + 1;
+    }
+    while b < hi {
+        dst[k] = src[b];
+        b = b + 1;
+        k = k + 1;
+    }
+}
+
+/// One pass of the bottom-up sort: every pair of neighbouring runs of
+/// length `width` in `src` is merged into `dst`. A final run without a
+/// partner is copied as it is.
+fn merge_pass(in src: Array[Int], mut dst: Array[Int], take width: Int) -> () {
+    let n = std::array::len(src);
+    var lo = 0;
+    while lo < n {
+        let mid = std::core::min(lo + width, n);
+        let hi = std::core::min(lo + 2 * width, n);
+        merge_runs(src, dst, lo, mid, hi);
+        lo = hi;
+    }
+}
+
+/// A new ascending array with the elements of `xs`, by iterative
+/// bottom-up merge sort: runs of width 1, 2, 4, ... are merged pairwise,
+/// alternating between two buffers allocated once.
+///
+/// Running time: O(n log n), over ceil(log2 n) passes of O(n) each.
+/// Invariant: at the start of each pass, `src` consists of ascending runs
+/// of length `width` (the last one possibly shorter) and is a permutation
+/// of `xs`.
+fn bottom_up_sort(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var src = std::array::filled(n, 0);
+    var dst = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        src[i] = xs[i];
+        i = i + 1;
+    }
+    var width = 1;
+    while width * 2 < n {
+        merge_pass(src, dst, width);
+        let done = dst;
+        dst = src;
+        src = done;
+        width = width * 2;
+    }
+    src
+}
+
+/// The first index where `a` and `b` differ, `len` of the shorter array
+/// when one is a prefix of the other, or -1 when they are equal.
+fn first_difference(in a: Array[Int], in b: Array[Int]) -> Int {
+    let shorter = std::core::min(std::array::len(a), std::array::len(b));
+    var i = 0;
+    while i < shorter {
+        if a[i] != b[i] {
+            return i;
+        }
+        i = i + 1;
+    }
+    if std::array::len(a) == std::array::len(b) {
+        -1
+    } else {
+        shorter
+    }
+}
+
+/// A descending-ish input of length `n` with repeats: `(n - i) % 4 * 3`.
+fn sawtooth(take n: Int) -> Array[Int] {
+    var out = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        out[i] = (n - i) % 4 * 3;
+        i = i + 1;
+    }
+    out
+}
+
+spec bottom_up_sort {
+    when let sorted = bottom_up_sort([31, 4, 15, 9, 26, 5, 3]);
+    then sorted[0] == 3;
+    then sorted[1] == 4;
+    then sorted[2] == 5;
+    then sorted[3] == 9;
+    then sorted[4] == 15;
+    then sorted[5] == 26;
+    then sorted[6] == 31;
+    then first_difference(bottom_up_sort([2, 2, 1, 1, 0]), [0, 1, 1, 2, 2]) == -1;
+}
+
+spec "bottom_up_sort on boundary inputs" {
+    then std::array::len(bottom_up_sort([])) == 0;
+    then first_difference(bottom_up_sort([8]), [8]) == -1;
+    then first_difference(bottom_up_sort([8, -8]), [-8, 8]) == -1;
+    then first_difference(bottom_up_sort([5, 5, 5]), [5, 5, 5]) == -1;
+}
+
+spec "bottom_up_sort agrees with the library sort for lengths 0 to 9" {
+    then first_difference(bottom_up_sort(sawtooth(0)), std::collections::sorted_ascending(sawtooth(0))) == -1;
+    then first_difference(bottom_up_sort(sawtooth(1)), std::collections::sorted_ascending(sawtooth(1))) == -1;
+    then first_difference(bottom_up_sort(sawtooth(2)), std::collections::sorted_ascending(sawtooth(2))) == -1;
+    then first_difference(bottom_up_sort(sawtooth(3)), std::collections::sorted_ascending(sawtooth(3))) == -1;
+    then first_difference(bottom_up_sort(sawtooth(4)), std::collections::sorted_ascending(sawtooth(4))) == -1;
+    then first_difference(bottom_up_sort(sawtooth(5)), std::collections::sorted_ascending(sawtooth(5))) == -1;
+    then first_difference(bottom_up_sort(sawtooth(6)), std::collections::sorted_ascending(sawtooth(6))) == -1;
+    then first_difference(bottom_up_sort(sawtooth(7)), std::collections::sorted_ascending(sawtooth(7))) == -1;
+    then first_difference(bottom_up_sort(sawtooth(8)), std::collections::sorted_ascending(sawtooth(8))) == -1;
+    then first_difference(bottom_up_sort(sawtooth(9)), std::collections::sorted_ascending(sawtooth(9))) == -1;
+}
+
+spec merge_runs {
+    when var dst = std::array::filled(5, 0);
+    when merge_runs([2, 7, 1, 7, 8], dst, 0, 2, 5);
+    then first_difference(dst, [1, 2, 7, 7, 8]) == -1;
+    when var tail = std::array::filled(3, 0);
+    when merge_runs([4, 5, 6], tail, 0, 3, 3);
+    then first_difference(tail, [4, 5, 6]) == -1;
+}
+
+spec merge_pass {
+    when var dst = std::array::filled(5, 0);
+    when merge_pass([4, 1, 3, 2, 0], dst, 1);
+    then first_difference(dst, [1, 4, 2, 3, 0]) == -1;
+    when merge_pass([1, 4, 2, 3, 0], dst, 2);
+    then first_difference(dst, [1, 2, 3, 4, 0]) == -1;
+}
+
+spec first_difference {
+    then first_difference([1, 2], [1, 2]) == -1;
+    then first_difference([1, 2], [1, 3]) == 1;
+    then first_difference([1], [1, 3]) == 1;
+}
+
+spec sawtooth {
+    then first_difference(sawtooth(5), [3, 0, 9, 6, 3]) == -1;
+}
+
+/// Sorts a batch bottom-up and exits with its median, 41.
+fn main() -> Int {
+    let sorted = bottom_up_sort([53, 26, 97, 12, 41]);
+    sorted[2]
+}
+
+spec main {
+    then main() == 41;
+}

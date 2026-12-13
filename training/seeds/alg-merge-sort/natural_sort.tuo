@@ -1,0 +1,166 @@
+module app;
+
+/// The boundaries of the maximal non-decreasing runs of `xs`: `0`, the
+/// start of every run after the first, then `len(xs)`. An empty array has
+/// the single boundary `0`.
+fn run_bounds(in xs: Array[Int]) -> Array[Int] {
+    var bounds: Array[Int] = [0];
+    let n = std::array::len(xs);
+    var i = 1;
+    while i < n {
+        if xs[i] < xs[i - 1] {
+            std::array::push(bounds, i);
+        }
+        i = i + 1;
+    }
+    if n > 0 {
+        std::array::push(bounds, n);
+    }
+    bounds
+}
+
+/// Writes the merge of the ascending runs `src[lo..mid]` and
+/// `src[mid..hi]` into `dst[lo..hi]`; on equal values the left run's
+/// element is written first.
+fn merge_adjacent(in src: Array[Int], mut dst: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> () {
+    var a = lo;
+    var b = mid;
+    var k = lo;
+    while k < hi {
+        let take_left = b == hi || (a < mid && src[a] <= src[b]);
+        if take_left {
+            dst[k] = src[a];
+            a = a + 1;
+        } else {
+            dst[k] = src[b];
+            b = b + 1;
+        }
+        k = k + 1;
+    }
+}
+
+/// A new ascending array with the elements of `xs`, by natural merge
+/// sort: find the runs already present, then merge neighbouring runs
+/// pairwise, pass after pass, until one run is left. Input that is already
+/// sorted takes one scan and no merge.
+///
+/// Running time: O(n log r) for r initial runs, so O(n) on sorted input and
+/// O(n log n) at worst. Invariant: at the top of each pass, `cur` is a
+/// permutation of `xs` and every `cur[bounds[r]..bounds[r + 1]]` is
+/// ascending.
+fn natural_sort(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var cur = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        cur[i] = xs[i];
+        i = i + 1;
+    }
+    var bounds = run_bounds(cur);
+    while std::array::len(bounds) > 2 {
+        var next = std::array::filled(n, 0);
+        var merged: Array[Int] = [0];
+        var r = 0;
+        while r + 2 < std::array::len(bounds) {
+            merge_adjacent(cur, next, bounds[r], bounds[r + 1], bounds[r + 2]);
+            std::array::push(merged, bounds[r + 2]);
+            r = r + 2;
+        }
+        if r + 1 < std::array::len(bounds) {
+            merge_adjacent(cur, next, bounds[r], bounds[r + 1], bounds[r + 1]);
+            std::array::push(merged, bounds[r + 1]);
+        }
+        cur = next;
+        bounds = merged;
+    }
+    cur
+}
+
+/// The number of positions where `a` and `b` differ, counting every
+/// position past the end of the shorter one.
+fn mismatches(in a: Array[Int], in b: Array[Int]) -> Int {
+    let la = std::array::len(a);
+    let lb = std::array::len(b);
+    var count = std::core::abs(la - lb);
+    var i = 0;
+    while i < la && i < lb {
+        if a[i] != b[i] {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+/// A test input of length `n` made of short ascending runs:
+/// `i % 3 + (n - i) / 3 * 2`.
+fn runs_of(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, i % 3 + (n - i) / 3 * 2);
+        i = i + 1;
+    }
+    out
+}
+
+spec natural_sort {
+    then mismatches(natural_sort([3, 8, 9, 1, 2, 7, 4, 4, 5]), [1, 2, 3, 4, 4, 5, 7, 8, 9]) == 0;
+    then mismatches(natural_sort([1, 2, 3, 4, 0]), [0, 1, 2, 3, 4]) == 0;
+    then mismatches(natural_sort([6, 5, 4, 3, 2, 1]), [1, 2, 3, 4, 5, 6]) == 0;
+    then mismatches(natural_sort([1, 3, 5, 7]), [1, 3, 5, 7]) == 0;
+}
+
+spec "natural_sort on boundary inputs" {
+    then std::array::len(natural_sort([])) == 0;
+    then mismatches(natural_sort([-2]), [-2]) == 0;
+    then mismatches(natural_sort([2, 2]), [2, 2]) == 0;
+    then mismatches(natural_sort([2, 1]), [1, 2]) == 0;
+}
+
+spec "natural_sort agrees with the library sort for lengths 0 to 9" {
+    then mismatches(natural_sort(runs_of(0)), std::collections::sorted_ascending(runs_of(0))) == 0;
+    then mismatches(natural_sort(runs_of(1)), std::collections::sorted_ascending(runs_of(1))) == 0;
+    then mismatches(natural_sort(runs_of(2)), std::collections::sorted_ascending(runs_of(2))) == 0;
+    then mismatches(natural_sort(runs_of(3)), std::collections::sorted_ascending(runs_of(3))) == 0;
+    then mismatches(natural_sort(runs_of(4)), std::collections::sorted_ascending(runs_of(4))) == 0;
+    then mismatches(natural_sort(runs_of(5)), std::collections::sorted_ascending(runs_of(5))) == 0;
+    then mismatches(natural_sort(runs_of(6)), std::collections::sorted_ascending(runs_of(6))) == 0;
+    then mismatches(natural_sort(runs_of(7)), std::collections::sorted_ascending(runs_of(7))) == 0;
+    then mismatches(natural_sort(runs_of(8)), std::collections::sorted_ascending(runs_of(8))) == 0;
+    then mismatches(natural_sort(runs_of(9)), std::collections::sorted_ascending(runs_of(9))) == 0;
+}
+
+spec run_bounds {
+    then mismatches(run_bounds([3, 8, 9, 1, 2, 7, 4, 4, 5]), [0, 3, 6, 9]) == 0;
+    then mismatches(run_bounds([1, 1, 1]), [0, 3]) == 0;
+    then mismatches(run_bounds([]), [0]) == 0;
+}
+
+spec merge_adjacent {
+    when var dst = std::array::filled(6, 0);
+    when merge_adjacent([9, 2, 5, 1, 5, 9], dst, 1, 3, 5);
+    then mismatches(dst, [0, 1, 2, 5, 5, 0]) == 0;
+}
+
+spec mismatches {
+    then mismatches([1, 2, 3], [1, 0, 3]) == 1;
+    then mismatches([1], [1, 2, 3]) == 2;
+    then mismatches([], []) == 0;
+}
+
+spec runs_of {
+    then mismatches(runs_of(4), [2, 3, 2, 0]) == 0;
+}
+
+/// Sorts a nearly sorted batch and exits with the number of runs it had,
+/// times ten, plus its smallest value: 3 * 10 + 1 = 31.
+fn main() -> Int {
+    let batch: Array[Int] = [4, 6, 8, 1, 3, 5, 7, 2, 9];
+    let runs = std::array::len(run_bounds(batch)) - 1;
+    runs * 10 + natural_sort(batch)[0]
+}
+
+spec main {
+    then main() == 31;
+}

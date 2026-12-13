@@ -1,0 +1,162 @@
+module app;
+
+/// Larger than any value the sort accepts; it marks the end of each run
+/// so the merge loop never has to test for an exhausted side.
+const SENTINEL: Int = 1000;
+
+/// `run` followed by one `SENTINEL`, as a new array.
+fn with_sentinel(in run: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for x in run {
+        std::array::push(out, x);
+    }
+    std::array::push(out, SENTINEL);
+    out
+}
+
+/// The ascending merge of two ascending arrays whose values are all below
+/// `SENTINEL`. Each side gets a sentinel appended, so exactly
+/// `len(left) + len(right)` steps take the smaller head and the
+/// sentinels are never taken; ties take from the left.
+fn sentinel_merge(in left: Array[Int], in right: Array[Int]) -> Array[Int] {
+    let l = with_sentinel(left);
+    let r = with_sentinel(right);
+    let total = std::array::len(left) + std::array::len(right);
+    var out = std::array::filled(total, 0);
+    var i = 0;
+    var j = 0;
+    var k = 0;
+    while k < total {
+        if l[i] <= r[j] {
+            out[k] = l[i];
+            i = i + 1;
+        } else {
+            out[k] = r[j];
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    out
+}
+
+/// The elements `xs[lo..hi]`, sorted, as a new array: split the range in
+/// two, sort each half recursively, and combine with `sentinel_merge`.
+fn sort_slice(in xs: Array[Int], take lo: Int, take hi: Int) -> Array[Int] {
+    if hi - lo == 1 {
+        return [xs[lo]];
+    }
+    if hi <= lo {
+        return [];
+    }
+    let mid = (lo + hi) / 2;
+    sentinel_merge(sort_slice(xs, lo, mid), sort_slice(xs, mid, hi))
+}
+
+/// A new ascending array holding the elements of `xs`, by top-down merge
+/// sort with sentinel-terminated merges; empty when `xs` is empty or holds
+/// a value at or above `SENTINEL`, which the merge could not tell apart
+/// from the end of a run.
+///
+/// Running time: O(n log n). Invariant: every `sort_slice` call returns
+/// its range sorted, and every value it sees is below `SENTINEL`, so no
+/// sentinel is ever copied into a result.
+fn sentinel_sort(in xs: Array[Int]) -> Array[Int] {
+    for x in xs {
+        if x >= SENTINEL {
+            return [];
+        }
+    }
+    sort_slice(xs, 0, std::array::len(xs))
+}
+
+/// Whether `a` and `b` are element-for-element equal.
+fn agree(in a: Array[Int], in b: Array[Int]) -> Bool {
+    var same = std::array::len(a) == std::array::len(b);
+    var i = 0;
+    while same && i < std::array::len(a) {
+        same = a[i] == b[i];
+        i = i + 1;
+    }
+    same
+}
+
+/// A test input of length `n` with large and negative values:
+/// `(i * 37) % 11 * 1000 - 4000`.
+fn spread(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, (i * 37) % 11 * 1000 - 4000);
+        i = i + 1;
+    }
+    out
+}
+
+spec sentinel_sort {
+    then agree(sentinel_sort([12, -7, 33, 0, 12, 5]), [-7, 0, 5, 12, 12, 33]);
+    then agree(sentinel_sort([9, 8, 7, 6, 5, 4, 3, 2, 1]), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    then agree(sentinel_sort([4611686018427387903, 5000, -1]), [-1, 5000, 4611686018427387903]);
+}
+
+spec "sentinel_sort on boundary inputs" {
+    then std::array::len(sentinel_sort([])) == 0;
+    then agree(sentinel_sort([3]), [3]);
+    then std::array::len(sentinel_sort([1, 4611686018427387904])) == 0;
+    then std::array::len(sentinel_sort([4611686018427387904])) == 0;
+}
+
+spec "sentinel_sort agrees with the library sort for lengths 0 to 9" {
+    then agree(sentinel_sort(spread(0)), std::collections::sorted_ascending(spread(0)));
+    then agree(sentinel_sort(spread(1)), std::collections::sorted_ascending(spread(1)));
+    then agree(sentinel_sort(spread(2)), std::collections::sorted_ascending(spread(2)));
+    then agree(sentinel_sort(spread(3)), std::collections::sorted_ascending(spread(3)));
+    then agree(sentinel_sort(spread(4)), std::collections::sorted_ascending(spread(4)));
+    then agree(sentinel_sort(spread(5)), std::collections::sorted_ascending(spread(5)));
+    then agree(sentinel_sort(spread(6)), std::collections::sorted_ascending(spread(6)));
+    then agree(sentinel_sort(spread(7)), std::collections::sorted_ascending(spread(7)));
+    then agree(sentinel_sort(spread(8)), std::collections::sorted_ascending(spread(8)));
+    then agree(sentinel_sort(spread(9)), std::collections::sorted_ascending(spread(9)));
+}
+
+spec sentinel_merge {
+    then agree(sentinel_merge([1, 3, 3], [2, 3, 10]), [1, 2, 3, 3, 3, 10]);
+    then agree(sentinel_merge([], [2, 3]), [2, 3]);
+    then agree(sentinel_merge([2, 3], []), [2, 3]);
+    then std::array::len(sentinel_merge([], [])) == 0;
+}
+
+spec with_sentinel {
+    then std::array::len(with_sentinel([1, 2])) == 3;
+    then with_sentinel([1, 2])[2] == SENTINEL;
+    then with_sentinel([])[0] == SENTINEL;
+}
+
+spec sort_slice {
+    then agree(sort_slice([9, 3, 1, 2, 0], 1, 4), [1, 2, 3]);
+    then std::array::len(sort_slice([9, 3], 1, 1)) == 0;
+}
+
+spec agree {
+    then agree([], []);
+    then !agree([1], [2]);
+    then !agree([1], [1, 2]);
+}
+
+spec spread {
+    then agree(spread(3), [-4000, 0, 4000]);
+}
+
+/// Sorts readings that include a very large one and exits with the index
+/// it lands at, 4.
+fn main() -> Int {
+    let sorted = sentinel_sort([900000000000, 7, -3, 12, 5]);
+    var at = 0;
+    while sorted[at] != 900000000000 {
+        at = at + 1;
+    }
+    at
+}
+
+spec main {
+    then main() == 4;
+}

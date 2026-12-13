@@ -1,0 +1,163 @@
+module app;
+
+/// Merges the ascending runs `xs[lo..mid]` and `xs[mid..hi]` through
+/// `tmp`: the merge is written to `tmp[lo..hi]` and then copied back.
+fn merge_float_runs(mut xs: Array[Float], mut tmp: Array[Float], take lo: Int, take mid: Int, take hi: Int) -> () {
+    var a = lo;
+    var b = mid;
+    var k = lo;
+    while k < hi {
+        if a < mid && (b == hi || !(xs[b] < xs[a])) {
+            tmp[k] = xs[a];
+            a = a + 1;
+        } else {
+            tmp[k] = xs[b];
+            b = b + 1;
+        }
+        k = k + 1;
+    }
+    k = lo;
+    while k < hi {
+        xs[k] = tmp[k];
+        k = k + 1;
+    }
+}
+
+/// A new ascending array holding the `Float` values of `xs`, by iterative
+/// merge sort on one working copy: runs of width 1, 2, 4, ... are merged
+/// pairwise in place through a temporary buffer. NaN is not supported,
+/// since it compares false with everything.
+///
+/// Running time: O(n log n). Invariant: before the pass for `width`, the
+/// working copy is a permutation of `xs` made of ascending runs
+/// `[k * width, (k + 1) * width)`.
+fn sort_floats(in xs: Array[Float]) -> Array[Float] {
+    let n = std::array::len(xs);
+    var work: Array[Float] = [];
+    for x in xs {
+        std::array::push(work, x);
+    }
+    var tmp = std::array::filled(n, 0.0);
+    var width = 1;
+    while width < n {
+        var lo = 0;
+        while lo + 2 * width < n {
+            merge_float_runs(work, tmp, lo, lo + width, std::core::min(lo + 2 * width, n));
+            lo = lo + 2 * width;
+        }
+        width = width + width;
+    }
+    work
+}
+
+/// Whether the values of `xs` never decrease.
+fn float_ascending(in xs: Array[Float]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i] < xs[i - 1] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// How many elements of `xs` equal `v` exactly.
+fn count_float(in xs: Array[Float], take v: Float) -> Int {
+    var c = 0;
+    for x in xs {
+        if x == v {
+            c = c + 1;
+        }
+    }
+    c
+}
+
+/// Whether `ys` is an ascending rearrangement of `xs`: the same length,
+/// ascending, and every value of `xs` occurring equally often in both.
+fn sorted_rearrangement(in xs: Array[Float], in ys: Array[Float]) -> Bool {
+    if std::array::len(xs) != std::array::len(ys) || !float_ascending(ys) {
+        return false;
+    }
+    for x in xs {
+        if count_float(xs, x) != count_float(ys, x) {
+            return false;
+        }
+    }
+    true
+}
+
+/// A test input of length `n` with repeats and negatives:
+/// `((i * 5) % 7) * 0.5 - 1.25`.
+fn wave(take n: Int) -> Array[Float] {
+    var out: Array[Float] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, (i * 5 % 7) as Float * 0.5 - 1.25);
+        i = i + 1;
+    }
+    out
+}
+
+spec sort_floats {
+    when let out = sort_floats([2.5, -0.5, 9.75, 0.0, -3.25, 2.5]);
+    then std::array::len(out) == 6;
+    then out[0] == -3.25;
+    then out[1] == -0.5;
+    then out[2] == 0.0;
+    then out[3] == 2.5;
+    then out[4] == 2.5;
+    then out[5] == 9.75;
+}
+
+spec "sort_floats on boundary inputs" {
+    then std::array::len(sort_floats([])) == 0;
+    then sort_floats([1.5])[0] == 1.5;
+    then sort_floats([1.5, -1.5])[0] == -1.5;
+    then sort_floats([0.1, 0.1, 0.1])[2] == 0.1;
+}
+
+spec "sort_floats sorts and permutes lengths 0 to 9" {
+    then sorted_rearrangement(wave(0), sort_floats(wave(0)));
+    then sorted_rearrangement(wave(1), sort_floats(wave(1)));
+    then sorted_rearrangement(wave(2), sort_floats(wave(2)));
+    then sorted_rearrangement(wave(3), sort_floats(wave(3)));
+    then sorted_rearrangement(wave(4), sort_floats(wave(4)));
+    then sorted_rearrangement(wave(5), sort_floats(wave(5)));
+    then sorted_rearrangement(wave(6), sort_floats(wave(6)));
+    then sorted_rearrangement(wave(7), sort_floats(wave(7)));
+    then sorted_rearrangement(wave(8), sort_floats(wave(8)));
+    then sorted_rearrangement(wave(9), sort_floats(wave(9)));
+}
+
+spec merge_float_runs {
+    when var xs: Array[Float] = [0.5, 4.0, 1.0, 1.5, 9.0];
+    when var tmp = std::array::filled(5, 0.0);
+    when merge_float_runs(xs, tmp, 0, 2, 4);
+    then xs[0] == 0.5;
+    then xs[1] == 1.0;
+    then xs[2] == 1.5;
+    then xs[3] == 4.0;
+    then xs[4] == 9.0;
+}
+
+spec float_ascending {
+    then float_ascending([]);
+    then float_ascending([-1.0, -1.0, 2.0]);
+    then !float_ascending([2.0, 1.0]);
+}
+
+spec count_float {
+    then count_float([1.0, 2.0, 1.0], 1.0) == 2;
+}
+
+spec sorted_rearrangement {
+    then sorted_rearrangement([2.0, 1.0], [1.0, 2.0]);
+    then !sorted_rearrangement([2.0, 1.0], [1.0, 1.0]);
+    then !sorted_rearrangement([2.0, 1.0], [2.0, 1.0]);
+}
+
+spec wave {
+    then wave(3)[0] == -1.25;
+    then wave(3)[1] == 1.25;
+}

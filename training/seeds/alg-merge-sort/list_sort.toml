@@ -1,0 +1,26 @@
+task = """
+Write a complete program that merge-sorts a singly linked list. Declare \
+`struct Node { value: Int, next: Option[Box[Node]] }` and \
+`struct Halves { front: Option[Box[Node]], back: Option[Box[Node]] }`. \
+`split_after(take list: Option[Box[Node]], take k: Int) -> Halves` puts the \
+first `k` cells in `front` and the rest in `back`. \
+`merge_lists(take a: Option[Box[Node]], take b: Option[Box[Node]]) -> Option[Box[Node]]` \
+relinks two ascending lists into one, the head of `a` first on a tie, and \
+returns the other list when one is `None`. \
+`sort_list(take list: Option[Box[Node]]) -> Option[Box[Node]]` counts the \
+cells with `length(in list: Option[Box[Node]]) -> Int`, returns a list of \
+fewer than two cells as it is, and otherwise splits after half, sorts both \
+halves and merges them. Convert with \
+`from_array(in xs: Array[Int]) -> Option[Box[Node]]`, \
+`to_array(in list: Option[Box[Node]], mut out: Array[Int]) -> ()` and \
+`values(take list: Option[Box[Node]]) -> Array[Int]`. `main` sorts \
+`9, 3, 7, 1, 5` and returns its first three values as digits, 135."""
+notes = """
+There is no dereference operator and no field assignment through a box, \
+so relinking is done by moving: `std::boxed::into` takes the cell out, a \
+`let Node { value, next } = ...` pattern splits it, and a new box wraps the \
+cell with its new `next`. Without tuples, a split that yields two lists \
+returns them as the two fields of a struct."""
+run_exit = 135
+tier = "executable"
+difficulty = 4

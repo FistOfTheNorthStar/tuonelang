@@ -1,0 +1,139 @@
+module app;
+
+/// A sorted copy of `xs` by top-down merge sort, with the merge written
+/// inline after the two recursive calls.
+fn sorted_copy(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    var low: Array[Int] = [];
+    var high: Array[Int] = [];
+    for x in xs {
+        if std::array::len(low) < n / 2 {
+            std::array::push(low, x);
+        } else {
+            std::array::push(high, x);
+        }
+    }
+    if n <= 1 {
+        return high;
+    }
+    let a = sorted_copy(low);
+    let b = sorted_copy(high);
+    var out: Array[Int] = [];
+    var i = 0;
+    var j = 0;
+    while i < std::array::len(a) || j < std::array::len(b) {
+        if i < std::array::len(a) && (j == std::array::len(b) || a[i] <= b[j]) {
+            std::array::push(out, a[i]);
+            i = i + 1;
+        } else {
+            std::array::push(out, b[j]);
+            j = j + 1;
+        }
+    }
+    out
+}
+
+/// How often each value occurs in `xs`, as a map from value to count.
+fn tally_map(in xs: Array[Int]) -> Map[Int, Int] {
+    var counts: Map[Int, Int] = std::map::empty();
+    for x in xs {
+        let before = std::core::unwrap_or(std::map::get(counts, x), 0);
+        let replaced = std::map::insert(counts, x, before + 1);
+    }
+    counts
+}
+
+/// Checks the postcondition of a sort, returning 0 when `output` is an
+/// ascending permutation of `input`, and otherwise the first violation
+/// found: 1 when the lengths differ, 2 when some element is larger than
+/// the one after it, 3 when some value occurs a different number of times.
+///
+/// Running time: O(n) expected, one scan for order and one map of counts
+/// per array. Invariant: while scanning, `output[0..i]` is ascending, and
+/// while comparing counts, every value checked so far occurs equally often.
+fn sort_postcondition(in input: Array[Int], in output: Array[Int]) -> Int {
+    if std::array::len(input) != std::array::len(output) {
+        return 1;
+    }
+    var i = 1;
+    while i < std::array::len(output) {
+        if output[i - 1] > output[i] {
+            return 2;
+        }
+        i = i + 1;
+    }
+    let want = tally_map(input);
+    let got = tally_map(output);
+    for value in std::map::keys(want) {
+        if std::core::unwrap_or(std::map::get(want, value), 0) != std::core::unwrap_or(std::map::get(got, value), 0) {
+            return 3;
+        }
+    }
+    0
+}
+
+/// A test input of length `n`: `9 - (i * 4) % 9`, with repeats once
+/// `n > 9` and none below.
+fn countdown(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, 9 - i * 4 % 9);
+        i = i + 1;
+    }
+    out
+}
+
+spec sort_postcondition {
+    then sort_postcondition([3, 1, 2], [1, 2, 3]) == 0;
+    then sort_postcondition([3, 1, 2], [1, 2]) == 1;
+    then sort_postcondition([3, 1, 2], [2, 1, 3]) == 2;
+    then sort_postcondition([3, 1, 2], [1, 2, 2]) == 3;
+    then sort_postcondition([2, 2, 1], [1, 2, 2]) == 0;
+    then sort_postcondition([5, 5, 1], [1, 1, 5]) == 3;
+}
+
+spec "sort_postcondition on boundary inputs" {
+    then sort_postcondition([], []) == 0;
+    then sort_postcondition([7], [7]) == 0;
+    then sort_postcondition([7], [8]) == 3;
+    then sort_postcondition([], [8]) == 1;
+    then sort_postcondition([4, 4], [4, 4]) == 0;
+}
+
+spec "sorted_copy meets the postcondition for lengths 0 to 9" {
+    then sort_postcondition(countdown(0), sorted_copy(countdown(0))) == 0;
+    then sort_postcondition(countdown(1), sorted_copy(countdown(1))) == 0;
+    then sort_postcondition(countdown(2), sorted_copy(countdown(2))) == 0;
+    then sort_postcondition(countdown(3), sorted_copy(countdown(3))) == 0;
+    then sort_postcondition(countdown(4), sorted_copy(countdown(4))) == 0;
+    then sort_postcondition(countdown(5), sorted_copy(countdown(5))) == 0;
+    then sort_postcondition(countdown(6), sorted_copy(countdown(6))) == 0;
+    then sort_postcondition(countdown(7), sorted_copy(countdown(7))) == 0;
+    then sort_postcondition(countdown(8), sorted_copy(countdown(8))) == 0;
+    then sort_postcondition(countdown(9), sorted_copy(countdown(9))) == 0;
+}
+
+spec sorted_copy {
+    when let out = sorted_copy([4, 9, 1, 4, 0]);
+    then out[0] == 0;
+    then out[1] == 1;
+    then out[2] == 4;
+    then out[3] == 4;
+    then out[4] == 9;
+    then std::array::len(sorted_copy([])) == 0;
+    then sorted_copy([3])[0] == 3;
+}
+
+spec tally_map {
+    when let m = tally_map([5, 1, 5, 5]);
+    then std::map::len(m) == 2;
+    then std::core::unwrap_or(std::map::get(m, 5), 0) == 3;
+    then std::core::unwrap_or(std::map::get(m, 1), 0) == 1;
+}
+
+spec countdown {
+    then countdown(3)[0] == 9;
+    then countdown(3)[1] == 5;
+    then countdown(3)[2] == 1;
+}

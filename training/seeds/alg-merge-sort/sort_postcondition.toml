@@ -1,0 +1,20 @@
+task = """
+Write a postcondition checker for sorting, and a merge sort that it \
+verifies. `sort_postcondition(in input: Array[Int], in output: Array[Int]) -> Int` \
+returns 0 when `output` is an ascending permutation of `input`; otherwise 1 \
+if the lengths differ, else 2 if some element exceeds its successor, else 3 \
+if some value of `input` occurs a different number of times in `output`. \
+Two empty arrays pass. Count occurrences with \
+`tally_map(in xs: Array[Int]) -> Map[Int, Int]`. \
+`sorted_copy(in xs: Array[Int]) -> Array[Int]` is a top-down merge sort \
+with its merge written inline (left first on ties), returning a copy for \
+fewer than two elements; spec that it meets the postcondition for inputs of \
+every length 0 to 9 from `countdown(take n: Int) -> Array[Int]`. No `main` \
+is needed."""
+notes = """
+`std::map::insert` returns the replaced value as an `Option`, which must \
+be bound even when unused, and `std::map::get` returns an `Option` too, so \
+counts are read with `std::core::unwrap_or(..., 0)` and compared as plain \
+Ints."""
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,163 @@
+module app;
+
+/// A record sorted on `key`; `id` records where it stood in the input.
+struct Entry {
+    key: Int,
+    id: Int,
+}
+
+/// The records `items[lo..hi]`, as a new array.
+fn part(in items: Array[Entry], take lo: Int, take hi: Int) -> Array[Entry] {
+    var out: Array[Entry] = [];
+    var i = lo;
+    while i < hi {
+        std::array::push(out, std::array::get(items, i));
+        i = i + 1;
+    }
+    out
+}
+
+/// The merge of two arrays already ascending by `key`. When keys are
+/// equal the record from `left` goes first, so records with equal keys
+/// keep their relative order.
+fn merge_by_key(in left: Array[Entry], in right: Array[Entry]) -> Array[Entry] {
+    var out: Array[Entry] = [];
+    var i = 0;
+    var j = 0;
+    while i < std::array::len(left) || j < std::array::len(right) {
+        let use_left = j == std::array::len(right) || (i < std::array::len(left) && std::array::get(left, i).key < std::array::get(right, j).key);
+        if use_left {
+            std::array::push(out, std::array::get(left, i));
+            i = i + 1;
+        } else {
+            std::array::push(out, std::array::get(right, j));
+            j = j + 1;
+        }
+    }
+    out
+}
+
+/// A new array with the records of `items` ordered by ascending `key`,
+/// equal keys in their input order: a stable top-down merge sort.
+///
+/// Running time: O(n log n) record moves. Invariant: each recursive call
+/// returns its half sorted by key with equal keys in input order, and
+/// `merge_by_key` preserves that because it takes from the left half on
+/// ties.
+fn sort_by_key(in items: Array[Entry]) -> Array[Entry] {
+    let n = std::array::len(items);
+    if n < 2 {
+        return part(items, 0, n);
+    }
+    let left = sort_by_key(part(items, 0, n / 2));
+    let right = sort_by_key(part(items, n / 2, n));
+    merge_by_key(left, right)
+}
+
+/// `n` records with keys `(i * 5) % 3` and ids `i`: many equal keys, ids
+/// in input order.
+fn numbered(take n: Int) -> Array[Entry] {
+    var out: Array[Entry] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, Entry { key: i * 5 % 3, id: i });
+        i = i + 1;
+    }
+    out
+}
+
+/// Whether `out` is a stable key order of `numbered(n)`: it has `n`
+/// records, every id `0..n` appears once, keys never decrease, and ids
+/// increase within each run of equal keys.
+fn stable_order_of(in out: Array[Entry], take n: Int) -> Bool {
+    if std::array::len(out) != n {
+        return false;
+    }
+    var seen = std::array::filled(n, false);
+    var i = 0;
+    while i < n {
+        let e = std::array::get(out, i);
+        if e.id < 0 || e.id >= n || seen[e.id] || e.key != e.id * 5 % 3 {
+            return false;
+        }
+        seen[e.id] = true;
+        if i > 0 {
+            let prev = std::array::get(out, i - 1);
+            if prev.key > e.key || (prev.key == e.key && prev.id > e.id) {
+                return false;
+            }
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec sort_by_key {
+    when let out = sort_by_key([Entry { key: 30, id: 0 }, Entry { key: 10, id: 1 }, Entry { key: 20, id: 2 }, Entry { key: 10, id: 3 }, Entry { key: 30, id: 4 }]);
+    then std::array::len(out) == 5;
+    then std::array::get(out, 0).id == 1;
+    then std::array::get(out, 1).id == 3;
+    then std::array::get(out, 2).id == 2;
+    then std::array::get(out, 3).id == 0;
+    then std::array::get(out, 4).id == 4;
+}
+
+spec "sort_by_key on boundary inputs" {
+    then std::array::len(sort_by_key([])) == 0;
+    then std::array::get(sort_by_key([Entry { key: 5, id: 9 }]), 0).id == 9;
+    then std::array::get(sort_by_key([Entry { key: 5, id: 0 }, Entry { key: 5, id: 1 }]), 0).id == 0;
+    then std::array::get(sort_by_key([Entry { key: 6, id: 0 }, Entry { key: 5, id: 1 }]), 0).id == 1;
+}
+
+spec "sort_by_key is stable for lengths 0 to 9" {
+    then stable_order_of(sort_by_key(numbered(0)), 0);
+    then stable_order_of(sort_by_key(numbered(1)), 1);
+    then stable_order_of(sort_by_key(numbered(2)), 2);
+    then stable_order_of(sort_by_key(numbered(3)), 3);
+    then stable_order_of(sort_by_key(numbered(4)), 4);
+    then stable_order_of(sort_by_key(numbered(5)), 5);
+    then stable_order_of(sort_by_key(numbered(6)), 6);
+    then stable_order_of(sort_by_key(numbered(7)), 7);
+    then stable_order_of(sort_by_key(numbered(8)), 8);
+    then stable_order_of(sort_by_key(numbered(9)), 9);
+}
+
+spec merge_by_key {
+    when let out = merge_by_key([Entry { key: 1, id: 0 }, Entry { key: 4, id: 1 }], [Entry { key: 1, id: 2 }, Entry { key: 2, id: 3 }, Entry { key: 4, id: 4 }]);
+    then std::array::len(out) == 5;
+    then std::array::get(out, 0).id == 0;
+    then std::array::get(out, 1).id == 2;
+    then std::array::get(out, 2).id == 3;
+    then std::array::get(out, 3).id == 1;
+    then std::array::get(out, 4).id == 4;
+    then std::array::get(merge_by_key([], [Entry { key: 3, id: 7 }]), 0).id == 7;
+    then std::array::get(merge_by_key([Entry { key: 3, id: 7 }], []), 0).id == 7;
+}
+
+spec part {
+    then std::array::len(part(numbered(5), 1, 4)) == 3;
+    then std::array::get(part(numbered(5), 1, 4), 0).id == 1;
+}
+
+spec numbered {
+    then std::array::get(numbered(4), 2).key == 1;
+    then std::array::get(numbered(4), 3).id == 3;
+}
+
+spec stable_order_of {
+    then stable_order_of([Entry { key: 0, id: 0 }, Entry { key: 0, id: 3 }, Entry { key: 1, id: 2 }, Entry { key: 2, id: 1 }], 4);
+    then !stable_order_of([Entry { key: 0, id: 3 }, Entry { key: 0, id: 0 }, Entry { key: 1, id: 2 }, Entry { key: 2, id: 1 }], 4);
+    then !stable_order_of([Entry { key: 0, id: 0 }], 2);
+}
+
+/// Sorts four tasks by priority and exits with the first three ids, in
+/// sorted order, as the digits of one number, 203; tasks 0 and 3 share a
+/// priority and stay in that order.
+fn main() -> Int {
+    let out = sort_by_key([Entry { key: 2, id: 0 }, Entry { key: 3, id: 1 }, Entry { key: 1, id: 2 }, Entry { key: 2, id: 3 }]);
+    std::array::get(out, 0).id * 100 + std::array::get(out, 1).id * 10 + std::array::get(out, 2).id
+}
+
+spec main {
+    then main() == 203;
+}
