@@ -1,0 +1,304 @@
+module app;
+
+/// The values in generated input lie in `0..RANGE`.
+const RANGE: Int = 100;
+
+/// A 64-bit linear congruential generator; it makes both the data and
+/// the pivots.
+struct Rng {
+    state: U64,
+}
+
+/// Steps the state to `state * 6364136223846793005 +
+/// 1442695040888963407` modulo 2^64 and returns the top 31 bits.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 6364136223846793005), 1442695040888963407);
+    (rng.state >> 33) as Int
+}
+
+/// A draw from `0..n` for `n >= 1`; 0, without a step, for `n <= 0`.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n <= 0 {
+        return 0;
+    }
+    next(rng) % n
+}
+
+/// `n` values `below(rng, RANGE)` in the order they are drawn; empty for
+/// `n <= 0`.
+fn fill(mut rng: Rng, take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var k = 0;
+    while k < n {
+        std::array::push(out, below(rng, RANGE));
+        k = k + 1;
+    }
+    out
+}
+
+/// Random-pivot Lomuto partition of `xs[lo..=hi]`: the element at a
+/// position drawn from `lo..=hi` is swapped to `hi` and becomes the
+/// pivot. Returns its final index.
+fn split(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    let r = lo + below(rng, hi - lo + 1);
+    let pivot = xs[r];
+    xs[r] = xs[hi];
+    xs[hi] = pivot;
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if xs[j] <= pivot {
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// Randomized quicksort of `xs[lo..=hi]`, ascending, in place; nothing to
+/// do for `lo >= hi`.
+///
+/// Running time: O(n log n) expected and O(n^2) in the worst case.
+/// Invariant of the partition loop: `xs[lo..i]` is `<=` the pivot and
+/// `xs[i..j]` is greater.
+fn sort_range(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = split(xs, rng, lo, hi);
+    sort_range(xs, rng, lo, p - 1);
+    sort_range(xs, rng, p + 1, hi);
+}
+
+/// True when no element of `xs` is smaller than the one before it.
+fn in_order(in xs: Array[Int]) -> Bool {
+    var k = 1;
+    while k < std::array::len(xs) {
+        if xs[k] < xs[k - 1] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// How many times `x` has been counted in `counts`, 0 if never.
+fn count_in(in counts: Map[Int, Int], take x: Int) -> Int {
+    match std::map::get(counts, x) {
+        Some { value } => value,
+        None => 0,
+    }
+}
+
+/// True when `a` and `b` hold the same values the same number of times,
+/// counted in a map; false for different lengths.
+fn same_multiset(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var counts: Map[Int, Int] = std::map::empty();
+    for x in a {
+        let seen = count_in(counts, x);
+        std::map::insert(counts, x, seen + 1);
+    }
+    for y in b {
+        let seen = count_in(counts, y);
+        if seen == 0 {
+            return false;
+        }
+        std::map::insert(counts, y, seen - 1);
+    }
+    true
+}
+
+/// `1 * xs[0] + 2 * xs[1] + ... + n * xs[n - 1]`. Among all orders of the
+/// same values the ascending one gives the largest sum, so two correct
+/// sorts of one input agree on it.
+fn weighted_sum(in xs: Array[Int]) -> Int {
+    var total = 0;
+    var k = 0;
+    while k < std::array::len(xs) {
+        total = total + (k + 1) * xs[k];
+        k = k + 1;
+    }
+    total
+}
+
+/// One round of the drill: `n` values from a generator started at
+/// `data_seed` are sorted with pivots from one started at `pivot_seed`.
+/// Returns -1 if the result is out of order, -2 if it is not a
+/// rearrangement of the input, and its `weighted_sum` otherwise.
+fn drill_round(take n: Int, take data_seed: Int, take pivot_seed: Int) -> Int {
+    var data_rng = Rng { state: data_seed as U64 };
+    var xs = fill(data_rng, n);
+    var again = Rng { state: data_seed as U64 };
+    let original = fill(again, n);
+    var pivots = Rng { state: pivot_seed as U64 };
+    sort_range(xs, pivots, 0, std::array::len(xs) - 1);
+    if !in_order(xs) {
+        return -1;
+    }
+    if !same_multiset(xs, original) {
+        return -2;
+    }
+    weighted_sum(xs)
+}
+
+spec next {
+    when var rng = Rng { state: 7 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 1059165278;
+    then b == 2052263231;
+    then c == 1946856753;
+}
+
+spec below {
+    when var rng = Rng { state: 7 };
+    when let a = below(rng, RANGE);
+    when let b = below(rng, RANGE);
+    when let c = below(rng, RANGE);
+    when let d = below(rng, 3);
+    then a == 78;
+    then b == 31;
+    then a >= 0 && a < RANGE;
+    then b >= 0 && b < RANGE;
+    then c >= 0 && c < RANGE;
+    then d >= 0 && d < 3;
+    then below(rng, 0) == 0;
+}
+
+spec fill {
+    when var rng = Rng { state: 7 };
+    when let xs = fill(rng, 8);
+    then std::array::len(xs) == 8;
+    then xs[0] == 78;
+    then xs[1] == 31;
+    then xs[2] == 53;
+    then xs[7] == 64;
+    when var other = Rng { state: 7 };
+    then std::array::len(fill(other, -3)) == 0;
+}
+
+spec split {
+    when var data = Rng { state: 7 };
+    when var xs = fill(data, 8);
+    when var rng = Rng { state: 3 };
+    when let p = split(xs, rng, 0, 7);
+    then p == 6;
+    then xs[6] == 73;
+    then xs[7] == 78;
+    then xs[0] <= 73;
+    then xs[5] <= 73;
+}
+
+spec sort_range {
+    when var data = Rng { state: 7 };
+    when var first = fill(data, 8);
+    when let want = std::collections::sorted_ascending(first);
+    when var rng = Rng { state: 1 };
+    when sort_range(first, rng, 0, 7);
+    then first[0] == want[0];
+    then first[1] == want[1];
+    then first[2] == want[2];
+    then first[3] == want[3];
+    then first[4] == want[4];
+    then first[5] == want[5];
+    then first[6] == want[6];
+    then first[7] == want[7];
+    when var again = Rng { state: 7 };
+    when var second = fill(again, 8);
+    when var other = Rng { state: 2 };
+    when sort_range(second, other, 0, 7);
+    then second[0] == want[0];
+    then second[1] == want[1];
+    then second[2] == want[2];
+    then second[3] == want[3];
+    then second[4] == want[4];
+    then second[5] == want[5];
+    then second[6] == want[6];
+    then second[7] == want[7];
+}
+
+spec "sort_range boundaries" {
+    when var rng = Rng { state: 1 };
+    when var empty: Array[Int] = [];
+    when sort_range(empty, rng, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [12];
+    when sort_range(one, rng, 0, 0);
+    then one[0] == 12;
+    when var same: Array[Int] = [6, 6, 6, 6];
+    when sort_range(same, rng, 0, 3);
+    then same[0] == 6;
+    then same[3] == 6;
+    when var up: Array[Int] = [1, 3, 5, 7];
+    when sort_range(up, rng, 0, 3);
+    then up[0] == 1;
+    then up[1] == 3;
+    then up[2] == 5;
+    then up[3] == 7;
+}
+
+spec in_order {
+    when let up: Array[Int] = [1, 1, 2, 9];
+    when let down: Array[Int] = [2, 1];
+    when let empty: Array[Int] = [];
+    then in_order(up);
+    then !in_order(down);
+    then in_order(empty);
+}
+
+spec count_in {
+    when var counts: Map[Int, Int] = std::map::empty();
+    when std::map::insert(counts, 5, 2);
+    then count_in(counts, 5) == 2;
+    then count_in(counts, 6) == 0;
+}
+
+spec same_multiset {
+    when let a: Array[Int] = [3, 1, 3];
+    when let b: Array[Int] = [1, 3, 3];
+    when let c: Array[Int] = [1, 1, 3];
+    when let d: Array[Int] = [1, 3];
+    then same_multiset(a, b);
+    then !same_multiset(a, c);
+    then !same_multiset(a, d);
+}
+
+spec weighted_sum {
+    when let up: Array[Int] = [1, 2, 3];
+    when let down: Array[Int] = [3, 2, 1];
+    when let empty: Array[Int] = [];
+    then weighted_sum(up) == 14;
+    then weighted_sum(down) == 10;
+    then weighted_sum(empty) == 0;
+}
+
+spec drill_round {
+    then drill_round(8, 7, 1) == 2267;
+    then drill_round(8, 7, 2) == 2267;
+    then drill_round(40, 7, 1) == 57254;
+    then drill_round(1, 7, 1) == 78;
+    then drill_round(0, 7, 1) == 0;
+}
+
+/// Runs the drill twice with different pivot seeds and exits with the
+/// agreed weighted sum modulo 256, or 3 or 4 on a failure.
+fn main() -> Int {
+    let a = drill_round(40, 7, 1);
+    let b = drill_round(40, 7, 2);
+    if a < 0 || b < 0 {
+        return 3;
+    }
+    if a != b {
+        return 4;
+    }
+    a % 256
+}

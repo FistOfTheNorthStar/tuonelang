@@ -1,0 +1,25 @@
+task = """
+A board game keeps the last eight dice rolls in a fixed `[Int; 8]` and \
+wants them in order. Sort them with quicksort around a random pivot. \
+Write `struct Rng { state: U64 }`, `next(mut rng: Rng) -> Int` (new \
+state `state * 1181783497276652981 + 7` modulo 2^64, result `state >> \
+33`) and `below(mut rng: Rng, take n: Int) -> Int` (`next(rng) % n` \
+when `n > 0`, otherwise 0 and no step). `split_rolls(mut rolls: [Int; \
+8], mut rng: Rng, take lo: Int, take hi: Int) -> Int` swaps the roll at \
+`lo + below(rng, hi - lo + 1)` into slot `hi`, partitions slots \
+`lo..=hi` around it, rolls `<=` the pivot first, and returns the \
+pivot's slot. `sort_rolls(mut rolls: [Int; 8], mut rng: Rng, take lo: \
+Int, take hi: Int) -> ()` sorts slots `lo..=hi` ascending in place and \
+leaves the batch untouched when `lo >= hi`. `distinct_faces(in rolls: \
+[Int; 8]) -> Int` counts the different values in an already sorted \
+batch. `main` sorts `[5, 2, 6, 2, 1, 4, 6, 3]` from state 6 and exits \
+with ten times the number of distinct faces plus the highest roll, 66."""
+notes = """
+A fixed `[Int; 8]` lives on the stack and is passed `mut` by reference, \
+so the recursive calls sort the caller's batch in place exactly as they \
+would a growable `Array[Int]`; only the type, and the fact that its \
+length is the literal 8, differ. Each slot is written with an indexed \
+assignment, which a `mut` parameter of a `Copy` element type allows."""
+run_exit = 66
+tier = "executable"
+difficulty = 2

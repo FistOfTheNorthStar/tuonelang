@@ -1,0 +1,234 @@
+module app;
+
+/// A seller's offer: its id, the unit price, and how many units it holds.
+struct Offer {
+    id: Int,
+    price: Int,
+    qty: Int,
+}
+
+/// The generator behind every random pivot.
+struct Rng {
+    state: U64,
+}
+
+/// musl's `rand` step: the state becomes `state * 6364136223846793005 + 1`
+/// modulo 2^64, and the top 31 bits of it are returned.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 6364136223846793005), 1);
+    (rng.state >> 33) as Int
+}
+
+/// A draw in `0..n` for `n >= 1`. For `n <= 0` it returns 0 and does not
+/// step the generator.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n <= 0 {
+        0
+    } else {
+        next(rng) % n
+    }
+}
+
+/// Partitions `offers[lo..=hi]` by price around an offer chosen at random
+/// and swapped to `hi`. Whole offers move, so an offer's id and quantity
+/// stay with its price. Returns the pivot offer's final index.
+fn split_offers(mut offers: Array[Offer], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    let r = lo + below(rng, hi - lo + 1);
+    let pivot = offers[r];
+    offers[r] = offers[hi];
+    offers[hi] = pivot;
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        let o = offers[j];
+        if o.qty <= pivot.qty {
+            offers[j] = offers[i];
+            offers[i] = o;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    offers[hi] = offers[i];
+    offers[i] = pivot;
+    i
+}
+
+/// Sorts `offers[lo..=hi]` by ascending price with randomized quicksort;
+/// offers with equal prices may come out in either order. A range with
+/// `lo >= hi` is left alone.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case. Invariant of the
+/// partition loop: the offers in `offers[lo..i]` cost at most the pivot's
+/// price and those in `offers[i..j]` cost more.
+fn sort_offers(mut offers: Array[Offer], mut rng: Rng, take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let p = split_offers(offers, rng, lo, hi);
+    sort_offers(offers, rng, lo, p - 1);
+    sort_offers(offers, rng, p + 1, hi);
+}
+
+/// The prices of `offers`, in order, as their own array.
+fn prices_of(in offers: Array[Offer]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for o in offers {
+        std::array::push(out, o.price);
+    }
+    out
+}
+
+/// What buying `wanted` units costs when offers sorted by price are used
+/// up cheapest first; -1 when all the offers together hold fewer units.
+fn fill_cost(in offers: Array[Offer], take wanted: Int) -> Int {
+    var left = wanted;
+    var cost = 0;
+    for o in offers {
+        if left > 0 {
+            let units = std::core::min(left, o.qty);
+            cost = cost + units * o.price;
+            left = left - units;
+        }
+    }
+    if left > 0 {
+        return -1;
+    }
+    cost
+}
+
+/// The seven offers the specs and `main` sort.
+fn market() -> Array[Offer] {
+    [Offer { id: 1, price: 40, qty: 3 }, Offer { id: 2, price: 15, qty: 5 }, Offer { id: 3, price: 72, qty: 1 }, Offer { id: 4, price: 15, qty: 2 }, Offer { id: 5, price: 33, qty: 4 }, Offer { id: 6, price: 58, qty: 6 }, Offer { id: 7, price: 21, qty: 2 }]
+}
+
+spec next {
+    when var rng = Rng { state: 2 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 1481765933;
+    then b == 344494776;
+    then c == 1801269214;
+}
+
+spec below {
+    when var rng = Rng { state: 2 };
+    when let a = below(rng, 7);
+    when let b = below(rng, 7);
+    when let c = below(rng, 7);
+    when let d = below(rng, 7);
+    then a == 4;
+    then a >= 0 && a < 7;
+    then b >= 0 && b < 7;
+    then c >= 0 && c < 7;
+    then d >= 0 && d < 7;
+    then below(rng, 0) == 0;
+}
+
+spec split_offers {
+    when var offers = market();
+    when var rng = Rng { state: 2 };
+    when let p = split_offers(offers, rng, 0, 6);
+    then p == 3;
+    then offers[3].id == 5;
+    then offers[3].price == 33;
+    then offers[3].qty == 4;
+    then offers[0].price <= 33;
+    then offers[2].price <= 33;
+    then offers[4].price > 33;
+    then offers[6].price > 33;
+}
+
+spec sort_offers {
+    when var first = market();
+    when let want = std::collections::sorted_ascending(prices_of(first));
+    when var rng = Rng { state: 2 };
+    when sort_offers(first, rng, 0, 6);
+    when let got = prices_of(first);
+    then got[0] == want[0];
+    then got[1] == want[1];
+    then got[2] == want[2];
+    then got[3] == want[3];
+    then got[4] == want[4];
+    then got[5] == want[5];
+    then got[6] == want[6];
+    then first[0].id + first[1].id == 6;
+    then first[2].id == 7;
+    then first[2].qty == 2;
+    then first[3].id == 5;
+    then first[3].qty == 4;
+    then first[4].id == 1;
+    then first[4].qty == 3;
+    then first[5].id == 6;
+    then first[5].qty == 6;
+    then first[6].id == 3;
+    then first[6].qty == 1;
+    when var second = market();
+    when var other = Rng { state: 9 };
+    when sort_offers(second, other, 0, 6);
+    when let again = prices_of(second);
+    then again[0] == want[0];
+    then again[1] == want[1];
+    then again[2] == want[2];
+    then again[3] == want[3];
+    then again[4] == want[4];
+    then again[5] == want[5];
+    then again[6] == want[6];
+    then second[6].id == 3;
+    then second[0].qty + second[1].qty == 7;
+}
+
+spec "sort_offers boundaries" {
+    when var rng = Rng { state: 5 };
+    when var none: Array[Offer] = [];
+    when sort_offers(none, rng, 0, -1);
+    then std::array::len(none) == 0;
+    when var one: Array[Offer] = [Offer { id: 9, price: 10, qty: 1 }];
+    when sort_offers(one, rng, 0, 0);
+    then one[0].id == 9;
+    when var tied: Array[Offer] = [Offer { id: 1, price: 5, qty: 1 }, Offer { id: 2, price: 5, qty: 2 }, Offer { id: 3, price: 5, qty: 3 }];
+    when sort_offers(tied, rng, 0, 2);
+    then tied[0].price == 5;
+    then tied[2].price == 5;
+    then tied[0].qty == tied[0].id;
+    then tied[1].qty == tied[1].id;
+    then tied[2].qty == tied[2].id;
+    when var up: Array[Offer] = [Offer { id: 1, price: 1, qty: 9 }, Offer { id: 2, price: 2, qty: 8 }, Offer { id: 3, price: 3, qty: 7 }];
+    when sort_offers(up, rng, 0, 2);
+    then up[0].id == 1;
+    then up[1].id == 2;
+    then up[2].id == 3;
+}
+
+spec prices_of {
+    when let offers = market();
+    when let prices = prices_of(offers);
+    then std::array::len(prices) == 7;
+    then prices[0] == 40;
+    then prices[6] == 21;
+}
+
+spec fill_cost {
+    when var offers = market();
+    when var rng = Rng { state: 2 };
+    when sort_offers(offers, rng, 0, 6);
+    then fill_cost(offers, 8) == 126;
+    then fill_cost(offers, 0) == 0;
+    then fill_cost(offers, 23) == 15 * 7 + 21 * 2 + 33 * 4 + 40 * 3 + 58 * 6 + 72;
+    then fill_cost(offers, 24) == -1;
+}
+
+spec market {
+    when let offers = market();
+    then std::array::len(offers) == 7;
+    then offers[2].id == 3;
+    then offers[2].price == 72;
+}
+
+/// Sorts the market by price and exits with the cost of 8 units.
+fn main() -> Int {
+    var offers = market();
+    var rng = Rng { state: 2 };
+    sort_offers(offers, rng, 0, std::array::len(offers) - 1);
+    fill_cost(offers, 8)
+}

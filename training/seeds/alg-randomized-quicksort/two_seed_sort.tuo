@@ -1,0 +1,176 @@
+module app;
+
+/// A 64-bit linear congruential generator.
+struct Rng {
+    state: U64,
+}
+
+/// Where one partition put its pivot and how many element comparisons it
+/// made to get there.
+struct Split {
+    at: Int,
+    compares: Int,
+}
+
+/// Steps the generator, `state * 2862933555777941757 + 3037000493` modulo
+/// 2^64, and returns the high 31 bits of the new state.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 2862933555777941757), 3037000493);
+    (rng.state >> 33) as Int
+}
+
+/// `next(rng) % n` for `n > 0`, a value in `0..n`; 0 for `n <= 0`, with
+/// the generator untouched.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n > 0 {
+        next(rng) % n
+    } else {
+        0
+    }
+}
+
+/// Lomuto partition of `xs[lo..=hi]` around a pivot drawn from `lo..=hi`
+/// and swapped to `hi`. Every `<=` test of an element against the pivot
+/// is one comparison, so the count is always `hi - lo`.
+fn split_counted(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> Split {
+    let r = lo + below(rng, hi - lo + 1);
+    let pivot = xs[r];
+    xs[r] = xs[hi];
+    xs[hi] = pivot;
+    var store = lo;
+    var compares = 0;
+    var j = lo;
+    while j < hi {
+        compares = compares + 1;
+        if xs[j] <= pivot {
+            let held = xs[store];
+            xs[store] = xs[j];
+            xs[j] = held;
+            store = store + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[store];
+    xs[store] = pivot;
+    Split { at: store, compares: compares }
+}
+
+/// Sorts `xs[lo..=hi]` ascending with a random pivot at every level and
+/// returns the total number of element comparisons; 0 when `lo >= hi`.
+///
+/// Running time: O(n log n) comparisons expected, O(n^2) at worst; the
+/// result is the same for every generator state, only the count moves.
+/// Invariant of the partition loop: `xs[lo..store]` is `<=` the pivot and
+/// `xs[store..j]` is greater.
+fn sort_counted(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    if lo >= hi {
+        return 0;
+    }
+    let s = split_counted(xs, rng, lo, hi);
+    let left = sort_counted(xs, rng, lo, s.at - 1);
+    let right = sort_counted(xs, rng, s.at + 1, hi);
+    s.compares + left + right
+}
+
+/// Sorts the whole of `xs` from a generator started at `seed` and returns
+/// the comparisons made.
+fn sort_from_seed(mut xs: Array[Int], take seed: Int) -> Int {
+    var rng = Rng { state: seed as U64 };
+    sort_counted(xs, rng, 0, std::array::len(xs) - 1)
+}
+
+spec next {
+    when var rng = Rng { state: 3 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 999867994;
+    then b == 309279092;
+    then c == 1951802116;
+}
+
+spec below {
+    when var rng = Rng { state: 3 };
+    when let a = below(rng, 9);
+    when let b = below(rng, 9);
+    when let c = below(rng, 9);
+    when let d = below(rng, 9);
+    when let e = below(rng, 9);
+    then a == 7;
+    then a >= 0 && a < 9;
+    then b >= 0 && b < 9;
+    then c >= 0 && c < 9;
+    then d >= 0 && d < 9;
+    then e >= 0 && e < 9;
+    then below(rng, -1) == 0;
+}
+
+spec split_counted {
+    when var xs: Array[Int] = [12, 7, 3, 15, 9, 1, 11, 6, 14, 2];
+    when var rng = Rng { state: 3 };
+    when let s = split_counted(xs, rng, 0, 9);
+    then s.at == 5;
+    then s.compares == 9;
+    then xs[5] == 9;
+    then xs[0] <= 9;
+    then xs[4] <= 9;
+    then xs[6] > 9;
+    then xs[9] > 9;
+}
+
+spec sort_counted {
+    when var a: Array[Int] = [12, 7, 3, 15, 9, 1, 11, 6, 14, 2];
+    when var b: Array[Int] = [12, 7, 3, 15, 9, 1, 11, 6, 14, 2];
+    when let want = std::collections::sorted_ascending(a);
+    when var first = Rng { state: 3 };
+    when var second = Rng { state: 40 };
+    when let count_a = sort_counted(a, first, 0, 9);
+    when let count_b = sort_counted(b, second, 0, 9);
+    then a[0] == b[0];
+    then a[1] == b[1];
+    then a[2] == b[2];
+    then a[3] == b[3];
+    then a[4] == b[4];
+    then a[5] == b[5];
+    then a[6] == b[6];
+    then a[7] == b[7];
+    then a[8] == b[8];
+    then a[9] == b[9];
+    then a[0] == want[0];
+    then a[3] == want[3];
+    then a[6] == want[6];
+    then a[9] == want[9];
+    then count_a == 22;
+    then count_b == 25;
+    then count_a != count_b;
+}
+
+spec "sort_counted boundaries" {
+    when var rng = Rng { state: 3 };
+    when var empty: Array[Int] = [];
+    then sort_counted(empty, rng, 0, -1) == 0;
+    when var one: Array[Int] = [8];
+    then sort_counted(one, rng, 0, 0) == 0;
+    when var same: Array[Int] = [4, 4, 4, 4];
+    when let c = sort_counted(same, rng, 0, 3);
+    then c == 6;
+    then same[0] == 4;
+    then same[3] == 4;
+    when var up: Array[Int] = [1, 2, 3, 4, 5];
+    when var fresh = Rng { state: 40 };
+    when let u = sort_counted(up, fresh, 0, 4);
+    then u == 6;
+    then up[0] == 1;
+    then up[2] == 3;
+    then up[4] == 5;
+}
+
+spec sort_from_seed {
+    when var xs: Array[Int] = [12, 7, 3, 15, 9, 1, 11, 6, 14, 2];
+    when let c = sort_from_seed(xs, 40);
+    then c == 25;
+    then xs[0] == 1;
+    then xs[9] == 15;
+    when var none: Array[Int] = [];
+    then sort_from_seed(none, 40) == 0;
+}

@@ -1,0 +1,202 @@
+module app;
+
+/// The generator state.
+struct Rng {
+    state: U64,
+}
+
+/// Moves to the next state, `state * 6364136223846793005 +
+/// 1442695040888963407` modulo 2^64, and returns its top 31 bits.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 6364136223846793005), 1442695040888963407);
+    (rng.state >> 33) as Int
+}
+
+/// `next(rng) % n` for positive `n`, so a value in `0..n`; 0, without a
+/// step, for `n <= 0`.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n <= 0 {
+        return 0;
+    }
+    next(rng) % n
+}
+
+/// Removes and returns the top entry of `stack`, or -1 when it is empty.
+fn pop_top(mut stack: Array[Int]) -> Int {
+    match std::array::pop(stack) {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+/// Partitions `xs[lo..=hi]` around an element drawn from the range and
+/// swapped to `hi`, smaller-or-equal elements first, and returns where
+/// the pivot ends up.
+fn pivot_place(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> Int {
+    let r = lo + below(rng, hi - lo + 1);
+    let pivot = xs[r];
+    xs[r] = xs[hi];
+    xs[hi] = pivot;
+    var i = lo;
+    var j = lo;
+    while j < hi {
+        if xs[j] <= pivot {
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// Sorts all of `xs` ascending with randomized quicksort and no
+/// recursion: pending ranges wait on an explicit stack, one flat
+/// `Array[Int]` holding `lo, hi` pairs, and only ranges of two or more
+/// elements are pushed. Returns how many partitions it ran, 0 for fewer
+/// than two elements.
+///
+/// Running time: O(n log n) expected, O(n^2) in the worst case. Invariant
+/// of the partition loop: `xs[lo..i]` is `<=` the pivot and `xs[i..j]` is
+/// greater; invariant of the outer loop: every element outside the
+/// ranges on the stack is already in its final place.
+fn sort_with_stack(mut xs: Array[Int], mut rng: Rng) -> Int {
+    var stack: Array[Int] = [];
+    if std::array::len(xs) > 1 {
+        std::array::push(stack, 0);
+        std::array::push(stack, std::array::len(xs) - 1);
+    }
+    var partitions = 0;
+    while std::array::len(stack) > 0 {
+        let lo = pop_top(stack);
+        let hi = pop_top(stack);
+        let p = pivot_place(xs, rng, lo, hi);
+        partitions = partitions + 1;
+        if p - 1 > lo {
+            std::array::push(stack, lo);
+            std::array::push(stack, p - 1);
+        }
+        if hi > p + 1 {
+            std::array::push(stack, p + 1);
+            std::array::push(stack, hi);
+        }
+    }
+    partitions
+}
+
+spec next {
+    when var rng = Rng { state: 17 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    then a == 2025544000;
+    then b == 70322281;
+    then c == 723565700;
+}
+
+spec below {
+    when var rng = Rng { state: 17 };
+    when let a = below(rng, 10);
+    when let b = below(rng, 10);
+    when let c = below(rng, 10);
+    when let d = below(rng, 10);
+    then a == 0;
+    then b == 1;
+    then a >= 0 && a < 10;
+    then b >= 0 && b < 10;
+    then c >= 0 && c < 10;
+    then d >= 0 && d < 10;
+    then below(rng, -3) == 0;
+}
+
+spec pop_top {
+    when var stack: Array[Int] = [4, 9];
+    when let first = pop_top(stack);
+    when let second = pop_top(stack);
+    when let third = pop_top(stack);
+    then first == 9;
+    then second == 4;
+    then third == -1;
+    then std::array::len(stack) == 0;
+}
+
+spec pivot_place {
+    when var xs: Array[Int] = [9, 1, 8, 2, 7, 3, 6, 4, 5, 0];
+    when var rng = Rng { state: 64 };
+    when let p = pivot_place(xs, rng, 0, 9);
+    then p == 4;
+    then xs[4] == 4;
+    then xs[0] < 4;
+    then xs[3] < 4;
+    then xs[5] > 4;
+    then xs[9] > 4;
+}
+
+spec sort_with_stack {
+    when var first: Array[Int] = [9, 1, 8, 2, 7, 3, 6, 4, 5, 0];
+    when let want = std::collections::sorted_ascending(first);
+    when var rng = Rng { state: 17 };
+    when let n1 = sort_with_stack(first, rng);
+    then first[0] == want[0];
+    then first[1] == want[1];
+    then first[2] == want[2];
+    then first[3] == want[3];
+    then first[4] == want[4];
+    then first[5] == want[5];
+    then first[6] == want[6];
+    then first[7] == want[7];
+    then first[8] == want[8];
+    then first[9] == want[9];
+    then n1 == 8;
+    when var second: Array[Int] = [9, 1, 8, 2, 7, 3, 6, 4, 5, 0];
+    when var other = Rng { state: 64 };
+    when let n2 = sort_with_stack(second, other);
+    then second[0] == want[0];
+    then second[1] == want[1];
+    then second[2] == want[2];
+    then second[3] == want[3];
+    then second[4] == want[4];
+    then second[5] == want[5];
+    then second[6] == want[6];
+    then second[7] == want[7];
+    then second[8] == want[8];
+    then second[9] == want[9];
+    then n2 == 6;
+}
+
+spec "sort_with_stack boundaries" {
+    when var rng = Rng { state: 17 };
+    when var empty: Array[Int] = [];
+    then sort_with_stack(empty, rng) == 0;
+    when var one: Array[Int] = [5];
+    then sort_with_stack(one, rng) == 0;
+    when var same: Array[Int] = [4, 4, 4, 4];
+    when let s = sort_with_stack(same, rng);
+    then s == 3;
+    then same[0] == 4;
+    then same[3] == 4;
+    when var up: Array[Int] = [1, 2, 3, 4, 5];
+    when var fresh = Rng { state: 17 };
+    when let u = sort_with_stack(up, fresh);
+    then u == 3;
+    then up[0] == 1;
+    then up[1] == 2;
+    then up[2] == 3;
+    then up[3] == 4;
+    then up[4] == 5;
+}
+
+/// Sorts ten values without recursion and exits with ten times the
+/// partition count plus the largest value, or 1 if out of order.
+fn main() -> Int {
+    var xs: Array[Int] = [9, 1, 8, 2, 7, 3, 6, 4, 5, 0];
+    var rng = Rng { state: 17 };
+    let partitions = sort_with_stack(xs, rng);
+    if !std::collections::is_sorted(xs) {
+        return 1;
+    }
+    partitions * 10 + xs[9]
+}

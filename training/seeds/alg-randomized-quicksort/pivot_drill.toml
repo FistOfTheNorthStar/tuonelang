@@ -1,0 +1,38 @@
+task = """
+Write a self-checking program around randomized quicksort: it makes its \
+own test data with a generator, sorts it with pivots from a second \
+generator, checks the result in two independent ways and reports \
+through its exit status. Use `const RANGE: Int = 100;` and `struct Rng \
+{ state: U64 }`. `next(mut rng: Rng) -> Int` advances the state to \
+`state * 6364136223846793005 + 1442695040888963407` mod 2^64 and \
+returns `state >> 33`; `below(mut rng: Rng, take n: Int) -> Int` is \
+`next(rng) % n`, or 0 with no step for `n <= 0`. `fill(mut rng: Rng, \
+take n: Int) -> Array[Int]` draws `n` values `below(rng, RANGE)` (empty \
+for `n <= 0`). `split(mut xs: Array[Int], mut rng: Rng, take lo: Int, \
+take hi: Int) -> Int` is the random-pivot Lomuto partition (pivot from \
+`lo..=hi` swapped to `hi`, its final index returned) and `sort_range(mut \
+xs: Array[Int], mut rng: Rng, take lo: Int, take hi: Int) -> ()` the \
+recursive sort of the closed range, idle when `lo >= hi`. `in_order(in \
+xs: Array[Int]) -> Bool` tests for non-decreasing order. `count_in(in \
+counts: Map[Int, Int], take x: Int) -> Int` reads a count, 0 when \
+absent, and `same_multiset(in a: Array[Int], in b: Array[Int]) -> Bool` \
+compares two arrays as multisets through a `Map[Int, Int]` of counts, \
+false for different lengths. `weighted_sum(in xs: Array[Int]) -> Int` \
+is the sum of `(k + 1) * xs[k]`, 0 when empty. `drill_round(take n: \
+Int, take data_seed: Int, take pivot_seed: Int) -> Int` sorts `n` \
+values filled from state `data_seed` with pivots from state \
+`pivot_seed` and returns -1 if the result is out of order, -2 if it is \
+not a rearrangement of the data, and otherwise its weighted sum. `main` \
+runs 40 values from data state 7 with pivot states 1 and 2, exits 3 if \
+either round failed, 4 if their weighted sums differ, and otherwise \
+with the sum modulo 256: 57254 % 256 = 166."""
+notes = """
+A growable array moves on assignment, so the program cannot keep a \
+copy of its input with `let original = xs`. It regenerates the input \
+instead: a second `Rng` started from the same state replays the same \
+values. The pivot generator is a third `Rng`, which is why the data does \
+not depend on the pivots and two pivot states sort the very same \
+input."""
+run_exit = 166
+tier = "executable"
+difficulty = 5

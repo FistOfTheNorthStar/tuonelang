@@ -1,0 +1,32 @@
+task = """
+A buyer needs a number of units and several sellers offer them at \
+different unit prices; the buyer takes the cheapest offers first. Model \
+an offer as `struct Offer { id: Int, price: Int, qty: Int }` and order \
+the offers by price with randomized quicksort, keeping every offer's \
+fields together. The generator is musl's: `struct Rng { state: U64 }`, \
+`next(mut rng: Rng) -> Int` setting `state` to `state * \
+6364136223846793005 + 1` modulo 2^64 and returning `state >> 33`, and \
+`below(mut rng: Rng, take n: Int) -> Int`, which is `next(rng) % n` for \
+`n >= 1` and 0, with no step, for `n <= 0`. Write `split_offers(mut \
+offers: Array[Offer], mut rng: Rng, take lo: Int, take hi: Int) -> \
+Int` (swap the offer at `lo + below(rng, hi - lo + 1)` to `hi`, \
+partition the closed range by price around it, return its index), \
+`sort_offers(mut offers: Array[Offer], mut rng: Rng, take lo: Int, take \
+hi: Int) -> ()` (ascending price, nothing to do for `lo >= hi`), \
+`prices_of(in offers: Array[Offer]) -> Array[Int]`, `fill_cost(in \
+offers: Array[Offer], take wanted: Int) -> Int` (the cost of `wanted` \
+units bought cheapest first from sorted offers, -1 when they hold too \
+few units, 0 for `wanted = 0`) and `market() -> Array[Offer]`, the seven \
+offers (1, 40, 3), (2, 15, 5), (3, 72, 1), (4, 15, 2), (5, 33, 4), (6, \
+58, 6), (7, 21, 2). `main` sorts the market from state 2 and exits with \
+the cost of 8 units, 126."""
+notes = """
+`Offer` has only `Int` fields, so it is `Copy`: an offer is read out of \
+the array into a local, compared by `o.price`, and written back whole \
+with indexed assignments, which is what keeps `id` and `qty` attached \
+to their price. Randomized quicksort is not stable, and the specs say \
+so by checking the two price-15 offers only through the sum of their \
+ids."""
+run_exit = 126
+tier = "executable"
+difficulty = 4

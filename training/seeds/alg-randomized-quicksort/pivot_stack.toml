@@ -1,0 +1,29 @@
+task = """
+Write randomized quicksort without recursion. Keep the ranges still to \
+be sorted on an explicit stack: one `Array[Int]` in which each pending \
+closed range is the pair `lo, hi`, pushed `lo` first, so it pops `hi` \
+first. The generator is `struct Rng { state: U64 }` with `next(mut rng: \
+Rng) -> Int`, which sets `state` to `state * 6364136223846793005 + \
+1442695040888963407` mod 2^64 and returns `state >> 33`, and `below(mut \
+rng: Rng, take n: Int) -> Int`, which returns `next(rng) % n` or, for \
+`n <= 0`, 0 with no step. `pop_top(mut stack: Array[Int]) -> Int` \
+removes and returns the top entry and returns -1 for an empty stack. \
+`pivot_place(mut xs: Array[Int], mut rng: Rng, take lo: Int, take hi: \
+Int) -> Int` swaps `xs[lo + below(rng, hi - lo + 1)]` to `hi`, \
+partitions the range Lomuto-style and returns the pivot's index. \
+`sort_with_stack(mut xs: Array[Int], mut rng: Rng) -> Int` sorts the \
+whole array, pushing only sub-ranges of at least two elements (the \
+left one before the right one), and returns the number of partitions \
+it ran; an empty or one-element array takes 0. `main` sorts `[9, 1, 8, \
+2, 7, 3, 6, 4, 5, 0]` from state 17, exits 1 if the result is out of \
+order, and otherwise exits with ten times the partition count plus the \
+largest element, 89."""
+notes = """
+Arrays cannot nest, so a stack of ranges is a flat `Array[Int]` read \
+two entries at a time. `std::array::pop` returns an `Option[Int]`, and \
+`pop_top` turns it into an `Int` with a `match`; because only ranges of \
+two or more elements are pushed, the loop never pops a missing half of \
+a pair."""
+run_exit = 89
+tier = "executable"
+difficulty = 3

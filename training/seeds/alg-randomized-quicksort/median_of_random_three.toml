@@ -1,0 +1,28 @@
+task = """
+Choose each quicksort pivot as the median of three randomly sampled \
+positions, combining the random pivot with median-of-three. The \
+generator is `struct Rng { state: U64 }`, `next(mut rng: Rng) -> Int` \
+(state becomes `state * 6364136223846793005 + 1442695040888963407` mod \
+2^64; return `state >> 33`) and `below(mut rng: Rng, take n: Int) -> \
+Int` (`next(rng) % n`, or 0 with no step when `n <= 0`). \
+`median_slot(in xs: Array[Int], take a: Int, take b: Int, take c: Int) \
+-> Int` returns the index among `a`, `b`, `c` whose value is the median \
+of the three, preferring `b`, then `a`, on ties. \
+`sampled_partition(mut xs: Array[Int], mut rng: Rng, take lo: Int, take \
+hi: Int) -> Int` draws `a`, `b` and `c` in that order as `lo + \
+below(rng, hi - lo + 1)`, swaps the median one into `xs[lo]`, \
+partitions `xs[lo..=hi]` around it (strictly smaller values to its \
+left) and returns its final index. `sampled_sort(mut xs: Array[Int], \
+mut rng: Rng, take lo: Int, take hi: Int) -> ()` sorts the closed range \
+ascending and returns at once when `lo >= hi`. `main` sorts `[14, 3, 9, \
+27, 3, 18, 0, 11, 6]` from state 5, exits 1 if the result is not \
+ascending, and otherwise exits with ten times the middle value plus the \
+largest, 117."""
+notes = """
+`median_slot` only reads the array, so it borrows it `in` and returns \
+an index; the caller, which holds the array `mut`, does the swap. The \
+median test is written as two two-sided chains joined by `||`, because \
+comparisons do not chain in tuonelang and `a <= b <= c` does not parse."""
+run_exit = 117
+tier = "executable"
+difficulty = 3

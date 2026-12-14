@@ -1,0 +1,132 @@
+module app;
+
+/// The generator's only state, a 64-bit word.
+struct Rng {
+    state: U64,
+}
+
+/// The multiplier of the step, Knuth's MMIX constant.
+const MULTIPLIER: U64 = 6364136223846793005;
+
+/// The increment of the step; it is odd, so the period is the full 2^64.
+const INCREMENT: U64 = 1442695040888963407;
+
+/// Replaces the state by `state * MULTIPLIER + INCREMENT` modulo 2^64 and
+/// returns the new state shifted right by 33, a number in `0..2^31`. The
+/// low bits of an LCG cycle quickly, so only the high ones are used.
+fn next(mut rng: Rng) -> Int {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, MULTIPLIER), INCREMENT);
+    (rng.state >> 32) as Int
+}
+
+/// `next(rng) % n` for `n >= 1`, so a number in `0..n`; for `n <= 0`
+/// there is no valid answer, and it returns 0 without a step.
+fn below(mut rng: Rng, take n: Int) -> Int {
+    if n <= 0 {
+        return 0;
+    }
+    next(rng) % n
+}
+
+/// True when each of the next `draws` values of `below(rng, n)` is
+/// `>= 0` and `< n`. It stops at the first draw outside, and is false for
+/// `n <= 0` whenever `draws >= 1`.
+fn all_below(mut rng: Rng, take n: Int, take draws: Int) -> Bool {
+    var k = 0;
+    while k < draws {
+        let d = below(rng, n);
+        if d < 0 || d >= n {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// The `k`-th output of `next` (counting from 1) from a generator that
+/// starts at `seed`; 0 when `k < 1`.
+fn nth_output(take seed: Int, take k: Int) -> Int {
+    var rng = Rng { state: seed as U64 };
+    var out = 0;
+    var i = 0;
+    while i < k {
+        out = next(rng);
+        i = i + 1;
+    }
+    out
+}
+
+spec next {
+    when var rng = Rng { state: 42 };
+    when let a = next(rng);
+    when let b = next(rng);
+    when let c = next(rng);
+    when let d = next(rng);
+    when let e = next(rng);
+    when let f = next(rng);
+    then a == 1220265334;
+    then b == 484179026;
+    then c == 886563538;
+    then d == 1353769503;
+    then e == 1460606294;
+    then f == 56326156;
+    when var zero = Rng { state: 0 };
+    when let z = next(zero);
+    then z == 167951807;
+}
+
+spec "next from the largest state" {
+    when var top = Rng { state: 18446744073709551615 };
+    when let a = next(top);
+    then a == 1574552488;
+    then top.state == 13525302890751722018;
+}
+
+spec below {
+    when var rng = Rng { state: 42 };
+    when let a = below(rng, 2);
+    when let b = below(rng, 3);
+    when let c = below(rng, 5);
+    when let d = below(rng, 100);
+    when let e = below(rng, 1000);
+    then a == 0;
+    then b == 2;
+    then c == 3;
+    then d == 3;
+    then e == 294;
+    when var idle = Rng { state: 42 };
+    when let none = below(idle, -7);
+    when let after = next(idle);
+    then none == 0;
+    then after == 1220265334;
+}
+
+spec all_below {
+    when var rng = Rng { state: 42 };
+    then all_below(rng, 1, 100);
+    then all_below(rng, 2, 100);
+    then all_below(rng, 6, 100);
+    then all_below(rng, 10, 150);
+    then all_below(rng, 1000000007, 100);
+    then all_below(rng, 3, 0);
+    then !all_below(rng, 0, 1);
+    then !all_below(rng, -5, 3);
+}
+
+spec nth_output {
+    then nth_output(42, 1) == 1220265334;
+    then nth_output(42, 5) == 1460606294;
+    then nth_output(42, 10) == 53256125;
+    then nth_output(42, 0) == 0;
+    then nth_output(0, 1) == 167951807;
+}
+
+/// Checks 100 draws below 6, then exits with the tenth output from
+/// state 42 modulo 100.
+fn main() -> Int {
+    var rng = Rng { state: 42 };
+    if !all_below(rng, 6, 100) {
+        return 1;
+    }
+    nth_output(42, 10) % 100
+}

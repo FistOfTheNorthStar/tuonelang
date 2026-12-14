@@ -1,0 +1,29 @@
+task = """
+Measure what a random pivot buys on the input that ruins a last-element \
+quicksort: an array that is already sorted. A fixed last pivot makes \
+exactly `n * (n - 1) / 2` comparisons there; randomized quicksort should \
+average far fewer. The generator is `struct Rng { state: U64 }`; \
+`next(mut rng: Rng) -> Int` advances `state` to `state * \
+3935559000370003845 + 2691343689449507681` modulo 2^64 and returns \
+`state >> 33`; `below(mut rng: Rng, take n: Int) -> Int` returns \
+`next(rng) % n` when `n >= 1` and 0, leaving the state alone, \
+otherwise. `pick_and_split(mut xs: Array[Int], mut rng: Rng, mut \
+compares: Int, take lo: Int, take hi: Int) -> Int` swaps `xs[lo + \
+below(rng, hi - lo + 1)]` to `hi`, partitions `xs[lo..=hi]` around it \
+Lomuto-style, adds one to `compares` per element compared, and returns \
+the pivot's index. `count_sort(mut xs: Array[Int], mut rng: Rng, mut \
+compares: Int, take lo: Int, take hi: Int) -> ()` sorts the closed range \
+recursively and adds nothing for `lo >= hi`. `cost_on_sorted(take n: \
+Int, take seed: Int) -> Int` sorts `0, 1, ..., n - 1` from state `seed` \
+and returns the comparisons (0 for `n <= 1`). `average_cost(take n: \
+Int, take k: Int) -> Int` is the integer mean of that cost over seeds 1 \
+to `k`, 0 for `k <= 0`; for `n = 32` and `k = 4` it must stay strictly \
+below `32 * 31 / 2 = 496`. `main` exits with that average, 129."""
+notes = """
+The comparison counter is a plain `Int` passed `mut`, so every level of \
+the recursion adds into the caller's one variable and nothing has to \
+be returned and summed. That is the same parameter mode that threads \
+the generator, and the array, through the recursion."""
+run_exit = 129
+tier = "executable"
+difficulty = 3

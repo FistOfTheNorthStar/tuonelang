@@ -1,0 +1,29 @@
+task = """
+Take the randomness out of the pivot and put it into the input: shuffle \
+the array with Fisher-Yates, then sort it with a quicksort that always \
+splits around the first element of its range. The program carries its \
+own generator, `struct Rng { state: U64 }`, with `next(mut rng: Rng) -> \
+Int` stepping `state` to `state * 6364136223846793005 + \
+1442695040888963407` (mod 2^64) and returning the new `state >> 33`, and \
+`below(mut rng: Rng, take n: Int) -> Int` returning `next(rng) % n`, or \
+0 without a step when `n < 1`. `shuffle(mut xs: Array[Int], mut rng: \
+Rng) -> ()` walks `i` from the last index down to 1 and swaps `xs[i]` \
+with `xs[below(rng, i + 1)]`; it leaves arrays shorter than two alone. \
+`settle_first(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int` \
+partitions `xs[lo..=hi]` around `xs[lo]` (smaller elements first) and \
+returns where the pivot lands. `sort_fixed(mut xs: Array[Int], take lo: \
+Int, take hi: Int) -> ()` is the deterministic recursive sort built on \
+it, a no-op for `lo >= hi`. `shuffle_then_sort(mut xs: Array[Int], mut \
+rng: Rng) -> ()` shuffles and then sorts the whole array; an empty array \
+stays empty. `main` does this to `[31, 4, 15, 9, 26, 5, 35, 8]` from \
+state 2718 and exits with the smallest plus the largest value, 39."""
+notes = """
+`shuffle` starts at `std::array::len(xs) - 1`, which is -1 for an empty \
+array, and loops `while i >= 1`, so the empty and one-element cases need \
+no separate test and no index is ever out of range. Taking the bound \
+`i + 1` and not `i` matters: `below(rng, i)` can never leave an element \
+where it is, which is Sattolo's cycle algorithm and not a uniform \
+shuffle."""
+run_exit = 39
+tier = "executable"
+difficulty = 3
