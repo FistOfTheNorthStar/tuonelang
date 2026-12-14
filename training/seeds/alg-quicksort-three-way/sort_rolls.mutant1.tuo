@@ -1,0 +1,146 @@
+module app;
+
+/// The slots `lt..=gt` holding the pivot face after a split.
+struct Bounds {
+    lt: Int,
+    gt: Int,
+}
+
+/// Three-way split of slots `lo..=hi` of ten dice rolls around the face in
+/// the middle slot, `rolls[lo + (hi - lo) / 2]`. Afterwards lower faces
+/// come first, then that face at `lt..=gt`, then higher faces. When
+/// `lo > hi` nothing is read and the result is `Bounds { lt: lo, gt: hi }`.
+fn split_rolls(mut rolls: [Int; 10], take lo: Int, take hi: Int) -> Bounds {
+    if lo > hi {
+        return Bounds { lt: lo, gt: hi };
+    }
+    let pivot = rolls[lo + (hi - lo) / 2];
+    var lt = lo;
+    var i = lo;
+    var gt = hi;
+    while i <= gt {
+        let x = rolls[i];
+        if x < pivot {
+            rolls[i] = rolls[lt];
+            rolls[lt] = x;
+            lt = lt + 1;
+            i = i + 1;
+        } else if x > pivot {
+            rolls[i] = rolls[gt];
+            rolls[gt] = x;
+            gt = gt - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Bounds { lt: lt, gt: gt }
+}
+
+/// Sorts slots `lo..=hi` of ten dice rolls ascending in place with
+/// three-way quicksort; nothing happens when `lo >= hi`.
+///
+/// Running time: O(n log n) expected and O(n * k) for k distinct faces,
+/// since each pass removes one whole face from further work; with six
+/// faces that is linear. Invariant of a split: `rolls[lo..lt]` < pivot,
+/// `rolls[lt..i]` == pivot, `rolls[gt + 1..=hi]` > pivot.
+fn sort_rolls(mut rolls: [Int; 10], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let b = split_rolls(rolls, lo, hi);
+    sort_rolls(rolls, lo, b.lt - 1);
+    sort_rolls(rolls, b.gt + 2, hi);
+}
+
+/// How many different faces ten sorted rolls show.
+fn distinct_faces(in rolls: [Int; 10]) -> Int {
+    var count = 1;
+    var k = 1;
+    while k < 10 {
+        if rolls[k] != rolls[k - 1] {
+            count = count + 1;
+        }
+        k = k + 1;
+    }
+    count
+}
+
+spec split_rolls {
+    when var r: [Int; 10] = [6, 2, 4, 1, 4, 5, 4, 2, 6, 3];
+    when let b = split_rolls(r, 0, 9);
+    then b.lt == 4;
+    then b.gt == 6;
+    then r[0] == 3;
+    then r[1] == 2;
+    then r[2] == 1;
+    then r[3] == 2;
+    then r[4] == 4;
+    then r[5] == 4;
+    then r[6] == 4;
+    then r[7] == 6;
+    then r[8] == 5;
+    then r[9] == 6;
+    when var same: [Int; 10] = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3];
+    when let s = split_rolls(same, 0, 9);
+    then s.lt == 0;
+    then s.gt == 9;
+    then same[0] == 3;
+    then same[9] == 3;
+    when let none = split_rolls(same, 10, 9);
+    then none.lt == 10;
+    then none.gt == 9;
+}
+
+spec sort_rolls {
+    when var r: [Int; 10] = [6, 2, 4, 1, 4, 5, 4, 2, 6, 3];
+    when let want = std::collections::sorted_ascending([6, 2, 4, 1, 4, 5, 4, 2, 6, 3]);
+    when sort_rolls(r, 0, 9);
+    then r[0] == want[0];
+    then r[1] == want[1];
+    then r[2] == want[2];
+    then r[3] == want[3];
+    then r[4] == want[4];
+    then r[5] == want[5];
+    then r[6] == want[6];
+    then r[7] == want[7];
+    then r[8] == want[8];
+    then r[9] == want[9];
+}
+
+spec "sort_rolls on partial and equal ranges" {
+    when var r: [Int; 10] = [5, 1, 6, 1, 6, 2, 2, 6, 1, 4];
+    when sort_rolls(r, 2, 6);
+    then r[0] == 5;
+    then r[1] == 1;
+    then r[2] == 1;
+    then r[3] == 2;
+    then r[4] == 2;
+    then r[5] == 6;
+    then r[6] == 6;
+    then r[7] == 6;
+    then r[8] == 1;
+    then r[9] == 4;
+    when var same: [Int; 10] = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
+    when sort_rolls(same, 0, 9);
+    then same[0] == 4;
+    then same[5] == 4;
+    then same[9] == 4;
+    when var untouched: [Int; 10] = [2, 1, 2, 1, 2, 1, 2, 1, 2, 1];
+    when sort_rolls(untouched, 3, 3);
+    then untouched[3] == 1;
+    then untouched[4] == 2;
+}
+
+spec distinct_faces {
+    then distinct_faces([1, 2, 2, 3, 4, 4, 4, 5, 6, 6]) == 6;
+    then distinct_faces([5, 5, 5, 5, 5, 5, 5, 5, 5, 5]) == 1;
+    then distinct_faces([1, 1, 1, 1, 1, 6, 6, 6, 6, 6]) == 2;
+}
+
+/// Sorts ten rolls and exits with ten times the number of distinct faces
+/// plus the lowest face, 10 * 6 + 1 = 61.
+fn main() -> Int {
+    var rolls: [Int; 10] = [6, 2, 4, 1, 4, 5, 4, 2, 6, 3];
+    sort_rolls(rolls, 0, 9);
+    10 * distinct_faces(rolls) + rolls[0]
+}

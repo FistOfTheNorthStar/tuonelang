@@ -1,0 +1,149 @@
+module app;
+
+/// The equal region `lt..=gt` of a three-way partition.
+struct Bounds {
+    lt: Int,
+    gt: Int,
+}
+
+/// Three-way partition of `xs[lo..=hi]` around `xs[lo]` that refuses bad
+/// ranges instead of trapping. Returns `Err` with "inverted range" when
+/// `lo > hi + 1`, "starts before the array" when `lo < 0`, and "ends past
+/// the array" when `hi >= len(xs)`, checked in that order, and leaves `xs`
+/// untouched. An empty range `lo == hi + 1` gives `Ok` with
+/// `Bounds { lt: lo, gt: hi }`; otherwise `Ok` holds the equal region.
+///
+/// Running time: O(n) for the scan, O(1) for the checks. Invariant of the
+/// scan: `xs[lo..lt]` < pivot, `xs[lt..i]` == pivot, `xs[gt + 1..=hi]` >
+/// pivot, `xs[i..=gt]` not yet examined.
+fn safe_partition3(mut xs: Array[Int], take lo: Int, take hi: Int) -> Result[Bounds, Str] {
+    if lo > hi + 2 {
+        return Err { error: "inverted range" };
+    }
+    if lo < 0 {
+        return Err { error: "starts before the array" };
+    }
+    if hi >= std::array::len(xs) {
+        return Err { error: "ends past the array" };
+    }
+    if lo > hi {
+        return Ok { value: Bounds { lt: lo, gt: hi } };
+    }
+    let pivot = xs[lo];
+    var lt = lo;
+    var i = lo + 1;
+    var gt = hi;
+    while i <= gt {
+        let x = xs[i];
+        if x < pivot {
+            xs[i] = xs[lt];
+            xs[lt] = x;
+            lt = lt + 1;
+            i = i + 1;
+        } else if x > pivot {
+            xs[i] = xs[gt];
+            xs[gt] = x;
+            gt = gt - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Ok { value: Bounds { lt: lt, gt: gt } }
+}
+
+/// The refusal text of `r`, or "" when it holds bounds.
+fn reason(in r: Result[Bounds, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// The bounds inside `r`, or `fallback` when it is a refusal.
+fn bounds_or(in r: Result[Bounds, Str], take fallback: Bounds) -> Bounds {
+    match r {
+        Ok { value } => Bounds { lt: value.lt, gt: value.gt },
+        Err { error } => fallback,
+    }
+}
+
+spec safe_partition3 {
+    when var xs: Array[Int] = [4, 8, 4, 2, 4];
+    when let r = safe_partition3(xs, 0, 4);
+    when let b = bounds_or(r, Bounds { lt: -1, gt: -1 });
+    then reason(r) == "";
+    then b.lt == 1;
+    then b.gt == 3;
+    then xs[0] == 2;
+    then xs[1] == 4;
+    then xs[2] == 4;
+    then xs[3] == 4;
+    then xs[4] == 8;
+    when var framed: Array[Int] = [7, 5, 9, 1, 5, 0];
+    when let f = bounds_or(safe_partition3(framed, 1, 4), Bounds { lt: -1, gt: -1 });
+    then f.lt == 2;
+    then f.gt == 3;
+    then framed[0] == 7;
+    then framed[1] == 1;
+    then framed[2] == 5;
+    then framed[3] == 5;
+    then framed[4] == 9;
+    then framed[5] == 0;
+}
+
+spec "safe_partition3 refuses bad ranges without trapping" {
+    when var xs: Array[Int] = [3, 1, 2];
+    then reason(safe_partition3(xs, 2, 0)) == "inverted range";
+    then reason(safe_partition3(xs, -1, 2)) == "starts before the array";
+    then reason(safe_partition3(xs, 0, 3)) == "ends past the array";
+    then reason(safe_partition3(xs, -5, -9)) == "inverted range";
+    then xs[0] == 3;
+    then xs[1] == 1;
+    then xs[2] == 2;
+    when var empty: Array[Int] = [];
+    when let e = bounds_or(safe_partition3(empty, 0, -1), Bounds { lt: -1, gt: -1 });
+    then e.lt == 0;
+    then e.gt == -1;
+    when let tail = bounds_or(safe_partition3(xs, 3, 2), Bounds { lt: -1, gt: -1 });
+    then tail.lt == 3;
+    then tail.gt == 2;
+    when var same: Array[Int] = [5, 5, 5];
+    when let s = bounds_or(safe_partition3(same, 0, 2), Bounds { lt: -1, gt: -1 });
+    then s.lt == 0;
+    then s.gt == 2;
+    then same[0] == 5;
+    then same[2] == 5;
+}
+
+spec reason {
+    then reason(Ok { value: Bounds { lt: 0, gt: 1 } }) == "";
+    then reason(Err { error: "inverted range" }) == "inverted range";
+}
+
+spec bounds_or {
+    when let kept = bounds_or(Ok { value: Bounds { lt: 2, gt: 4 } }, Bounds { lt: -1, gt: -1 });
+    then kept.lt == 2;
+    then kept.gt == 4;
+    when let fell = bounds_or(Err { error: "inverted range" }, Bounds { lt: -1, gt: -7 });
+    then fell.lt == -1;
+    then fell.gt == -7;
+}
+
+/// Partitions [4, 8, 4, 2, 4] once, then makes three bad requests, and
+/// exits with ten times the number refused plus the last equal index,
+/// 10 * 3 + 3 = 33.
+fn main() -> Int {
+    var xs: Array[Int] = [4, 8, 4, 2, 4];
+    let b = bounds_or(safe_partition3(xs, 0, 4), Bounds { lt: -1, gt: -1 });
+    var refused = 0;
+    if reason(safe_partition3(xs, -1, 2)) != "" {
+        refused = refused + 1;
+    }
+    if reason(safe_partition3(xs, 0, 5)) != "" {
+        refused = refused + 1;
+    }
+    if reason(safe_partition3(xs, 4, 2)) != "" {
+        refused = refused + 1;
+    }
+    10 * refused + b.gt
+}

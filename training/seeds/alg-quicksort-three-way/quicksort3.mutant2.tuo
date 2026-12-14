@@ -1,0 +1,164 @@
+module app;
+
+/// The equal region of a three-way partition: `lt` is its first index and
+/// `gt` its last, both inclusive.
+struct Bounds {
+    lt: Int,
+    gt: Int,
+}
+
+/// Dijkstra's three-way partition of the closed range `xs[lo..=hi]` around
+/// the pivot value `xs[lo]`, in one left-to-right scan. Afterwards
+/// `xs[lo..lt]` is below the pivot, `xs[lt..=gt]` equals it and
+/// `xs[gt + 1..=hi]` is above it. When `lo > hi` nothing is read or moved
+/// and the result is `Bounds { lt: lo, gt: hi }`.
+fn partition3(mut xs: Array[Int], take lo: Int, take hi: Int) -> Bounds {
+    if lo > hi {
+        return Bounds { lt: lo, gt: hi };
+    }
+    let pivot = xs[lo];
+    var lt = lo;
+    var i = lo + 1;
+    var gt = hi;
+    while i <= gt {
+        let x = xs[i];
+        if x < pivot {
+            xs[i] = xs[lt];
+            xs[lt] = x;
+            i = i + 1;
+        } else if x > pivot {
+            xs[i] = xs[gt];
+            xs[gt] = x;
+            gt = gt - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Bounds { lt: lt, gt: gt }
+}
+
+/// Sorts the closed range `xs[lo..=hi]` ascending in place with three-way
+/// quicksort: partition around `xs[lo]`, then sort only the part below and
+/// the part above the equal region. A range with `lo >= hi` is untouched.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case on distinct keys,
+/// and O(n) when every key is equal, since one pass makes the equal region
+/// span the range. Invariant of the partition loop: `xs[lo..lt]` < pivot,
+/// `xs[lt..i]` == pivot, `xs[gt + 1..=hi]` > pivot, and `xs[i..=gt]` is
+/// not yet examined.
+fn quicksort3(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let b = partition3(xs, lo, hi);
+    quicksort3(xs, lo, b.lt - 1);
+    quicksort3(xs, b.gt + 1, hi);
+}
+
+spec partition3 {
+    when var xs: Array[Int] = [5, 8, 2, 5, 9, 1, 5, 3];
+    when let b = partition3(xs, 0, 7);
+    then b.lt == 3;
+    then b.gt == 5;
+    then xs[0] == 3;
+    then xs[1] == 2;
+    then xs[2] == 1;
+    then xs[3] == 5;
+    then xs[4] == 5;
+    then xs[5] == 5;
+    then xs[6] == 9;
+    then xs[7] == 8;
+    then std::core::max(std::core::max(xs[0], xs[1]), xs[2]) < 5;
+    then std::core::min(xs[6], xs[7]) > 5;
+    when var framed: Array[Int] = [9, 4, 6, 4, 1, 4, 0];
+    when let f = partition3(framed, 1, 5);
+    then f.lt == 2;
+    then f.gt == 4;
+    then framed[0] == 9;
+    then framed[1] == 1;
+    then framed[2] == 4;
+    then framed[3] == 4;
+    then framed[4] == 4;
+    then framed[5] == 6;
+    then framed[6] == 0;
+}
+
+spec "partition3 boundaries" {
+    when var empty: Array[Int] = [];
+    when let e = partition3(empty, 0, -1);
+    then e.lt == 0;
+    then e.gt == -1;
+    when var pair: Array[Int] = [3, 1];
+    when let crossed = partition3(pair, 1, 0);
+    then crossed.lt == 1;
+    then crossed.gt == 0;
+    then pair[0] == 3;
+    then pair[1] == 1;
+    when var one: Array[Int] = [42];
+    when let o = partition3(one, 0, 0);
+    then o.lt == 0;
+    then o.gt == 0;
+    when var same: Array[Int] = [7, 7, 7, 7, 7];
+    when let s = partition3(same, 0, 4);
+    then s.lt == 0;
+    then s.gt == 4;
+    then same[0] == 7;
+    then same[2] == 7;
+    then same[4] == 7;
+    when var least: Array[Int] = [1, 3, 2];
+    when let l = partition3(least, 0, 2);
+    then l.lt == 0;
+    then l.gt == 0;
+    then least[1] == 2;
+    then least[2] == 3;
+    when var most: Array[Int] = [3, 1, 2];
+    when let m = partition3(most, 0, 2);
+    then m.lt == 2;
+    then m.gt == 2;
+    then most[0] == 1;
+    then most[1] == 2;
+}
+
+spec quicksort3 {
+    when var xs: Array[Int] = [5, -3, 8, 0, 5, 1, -7, 12, 5, 0];
+    when let want = std::collections::sorted_ascending(xs);
+    when quicksort3(xs, 0, 9);
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then xs[7] == want[7];
+    then xs[8] == want[8];
+    then xs[9] == want[9];
+    when var back: Array[Int] = [3, 2, 1];
+    when quicksort3(back, 0, 2);
+    then back[0] == 1;
+    then back[1] == 2;
+    then back[2] == 3;
+}
+
+spec "quicksort3 boundaries" {
+    when var empty: Array[Int] = [];
+    when quicksort3(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [42];
+    when quicksort3(one, 0, 0);
+    then one[0] == 42;
+    when var same: Array[Int] = [6, 6, 6, 6];
+    when quicksort3(same, 0, 3);
+    then same[0] == 6;
+    then same[1] == 6;
+    then same[2] == 6;
+    then same[3] == 6;
+    when var framed: Array[Int] = [9, 2, 7, 2, 5, 0];
+    when quicksort3(framed, 1, 4);
+    then framed[0] == 9;
+    then framed[1] == 2;
+    then framed[2] == 2;
+    then framed[3] == 5;
+    then framed[4] == 7;
+    then framed[5] == 0;
+}

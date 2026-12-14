@@ -1,0 +1,23 @@
+task = """
+Sort a fixed batch of ten dice rolls, faces 1 to 6, with a three-way \
+quicksort, which suits data with so few distinct values. Declare \
+`struct Bounds { lt: Int, gt: Int }`. `split_rolls(mut rolls: [Int; \
+10], take lo: Int, take hi: Int) -> Bounds` partitions slots \
+`lo..=hi` around the face in the middle slot, `rolls[lo + (hi - lo) / \
+2]`, into lower faces, that face at `lt..=gt`, and higher faces; when \
+`lo > hi` it reads nothing and returns `Bounds { lt: lo, gt: hi }`. \
+`sort_rolls(mut rolls: [Int; 10], take lo: Int, take hi: Int) -> ()` \
+sorts slots `lo..=hi` ascending, doing nothing when `lo >= hi` and never \
+touching other slots. `distinct_faces(in rolls: [Int; 10]) -> Int` \
+counts the different faces in a sorted batch. `main` sorts [6, 2, 4, 1, \
+4, 5, 4, 2, 6, 3] and exits with `10 * distinct + lowest`, 61."""
+notes = """
+The rolls are a fixed `[Int; 10]` on the stack, lent as `mut` so the \
+sort works on the caller's own array; a fixed array never converts to \
+`Array[Int]`, so the spec passes a literal to `sorted_ascending`, where \
+a literal takes the type its parameter asks for. The pivot is copied \
+into `let pivot` before the scan, so moving the middle slot during the \
+scan does not change the value being compared against."""
+run_exit = 61
+tier = "executable"
+difficulty = 3

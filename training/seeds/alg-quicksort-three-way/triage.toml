@@ -1,0 +1,25 @@
+task = """
+A help desk works its queue most urgent first. Declare `struct Ticket { \
+priority: Int, id: Int, minutes: Int }`, where priority 1 is the most \
+urgent, and `struct Level { first: Int, last: Int }`. \
+`gather_priority(mut queue: Array[Ticket], take lo: Int, take hi: Int) \
+-> Level`, called with `lo <= hi`, moves every ticket of \
+`queue[lo..=hi]` that has the priority of `queue[lo]` into one block, \
+the more urgent tickets before it and the less urgent after it, in a \
+single three-way scan, and returns the block's inclusive positions. \
+`triage(mut queue: Array[Ticket], take lo: Int, take hi: Int) -> ()` \
+uses it recursively to order the range by priority, moving whole \
+tickets so ids and minutes stay with them, and does nothing when `lo >= \
+hi` (an empty queue is `0, -1`). `in_priority_order(in queue: \
+Array[Ticket]) -> Bool` checks the result. `main` triages eight tickets \
+whose least urgent one has id 204 and exits with that id, or 0 if the \
+order check fails."""
+notes = """
+A field of an array element cannot be assigned (`queue[i].id = v` is \
+refused), but `Ticket` has only `Int` fields and is therefore `Copy`, \
+so `let t = queue[i];` copies a whole ticket out and `queue[lt] = t;` \
+writes it back whole, which is exactly what keeps a ticket's fields \
+together."""
+run_exit = 204
+tier = "executable"
+difficulty = 3

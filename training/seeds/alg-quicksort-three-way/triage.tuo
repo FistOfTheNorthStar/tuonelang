@@ -1,0 +1,144 @@
+module app;
+
+/// A support ticket: its priority (1 is most urgent), its id, and the
+/// minutes it is expected to take.
+struct Ticket {
+    priority: Int,
+    id: Int,
+    minutes: Int,
+}
+
+/// The queue positions `first..=last` holding one priority level.
+struct Level {
+    first: Int,
+    last: Int,
+}
+
+/// Gathers the tickets of `queue[lo..=hi]` (`lo <= hi`) that share the
+/// priority of `queue[lo]` into one block: more urgent tickets before it,
+/// less urgent after it. Whole tickets move, so ids and minutes stay with
+/// their priority. Returns where the block ended up.
+fn gather_priority(mut queue: Array[Ticket], take lo: Int, take hi: Int) -> Level {
+    let level = queue[lo].priority;
+    var lt = lo;
+    var i = lo + 1;
+    var gt = hi;
+    while i <= gt {
+        let t = queue[i];
+        if t.priority < level {
+            queue[i] = queue[lt];
+            queue[lt] = t;
+            lt = lt + 1;
+            i = i + 1;
+        } else if t.priority > level {
+            queue[i] = queue[gt];
+            queue[gt] = t;
+            gt = gt - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Level { first: lt, last: gt }
+}
+
+/// Orders `queue[lo..=hi]` from most to least urgent in place, one
+/// priority level at a time; tickets of equal priority keep no promised
+/// order. Does nothing when `lo >= hi`.
+///
+/// Running time: O(n * k) for k distinct priorities and O(n^2) at worst,
+/// since every gathering pass settles one whole level. Invariant of a
+/// pass: `queue[lo..lt]` is more urgent than the level, `queue[lt..i]` is
+/// at it, `queue[gt + 1..=hi]` is less urgent.
+fn triage(mut queue: Array[Ticket], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let block = gather_priority(queue, lo, hi);
+    triage(queue, lo, block.first - 1);
+    triage(queue, block.last + 1, hi);
+}
+
+/// True when no ticket in `queue` is more urgent than the one before it.
+fn in_priority_order(in queue: Array[Ticket]) -> Bool {
+    var k = 1;
+    while k < std::array::len(queue) {
+        if queue[k].priority < queue[k - 1].priority {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec gather_priority {
+    when var queue: Array[Ticket] = [Ticket { priority: 2, id: 101, minutes: 15 }, Ticket { priority: 1, id: 102, minutes: 5 }, Ticket { priority: 3, id: 103, minutes: 30 }, Ticket { priority: 2, id: 104, minutes: 10 }, Ticket { priority: 1, id: 105, minutes: 20 }, Ticket { priority: 2, id: 106, minutes: 25 }];
+    when let block = gather_priority(queue, 0, 5);
+    then block.first == 2;
+    then block.last == 4;
+    then queue[0].id == 102;
+    then queue[1].id == 105;
+    then queue[2].id == 106;
+    then queue[3].id == 104;
+    then queue[4].id == 101;
+    then queue[5].id == 103;
+    then queue[1].minutes == 20;
+    then queue[2].minutes == 25;
+    then queue[4].minutes == 15;
+    then queue[5].priority == 3;
+}
+
+spec triage {
+    when var queue: Array[Ticket] = [Ticket { priority: 3, id: 201, minutes: 40 }, Ticket { priority: 1, id: 202, minutes: 5 }, Ticket { priority: 2, id: 203, minutes: 10 }, Ticket { priority: 4, id: 204, minutes: 60 }, Ticket { priority: 1, id: 205, minutes: 15 }, Ticket { priority: 3, id: 206, minutes: 20 }, Ticket { priority: 2, id: 207, minutes: 30 }, Ticket { priority: 1, id: 208, minutes: 25 }];
+    when triage(queue, 0, 7);
+    then in_priority_order(queue);
+    then queue[0].priority == 1;
+    then queue[2].priority == 1;
+    then queue[3].priority == 2;
+    then queue[4].priority == 2;
+    then queue[5].priority == 3;
+    then queue[6].priority == 3;
+    then queue[7].priority == 4;
+    then queue[0].id + queue[1].id + queue[2].id == 615;
+    then queue[0].minutes + queue[1].minutes + queue[2].minutes == 45;
+    then queue[3].id + queue[4].id == 410;
+    then queue[3].minutes + queue[4].minutes == 40;
+    then queue[5].id + queue[6].id == 407;
+    then queue[5].minutes + queue[6].minutes == 60;
+    then queue[7].id == 204;
+    then queue[7].minutes == 60;
+}
+
+spec "triage on empty, single and one-level queues" {
+    when var empty: Array[Ticket] = [];
+    when triage(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Ticket] = [Ticket { priority: 5, id: 9, minutes: 1 }];
+    when triage(one, 0, 0);
+    then one[0].id == 9;
+    when var calm: Array[Ticket] = [Ticket { priority: 2, id: 31, minutes: 3 }, Ticket { priority: 2, id: 32, minutes: 4 }, Ticket { priority: 2, id: 33, minutes: 5 }];
+    when let block = gather_priority(calm, 0, 2);
+    then block.first == 0;
+    then block.last == 2;
+    when triage(calm, 0, 2);
+    then calm[0].id == 31;
+    then calm[1].id == 32;
+    then calm[2].id == 33;
+    then calm[2].minutes == 5;
+}
+
+spec in_priority_order {
+    then in_priority_order([Ticket { priority: 1, id: 1, minutes: 1 }, Ticket { priority: 1, id: 2, minutes: 1 }, Ticket { priority: 3, id: 3, minutes: 1 }]);
+    then !in_priority_order([Ticket { priority: 2, id: 1, minutes: 1 }, Ticket { priority: 1, id: 2, minutes: 1 }]);
+    then in_priority_order([]);
+}
+
+/// Triages an eight-ticket queue and exits with the id of the least urgent
+/// ticket, 204, or 0 if the queue did not end in priority order.
+fn main() -> Int {
+    var queue: Array[Ticket] = [Ticket { priority: 3, id: 201, minutes: 40 }, Ticket { priority: 1, id: 202, minutes: 5 }, Ticket { priority: 2, id: 203, minutes: 10 }, Ticket { priority: 4, id: 204, minutes: 60 }, Ticket { priority: 1, id: 205, minutes: 15 }, Ticket { priority: 3, id: 206, minutes: 20 }, Ticket { priority: 2, id: 207, minutes: 30 }, Ticket { priority: 1, id: 208, minutes: 25 }];
+    triage(queue, 0, 7);
+    if !in_priority_order(queue) {
+        return 0;
+    }
+    queue[7].id
+}

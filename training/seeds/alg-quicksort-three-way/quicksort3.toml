@@ -1,0 +1,21 @@
+task = """
+Implement three-way quicksort with Dijkstra's single-scan three-way \
+partition. Declare `struct Bounds { lt: Int, gt: Int }`. \
+`partition3(mut xs: Array[Int], take lo: Int, take hi: Int) -> Bounds` \
+takes the pivot value `xs[lo]` and rearranges the closed range \
+`xs[lo..=hi]` so that `xs[lo..lt]` is below the pivot, `xs[lt..=gt]` \
+equals it and `xs[gt + 1..=hi]` is above it, returning the inclusive \
+bounds of that equal region. When `lo > hi` it reads nothing, moves \
+nothing and returns `Bounds { lt: lo, gt: hi }`. `quicksort3(mut xs: \
+Array[Int], take lo: Int, take hi: Int) -> ()` sorts `xs[lo..=hi]` \
+ascending in place by partitioning and then sorting `lo..=lt - 1` and \
+`gt + 1..=hi`; it does nothing when `lo >= hi` (an empty array is sorted \
+as `0, -1`), and elements outside the range never move."""
+notes = """
+A swap is written as `let x = xs[i];` followed by two indexed writes, \
+since there is no swap builtin and `xs` is a `mut` borrow whose elements \
+are `Copy`. Both recursive calls lend the same caller-owned array again, \
+and the result struct is read with `b.lt` and `b.gt` rather than \
+destructured, so nothing is moved out of it."""
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,164 @@
+module app;
+
+/// The keys `lt..=gt` that the order ranks equal to the pivot.
+struct Bounds {
+    lt: Int,
+    gt: Int,
+}
+
+/// Ascending numeric order: -1, 0 or 1 as `a` is below, equal to or above
+/// `b`.
+fn ascending(take a: Int, take b: Int) -> Int {
+    if a < b {
+        -1
+    } else if a > b {
+        1
+    } else {
+        0
+    }
+}
+
+/// Descending numeric order, the reverse of `ascending`.
+fn descending(take a: Int, take b: Int) -> Int {
+    ascending(b, a)
+}
+
+/// Order by absolute value, so `-3` and `3` rank equal.
+fn by_magnitude(take a: Int, take b: Int) -> Int {
+    ascending(std::core::abs(a), std::core::abs(b))
+}
+
+/// Three-way partition of `xs[lo..=hi]` (`lo <= hi`) around `xs[lo]` under
+/// `order`: keys it ranks before the pivot, then keys it ranks equal at
+/// `lt..=gt`, then keys it ranks after.
+fn split_with(mut xs: Array[Int], take lo: Int, take hi: Int, take order: fn(take Int, take Int) -> Int) -> Bounds {
+    let pivot = xs[lo];
+    var lt = lo;
+    var i = lo + 1;
+    var gt = hi;
+    while i <= gt {
+        let x = xs[i];
+        let rank = order(pivot, x);
+        if rank < 0 {
+            xs[i] = xs[lt];
+            xs[lt] = x;
+            lt = lt + 1;
+            i = i + 1;
+        } else if rank > 0 {
+            xs[i] = xs[gt];
+            xs[gt] = x;
+            gt = gt - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Bounds { lt: lt, gt: gt }
+}
+
+/// Sorts `xs[lo..=hi]` in place into the order `order` describes, with
+/// three-way quicksort; keys the order ranks equal end up adjacent in no
+/// promised order. Does nothing when `lo >= hi`.
+///
+/// Running time: O(n log n) expected calls to `order`, O(n^2) worst case.
+/// Invariant of a partition: `xs[lo..lt]` rank before the pivot,
+/// `xs[lt..i]` rank equal, `xs[gt + 1..=hi]` rank after.
+fn sort_with_order(mut xs: Array[Int], take lo: Int, take hi: Int, take order: fn(take Int, take Int) -> Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let b = split_with(xs, lo, hi, order);
+    sort_with_order(xs, lo, b.lt - 1, order);
+    sort_with_order(xs, b.gt + 1, hi, order);
+}
+
+spec split_with {
+    when var xs: Array[Int] = [4, -2, 7, 2, -4, 1];
+    when let b = split_with(xs, 0, 5, by_magnitude);
+    then b.lt == 3;
+    then b.gt == 4;
+    then xs[0] == -2;
+    then xs[1] == 1;
+    then xs[2] == 2;
+    then xs[3] == 4;
+    then xs[4] == -4;
+    then xs[5] == 7;
+    when var ys: Array[Int] = [5, 9, 5, 1];
+    when let d = split_with(ys, 0, 3, descending);
+    then d.lt == 1;
+    then d.gt == 2;
+    then ys[0] == 9;
+    then ys[1] == 5;
+    then ys[2] == 5;
+    then ys[3] == 1;
+}
+
+spec sort_with_order {
+    when var up: Array[Int] = [6, -1, 6, 3, 0, -8, 3, 6];
+    when let want_up = std::collections::sorted_ascending(up);
+    when sort_with_order(up, 0, 7, ascending);
+    then up[0] == want_up[0];
+    then up[1] == want_up[1];
+    then up[2] == want_up[2];
+    then up[3] == want_up[3];
+    then up[4] == want_up[4];
+    then up[5] == want_up[5];
+    then up[6] == want_up[6];
+    then up[7] == want_up[7];
+    when var down: Array[Int] = [6, -1, 6, 3, 0, -8, 3, 6];
+    when let want_down = std::collections::sorted_descending(down);
+    when sort_with_order(down, 0, 7, descending);
+    then down[0] == want_down[0];
+    then down[1] == want_down[1];
+    then down[2] == want_down[2];
+    then down[3] == want_down[3];
+    then down[4] == want_down[4];
+    then down[5] == want_down[5];
+    then down[6] == want_down[6];
+    then down[7] == want_down[7];
+}
+
+spec "sort_with_order on ties, empty and single ranges" {
+    when var mags: Array[Int] = [3, -1, -3, 2, 1, -2, 3];
+    when sort_with_order(mags, 0, 6, by_magnitude);
+    then std::core::abs(mags[0]) == 1;
+    then std::core::abs(mags[1]) == 1;
+    then std::core::abs(mags[2]) == 2;
+    then std::core::abs(mags[3]) == 2;
+    then std::core::abs(mags[4]) == 3;
+    then std::core::abs(mags[5]) == 3;
+    then std::core::abs(mags[6]) == 3;
+    then mags[0] + mags[1] == 0;
+    then mags[4] + mags[5] + mags[6] == 3;
+    when var same: Array[Int] = [-5, 5, -5, 5];
+    when let s = split_with(same, 0, 3, by_magnitude);
+    then s.lt == 0;
+    then s.gt == 3;
+    then same[0] == -5;
+    then same[1] == 5;
+    then same[2] == -5;
+    then same[3] == 5;
+    when var empty: Array[Int] = [];
+    when sort_with_order(empty, 0, -1, ascending);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [7];
+    when sort_with_order(one, 0, 0, descending);
+    then one[0] == 7;
+}
+
+spec ascending {
+    then ascending(1, 2) == -1;
+    then ascending(2, 1) == 1;
+    then ascending(-4, -4) == 0;
+}
+
+spec descending {
+    then descending(1, 2) == 1;
+    then descending(2, 1) == -1;
+    then descending(0, 0) == 0;
+}
+
+spec by_magnitude {
+    then by_magnitude(-3, 3) == 0;
+    then by_magnitude(-5, 2) == 1;
+    then by_magnitude(1, -2) == -1;
+}

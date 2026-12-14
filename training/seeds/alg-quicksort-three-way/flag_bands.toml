@@ -1,0 +1,24 @@
+task = """
+Solve the Dutch national flag problem for a flag of colour codes, red 0, \
+white 1 and blue 2. Declare `struct Bands { white: Int, blue: Int }`. \
+`flag_bands(mut stripes: Array[Int]) -> Option[Bands]` first checks \
+every stripe: if any is outside 0..=2 it returns `None` and moves \
+nothing. Otherwise it sorts the stripes into red, white, blue with one \
+three-pointer pass and returns `Some` with the index where the white \
+band begins and the index where the blue band begins (both 0 for an \
+empty flag; a missing band begins where the next one does). Helpers: \
+`first_stray(in stripes: Array[Int]) -> Int` is the index of the first \
+invalid stripe or -1, and `band_start(in found: Option[Bands], take \
+colour: Int) -> Int` is 0 for colour 0, the white or blue start for 1 or \
+2, and -1 for `None` or any other colour. `main` sorts [2, 0, 1, 2, 1, \
+0, 0, 2, 1, 2] and exits with `10 * white + blue`, 36, or 255 if it is \
+refused."""
+notes = """
+The colour being placed is known, so the swap writes the constant back \
+(`stripes[low] = 0;`) instead of holding a copy. `band_start` reads the \
+`Option` through an `in` borrow and only copies the `Int` fields out of \
+the matched payload, so a spec can ask about the same result several \
+times."""
+run_exit = 36
+tier = "executable"
+difficulty = 3

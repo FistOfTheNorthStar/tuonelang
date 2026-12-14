@@ -1,0 +1,141 @@
+module app;
+
+/// What one three-way partition pass did: the equal region `lt..=gt`, the
+/// comparisons made against the pivot, and the swaps of two different
+/// slots.
+struct Pass {
+    lt: Int,
+    gt: Int,
+    compares: Int,
+    swaps: Int,
+}
+
+/// Dijkstra's three-way partition of `xs[lo..=hi]` around `xs[lo]` that
+/// also counts its work. Each examined key costs one three-way comparison
+/// with the pivot, and an exchange counts as a swap only when its two
+/// slots differ. Over n keys it makes exactly n - 1 comparisons and at
+/// most n - 1 swaps. When `lo > hi` nothing is read and the result is
+/// `lt: lo, gt: hi` with no comparisons or swaps.
+///
+/// Running time: O(n). Invariant: `xs[lo..lt]` < pivot, `xs[lt..i]` ==
+/// pivot, `xs[gt + 1..=hi]` > pivot, `xs[i..=gt]` unexamined, and
+/// `compares` equals the number of keys that have left `xs[i..=gt]`.
+fn counted_split(mut xs: Array[Int], take lo: Int, take hi: Int) -> Pass {
+    if lo > hi {
+        return Pass { lt: lo, gt: hi, compares: 0, swaps: 0 };
+    }
+    let pivot = xs[lo];
+    var lt = lo;
+    var i = lo + 1;
+    var gt = hi;
+    var compares = 0;
+    var swaps = 0;
+    while i <= gt {
+        let x = xs[i];
+        if x < pivot {
+            compares = compares + 1;
+            if lt != i {
+                xs[i] = xs[lt];
+                xs[lt] = x;
+                swaps = swaps + 1;
+            }
+            lt = lt + 1;
+            i = i + 1;
+        } else if x > pivot {
+            compares = compares + 1;
+            if gt != i {
+                xs[i] = xs[gt];
+                xs[gt] = x;
+                swaps = swaps + 1;
+            }
+            gt = gt - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Pass { lt: lt, gt: gt, compares: compares, swaps: swaps }
+}
+
+/// Sorts `xs[lo..=hi]` ascending with three-way quicksort over
+/// `counted_split` and returns the total number of pivot comparisons,
+/// which never exceeds n * (n - 1) / 2 for n keys; 0 when `lo >= hi`.
+fn sort_counted(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    if lo >= hi {
+        return 0;
+    }
+    let p = counted_split(xs, lo, hi);
+    p.compares + sort_counted(xs, lo, p.lt - 1) + sort_counted(xs, p.gt + 1, hi)
+}
+
+spec counted_split {
+    when var xs: Array[Int] = [5, 8, 2, 5, 9, 1, 5, 3];
+    when let p = counted_split(xs, 0, 7);
+    then p.lt == 3;
+    then p.gt == 5;
+    then p.compares == 7;
+    then p.swaps == 5;
+    then xs[0] == 3;
+    then xs[1] == 2;
+    then xs[2] == 1;
+    then xs[3] == 5;
+    then xs[4] == 5;
+    then xs[5] == 5;
+    then xs[6] == 9;
+    then xs[7] == 8;
+    when var up: Array[Int] = [1, 2, 3];
+    when let u = counted_split(up, 0, 2);
+    then u.lt == 0;
+    then u.gt == 0;
+    then u.compares == 2;
+    then u.swaps == 1;
+    when var down: Array[Int] = [3, 1, 2];
+    when let d = counted_split(down, 0, 2);
+    then d.lt == 2;
+    then d.gt == 2;
+    then d.compares == 2;
+    then d.swaps == 2;
+}
+
+spec "counted_split stays within its stated bounds" {
+    when var xs: Array[Int] = [7, 3, 7, 7, 1, 9, 7, 2, 8];
+    when let p = counted_split(xs, 0, 8);
+    then p.compares == 8;
+    then p.swaps <= 8;
+    then p.lt == 3;
+    then p.gt == 6;
+    when var same: Array[Int] = [4, 4, 4, 4, 4];
+    when let s = counted_split(same, 0, 4);
+    then s.lt == 0;
+    then s.gt == 4;
+    then s.compares == 4;
+    then s.swaps == 0;
+    then same[0] == 4;
+    then same[4] == 4;
+    when var one: Array[Int] = [9];
+    when let o = counted_split(one, 0, 0);
+    then o.compares == 0;
+    then o.swaps == 0;
+    when var empty: Array[Int] = [];
+    when let e = counted_split(empty, 0, -1);
+    then e.lt == 0;
+    then e.gt == -1;
+    then e.compares == 0;
+}
+
+spec sort_counted {
+    when var xs: Array[Int] = [3, 1, 3, 2, 3, 1];
+    when let want = std::collections::sorted_ascending(xs);
+    when let c = sort_counted(xs, 0, 5);
+    then c == 7;
+    then c <= 15;
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    when var same: Array[Int] = [6, 6, 6, 6, 6, 6];
+    then sort_counted(same, 0, 5) == 5;
+    when var empty: Array[Int] = [];
+    then sort_counted(empty, 0, -1) == 0;
+}

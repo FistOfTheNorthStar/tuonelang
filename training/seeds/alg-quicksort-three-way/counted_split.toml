@@ -1,0 +1,22 @@
+task = """
+Instrument a three-way partition so it reports its own cost. Declare \
+`struct Pass { lt: Int, gt: Int, compares: Int, swaps: Int }`. \
+`counted_split(mut xs: Array[Int], take lo: Int, take hi: Int) -> Pass` \
+runs Dijkstra's partition of `xs[lo..=hi]` around `xs[lo]`, returns the \
+inclusive bounds of the keys equal to the pivot, and counts one \
+comparison per examined key and one swap per exchange of two different \
+slots (an exchange of a slot with itself is skipped and not counted). \
+On n keys it must make exactly n - 1 comparisons and at most n - 1 \
+swaps. When `lo > hi` it reads nothing and returns `lt: lo`, `gt: hi` \
+and zero counts. `sort_counted(mut xs: Array[Int], take lo: Int, take \
+hi: Int) -> Int` sorts the range ascending with three-way quicksort and \
+returns the total comparisons, at most n * (n - 1) / 2, and 0 when `lo \
+>= hi`."""
+notes = """
+The counters are local `var`s returned inside the `Pass` struct rather \
+than `mut Int` parameters, so a caller gets the bounds and the cost from \
+one call and the specs read each field directly. Skipping a self-swap is \
+an explicit `if lt != i` test, since the write of a slot to itself would \
+otherwise be counted."""
+tier = "executable"
+difficulty = 3

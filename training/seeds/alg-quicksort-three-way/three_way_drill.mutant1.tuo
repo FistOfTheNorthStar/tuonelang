@@ -1,0 +1,247 @@
+module app;
+
+const MODULUS: Int = 2147483648;
+
+/// The equal region `lt..=gt` of one partition pass.
+struct Bounds {
+    lt: Int,
+    gt: Int,
+}
+
+/// One step of the linear congruential generator
+/// `state * 1103515245 + 12345` modulo 2^31; the result stays in
+/// `0..2^31` for any state in that range.
+fn next_draw(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % MODULUS
+}
+
+/// `n` keys in `0..spread`, each taken from bits 16 and up of successive
+/// generator states after `seed`; empty when `n <= 0`.
+fn fill_keys(take n: Int, take seed: Int, take spread: Int) -> Array[Int] {
+    var keys: Array[Int] = [];
+    var state = seed;
+    var k = 0;
+    while k < n {
+        state = next_draw(state);
+        std::array::push(keys, (state / 65536) % spread);
+        k = k + 1;
+    }
+    keys
+}
+
+/// The middle value of `a`, `b` and `c`.
+fn median3(take a: Int, take b: Int, take c: Int) -> Int {
+    std::core::max(std::core::min(a, b), std::core::min(std::core::max(a, b), c))
+}
+
+/// Three-way partition of `xs[lo..=hi]` (`lo <= hi`) around the median of
+/// its first, middle and last keys; that value is always present, so the
+/// returned equal region `lt..=gt` is never empty.
+fn split3(mut xs: Array[Int], take lo: Int, take hi: Int) -> Bounds {
+    let pivot = median3(xs[lo], xs[lo + (hi - lo) / 2], xs[hi]);
+    var lt = lo;
+    var i = lo;
+    var gt = hi;
+    while i <= gt {
+        let x = xs[i];
+        if x < pivot {
+            xs[i] = xs[lt];
+            xs[lt] = x;
+            lt = lt + 1;
+            i = i + 1;
+        } else if x > pivot {
+            xs[i] = xs[gt];
+            xs[gt] = x;
+            gt = gt - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Bounds { lt: lt, gt: gt }
+}
+
+/// Sorts `xs[lo..=hi]` ascending with median-of-three three-way quicksort;
+/// a range with `lo >= hi` is left alone.
+///
+/// Running time: O(n log n) expected, O(n^2) worst case, and O(n) for a
+/// single repeated key. Invariant of a pass: `xs[lo..lt]` < pivot,
+/// `xs[lt..i]` == pivot, `xs[gt + 1..=hi]` > pivot, `xs[i..=gt]` not yet
+/// examined.
+fn sort3(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let b = split3(xs, lo, hi);
+    sort3(xs, lo, b.lt - 2);
+    sort3(xs, b.gt + 1, hi);
+}
+
+/// How many times each value `0..spread` occurs in `xs`; values outside
+/// that range are not counted.
+fn histogram(in xs: Array[Int], take spread: Int) -> Array[Int] {
+    var counts = std::array::filled(spread, 0);
+    for x in xs {
+        if 0 <= x && x < spread {
+            counts[x] = counts[x] + 1;
+        }
+    }
+    counts
+}
+
+/// True when `a` and `b` have the same length and agree at every index.
+fn same_counts(in a: Array[Int], in b: Array[Int]) -> Bool {
+    let n = std::array::len(a);
+    if n != std::array::len(b) {
+        return false;
+    }
+    var k = 0;
+    while k < n {
+        if a[k] != b[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// True when no key of `xs` is smaller than the one before it.
+fn nondecreasing(in xs: Array[Int]) -> Bool {
+    var k = 1;
+    while k < std::array::len(xs) {
+        if xs[k] < xs[k - 1] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// Draws `n` keys in `0..spread` from `seed`, sorts them with `sort3`, and
+/// grades the result: 0 when it is ascending with the same histogram as
+/// the input, 1 when it is not ascending, 2 when the keys changed, and -1
+/// for `n < 0` or `spread < 1`.
+fn drill(take n: Int, take seed: Int, take spread: Int) -> Int {
+    if n < 0 || spread < 1 {
+        return -1;
+    }
+    var keys = fill_keys(n, seed, spread);
+    let before = histogram(keys, spread);
+    sort3(keys, 0, n - 1);
+    if !nondecreasing(keys) {
+        return 1;
+    }
+    if !same_counts(before, histogram(keys, spread)) {
+        return 2;
+    }
+    0
+}
+
+spec next_draw {
+    then next_draw(0) == 12345;
+    then next_draw(1) == 1103527590;
+    then next_draw(next_draw(1)) == 377401575;
+}
+
+spec fill_keys {
+    when let keys = fill_keys(3, 1, 10);
+    then std::array::len(keys) == 3;
+    then keys[0] == 8;
+    then keys[1] == 8;
+    then keys[2] == 3;
+    then std::array::len(fill_keys(0, 1, 10)) == 0;
+    then std::array::len(fill_keys(-2, 1, 10)) == 0;
+}
+
+spec median3 {
+    then median3(8, 9, 7) == 8;
+    then median3(1, 2, 3) == 2;
+    then median3(3, 2, 1) == 2;
+    then median3(5, 5, 1) == 5;
+    then median3(4, 4, 4) == 4;
+}
+
+spec split3 {
+    when var xs: Array[Int] = [8, 3, 5, 9, 5, 1, 7];
+    when let b = split3(xs, 0, 6);
+    then b.lt == 5;
+    then b.gt == 5;
+    then xs[0] == 3;
+    then xs[1] == 5;
+    then xs[2] == 7;
+    then xs[3] == 5;
+    then xs[4] == 1;
+    then xs[5] == 8;
+    then xs[6] == 9;
+    when var same: Array[Int] = [2, 2, 2, 2];
+    when let s = split3(same, 0, 3);
+    then s.lt == 0;
+    then s.gt == 3;
+    then same[0] == 2;
+    then same[3] == 2;
+}
+
+spec sort3 {
+    when var xs: Array[Int] = [4, 0, 4, 2, 9, 0, 4, 7, 2, 4, 1];
+    when let want = std::collections::sorted_ascending(xs);
+    when sort3(xs, 0, 10);
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then xs[7] == want[7];
+    then xs[8] == want[8];
+    then xs[9] == want[9];
+    then xs[10] == want[10];
+    when var empty: Array[Int] = [];
+    when sort3(empty, 0, -1);
+    then std::array::len(empty) == 0;
+}
+
+spec histogram {
+    when let h = histogram([2, 0, 2, 5, -1, 1], 3);
+    then std::array::len(h) == 3;
+    then h[0] == 1;
+    then h[1] == 1;
+    then h[2] == 2;
+}
+
+spec same_counts {
+    then same_counts([1, 2], [1, 2]);
+    then !same_counts([1, 2], [2, 1]);
+    then !same_counts([1], [1, 0]);
+}
+
+spec nondecreasing {
+    then nondecreasing([0, 0, 1, 3, 3]);
+    then !nondecreasing([2, 1]);
+    then nondecreasing([]);
+}
+
+spec drill {
+    then drill(50, 7, 5) == 0;
+    then drill(30, 11, 30) == 0;
+    then drill(12, 3, 1) == 0;
+    then drill(1, 2, 4) == 0;
+    then drill(0, 9, 4) == 0;
+    then drill(-1, 1, 3) == -1;
+    then drill(5, 1, 0) == -1;
+}
+
+/// Runs five drills, (0, 1, 4), (1, 2, 4), (9, 3, 1), (40, 4, 3) and
+/// (120, 5, 50) as `(n, seed, spread)`, and exits with 42 when all pass,
+/// or with 100 plus the position of the first that fails.
+fn main() -> Int {
+    let sizes: [Int; 5] = [0, 1, 9, 40, 120];
+    let spreads: [Int; 5] = [4, 4, 1, 3, 50];
+    var k = 0;
+    while k < 5 {
+        if drill(sizes[k], k + 1, spreads[k]) != 0 {
+            return 100 + k;
+        }
+        k = k + 1;
+    }
+    42
+}

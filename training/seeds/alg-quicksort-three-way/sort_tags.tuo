@@ -1,0 +1,125 @@
+module app;
+
+/// The indices `lt..=gt` holding tags equal to the pivot tag.
+struct Bounds {
+    lt: Int,
+    gt: Int,
+}
+
+/// Compares two tags byte by byte: -1 when `a` sorts first, 1 when `b`
+/// does, 0 when they are equal. A tag that is a prefix of the other sorts
+/// first.
+fn byte_order(in a: Str, in b: Str) -> Int {
+    let shorter = std::core::min(std::str::len(a), std::str::len(b));
+    var k = 0;
+    while k < shorter {
+        let x = std::str::byte_at(a, k);
+        let y = std::str::byte_at(b, k);
+        if x != y {
+            return if x < y {
+                -1
+            } else {
+                1
+            };
+        }
+        k = k + 1;
+    }
+    std::core::signum(std::str::len(a) - std::str::len(b))
+}
+
+/// Three-way partition of `tags[lo..=hi]` (`lo <= hi`) around the tag
+/// `tags[lo]` in byte order: earlier tags, then copies of the pivot tag at
+/// `lt..=gt`, then later tags.
+fn split_tags(mut tags: Array[Str], take lo: Int, take hi: Int) -> Bounds {
+    let pivot = tags[lo];
+    var lt = lo;
+    var i = lo + 1;
+    var gt = hi;
+    while i <= gt {
+        let tag = tags[i];
+        let order = byte_order(tag, pivot);
+        if order < 0 {
+            tags[i] = tags[lt];
+            tags[lt] = tag;
+            lt = lt + 1;
+            i = i + 1;
+        } else if order > 0 {
+            tags[i] = tags[gt];
+            tags[gt] = tag;
+            gt = gt - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Bounds { lt: lt, gt: gt }
+}
+
+/// Sorts `tags[lo..=hi]` into byte order in place with three-way
+/// quicksort, so each run of repeated tags is settled in one pass; a range
+/// with `lo >= hi` is left alone.
+///
+/// Running time: O(n log n) expected tag comparisons, O(n^2) worst case,
+/// each comparison costing up to the shorter tag's length. Invariant of a
+/// partition: `tags[lo..lt]` precede the pivot, `tags[lt..i]` equal it,
+/// `tags[gt + 1..=hi]` follow it.
+fn sort_tags(mut tags: Array[Str], take lo: Int, take hi: Int) -> () {
+    if lo >= hi {
+        return;
+    }
+    let b = split_tags(tags, lo, hi);
+    sort_tags(tags, lo, b.lt - 1);
+    sort_tags(tags, b.gt + 1, hi);
+}
+
+spec byte_order {
+    then byte_order("api", "bug") == -1;
+    then byte_order("ui", "docs") == 1;
+    then byte_order("bug", "bug") == 0;
+    then byte_order("a", "api") == -1;
+    then byte_order("api", "a") == 1;
+    then byte_order("", "") == 0;
+    then byte_order("Zed", "abc") == -1;
+}
+
+spec split_tags {
+    when var tags: Array[Str] = ["bug", "api", "docs", "bug", "ui", "api", "bug"];
+    when let b = split_tags(tags, 0, 6);
+    then b.lt == 2;
+    then b.gt == 4;
+    then tags[0] == "api";
+    then tags[1] == "api";
+    then tags[2] == "bug";
+    then tags[3] == "bug";
+    then tags[4] == "bug";
+    then tags[5] == "ui";
+    then tags[6] == "docs";
+}
+
+spec sort_tags {
+    when var tags: Array[Str] = ["ui", "bug", "api", "ui", "docs", "bug", "a", "api"];
+    when sort_tags(tags, 0, 7);
+    then tags[0] == "a";
+    then tags[1] == "api";
+    then tags[2] == "api";
+    then tags[3] == "bug";
+    then tags[4] == "bug";
+    then tags[5] == "docs";
+    then tags[6] == "ui";
+    then tags[7] == "ui";
+}
+
+spec "sort_tags on empty, single and repeated tags" {
+    when var empty: Array[Str] = [];
+    when sort_tags(empty, 0, -1);
+    then std::array::len(empty) == 0;
+    when var one: Array[Str] = ["perf"];
+    when sort_tags(one, 0, 0);
+    then one[0] == "perf";
+    when var same: Array[Str] = ["ci", "ci", "ci"];
+    when let s = split_tags(same, 0, 2);
+    then s.lt == 0;
+    then s.gt == 2;
+    when sort_tags(same, 0, 2);
+    then same[0] == "ci";
+    then same[2] == "ci";
+}

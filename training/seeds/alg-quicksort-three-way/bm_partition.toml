@@ -1,0 +1,22 @@
+task = """
+Write Bentley and McIlroy's three-way partition, the one that parks \
+pivot-equal keys at both ends of the range during the scan and swaps \
+them into the middle afterwards. Declare `struct Middle { first: Int, \
+last: Int }`. `bm_partition(mut xs: Array[Int], take lo: Int, take hi: \
+Int) -> Middle` pivots on `xs[lo]` over the closed range `xs[lo..=hi]` \
+and leaves smaller keys, then the equal keys at `first..=last`, then \
+larger keys; when `lo > hi` it changes nothing and returns `Middle { \
+first: lo, last: hi }`. Also write `exchange(mut xs: Array[Int], take i: \
+Int, take j: Int) -> ()`, `swap_blocks(mut xs: Array[Int], take from: \
+Int, take to: Int, take count: Int) -> ()`, which swaps two \
+non-overlapping blocks of `count` elements pairwise (nothing for count \
+0), and `bm_sort(mut xs: Array[Int], take lo: Int, take hi: Int) -> ()`, \
+a quicksort over it that is a no-op when `lo >= hi`."""
+notes = """
+The scan ends through a `var scanning` flag tested by the outer `while` \
+rather than an early `return`, because the block swaps still have to \
+run after it. `exchange` and `swap_blocks` both take the array `mut`, \
+and each call's borrow ends when it returns, so the caller can pass the \
+same `xs` to them over and over inside its own loop."""
+tier = "executable"
+difficulty = 4

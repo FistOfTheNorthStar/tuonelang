@@ -1,0 +1,23 @@
+task = """
+Write three-way quicksort without recursion, keeping pending ranges on \
+an explicit stack. Declare `struct Bounds { lt: Int, gt: Int }`. \
+`partition_range(mut xs: Array[Int], take lo: Int, take hi: Int) -> \
+Bounds`, called with `lo <= hi`, is Dijkstra's three-way partition of \
+`xs[lo..=hi]` around `xs[lo]`, returning the bounds of the keys equal \
+to it. `pop_or(mut stack: Array[Int], take fallback: Int) -> Int` \
+removes and returns the top of a stack, or `fallback` when it is empty. \
+`quicksort3_stack(mut xs: Array[Int]) -> Int` sorts the whole array \
+ascending in a loop over a flat `Array[Int]` stack that holds each \
+pending range as a `lo, hi` pair, pushing only ranges of two or more \
+keys, and returns the number of partition passes it made: 0 for an \
+empty or one-element array, 1 when all keys are equal. `main` sorts [9, \
+4, 9, 1, 4, 9, 0, 4] and exits with `10 * passes + largest`, 39."""
+notes = """
+Arrays do not nest, so a range cannot be pushed as a pair; the stack \
+is one flat `Array[Int]`, and the pops come back in reverse, `hi` first \
+and then `lo`. `std::array::pop` returns an `Option`, which `pop_or` \
+unwraps through a `match`, and it borrows the stack `mut` because \
+popping shortens it."""
+run_exit = 39
+tier = "executable"
+difficulty = 4
