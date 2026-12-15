@@ -1,0 +1,21 @@
+task = """
+A packing shed lines apples up on a conveyor from lightest to heaviest. \
+Apples go into five crates by weight: crate 0 for 100 to 149 grams, \
+crate 1 for 150 to 199, up to crate 4 for 300 to 349. Write \
+`crate_for(take grams: Int) -> Int`, which gives the crate or -1 for an \
+apple outside 100 to 349 grams, and `grade_apples(in grams: Array[Int]) \
+-> Array[Int]`, which counts the apples per crate, computes where each \
+crate's run starts on the conveyor, places every apple in its run and \
+then insertion-sorts each run: a bucket sort with five buckets. It \
+returns the weights in order, and an empty array for an empty harvest or \
+when any apple fits no crate. `main` lines up 212, 148, 305, 187, 260, \
+133, 299, 214, 176 and exits with the middle weight minus 100, 112."""
+notes = """
+With exactly five crates the counters can be fixed arrays, `[0, 0, 0, \
+0, 0]`, a list literal that stays `[Int; 5]` because nothing asks for a \
+growable array; the conveyor's length depends on the harvest, so it \
+comes from `std::array::filled`. Reassigning `line` to that buffer drops \
+the empty array it started as."""
+run_exit = 112
+tier = "executable"
+difficulty = 2

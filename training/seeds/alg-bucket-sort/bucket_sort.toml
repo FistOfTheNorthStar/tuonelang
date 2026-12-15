@@ -1,0 +1,21 @@
+task = """
+Implement bucket sort for `Float` values in the half-open range \
+`0.0 <= x < 1.0`: `bucket_sort(in xs: Array[Float]) -> Array[Float]` \
+returns an ascending copy and leaves `xs` alone. Use `n = len(xs)` \
+buckets, putting `x` in bucket `(x * n as Float) as Int`. Since arrays \
+cannot hold arrays, keep each bucket as a chain of input indices: \
+`heads[b]` is the first index of bucket `b`, `next[i]` the index after \
+`i`, and -1 ends a chain. Link every index in at its sorted place, then \
+read the chains out in bucket order. An empty input gives an empty \
+result, and so does any value outside the range (NaN included). Also \
+write `is_ascending(in xs: Array[Float]) -> Bool` and \
+`occurrences(in xs: Array[Float], take v: Float) -> Int` for the specs."""
+notes = """
+Arrays do not nest in tuonelang, so `Array[Array[Float]]` buckets are \
+out; two flat `Array[Int]` buffers from `std::array::filled(n, -1)` \
+carry the same structure as linked chains. `||` short-circuits, which is \
+what makes `heads[b] == -1 || xs[i] < xs[heads[b]]` safe: the right side \
+never indexes with -1. The float-to-int `as` cast truncates toward zero, \
+so it is the floor for the non-negative values the guard admits."""
+tier = "executable"
+difficulty = 3

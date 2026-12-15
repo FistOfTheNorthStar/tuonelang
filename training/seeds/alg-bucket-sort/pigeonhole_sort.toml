@@ -1,0 +1,22 @@
+task = """
+Implement pigeonhole sort, the bucket sort with exactly one bucket (a \
+hole) per possible key. `hole_count(take low: Int, take high: Int) -> \
+Int` is the number of holes for the keys `low..=high`. \
+`pigeonhole_sort(in xs: Array[Int]) -> Array[Int]` finds the smallest \
+and largest key, drops each element into hole `x - low` at the back of \
+that hole's index chain, then empties the holes in key order into the \
+returned array. Empty input returns an empty array, and so does input \
+whose keys span more than 4096 holes (`high - low >= 4096`, including a \
+span too large for `Int`). `equal_arrays(in left: Array[Int], in right: \
+Array[Int]) -> Bool` compares element by element. `main` sorts the shoe \
+sizes 42, 38, 45, 38, 40, 44, 41, 38 and exits with the smallest plus \
+the largest, 83."""
+notes = """
+`high - low` overflows `Int` for keys at opposite extremes, and integer \
+overflow traps, so the span is taken with `std::int::checked_sub`, \
+whose `None` the code treats as too wide. A `match` is an expression, \
+so the span is bound straight from it. Each hole keeps a head and a tail \
+index, which makes appending O(1) and keeps equal keys in input order."""
+run_exit = 83
+tier = "executable"
+difficulty = 3

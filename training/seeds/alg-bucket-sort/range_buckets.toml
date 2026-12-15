@@ -1,0 +1,24 @@
+task = """
+Sort integer keys that are known to lie in an inclusive range `lo..=hi` \
+with bucket sort, using buckets of a fixed width `w`: key `x` belongs to \
+bucket `(x - lo) / w`, and `bucket_count(take lo: Int, take hi: Int, \
+take w: Int) -> Int` says how many buckets that takes (the top key must \
+have one too). `range_bucket_sort(in xs: Array[Int], take lo: Int, take \
+hi: Int, take w: Int) -> Array[Int]` returns the keys ascending, keeping \
+each bucket as an index chain and insertion-sorting it once it is copied \
+to the output. It returns an empty array for no keys, for `w < 1`, for \
+`lo > hi`, and when any key falls outside the range; `hi - lo` must fit \
+in an `Int`. \
+`same_as(in a: Array[Int], in b: Array[Int]) -> Bool` compares two \
+arrays element by element. `main` sorts the scores 67, 100, 0, 45, 89, \
+72, 100, 13, 58, 61 with `lo = 0`, `hi = 100`, `w = 10` and exits with \
+the fifth smallest, 61."""
+notes = """
+Integer division truncates toward zero, so `(x - lo) / w` is the bucket \
+only because `x - lo` is never negative: the range check runs before any \
+index is computed. `std::collections::sorted_ascending` is allowed in \
+the specs as an oracle for the result, never as the implementation, and \
+a spec compares it through `same_as` because `==` takes only scalars."""
+run_exit = 61
+tier = "executable"
+difficulty = 3

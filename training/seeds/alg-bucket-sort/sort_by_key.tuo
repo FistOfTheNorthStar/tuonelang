@@ -1,0 +1,144 @@
+module app;
+
+/// The value itself as its key, for ascending order.
+fn as_is(take x: Int) -> Int {
+    x
+}
+
+/// `99 - x` as the key, which turns `0..=99` into descending order.
+fn flipped(take x: Int) -> Int {
+    99 - x
+}
+
+/// The two decimal digits of `x` swapped, so values order by their last
+/// digit first and then by their tens.
+fn digits_swapped(take x: Int) -> Int {
+    (x % 10) * 10 + x / 10
+}
+
+/// Bucket sort by a key the caller passes in as a function value. Every
+/// key `key(x)` must be in `0..=99`; it picks one of ten buckets,
+/// `key(x) / 10`. The keys are computed once into `keys`, and each index
+/// is linked into its bucket's chain (`heads`, `next`, -1 for none) after
+/// every index whose key is not greater, so equal keys keep input order.
+/// Returns `xs` ordered by key; an empty array for empty input or when any
+/// key falls outside `0..=99`.
+///
+/// Running time: O(n) expected plus n calls of `key`, O(n^2) when all
+/// keys share one bucket. Loop invariant: after `i` indices are linked,
+/// each chain is in ascending key order and the chains hold exactly
+/// `0..i`.
+fn sort_by_key(in xs: Array[Int], take key: fn(take Int) -> Int) -> Array[Int] {
+    let n = std::array::len(xs);
+    var out: Array[Int] = [];
+    var keys = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        keys[i] = key(xs[i]);
+        if keys[i] < 0 || keys[i] > 99 {
+            return out;
+        }
+        i = i + 1;
+    }
+    var heads = std::array::filled(10, -1);
+    var next = std::array::filled(n, -1);
+    i = 0;
+    while i < n {
+        let b = keys[i] / 10;
+        if heads[b] == -1 || keys[i] < keys[heads[b]] {
+            next[i] = heads[b];
+            heads[b] = i;
+        } else {
+            var at = heads[b];
+            while next[at] != -1 && keys[next[at]] <= keys[i] {
+                at = next[at];
+            }
+            next[i] = next[at];
+            next[at] = i;
+        }
+        i = i + 1;
+    }
+    var b = 0;
+    while b < 10 {
+        var at = heads[b];
+        while at != -1 {
+            std::array::push(out, xs[at]);
+            at = next[at];
+        }
+        b = b + 1;
+    }
+    out
+}
+
+spec sort_by_key {
+    when let xs: Array[Int] = [42, 7, 93, 15, 60, 38, 7];
+    when let up = sort_by_key(xs, as_is);
+    then up[0] == 7;
+    then up[1] == 7;
+    then up[2] == 15;
+    then up[6] == 93;
+    then std::collections::is_sorted(up);
+    when let down = sort_by_key(xs, flipped);
+    then down[0] == 93;
+    then down[1] == 60;
+    then down[6] == 7;
+    then std::collections::is_sorted(std::collections::reversed(down));
+    when let by_last = sort_by_key(xs, digits_swapped);
+    then by_last[0] == 60;
+    then by_last[1] == 42;
+    then by_last[2] == 93;
+    then by_last[3] == 15;
+    then by_last[4] == 7;
+    then by_last[5] == 7;
+    then by_last[6] == 38;
+}
+
+spec "sort_by_key boundaries" {
+    when let none: Array[Int] = [];
+    then std::array::len(sort_by_key(none, as_is)) == 0;
+    when let teens: Array[Int] = [19, 13, 11, 17];
+    when let one_bucket = sort_by_key(teens, as_is);
+    then one_bucket[0] == 11;
+    then one_bucket[3] == 19;
+    when let ends: Array[Int] = [99, 0, 50];
+    when let edge_keys = sort_by_key(ends, as_is);
+    then edge_keys[0] == 0;
+    then edge_keys[2] == 99;
+    when let tie: Array[Int] = [21, 1, 11];
+    when let same_key = sort_by_key(tie, digits_swapped);
+    then same_key[0] == 1;
+    then same_key[1] == 11;
+    then same_key[2] == 21;
+    when let big: Array[Int] = [5, 100];
+    then std::array::len(sort_by_key(big, as_is)) == 0;
+    when let low: Array[Int] = [5, -1];
+    then std::array::len(sort_by_key(low, flipped)) == 0;
+}
+
+spec as_is {
+    then as_is(0) == 0;
+    then as_is(99) == 99;
+}
+
+spec flipped {
+    then flipped(0) == 99;
+    then flipped(99) == 0;
+    then flipped(40) == 59;
+}
+
+spec digits_swapped {
+    then digits_swapped(38) == 83;
+    then digits_swapped(7) == 70;
+    then digits_swapped(60) == 6;
+}
+
+/// Sorts seven values in descending order by passing `flipped` as the key
+/// and exits with the first, 93.
+fn main() -> Int {
+    let xs: Array[Int] = [42, 7, 93, 15, 60, 38, 7];
+    sort_by_key(xs, flipped)[0]
+}
+
+spec main {
+    then main() == 93;
+}

@@ -1,0 +1,20 @@
+task = """
+Instrument bucket sort to count its comparisons. \
+`bucket_sort_steps(mut xs: Array[Float]) -> Int` sorts values in `0.0 \
+<= x < 1.0` in place with `n = len(xs)` buckets, linking each index \
+into its bucket's chain at its sorted place, and returns the number of \
+value comparisons the linking made (one per chain node looked at). It \
+returns 0 for an empty array and -1, with `xs` left as it was, when a \
+value is outside the range or NaN. `pair_bound(take n: Int) -> Int` is \
+the worst case, `n * (n - 1) / 2`, which ascending input crowded into a \
+single bucket reaches. `main` sorts twelve ascending values that share \
+one bucket and exits with the count, 66."""
+notes = """
+The specs call the sort in a `when let` step and assert on the bound \
+name afterwards: a call made inside a `then` assertion is evaluated for \
+its value only, so its writes through the `mut` argument are not seen \
+by the lines after it. The `break` leaves only the inner walk, after \
+the comparison that found the slot has been counted."""
+run_exit = 66
+tier = "executable"
+difficulty = 3

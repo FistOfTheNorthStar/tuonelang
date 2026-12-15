@@ -1,0 +1,24 @@
+task = """
+Harden bucket sort so bad input comes back as an error, never a trap. \
+`slot(take x: Float, take low: Float, take high: Float, take n: Int) -> \
+Option[Int]` is `x`'s bucket among `n` equal buckets over the closed \
+range `low..=high`, with `x = high` in bucket `n - 1`, or `None` when \
+`x` is outside the range or NaN. `checked_bucket_sort(in xs: \
+Array[Float], take low: Float, take high: Float) -> Result[Array[Float], \
+Str]` uses `n = len(xs)` buckets as in-order index chains and returns \
+`Ok` with the ascending values (an empty array for empty input), \
+`Err` with \"empty range\" when `low < high` fails (NaN bounds too), or \
+`Err` with \"value out of range\" when a value has no slot. Add the readers \
+`error_text(in outcome: Result[Array[Float], Str]) -> Str` (\"\" for \
+`Ok`), `size_of(in outcome: Result[Array[Float], Str]) -> Int` (-1 for \
+`Err`) and `value_at(in outcome: Result[Array[Float], Str], take i: \
+Int, take fallback: Float) -> Float`."""
+notes = """
+A spec compares scalars only, so the `Result` is read through small \
+`match` functions on an `in` borrow, which lend the payload array \
+without moving it. A `match` arm may `return` from the whole function, \
+which is how the slot loop turns the first `None` into an `Err`. The \
+range test is written `!(x >= low && x <= high)` so that NaN, which \
+fails every comparison, is refused rather than cast to a bucket."""
+tier = "executable"
+difficulty = 4

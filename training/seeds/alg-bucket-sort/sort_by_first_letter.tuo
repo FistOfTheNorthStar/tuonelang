@@ -1,0 +1,143 @@
+module app;
+
+/// Whether `a` comes strictly before `b` byte by byte: the first byte
+/// where they differ decides, and a proper prefix comes first.
+fn word_before(in a: Str, in b: Str) -> Bool {
+    let la = std::str::len(a);
+    let lb = std::str::len(b);
+    var k = 0;
+    while k < la && k < lb {
+        let x = std::str::byte_at(a, k);
+        let y = std::str::byte_at(b, k);
+        if x != y {
+            return x < y;
+        }
+        k = k + 1;
+    }
+    la < lb
+}
+
+/// The bucket of a word: its first byte's place in `a..z`, 0 to 25, or -1
+/// when the word is empty or does not start with a lowercase ASCII letter.
+fn letter_bucket(in word: Str) -> Int {
+    if std::str::len(word) == 0 {
+        return -1;
+    }
+    let first = std::str::byte_at(word, 0);
+    if first < 97 || first > 122 {
+        -1
+    } else {
+        first - 97
+    }
+}
+
+/// Bucket sort of lowercase words with one bucket per first letter. Each
+/// bucket is a chain of word indices (`heads` per letter, `next` per word,
+/// -1 for none) kept in `word_before` order as words are linked in, so
+/// reading the 26 chains from `a` to `z` gives the words sorted. Returns
+/// the sorted words, or an empty array for empty input or when any word
+/// has no bucket.
+///
+/// Running time: O(n * L) expected for first letters spread over the
+/// alphabet, O(n^2 * L) when all share one, for words of length up to L.
+/// Loop invariant: after `words[0..i]` are linked, chain `c` holds exactly
+/// those of them starting with letter `c`, in byte order.
+fn sort_by_first_letter(in words: Array[Str]) -> Array[Str] {
+    var out: Array[Str] = [];
+    for w in words {
+        if letter_bucket(w) == -1 {
+            return out;
+        }
+    }
+    var heads = std::array::filled(26, -1);
+    var next = std::array::filled(std::array::len(words), -1);
+    var i = 0;
+    while i < std::array::len(words) {
+        let c = letter_bucket(words[i]);
+        var prev = -1;
+        var at = heads[c];
+        while at != -1 && !word_before(words[i], words[at]) {
+            prev = at;
+            at = next[at];
+        }
+        next[i] = at;
+        if prev == -1 {
+            heads[c] = i;
+        } else {
+            next[prev] = i;
+        }
+        i = i + 1;
+    }
+    var c = 0;
+    while c < 26 {
+        var at = heads[c];
+        while at != -1 {
+            std::array::push(out, words[at]);
+            at = next[at];
+        }
+        c = c + 1;
+    }
+    out
+}
+
+spec sort_by_first_letter {
+    when let fruit: Array[Str] = ["mango", "apple", "kiwi", "avocado", "banana", "melon", "cherry"];
+    when let out = sort_by_first_letter(fruit);
+    then std::array::len(out) == 7;
+    then out[0] == "apple";
+    then out[1] == "avocado";
+    then out[2] == "banana";
+    then out[3] == "cherry";
+    then out[4] == "kiwi";
+    then out[5] == "mango";
+    then out[6] == "melon";
+}
+
+spec "sort_by_first_letter boundaries" {
+    when let none: Array[Str] = [];
+    then std::array::len(sort_by_first_letter(none)) == 0;
+    when let one_letter: Array[Str] = ["cart", "ca", "cab", "car", "ca"];
+    when let same = sort_by_first_letter(one_letter);
+    then same[0] == "ca";
+    then same[1] == "ca";
+    then same[2] == "cab";
+    then same[3] == "car";
+    then same[4] == "cart";
+    when let ends: Array[Str] = ["zebra", "a", "zz", "aa"];
+    when let edge_letters = sort_by_first_letter(ends);
+    then edge_letters[0] == "a";
+    then edge_letters[1] == "aa";
+    then edge_letters[2] == "zebra";
+    then edge_letters[3] == "zz";
+    when let capital: Array[Str] = ["kiwi", "Lime"];
+    then std::array::len(sort_by_first_letter(capital)) == 0;
+    when let blank: Array[Str] = ["kiwi", ""];
+    then std::array::len(sort_by_first_letter(blank)) == 0;
+}
+
+spec word_before {
+    then word_before("ab", "b");
+    then word_before("ca", "cab");
+    then !word_before("cab", "ca");
+    then !word_before("kiwi", "kiwi");
+}
+
+spec letter_bucket {
+    then letter_bucket("apple") == 0;
+    then letter_bucket("zoo") == 25;
+    then letter_bucket("Zoo") == -1;
+    then letter_bucket("") == -1;
+    then letter_bucket("{") == -1;
+}
+
+/// Sorts seven fruit names and exits with ten times the length of the
+/// first plus the length of the last, "apple" and "melon": 55.
+fn main() -> Int {
+    let fruit: Array[Str] = ["mango", "apple", "kiwi", "avocado", "banana", "melon", "cherry"];
+    let out = sort_by_first_letter(fruit);
+    std::str::len(out[0]) * 10 + std::str::len(out[6])
+}
+
+spec main {
+    then main() == 55;
+}

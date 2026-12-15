@@ -1,0 +1,138 @@
+module app;
+
+/// The number of width-`w` buckets that cover the inclusive key range
+/// `lo..=hi`: the top key `hi` sits in bucket `(hi - lo) / w`, so there is
+/// one more bucket than that.
+fn bucket_count(take lo: Int, take hi: Int, take w: Int) -> Int {
+    (hi - lo) / w + 1
+}
+
+/// Bucket sort for integer keys known to lie in `lo..=hi`: key `x` goes to
+/// bucket `(x - lo) / w`, each bucket is a chain of input indices
+/// (`first[b]` starts it, `link[i]` continues it, -1 ends it), and each
+/// chain is copied to the output and insertion-sorted there before the
+/// next bucket is copied. Returns an ascending copy of `xs`; an empty copy
+/// for empty input, for `w < 1` or `lo > hi`, or when a key is outside the
+/// range. The bounds must be close enough for `hi - lo` to fit in an `Int`;
+/// bounds further apart trap on that subtraction.
+///
+/// Running time: O(n + k) expected for keys spread evenly over the k
+/// buckets, O(n^2) when one bucket gets them all. Loop invariant: when
+/// bucket `b` is about to be copied, `out` holds every key of buckets
+/// `0..b` in ascending order.
+fn range_bucket_sort(in xs: Array[Int], take lo: Int, take hi: Int, take w: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    if w < 1 || lo > hi {
+        return out;
+    }
+    for x in xs {
+        if x < lo || x > hi {
+            return out;
+        }
+    }
+    let count = bucket_count(lo, hi, w);
+    var first = std::array::filled(count, -1);
+    var link = std::array::filled(std::array::len(xs), -1);
+    var i = 0;
+    while i < std::array::len(xs) {
+        let b = (xs[i] - lo) / w;
+        link[i] = first[b];
+        first[b] = i;
+        i = i + 1;
+    }
+    var b = 0;
+    while b < count {
+        let start = std::array::len(out);
+        var at = first[b];
+        while at != -1 {
+            std::array::push(out, xs[at]);
+            at = link[at];
+        }
+        var k = start + 1;
+        while k < std::array::len(out) {
+            let key = out[k];
+            var j = k - 1;
+            while j >= start && out[j] > key {
+                out[j + 1] = out[j];
+                j = j - 1;
+            }
+            out[j + 1] = key;
+            k = k + 1;
+        }
+        b = b + 1;
+    }
+    out
+}
+
+/// Whether `a` and `b` have the same length and the same element at every
+/// index.
+fn same_as(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec range_bucket_sort {
+    when let scores: Array[Int] = [67, 100, 0, 45, 89, 72, 100, 13, 58, 61];
+    when let out = range_bucket_sort(scores, 0, 100, 10);
+    then same_as(out, std::collections::sorted_ascending(scores));
+    then out[0] == 0;
+    then out[4] == 61;
+    then out[9] == 100;
+    when let years: Array[Int] = [1987, 2003, 1991, 2024, 1999, 2010, 1987];
+    when let by_decade = range_bucket_sort(years, 1980, 2029, 10);
+    then same_as(by_decade, std::collections::sorted_ascending(years));
+    then by_decade[1] == 1987;
+    then by_decade[6] == 2024;
+}
+
+spec "range_bucket_sort boundaries" {
+    when let none: Array[Int] = [];
+    then std::array::len(range_bucket_sort(none, 0, 9, 3)) == 0;
+    when let crowded: Array[Int] = [14, 11, 13, 10, 12];
+    when let one_bucket = range_bucket_sort(crowded, 0, 49, 25);
+    then same_as(one_bucket, [10, 11, 12, 13, 14]);
+    when let ends: Array[Int] = [9, -5, 9, 0, -5];
+    when let edge_keys = range_bucket_sort(ends, -5, 9, 5);
+    then same_as(edge_keys, [-5, -5, 0, 9, 9]);
+    when let wide: Array[Int] = [3, 1, 2];
+    then same_as(range_bucket_sort(wide, 1, 3, 100), [1, 2, 3]);
+    when let outside: Array[Int] = [4, 10];
+    then std::array::len(range_bucket_sort(outside, 0, 9, 3)) == 0;
+    then std::array::len(range_bucket_sort(outside, 5, 10, 1)) == 0;
+    then std::array::len(range_bucket_sort(wide, 0, 9, 0)) == 0;
+    then std::array::len(range_bucket_sort(wide, 9, 0, 1)) == 0;
+}
+
+spec bucket_count {
+    then bucket_count(0, 100, 10) == 11;
+    then bucket_count(0, 99, 10) == 10;
+    then bucket_count(-5, 9, 5) == 3;
+    then bucket_count(7, 7, 4) == 1;
+}
+
+spec same_as {
+    then same_as([1, 2], [1, 2]);
+    then !same_as([1, 2], [2, 1]);
+    then !same_as([1], [1, 1]);
+}
+
+/// Sorts ten exam scores out of 100 in buckets ten points wide and exits
+/// with the score in the fifth place from the bottom, 61.
+fn main() -> Int {
+    let scores: Array[Int] = [67, 100, 0, 45, 89, 72, 100, 13, 58, 61];
+    let out = range_bucket_sort(scores, 0, 100, 10);
+    out[4]
+}
+
+spec main {
+    then main() == 61;
+}

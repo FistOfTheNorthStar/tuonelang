@@ -1,0 +1,23 @@
+task = """
+Use buckets to find the maximum gap: the largest difference between two \
+values that are neighbours once `xs` is sorted, in linear time and \
+without sorting. `gap_slot(take x: Float, take low: Float, take high: \
+Float, take n: Int) -> Int` gives `x`'s bucket among `n` buckets that \
+start at `low` and are `(high - low) / (n - 1)` wide, so `high` falls \
+in bucket `n - 1`. `maximum_gap(in xs: Array[Float]) -> Float` keeps \
+only the minimum and maximum of each bucket and returns the biggest \
+step from one non-empty bucket's maximum to the next one's minimum. It \
+returns -1.0 if any value is negative or NaN, even a lone value, and \
+otherwise 0.0 for an empty or one-value array and when every value is \
+equal; values are finite. `main` exits with ten \
+times the gap of 0.5, 3.0, 1.0, 9.0, 6.5, which is 35."""
+notes = """
+`std::math::fmin` and `fmax` keep the running extremes without an `if` \
+per comparison, and a parallel `Array[Bool]` from \
+`std::array::filled(n, false)` marks the buckets that hold anything, \
+since a `Float` array has no spare value to mean empty. `!(x >= 0.0)` \
+rejects NaN as well as negatives, because every comparison with NaN is \
+false."""
+run_exit = 35
+tier = "executable"
+difficulty = 4

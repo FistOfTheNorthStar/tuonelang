@@ -1,0 +1,132 @@
+module app;
+
+/// The most comparisons the chain insertions can make for `n` values:
+/// `n * (n - 1) / 2`, reached when every value lands in one bucket in
+/// ascending order, so each new value walks the whole chain.
+fn pair_bound(take n: Int) -> Int {
+    n * (n - 1) / 2
+}
+
+/// Bucket sort of `xs` in place, for values in `0.0 <= x < 1.0` with
+/// `n = len(xs)` buckets, that counts its work: it returns how many times
+/// two values were compared while linking indices into their bucket
+/// chains (`heads`, `next`, -1 for none). The chains are then written back
+/// into `xs` in bucket order. Returns -1 and leaves `xs` unchanged when a
+/// value is outside the range (NaN included); an empty array costs 0.
+///
+/// Running time: O(n) expected for uniform input, O(n^2) at worst, and the
+/// count is at most `pair_bound(n)`. Loop invariant: after `i` values are
+/// linked, `steps` is the number of comparisons made so far and every
+/// chain is ascending.
+fn bucket_sort_steps(mut xs: Array[Float]) -> Int {
+    let n = std::array::len(xs);
+    for x in xs {
+        if !(x >= 0.0 && x < 1.0) {
+            return -1;
+        }
+    }
+    var heads = std::array::filled(n, -1);
+    var next = std::array::filled(n, -1);
+    var steps = 0;
+    var i = 0;
+    while i < n {
+        let b = (xs[i] * n as Float) as Int;
+        var prev = -1;
+        var at = heads[b];
+        while at != -1 {
+            steps = steps + 1;
+            if xs[i] < xs[at] {
+                break;
+            }
+            prev = at;
+            at = next[at];
+        }
+        next[i] = at;
+        if prev == -1 {
+            heads[b] = i;
+        } else {
+            next[prev] = i;
+        }
+        i = i + 1;
+    }
+    var sorted = std::array::filled(n, 0.0);
+    var k = 0;
+    var b = 0;
+    while b < n {
+        var at = heads[b];
+        while at != -1 {
+            sorted[k] = xs[at];
+            k = k + 1;
+            at = next[at];
+        }
+        b = b + 1;
+    }
+    k = 0;
+    while k < n {
+        xs[k] = sorted[k];
+        k = k + 1;
+    }
+    steps
+}
+
+spec bucket_sort_steps {
+    when var spread: Array[Float] = [0.95, 0.05, 0.55, 0.35, 0.15, 0.75, 0.45, 0.25, 0.85, 0.65];
+    when let spread_cost = bucket_sort_steps(spread);
+    then spread_cost == 0;
+    then spread[0] == 0.05;
+    then spread[4] == 0.45;
+    then spread[9] == 0.95;
+    when var mixed: Array[Float] = [0.42, 0.4, 0.9, 0.41, 0.1, 0.43];
+    when let cost = bucket_sort_steps(mixed);
+    then cost == 6;
+    then cost <= pair_bound(6);
+    then mixed[0] == 0.1;
+    then mixed[1] == 0.4;
+    then mixed[2] == 0.41;
+    then mixed[3] == 0.42;
+    then mixed[4] == 0.43;
+    then mixed[5] == 0.9;
+}
+
+spec "bucket_sort_steps boundaries" {
+    when var none: Array[Float] = [];
+    when let none_cost = bucket_sort_steps(none);
+    then none_cost == 0;
+    when var rising: Array[Float] = [0.61, 0.62, 0.63, 0.64, 0.65];
+    when let rising_cost = bucket_sort_steps(rising);
+    then rising_cost == pair_bound(5);
+    then rising[4] == 0.65;
+    when var falling: Array[Float] = [0.65, 0.64, 0.63, 0.62, 0.61];
+    when let falling_cost = bucket_sort_steps(falling);
+    then falling_cost == 4;
+    then falling[0] == 0.61;
+    then falling[4] == 0.65;
+    when var edges: Array[Float] = [0.999, 0.0];
+    when let edge_cost = bucket_sort_steps(edges);
+    then edge_cost == 0;
+    then edges[0] == 0.0;
+    then edges[1] == 0.999;
+    when var bad: Array[Float] = [0.5, 1.0];
+    when let bad_cost = bucket_sort_steps(bad);
+    then bad_cost == -1;
+    then bad[0] == 0.5;
+    then bad[1] == 1.0;
+}
+
+spec pair_bound {
+    then pair_bound(0) == 0;
+    then pair_bound(1) == 0;
+    then pair_bound(5) == 10;
+    then pair_bound(12) == 66;
+}
+
+/// Sorts twelve readings that all fall in one bucket, already ascending,
+/// which is the worst case: the comparisons reach the bound, 66.
+fn main() -> Int {
+    var xs: Array[Float] = [0.501, 0.502, 0.503, 0.504, 0.505, 0.506, 0.507, 0.508, 0.509, 0.51, 0.511, 0.512];
+    bucket_sort_steps(xs)
+}
+
+spec main {
+    then main() == 66;
+}

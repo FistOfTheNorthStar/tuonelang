@@ -1,0 +1,27 @@
+task = """
+Write a complete bucket-sort experiment as a program. `struct Rng { \
+state: U64 }` and `next_unit(mut rng: Rng) -> Float` step the state to \
+`state * 6364136223846793005 + 1442695040888963407` mod 2^64 and return \
+`(state >> 11) as Float / 9007199254740992.0`, a value in `0.0 <= x < \
+1.0`. `samples(take count: Int, take seed: U64) -> Array[Float]` draws \
+`count` values (none for `count <= 0`). `sort_unit_samples(in xs: \
+Array[Float]) -> Array[Float]` bucket-sorts with `n = len(xs)` buckets \
+held as ascending index chains, returning an empty array for empty input \
+or for a value outside the range or NaN. `reference_sort(in xs: \
+Array[Float]) -> Array[Float]` is a plain insertion sort used as an \
+oracle, `agree(in a: Array[Float], in b: Array[Float]) -> Bool` \
+compares, `median_of(in sorted: Array[Float]) -> Float` (0.0 when \
+empty) and `largest_step(in sorted: Array[Float]) -> Float` (0.0 for \
+fewer than two) summarize. `main` draws 100 samples from seed 2026, \
+exits 255 if the bucket sort and the oracle disagree, and otherwise \
+exits with the median in whole percent plus the largest step in \
+thousandths, 43 + 54 = 97."""
+notes = """
+Pseudo-random draws must wrap modulo 2^64, and `*` and `+` trap on \
+overflow, so the step uses `std::int::wrapping_mul` and \
+`wrapping_add` on a `U64`. Shifting right by 11 leaves 53 bits, which \
+a `Float` holds exactly, so the cast and the division by 2^53 give a \
+value strictly below 1.0 and every draw has a valid bucket."""
+run_exit = 97
+tier = "executable"
+difficulty = 5

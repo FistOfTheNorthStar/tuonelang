@@ -1,0 +1,204 @@
+module app;
+
+/// A bucket layout over some values: `heads[b]` is the first index in
+/// bucket `b` and `next[i]` the index after `i`, -1 ending a chain.
+struct Chains {
+    heads: Array[Int],
+    next: Array[Int],
+}
+
+/// The bucket layout of the distribution step of bucket sort for values in
+/// `0.0 <= x < 1.0`: `n = len(xs)` buckets, `x` in bucket
+/// `(x * n as Float) as Int`, each index put at the front of its chain.
+/// Both arrays are empty when a value is outside the range (NaN included).
+fn chain_buckets(in xs: Array[Float]) -> Chains {
+    let n = std::array::len(xs);
+    for x in xs {
+        if !(x >= 0.0 && x < 1.0) {
+            return Chains { heads: [], next: [] };
+        }
+    }
+    var heads = std::array::filled(n, -1);
+    var next = std::array::filled(n, -1);
+    var i = 0;
+    while i < n {
+        let b = (xs[i] * n as Float) as Int;
+        next[i] = heads[b];
+        heads[b] = i;
+        i = i + 1;
+    }
+    Chains { heads, next }
+}
+
+/// The invariant that makes bucket sort correct, checked on a layout:
+/// every value in bucket `b` is strictly greater than every value in each
+/// lower bucket, so sorting inside the buckets is all that is left to do.
+/// Walks the buckets in order with the largest value seen so far; true
+/// for a layout with no values. Each bucket's maximum starts from its own
+/// head value, never from a fixed number, so negative values work too.
+///
+/// Running time: O(n + k) for n values in k buckets. Loop invariant: at
+/// bucket `b`, once `seen`, `top` is the largest value in buckets `0..b`,
+/// and every bucket before `b` was above everything before it.
+fn buckets_separated(in xs: Array[Float], in chains: Chains) -> Bool {
+    var seen = false;
+    var top = 0.0;
+    var b = 0;
+    while b < std::array::len(chains.heads) {
+        let head = chains.heads[b];
+        if head != -1 {
+            var biggest = xs[head];
+            var at = head;
+            while at != -1 {
+                if seen && !(xs[at] > top) {
+                    return false;
+                }
+                biggest = xs[head];
+                at = chains.next[at];
+            }
+            seen = true;
+            top = biggest;
+        }
+        b = b + 1;
+    }
+    true
+}
+
+/// The values of a layout read out bucket by bucket, each chain front to
+/// back.
+fn read_out(in xs: Array[Float], in chains: Chains) -> Array[Float] {
+    var out: Array[Float] = [];
+    for head in chains.heads {
+        var at = head;
+        while at != -1 {
+            std::array::push(out, xs[at]);
+            at = chains.next[at];
+        }
+    }
+    out
+}
+
+/// The postcondition of any sort: `after` is ascending and holds each
+/// value exactly as often as `before` does.
+fn is_sorted_permutation(in before: Array[Float], in after: Array[Float]) -> Bool {
+    let n = std::array::len(before);
+    if std::array::len(after) != n {
+        return false;
+    }
+    var i = 0;
+    while i < n {
+        if i > 0 && after[i - 1] > after[i] {
+            return false;
+        }
+        var in_before = 0;
+        var in_after = 0;
+        var j = 0;
+        while j < n {
+            if before[j] == after[i] {
+                in_before = in_before + 1;
+            }
+            if after[j] == after[i] {
+                in_after = in_after + 1;
+            }
+            j = j + 1;
+        }
+        if in_before != in_after {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec buckets_separated {
+    when let xs: Array[Float] = [0.62, 0.15, 0.9, 0.11, 0.48, 0.66];
+    then buckets_separated(xs, chain_buckets(xs));
+    when let uneven: Array[Float] = [0.1, 0.6, 0.5];
+    when let mixed_up = Chains { heads: [0, 2, -1], next: [1, -1, -1] };
+    then !buckets_separated(uneven, mixed_up);
+    when let swapped = Chains { heads: [2, 0, -1], next: [-1, 1, -1] };
+    then !buckets_separated(uneven, swapped);
+    when let fine = Chains { heads: [0, -1, 2], next: [-1, -1, 1] };
+    then buckets_separated(uneven, fine);
+}
+
+spec "buckets_separated boundaries" {
+    when let none: Array[Float] = [];
+    then buckets_separated(none, chain_buckets(none));
+    when let crowded: Array[Float] = [0.45, 0.41, 0.49];
+    when let one_bucket = chain_buckets(crowded);
+    then one_bucket.heads[0] == -1;
+    then one_bucket.heads[2] == -1;
+    then buckets_separated(crowded, one_bucket);
+    when let edges: Array[Float] = [0.999, 0.0, 0.0];
+    when let edge_chains = chain_buckets(edges);
+    then edge_chains.heads[0] == 2;
+    then edge_chains.heads[2] == 0;
+    then buckets_separated(edges, edge_chains);
+    when let tie = Chains { heads: [0, 1], next: [-1, -1] };
+    when let equal: Array[Float] = [0.5, 0.5];
+    then !buckets_separated(equal, tie);
+    when let below_zero: Array[Float] = [-2.0, -1.0];
+    then buckets_separated(below_zero, tie);
+    when let below_zero_swapped = Chains { heads: [1, 0], next: [-1, -1] };
+    then !buckets_separated(below_zero, below_zero_swapped);
+}
+
+spec chain_buckets {
+    when let xs: Array[Float] = [0.62, 0.15, 0.9, 0.11, 0.48, 0.66];
+    when let chains = chain_buckets(xs);
+    then std::array::len(chains.heads) == 6;
+    then chains.heads[0] == 3;
+    then chains.next[3] == 1;
+    then chains.next[1] == -1;
+    then chains.heads[3] == 5;
+    then chains.heads[5] == 2;
+    when let bad: Array[Float] = [0.5, 1.5];
+    then std::array::len(chain_buckets(bad).heads) == 0;
+}
+
+spec read_out {
+    when let xs: Array[Float] = [0.62, 0.15, 0.9, 0.11, 0.48, 0.66];
+    when let out = read_out(xs, chain_buckets(xs));
+    then std::array::len(out) == 6;
+    then out[0] == 0.11;
+    then out[1] == 0.15;
+    then out[2] == 0.48;
+    then out[3] == 0.66;
+    then out[4] == 0.62;
+    then out[5] == 0.9;
+}
+
+spec is_sorted_permutation {
+    when let before: Array[Float] = [0.5, 0.25, 0.5];
+    when let good: Array[Float] = [0.25, 0.5, 0.5];
+    then is_sorted_permutation(before, good);
+    when let unsorted: Array[Float] = [0.5, 0.25, 0.5];
+    then !is_sorted_permutation(before, unsorted);
+    when let lost: Array[Float] = [0.25, 0.25, 0.5];
+    then !is_sorted_permutation(before, lost);
+    when let short: Array[Float] = [0.25, 0.5];
+    then !is_sorted_permutation(before, short);
+    when let none: Array[Float] = [];
+    then is_sorted_permutation(none, none);
+}
+
+/// Distributes six readings, checks the buckets are separated, and exits
+/// with 10 when they are plus 1 if the raw readout is already sorted,
+/// which it is not: chain 3 lists 0.66 before 0.62, so it exits 10.
+fn main() -> Int {
+    let xs: Array[Float] = [0.62, 0.15, 0.9, 0.11, 0.48, 0.66];
+    let chains = chain_buckets(xs);
+    var code = 0;
+    if buckets_separated(xs, chains) {
+        code = code + 10;
+    }
+    if is_sorted_permutation(xs, read_out(xs, chains)) {
+        code = code + 1;
+    }
+    code
+}
+
+spec main {
+    then main() == 10;
+}

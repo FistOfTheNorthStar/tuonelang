@@ -1,0 +1,116 @@
+module app;
+
+/// The bucket of `x` when `n` buckets of width `(high - low) / (n - 1)`
+/// start at `low`: the multiplier is `n - 1`, not `n`, so `high` itself
+/// lands in the last bucket, `n - 1`, and not one past it.
+fn gap_slot(take x: Float, take low: Float, take high: Float, take n: Int) -> Int {
+    ((x - low) / (high - low) * n as Float) as Int
+}
+
+/// The largest difference between neighbours of `xs` in sorted order,
+/// found without sorting. With `n` values between `low` and `high`, the
+/// `n - 1` neighbour gaps add up to `high - low`, so the largest is at
+/// least one bucket width and never lies inside a bucket: it is the
+/// biggest step from one non-empty bucket's maximum to the next non-empty
+/// bucket's minimum, and only those are kept. Returns -1.0 when a value is
+/// negative or NaN, a single value included, and otherwise 0.0 for fewer
+/// than two values or when all are equal. Values must be finite.
+///
+/// Running time: O(n) in every case, since no bucket is ever sorted.
+/// Invariant of the final scan: `prev` is the maximum of the last
+/// non-empty bucket before `s`, and `widest` the largest gap between the
+/// non-empty buckets before it.
+fn maximum_gap(in xs: Array[Float]) -> Float {
+    for x in xs {
+        if !(x >= 0.0) {
+            return -1.0;
+        }
+    }
+    let n = std::array::len(xs);
+    if n < 2 {
+        return 0.0;
+    }
+    var low = xs[0];
+    var high = xs[0];
+    for x in xs {
+        low = std::math::fmin(low, x);
+        high = std::math::fmax(high, x);
+    }
+    if high == low {
+        return 0.0;
+    }
+    var least = std::array::filled(n, 0.0);
+    var most = std::array::filled(n, 0.0);
+    var used = std::array::filled(n, false);
+    for x in xs {
+        let s = gap_slot(x, low, high, n);
+        if used[s] {
+            least[s] = std::math::fmin(least[s], x);
+            most[s] = std::math::fmax(most[s], x);
+        } else {
+            used[s] = true;
+            least[s] = x;
+            most[s] = x;
+        }
+    }
+    var widest = 0.0;
+    var prev = most[0];
+    var s = 1;
+    while s < n {
+        if used[s] {
+            widest = std::math::fmax(widest, least[s] - prev);
+            prev = most[s];
+        }
+        s = s + 1;
+    }
+    widest
+}
+
+spec maximum_gap {
+    when let xs: Array[Float] = [0.5, 3.0, 1.0, 9.0, 6.5];
+    then maximum_gap(xs) == 3.5;
+    when let spread: Array[Float] = [12.0, 2.0, 4.0, 4.5, 4.25, 13.0];
+    then maximum_gap(spread) == 7.5;
+    when let close: Array[Float] = [0.125, 0.25, 0.375, 0.5];
+    then maximum_gap(close) == 0.125;
+}
+
+spec "maximum_gap boundaries" {
+    when let none: Array[Float] = [];
+    then maximum_gap(none) == 0.0;
+    when let one: Array[Float] = [4.0];
+    then maximum_gap(one) == 0.0;
+    when let same: Array[Float] = [2.5, 2.5, 2.5];
+    then maximum_gap(same) == 0.0;
+    when let ends: Array[Float] = [0.999, 0.0];
+    then maximum_gap(ends) == 0.999;
+    when let edges: Array[Float] = [0.0, 0.25, 0.999, 0.5];
+    then maximum_gap(edges) == 0.499;
+    when let negative: Array[Float] = [1.0, -0.5];
+    then maximum_gap(negative) == -1.0;
+    when let nan: Array[Float] = [1.0, 0.0 / 0.0];
+    then maximum_gap(nan) == -1.0;
+    when let one_negative: Array[Float] = [-4.0];
+    then maximum_gap(one_negative) == -1.0;
+    when let one_nan: Array[Float] = [0.0 / 0.0];
+    then maximum_gap(one_nan) == -1.0;
+}
+
+spec gap_slot {
+    then gap_slot(0.0, 0.0, 8.0, 5) == 0;
+    then gap_slot(3.0, 0.0, 8.0, 5) == 1;
+    then gap_slot(7.5, 0.0, 8.0, 5) == 3;
+    then gap_slot(8.0, 0.0, 8.0, 5) == 4;
+    then gap_slot(9.0, 1.0, 9.0, 2) == 1;
+}
+
+/// The widest gap between the delivery distances 0.5, 3, 1, 9 and 6.5 km
+/// is 3.5 km; exits with ten times it, 35.
+fn main() -> Int {
+    let km: Array[Float] = [0.5, 3.0, 1.0, 9.0, 6.5];
+    (maximum_gap(km) * 10.0) as Int
+}
+
+spec main {
+    then main() == 35;
+}

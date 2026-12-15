@@ -1,0 +1,107 @@
+module app;
+
+/// Whether every score of the batch is a two-digit-or-less score,
+/// `0..=99`.
+fn all_scores(in scores: [Int; 8]) -> Bool {
+    for s in scores {
+        if s < 0 || s > 99 {
+            return false;
+        }
+    }
+    true
+}
+
+/// Bucket sort of a fixed batch of eight scores in `0..=99`, one bucket
+/// per tens digit. Each bucket is a chain of positions through the fixed
+/// `first` and `after` arrays (-1 for none). The buckets are emptied in
+/// digit order, and each score taken from a chain is inserted into place
+/// among the scores already copied from that same bucket. Returns the
+/// sorted batch, or eight -1s when a score is outside `0..=99`.
+///
+/// Running time: O(n) expected when the tens digits are spread out, O(n^2)
+/// when they all agree. Loop invariant: when bucket `d` is about to be
+/// emptied, `out[0..filled]` holds the scores below `10 * d`, ascending.
+fn sort_eight_scores(in scores: [Int; 8]) -> [Int; 8] {
+    var out: [Int; 8] = [-1; 8];
+    if !all_scores(scores) {
+        return out;
+    }
+    var first: [Int; 10] = [-1; 10];
+    var after: [Int; 8] = [-1; 8];
+    var p = 0;
+    while p < 8 {
+        let d = scores[p] / 10;
+        after[p] = first[d];
+        first[d] = p;
+        p = p + 1;
+    }
+    var filled = 0;
+    var d = 0;
+    while d < 10 {
+        let base = filled;
+        var at = first[d];
+        while at != -1 {
+            let s = scores[at];
+            var j = filled;
+            while j > base && out[j - 1] > s {
+                out[j] = out[j - 1];
+                j = j - 1;
+            }
+            out[j] = s;
+            filled = filled + 1;
+            at = after[at];
+        }
+        d = d + 1;
+    }
+    out
+}
+
+spec sort_eight_scores {
+    when let out = sort_eight_scores([55, 12, 97, 40, 18, 73, 40, 6]);
+    then out[0] == 6;
+    then out[1] == 12;
+    then out[2] == 18;
+    then out[3] == 40;
+    then out[4] == 40;
+    then out[5] == 55;
+    then out[6] == 73;
+    then out[7] == 97;
+}
+
+spec "sort_eight_scores boundaries" {
+    when let same_decade = sort_eight_scores([47, 41, 49, 40, 44, 42, 48, 43]);
+    then same_decade[0] == 40;
+    then same_decade[1] == 41;
+    then same_decade[3] == 43;
+    then same_decade[7] == 49;
+    when let ends = sort_eight_scores([99, 0, 50, 99, 0, 1, 98, 2]);
+    then ends[0] == 0;
+    then ends[1] == 0;
+    then ends[2] == 1;
+    then ends[6] == 99;
+    then ends[7] == 99;
+    when let zeros = sort_eight_scores([0, 0, 0, 0, 0, 0, 0, 0]);
+    then zeros[7] == 0;
+    when let bad = sort_eight_scores([10, 20, 100, 30, 40, 50, 60, 70]);
+    then bad[0] == -1;
+    then bad[7] == -1;
+    when let negative = sort_eight_scores([10, 20, -1, 30, 40, 50, 60, 70]);
+    then negative[0] == -1;
+}
+
+spec all_scores {
+    then all_scores([0, 99, 5, 5, 5, 5, 5, 5]);
+    then !all_scores([0, 100, 5, 5, 5, 5, 5, 5]);
+    then !all_scores([-3, 9, 5, 5, 5, 5, 5, 5]);
+}
+
+/// Sorts one batch of eight scores and exits with the sum of the two
+/// middle ones, 40 + 40 = 80.
+fn main() -> Int {
+    let out = sort_eight_scores([55, 12, 97, 40, 18, 73, 40, 6]);
+    out[3] + out[4]
+}
+
+spec main {
+    then main() == 80;
+}

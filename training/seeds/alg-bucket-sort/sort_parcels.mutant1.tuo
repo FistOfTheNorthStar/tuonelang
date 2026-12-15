@@ -1,0 +1,119 @@
+module app;
+
+/// A parcel waiting at the depot: its ticket number and its weight.
+struct Parcel {
+    id: Int,
+    kilos: Float,
+}
+
+/// The bucket of a weight in `0.0 <= kilos < 20.0` among `n` buckets of
+/// `20.0 / n` kilos each, capped at `n - 1` defensively so a rounding
+/// error can never index past the last bucket.
+fn weight_bucket(take kilos: Float, take n: Int) -> Int {
+    std::core::min((kilos / 20.0 * n as Float) as Int, n - 1)
+}
+
+/// Stable bucket sort of parcels by weight, lightest first. Parcels are
+/// appended to their bucket's chain (`head`, `tail` per bucket, `link` per
+/// parcel, -1 for none), so a bucket keeps arrival order; the chains are
+/// copied out in bucket order and each bucket's stretch is insertion-sorted
+/// with a strict comparison, which never moves a parcel past an equal one.
+/// Returns the sorted parcels; an empty array for none, or when a weight is
+/// outside `0.0 <= kilos < 20.0` (NaN included).
+///
+/// Running time: O(n) expected for weights spread evenly, O(n^2) when they
+/// crowd into one bucket. Loop invariant: when bucket `b` is copied,
+/// `out` holds every lighter bucket's parcels, sorted, ties in arrival
+/// order.
+fn sort_parcels(in parcels: Array[Parcel]) -> Array[Parcel] {
+    let n = std::array::len(parcels);
+    var out: Array[Parcel] = [];
+    for p in parcels {
+        if !(p.kilos >= 0.0 && p.kilos < 20.0) {
+            return out;
+        }
+    }
+    var head = std::array::filled(n, -1);
+    var tail = std::array::filled(n, -1);
+    var link = std::array::filled(n, -1);
+    var i = 0;
+    while i < n {
+        let b = weight_bucket(parcels[i].kilos, n);
+        if head[b] == -1 {
+            head[b] = i;
+        } else {
+            link[tail[b]] = i;
+        }
+        tail[b] = i;
+        i = i + 1;
+    }
+    var b = 0;
+    while b < n {
+        let start = std::array::len(out);
+        var at = head[b];
+        while at != -1 {
+            let p = parcels[at];
+            var j = std::array::len(out);
+            std::array::push(out, p);
+            while j > start && out[j - 1].kilos >= p.kilos {
+                out[j] = out[j - 1];
+                j = j - 1;
+            }
+            out[j] = p;
+            at = link[at];
+        }
+        b = b + 1;
+    }
+    out
+}
+
+spec sort_parcels {
+    when let parcels: Array[Parcel] = [Parcel { id: 1, kilos: 12.5 }, Parcel { id: 2, kilos: 3.0 }, Parcel { id: 3, kilos: 17.25 }, Parcel { id: 4, kilos: 3.0 }, Parcel { id: 5, kilos: 0.75 }, Parcel { id: 6, kilos: 11.0 }];
+    when let out = sort_parcels(parcels);
+    then std::array::len(out) == 6;
+    then out[0].id == 5;
+    then out[1].id == 2;
+    then out[2].id == 4;
+    then out[3].id == 6;
+    then out[4].id == 1;
+    then out[5].id == 3;
+    then out[5].kilos == 17.25;
+}
+
+spec "sort_parcels boundaries" {
+    when let none: Array[Parcel] = [];
+    then std::array::len(sort_parcels(none)) == 0;
+    when let crowded: Array[Parcel] = [Parcel { id: 7, kilos: 6.5 }, Parcel { id: 8, kilos: 5.25 }, Parcel { id: 9, kilos: 6.5 }, Parcel { id: 10, kilos: 5.0 }];
+    when let one_bucket = sort_parcels(crowded);
+    then one_bucket[0].id == 10;
+    then one_bucket[1].id == 8;
+    then one_bucket[2].id == 7;
+    then one_bucket[3].id == 9;
+    when let ends: Array[Parcel] = [Parcel { id: 1, kilos: 19.98 }, Parcel { id: 2, kilos: 0.0 }];
+    when let edge_weights = sort_parcels(ends);
+    then edge_weights[0].id == 2;
+    then edge_weights[1].id == 1;
+    when let heavy: Array[Parcel] = [Parcel { id: 1, kilos: 4.0 }, Parcel { id: 2, kilos: 20.0 }];
+    then std::array::len(sort_parcels(heavy)) == 0;
+    when let negative: Array[Parcel] = [Parcel { id: 1, kilos: -1.0 }];
+    then std::array::len(sort_parcels(negative)) == 0;
+}
+
+spec weight_bucket {
+    then weight_bucket(0.0, 4) == 0;
+    then weight_bucket(5.0, 4) == 1;
+    then weight_bucket(19.98, 4) == 3;
+    then weight_bucket(12.5, 6) == 3;
+}
+
+/// Sorts six parcels by weight and exits with ten times the lightest
+/// parcel's ticket plus the heaviest's: 5 * 10 + 3 = 53.
+fn main() -> Int {
+    let parcels: Array[Parcel] = [Parcel { id: 1, kilos: 12.5 }, Parcel { id: 2, kilos: 3.0 }, Parcel { id: 3, kilos: 17.25 }, Parcel { id: 4, kilos: 3.0 }, Parcel { id: 5, kilos: 0.75 }, Parcel { id: 6, kilos: 11.0 }];
+    let out = sort_parcels(parcels);
+    out[0].id * 10 + out[5].id
+}
+
+spec main {
+    then main() == 53;
+}

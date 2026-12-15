@@ -1,0 +1,134 @@
+module app;
+
+/// How many holes the keys `low..=high` need: one per possible key, both
+/// ends included.
+fn hole_count(take low: Int, take high: Int) -> Int {
+    high - low + 1
+}
+
+/// Pigeonhole sort: one hole per possible key between the smallest key
+/// `low` and the largest `high`. Every element is dropped into hole
+/// `x - low` at the back of that hole's chain of input indices (`first`
+/// and `last` per hole, `after` per element, -1 for none), then the holes
+/// are emptied from the lowest key up. Returns an ascending copy of `xs`;
+/// an empty array for empty input, and also when the keys span more than
+/// 4096 holes, which would make the hole arrays too large.
+///
+/// Running time: O(n + h) for n keys and h holes, with no comparisons
+/// between keys. Loop invariant of the filling pass: after `xs[0..i]` are
+/// placed, hole `x - low` lists, in input order, exactly the placed indices
+/// holding `x`.
+fn pigeonhole_sort(in xs: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    let n = std::array::len(xs);
+    if n == 0 {
+        return out;
+    }
+    var low = xs[0];
+    var high = xs[0];
+    for x in xs {
+        if x < low {
+            low = x;
+        }
+        if x > high {
+            high = x;
+        }
+    }
+    let span = match std::int::checked_sub(high, low) {
+        Some { value } => value,
+        None => 4096,
+    };
+    if span >= 4096 {
+        return out;
+    }
+    let holes = hole_count(low, high);
+    var first = std::array::filled(holes, -1);
+    var last = std::array::filled(holes, -1);
+    var after = std::array::filled(n, -1);
+    var i = 0;
+    while i < n {
+        let h = xs[i] - low;
+        if first[h] == -1 {
+            first[h] = i;
+        } else {
+            after[last[h]] = i;
+        }
+        last[h] = i;
+        i = i + 1;
+    }
+    var h = 0;
+    while h < holes {
+        var at = first[h];
+        while at != -1 {
+            std::array::push(out, xs[at]);
+            at = after[at];
+        }
+        h = h + 1;
+    }
+    out
+}
+
+/// Whether `left` and `right` hold the same elements in the same order.
+fn equal_arrays(in left: Array[Int], in right: Array[Int]) -> Bool {
+    let n = std::array::len(left);
+    if n != std::array::len(right) {
+        return false;
+    }
+    var i = 0;
+    while i < n && left[i] == right[i] {
+        i = i + 1;
+    }
+    i == n
+}
+
+spec pigeonhole_sort {
+    when let sizes: Array[Int] = [42, 38, 45, 38, 40, 44, 41, 38];
+    when let out = pigeonhole_sort(sizes);
+    then equal_arrays(out, std::collections::sorted_ascending(sizes));
+    then equal_arrays(out, [38, 38, 38, 40, 41, 42, 44, 45]);
+    when let mixed: Array[Int] = [3, -2, 0, -7, 3, 1];
+    then equal_arrays(pigeonhole_sort(mixed), [-7, -2, 0, 1, 3, 3]);
+}
+
+spec "pigeonhole_sort boundaries" {
+    when let none: Array[Int] = [];
+    then std::array::len(pigeonhole_sort(none)) == 0;
+    when let same: Array[Int] = [6, 6, 6];
+    then equal_arrays(pigeonhole_sort(same), [6, 6, 6]);
+    when let ends: Array[Int] = [10, 0, 10, 5, 0];
+    when let edge_keys = pigeonhole_sort(ends);
+    then edge_keys[0] == 0;
+    then edge_keys[1] == 0;
+    then edge_keys[4] == 10;
+    when let widest: Array[Int] = [4095, 0];
+    then equal_arrays(pigeonhole_sort(widest), [0, 4095]);
+    when let too_wide: Array[Int] = [4096, 0];
+    then std::array::len(pigeonhole_sort(too_wide)) == 0;
+    when let extreme: Array[Int] = [9223372036854775807, -9223372036854775807];
+    then std::array::len(pigeonhole_sort(extreme)) == 0;
+}
+
+spec hole_count {
+    then hole_count(38, 45) == 8;
+    then hole_count(6, 6) == 1;
+    then hole_count(-7, 3) == 11;
+}
+
+spec equal_arrays {
+    then equal_arrays([1, 2], [1, 2]);
+    then !equal_arrays([1, 2], [1, 3]);
+    then !equal_arrays([1, 2], [1]);
+    then equal_arrays([], []);
+}
+
+/// Sorts eight shoe sizes into their holes and exits with the smallest
+/// plus the largest, 38 + 45 = 83.
+fn main() -> Int {
+    let sizes: Array[Int] = [42, 38, 45, 38, 40, 44, 41, 38];
+    let out = pigeonhole_sort(sizes);
+    out[0] + out[7]
+}
+
+spec main {
+    then main() == 83;
+}

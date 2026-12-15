@@ -1,0 +1,21 @@
+task = """
+Write the bucket sort that lays its buckets out in a single output \
+array, for `Float`s in `0.0 <= x < 1.0` and `k` buckets with value `x` \
+in bucket `(x * k as Float) as Int`. `bucket_starts(in xs: \
+Array[Float], take k: Int) -> Array[Int]` counts the values per bucket \
+and prefix-sums the counts into `k + 1` offsets, so bucket `b` owns \
+`starts[b]..starts[b + 1]`. `offset_bucket_sort(in xs: Array[Float], \
+take k: Int) -> Array[Float]` places every value at its bucket's next \
+free slot in one output array, then sorts each bucket's slice in place \
+by swapping the slice's smallest remaining value to its front, and \
+returns the result. No values give an empty array; so do `k < 1` and \
+any value outside the range, NaN included."""
+notes = """
+The `k + 1` offsets come from one `std::array::filled` buffer: the \
+count for bucket `b` is stored at `b + 1`, so the running sum turns it \
+into start offsets in place. A separate `next` cursor array is copied \
+from the starts with an index loop, because a growable array is moved, \
+not copied, by `let next = starts`. A `Float` element is `Copy`, so the \
+slice sort swaps with plain indexed writes."""
+tier = "executable"
+difficulty = 3
