@@ -60,11 +60,15 @@ fn is_permutation_of(in before: Array[Int], in after: Array[Int]) -> Bool {
 /// significant digit first, and checks itself: the invariant after every
 /// pass, then that the result is sorted and a permutation of `xs`. Returns
 /// the number of passes when every check holds and -1 at the first that
-/// fails. An empty array takes one pass.
+/// fails. An empty array takes one pass. Any non-negative `Int` is valid,
+/// the largest included: after the last pass the invariant's modulus
+/// `place * 10` may not fit in an `Int`, and the invariant then says no
+/// more than "sorted", so that pass is checked by the postcondition alone.
 ///
 /// Running time: O(d(n + k)) for the sort with k = 10, plus O(n) for each
 /// check. Invariant: after the pass at `place`, `holds_after_pass(out,
-/// place * 10)` is true.
+/// place * 10)` is true; `place * 10` is only computed when it is at most
+/// the largest element.
 fn verified_passes(in xs: Array[Int]) -> Int {
     var top = 0;
     for x in xs {
@@ -74,11 +78,11 @@ fn verified_passes(in xs: Array[Int]) -> Int {
     var place = 1;
     var passes = 1;
     loop {
-        if !holds_after_pass(out, place * 10) {
-            return -1;
-        }
         if top / place < 10 {
             break;
+        }
+        if !holds_after_pass(out, place * 10) {
+            return -1;
         }
         place = place * 10;
         out = pass_on(out, place);
@@ -143,6 +147,9 @@ spec verified_passes {
     then verified_passes([5, 310, 42, 0, 7, 1999, 42, 68]) == 4;
     then verified_passes([170, 45, 75, 90, 802, 24, 2, 66]) == 3;
     then verified_passes([31, 13]) == 2;
+    then verified_passes([999999999999999999, 5]) == 18;
+    then verified_passes([1000000000000000000, 5]) == 19;
+    then verified_passes([9223372036854775807, 0, 9223372036854775806]) == 19;
 }
 
 spec "verified_passes on boundary arrays" {

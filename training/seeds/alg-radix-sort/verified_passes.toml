@@ -8,9 +8,10 @@ digit at `place`. `holds_after_pass(in xs: Array[Int], take modulus: Int) \
 Array[Int]) -> Bool` compares element counts. `verified_passes(in xs: \
 Array[Int]) -> Int` sorts non-negative integers with one pass per digit \
 of the largest, checks the invariant with modulus `place * 10` after each \
-pass and then the postcondition (sorted, and a permutation of `xs`), and \
-returns the number of passes, or -1 when a check fails. An empty array \
-takes one pass. `main` exits with the passes for a ten-element list whose \
+pass but the last, and then the postcondition (sorted, and a permutation \
+of `xs`), which also covers the last pass. It returns the number of \
+passes, or -1 when a check fails, and never traps: an empty array takes \
+one pass, and the largest `Int` takes 19. `main` exits with the passes for a ten-element list whose \
 largest value is 40213, 5."""
 notes = """
 The permutation check counts with `std::collections::counts`, a `Map[Int, \
