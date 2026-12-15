@@ -1,0 +1,29 @@
+task = """
+Build bucket sort on boxed linked lists rather than index arrays. With \
+`struct Item { value: Float, next: Option[Box[Item]] }` and `struct \
+Shelf { items: Option[Box[Item]], rest: Option[Box[Shelf]] }`, write \
+`shelves(take k: Int) -> Option[Box[Shelf]]` (a rack of `k` empty \
+shelves, `None` for `k <= 0`), `place(take items: Option[Box[Item]], \
+take x: Float) -> Option[Box[Item]]` (insert `x` after every item not \
+greater than it), `drop_on(take rack: Option[Box[Shelf]], take b: Int, \
+take x: Float) -> Option[Box[Shelf]]` (place `x` on shelf `b`; past the \
+end, change nothing), and the readers `read_items(in items: \
+Option[Box[Item]], mut out: Array[Float]) -> ()` and `read_rack(in \
+rack: Option[Box[Shelf]], mut out: Array[Float]) -> ()`. \
+`boxed_bucket_sort(in xs: Array[Float]) -> Array[Float]` sorts values \
+in `0.0 <= x < 1.0` on `n = len(xs)` shelves, putting `x` on shelf `(x \
+* n as Float) as Int`, and returns them in order: empty for empty input \
+or for any value outside the range, NaN included. `main` sorts 0.42, \
+0.06, 0.77, 0.4, 0.93, 0.48 and exits with the third smallest as a \
+whole percentage, 42."""
+notes = """
+A `Box` cannot be an array element, so the buckets themselves become a \
+boxed list of shelves. Updating one shelf means taking the rack by \
+value, moving each box out with `std::boxed::into`, splitting it with a \
+`let Shelf { items, rest } = ...` pattern and rebuilding the path: \
+moving the whole shelf on one branch and only its `rest` on another \
+would be O0008. Reaching shelf `b` walks `b` boxes, so unlike the \
+array versions this one is quadratic even on uniform input."""
+run_exit = 42
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,137 @@
+module app;
+
+/// The start offset of every bucket when the values of `xs`, all in
+/// `0.0 <= x < 1.0`, are dealt into `k` buckets by `(x * k as Float) as
+/// Int`: entry `b` is how many values fall in buckets `0..b`, so bucket `b`
+/// occupies `starts[b]..starts[b + 1]` of the output and the last of the
+/// `k + 1` entries is `len(xs)`.
+fn bucket_starts(in xs: Array[Float], take k: Int) -> Array[Int] {
+    var starts = std::array::filled(k + 1, 0);
+    for x in xs {
+        let b = (x * k as Float) as Int;
+        starts[b + 1] = starts[b + 1] + 1;
+    }
+    var b = 0;
+    while b < k {
+        starts[b + 1] = starts[b + 1] + starts[b];
+        b = b + 1;
+    }
+    starts
+}
+
+/// Bucket sort into one output array: count the values per bucket,
+/// prefix-sum the counts into start offsets, write every value at its
+/// bucket's next free slot, then sort each bucket's slice in place by
+/// repeatedly swapping its smallest remaining value to the front. Returns
+/// an ascending copy of `xs`, or an empty array when `k < 1` or a value is
+/// outside `0.0 <= x < 1.0` (NaN included); empty input gives empty output.
+///
+/// Running time: O(n + k) expected for uniform input with `k` near `n`,
+/// O(n^2) when one bucket holds everything. Loop invariant of the
+/// placement pass: `next[b]` is the first free slot of bucket `b`, and
+/// `out[starts[b]..next[b]]` holds the bucket's values seen so far.
+fn offset_bucket_sort(in xs: Array[Float], take k: Int) -> Array[Float] {
+    if k < 1 {
+        return [];
+    }
+    for x in xs {
+        if !(x >= 0.0 && x < 1.0) {
+            return [];
+        }
+    }
+    let starts = bucket_starts(xs, k);
+    var next = std::array::filled(k, 0);
+    var b = 0;
+    while b < k {
+        next[b] = starts[b];
+        b = b + 1;
+    }
+    var out = std::array::filled(std::array::len(xs), 0.0);
+    for x in xs {
+        let slot = (x * k as Float) as Int;
+        out[next[slot]] = x;
+        next[slot] = next[slot] + 1;
+    }
+    b = 0;
+    while b < k {
+        var front = starts[b];
+        while front < starts[b + 1] - 1 {
+            var low = front;
+            var j = front + 1;
+            while j < starts[b + 1] {
+                if out[j] < out[low] {
+                    low = j;
+                }
+                j = j + 1;
+            }
+            let held = out[front];
+            out[front] = out[low];
+            out[low] = held;
+            front = front + 1;
+        }
+        b = b + 1;
+    }
+    out
+}
+
+spec offset_bucket_sort {
+    when let xs: Array[Float] = [0.42, 0.32, 0.23, 0.52, 0.25, 0.47, 0.51, 0.05];
+    when let out = offset_bucket_sort(xs, 4);
+    then std::array::len(out) == 8;
+    then out[0] == 0.05;
+    then out[1] == 0.23;
+    then out[2] == 0.25;
+    then out[3] == 0.32;
+    then out[4] == 0.42;
+    then out[5] == 0.47;
+    then out[6] == 0.51;
+    then out[7] == 0.52;
+    when let few = offset_bucket_sort(xs, 1);
+    then few[0] == 0.05;
+    then few[7] == 0.52;
+}
+
+spec "offset_bucket_sort boundaries" {
+    when let none: Array[Float] = [];
+    then std::array::len(offset_bucket_sort(none, 3)) == 0;
+    when let crowded: Array[Float] = [0.74, 0.71, 0.73, 0.72];
+    when let one_bucket = offset_bucket_sort(crowded, 4);
+    then one_bucket[0] == 0.71;
+    then one_bucket[1] == 0.72;
+    then one_bucket[2] == 0.73;
+    then one_bucket[3] == 0.74;
+    when let edges: Array[Float] = [0.999, 0.0, 0.6, 0.0];
+    when let ends = offset_bucket_sort(edges, 5);
+    then ends[0] == 0.0;
+    then ends[1] == 0.0;
+    then ends[2] == 0.6;
+    then ends[3] == 0.999;
+    when let bad: Array[Float] = [0.5, 1.5];
+    then std::array::len(offset_bucket_sort(bad, 3)) == 0;
+    then std::array::len(offset_bucket_sort(edges, 0)) == 0;
+}
+
+spec "offset_bucket_sort keeps every value" {
+    when let xs: Array[Float] = [0.5, 0.25, 0.75, 0.25, 0.5, 0.0];
+    when let out = offset_bucket_sort(xs, 6);
+    then std::array::len(out) == 6;
+    then out[0] == 0.0;
+    then out[1] == 0.25;
+    then out[2] == 0.25;
+    then out[3] == 0.5;
+    then out[4] == 0.5;
+    then out[5] == 0.75;
+}
+
+spec bucket_starts {
+    when let xs: Array[Float] = [0.42, 0.32, 0.23, 0.52, 0.25, 0.47, 0.51, 0.05];
+    when let starts = bucket_starts(xs, 4);
+    then std::array::len(starts) == 5;
+    then starts[0] == 0;
+    then starts[1] == 2;
+    then starts[2] == 6;
+    then starts[3] == 8;
+    then starts[4] == 8;
+    when let none: Array[Float] = [];
+    then bucket_starts(none, 2)[2] == 0;
+}

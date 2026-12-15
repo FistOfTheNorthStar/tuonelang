@@ -1,0 +1,22 @@
+task = """
+Bucket-sort records by a key field. Given `struct Parcel { id: Int, \
+kilos: Float }`, `weight_bucket(take kilos: Float, take n: Int) -> Int` \
+is `(kilos / 20.0 * n as Float) as Int` capped at `n - 1`, for weights \
+in `0.0 <= kilos < 20.0`. `sort_parcels(in parcels: Array[Parcel]) -> \
+Array[Parcel]` uses `n = len(parcels)` buckets, appends each parcel to \
+its bucket's chain, copies the chains out in bucket order and \
+insertion-sorts each bucket's stretch, and must be stable: parcels of \
+equal weight keep their input order. It returns the parcels lightest \
+first, or an empty array for no parcels or when a weight is outside the \
+range or NaN. `main` sorts six parcels and exits with ten times the \
+lightest one's `id` plus the heaviest one's, 53."""
+notes = """
+A struct whose fields are all `Copy` is `Copy` itself, so `parcels[at]` \
+copies a whole record into a local and `out[j] = out[j - 1]` moves \
+records with indexed writes; the key is read as a field path, \
+`out[j - 1].kilos`. The copy out pushes each parcel first and then \
+shifts it down, so the array grows by one before the insertion uses the \
+new slot."""
+run_exit = 53
+tier = "executable"
+difficulty = 3

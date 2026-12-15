@@ -1,0 +1,18 @@
+task = """
+Split bucket sort into a distribution pass and a per-bucket sorting \
+pass. `insertion_sort_range(mut xs: Array[Float], take lo: Int, take \
+hi: Int) -> ()` insertion-sorts the slice `xs[lo..hi]` in place and \
+touches nothing else. `bucket_insertion_sort(in xs: Array[Float]) -> \
+Array[Float]` takes values in `0.0 <= x < 1.0`, appends each index to \
+the chain of bucket `(x * n as Float) as Int` for `n = len(xs)`, copies \
+the chains into one output array in bucket order while noting where \
+each bucket ends, and then calls `insertion_sort_range` once per bucket. \
+It returns the sorted values, or an empty array for empty input or when \
+a value is outside the range, NaN included."""
+notes = """
+`out` is a local growable array, so passing it as a `mut` argument \
+lends it to `insertion_sort_range` for the call and the caller keeps \
+it. The slice is half-open, `lo..hi`, so an empty bucket is the empty \
+slice `start..start` and needs no special case."""
+tier = "executable"
+difficulty = 3

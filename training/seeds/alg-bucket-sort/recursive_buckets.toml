@@ -1,0 +1,24 @@
+task = """
+Write recursive bucket sort, which bucket-sorts an overfull bucket again \
+instead of insertion-sorting it. `settle(mut xs: Array[Float], take lo: \
+Int, take hi: Int) -> ()` insertion-sorts `xs[lo..hi]`. `rebucket(mut \
+xs: Array[Float], take lo: Int, take hi: Int, take low: Float, take \
+high: Float, take depth: Int) -> ()` sorts `xs[lo..hi]`, all in `low <= \
+x < high`: four or fewer values, or `depth` 0, go to `settle`; \
+otherwise it splits the slice into four sub-buckets of equal width \
+(counts, prefix offsets, a scratch array, copy back) and recurses on \
+each with its quarter of the range and `depth - 1`. \
+`recursive_bucket_sort(in xs: Array[Float]) -> Array[Float]` checks \
+that every value is in `0.0 <= x < 1.0` and calls `rebucket` on a copy \
+with `depth` 8. Empty input gives an empty result, and so does any \
+value outside the range or NaN."""
+notes = """
+Arrays cannot nest, so a recursion level cannot hand a bucket its own \
+array: every level works on a slice `lo..hi` of the one `mut` array \
+and gets a scratch array the size of that slice. The four write cursors \
+are a list literal of the first four offsets, `[starts[0], ..., \
+starts[3]]`, which takes its `Array[Int]` type from the annotation. The \
+depth argument is what stops the recursion on equal values, which no \
+split can separate."""
+tier = "executable"
+difficulty = 4

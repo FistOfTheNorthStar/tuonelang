@@ -1,0 +1,21 @@
+task = """
+Make bucket sort generic over the order by passing the key as a \
+function value. `sort_by_key(in xs: Array[Int], take key: fn(take Int) \
+-> Int) -> Array[Int]` requires every `key(x)` to be in `0..=99`, uses \
+ten buckets `key(x) / 10`, keeps each bucket's index chain in key order \
+with equal keys in input order, and returns `xs` ordered by key. It \
+returns an empty array for empty input or when any key is outside \
+`0..=99`. Provide three keys: `as_is(take x: Int) -> Int` (ascending), \
+`flipped(take x: Int) -> Int`, which is `99 - x` (descending), and \
+`digits_swapped(take x: Int) -> Int`, which is `(x % 10) * 10 + x / 10` \
+(by last digit, then tens). `main` sorts 42, 7, 93, 15, 60, 38, 7 with \
+`flipped` and exits with the first value, 93."""
+notes = """
+A top-level `fn` named without a call is a value of type `fn(take Int) \
+-> Int`, so `sort_by_key(xs, flipped)` passes the order in; function \
+values cannot capture, so each key is its own named function. The keys \
+are computed once into an `Array[Int]`, which keeps the indirect calls \
+at n and lets the chain comparisons read plain integers."""
+run_exit = 93
+tier = "executable"
+difficulty = 3

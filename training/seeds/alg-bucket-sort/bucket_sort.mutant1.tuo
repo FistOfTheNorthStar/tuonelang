@@ -1,0 +1,135 @@
+module app;
+
+/// Sorts values from the half-open range `0.0 <= x < 1.0` ascending with
+/// bucket sort and returns the sorted copy. There are `n = len(xs)`
+/// buckets and `x` goes to bucket `(x * n as Float) as Int`. Arrays do not
+/// nest, so a bucket is a chain of input indices: `heads[b]` is the first
+/// index in bucket `b` and `next[i]` the one after index `i`, with -1
+/// ending a chain. Each index is linked in at its sorted place, and the
+/// chains are then read out in bucket order. Any value outside the range,
+/// NaN included, makes the result empty.
+///
+/// Running time: O(n) expected for uniformly spread input, O(n^2) in the
+/// worst case, when every value lands in one bucket. Loop invariant: after
+/// `xs[0..i]` are placed, the chain from `heads[b]` holds exactly the
+/// placed indices of bucket `b`, in ascending order of value.
+fn bucket_sort(in xs: Array[Float]) -> Array[Float] {
+    let n = std::array::len(xs);
+    var out: Array[Float] = [];
+    for x in xs {
+        if !(x >= 0.0 && x < 1.0) {
+            return out;
+        }
+    }
+    var heads = std::array::filled(n, -1);
+    var next = std::array::filled(n, -1);
+    var i = 0;
+    while i < n {
+        let b = (xs[i] * n as Float) as Int;
+        next[i] = heads[b];
+        heads[b] = i;
+        i = i + 1;
+    }
+    var b = 0;
+    while b < n {
+        var at = heads[b];
+        while at != -1 {
+            std::array::push(out, xs[at]);
+            at = next[at];
+        }
+        b = b + 1;
+    }
+    out
+}
+
+/// Whether every element of `xs` is at most the one after it.
+fn is_ascending(in xs: Array[Float]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// How many elements of `xs` equal `v`.
+fn occurrences(in xs: Array[Float], take v: Float) -> Int {
+    var count = 0;
+    for x in xs {
+        if x == v {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+spec bucket_sort {
+    when let xs: Array[Float] = [0.78, 0.17, 0.39, 0.26, 0.72, 0.94, 0.21, 0.12, 0.23, 0.68];
+    when let out = bucket_sort(xs);
+    then std::array::len(out) == 10;
+    then out[0] == 0.12;
+    then out[1] == 0.17;
+    then out[2] == 0.21;
+    then out[3] == 0.23;
+    then out[4] == 0.26;
+    then out[5] == 0.39;
+    then out[6] == 0.68;
+    then out[7] == 0.72;
+    then out[8] == 0.78;
+    then out[9] == 0.94;
+    then xs[0] == 0.78;
+}
+
+spec "bucket_sort boundaries" {
+    when let none: Array[Float] = [];
+    then std::array::len(bucket_sort(none)) == 0;
+    when let crowded: Array[Float] = [0.55, 0.51, 0.62, 0.52];
+    when let one_bucket = bucket_sort(crowded);
+    then one_bucket[0] == 0.51;
+    then one_bucket[1] == 0.52;
+    then one_bucket[2] == 0.55;
+    then one_bucket[3] == 0.62;
+    when let edges: Array[Float] = [0.999, 0.5, 0.0, 0.999, 0.25];
+    when let ends = bucket_sort(edges);
+    then std::array::len(ends) == 5;
+    then ends[0] == 0.0;
+    then ends[1] == 0.25;
+    then ends[2] == 0.5;
+    then ends[3] == 0.999;
+    then ends[4] == 0.999;
+    when let at_one: Array[Float] = [0.5, 1.0];
+    then std::array::len(bucket_sort(at_one)) == 0;
+    when let below_zero: Array[Float] = [0.3, -0.25];
+    then std::array::len(bucket_sort(below_zero)) == 0;
+    when let nan: Array[Float] = [0.0 / 0.0];
+    then std::array::len(bucket_sort(nan)) == 0;
+}
+
+spec "bucket_sort is a sorted permutation" {
+    when let xs: Array[Float] = [0.5, 0.125, 0.5, 0.875, 0.0, 0.125, 0.75];
+    when let out = bucket_sort(xs);
+    then std::array::len(out) == std::array::len(xs);
+    then is_ascending(out);
+    then occurrences(out, 0.5) == 2;
+    then occurrences(out, 0.125) == 2;
+    then occurrences(out, 0.875) == 1;
+    then occurrences(out, 0.0) == 1;
+    then occurrences(out, 0.75) == 1;
+}
+
+spec is_ascending {
+    when let up: Array[Float] = [0.1, 0.1, 0.4];
+    then is_ascending(up);
+    when let down: Array[Float] = [0.4, 0.1];
+    then !is_ascending(down);
+    when let none: Array[Float] = [];
+    then is_ascending(none);
+}
+
+spec occurrences {
+    when let xs: Array[Float] = [0.25, 0.5, 0.25];
+    then occurrences(xs, 0.25) == 2;
+    then occurrences(xs, 0.75) == 0;
+}

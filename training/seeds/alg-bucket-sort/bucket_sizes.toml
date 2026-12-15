@@ -1,0 +1,22 @@
+task = """
+Compute the histogram of bucket sizes that bucket sort starts from. \
+`value_bucket(take x: Float, take k: Int) -> Int` is `(x * k as Float) \
+as Int`, except that `x = 1.0` goes to the top bucket `k - 1`. \
+`bucket_sizes(in xs: Array[Float], take k: Int) -> Array[Int]` returns \
+the count per bucket for `k` equal buckets over the closed range \
+`0.0..=1.0`: `k` zeros for empty input, and an empty array when `k < 1` \
+or when any value is outside the range or NaN. `fullest(in sizes: \
+Array[Int]) -> Int` is the index of the largest count, the lower index \
+on a tie, or -1 for an empty array. `main` counts 0.1, 0.45, 0.3, 0.8, \
+0.35, 0.95, 0.6, 0.4 in four buckets and exits with ten times the \
+fullest bucket's index plus its count, 14."""
+notes = """
+A cast from `Float` to `Int` truncates and saturates, so `(1.0 * k as \
+Float) as Int` is exactly `k`, one past the last bucket; \
+`std::core::min` with `k - 1` folds the closed top end in. The value \
+check sits inside the counting loop, and returning `[]` there discards \
+the partial counts, since the literal takes its type `Array[Int]` from \
+the return type."""
+run_exit = 14
+tier = "executable"
+difficulty = 2

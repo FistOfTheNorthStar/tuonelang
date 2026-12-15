@@ -1,0 +1,20 @@
+task = """
+Bucket-sort a fixed batch of eight quiz scores, each meant to be in \
+`0..=99`, using ten buckets, one per tens digit, all held in fixed-size \
+arrays: `[Int; 10]` chain heads and an `[Int; 8]` chain of positions, \
+with -1 for none. `all_scores(in scores: [Int; 8]) -> Bool` checks the \
+range. `sort_eight_scores(in scores: [Int; 8]) -> [Int; 8]` empties the \
+buckets in digit order and inserts each score in place among the ones \
+already taken from its own bucket, returning the sorted batch; if a \
+score is outside `0..=99` it returns eight -1s instead. There is no \
+empty batch: the length is fixed at eight. `main` sorts 55, 12, 97, 40, \
+18, 73, 40, 6 and exits with the sum of the two middle scores, 80."""
+notes = """
+With a fixed `[Int; 8]` the batch size is part of the type, so there is \
+no empty case to handle and the failure value has to be a full array \
+too: `[-1; 8]`, a repeat literal that lives on the stack. A fixed array \
+is `Copy` when its elements are, so the result is returned by value and \
+the caller's batch is never touched."""
+run_exit = 80
+tier = "executable"
+difficulty = 2

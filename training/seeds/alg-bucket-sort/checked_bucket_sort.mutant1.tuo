@@ -1,0 +1,186 @@
+module app;
+
+/// The bucket of `x` among `n` equal buckets over the closed range
+/// `low..=high`, with `high` itself put in the last bucket, `n - 1`; `None`
+/// when `x` is outside the range or NaN.
+fn slot(take x: Float, take low: Float, take high: Float, take n: Int) -> Option[Int] {
+    if !(x >= low && x <= high) {
+        return None;
+    }
+    let raw = ((x - low) / (high - low) * n as Float) as Int;
+    Some { value: raw }
+}
+
+/// Bucket sort that reports bad input instead of trapping. Values must lie
+/// in the closed range `low..=high`; there are `n = len(xs)` buckets, each
+/// a chain of indices (`heads`, `next`, -1 for none) kept in order as
+/// indices are linked in. Returns `Ok` with the ascending values (empty for
+/// empty input), `Err("empty range")` when `low < high` does not hold, NaN
+/// bounds included, and `Err("value out of range")` when some value has no
+/// slot.
+///
+/// Running time: O(n) expected for values spread evenly over the range,
+/// O(n^2) when they crowd into one bucket. Loop invariant: after `i`
+/// indices are linked, every chain is ascending and the chains hold
+/// exactly `0..i`.
+fn checked_bucket_sort(in xs: Array[Float], take low: Float, take high: Float) -> Result[Array[Float], Str] {
+    if !(low < high) {
+        return Err { error: "empty range" };
+    }
+    let n = std::array::len(xs);
+    var where_to = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        match slot(xs[i], low, high, n) {
+            Some { value } => {
+                where_to[i] = value;
+            },
+            None => {
+                return Err { error: "value out of range" };
+            },
+        }
+        i = i + 1;
+    }
+    var heads = std::array::filled(n, -1);
+    var next = std::array::filled(n, -1);
+    i = 0;
+    while i < n {
+        let b = where_to[i];
+        var prev = -1;
+        var at = heads[b];
+        while at != -1 && xs[at] <= xs[i] {
+            prev = at;
+            at = next[at];
+        }
+        next[i] = at;
+        if prev == -1 {
+            heads[b] = i;
+        } else {
+            next[prev] = i;
+        }
+        i = i + 1;
+    }
+    var out: Array[Float] = [];
+    for head in heads {
+        var at = head;
+        while at != -1 {
+            std::array::push(out, xs[at]);
+            at = next[at];
+        }
+    }
+    Ok { value: out }
+}
+
+/// The error of `outcome`, or "" for `Ok`.
+fn error_text(in outcome: Result[Array[Float], Str]) -> Str {
+    match outcome {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// How many values an `Ok` outcome holds, or -1 for `Err`.
+fn size_of(in outcome: Result[Array[Float], Str]) -> Int {
+    match outcome {
+        Ok { value } => std::array::len(value),
+        Err { error } => -1,
+    }
+}
+
+/// Element `i` of an `Ok` outcome, or `fallback` for `Err` or an index
+/// outside the array.
+fn value_at(in outcome: Result[Array[Float], Str], take i: Int, take fallback: Float) -> Float {
+    match outcome {
+        Ok { value } => {
+            if i >= 0 && i < std::array::len(value) {
+                value[i]
+            } else {
+                fallback
+            }
+        },
+        Err { error } => fallback,
+    }
+}
+
+spec checked_bucket_sort {
+    when let celsius: Array[Float] = [21.5, -3.0, 14.25, 30.0, 8.0, -3.0, 25.75];
+    when let out = checked_bucket_sort(celsius, -10.0, 40.0);
+    then size_of(out) == 7;
+    then value_at(out, 0, 99.0) == -3.0;
+    then value_at(out, 1, 99.0) == -3.0;
+    then value_at(out, 2, 99.0) == 8.0;
+    then value_at(out, 3, 99.0) == 14.25;
+    then value_at(out, 4, 99.0) == 21.5;
+    then value_at(out, 5, 99.0) == 25.75;
+    then value_at(out, 6, 99.0) == 30.0;
+    then error_text(out) == "";
+}
+
+spec "checked_bucket_sort boundaries" {
+    when let none: Array[Float] = [];
+    when let empty = checked_bucket_sort(none, 0.0, 1.0);
+    then size_of(empty) == 0;
+    then error_text(empty) == "";
+    when let crowded: Array[Float] = [0.53, 0.51, 0.52];
+    when let one_bucket = checked_bucket_sort(crowded, 0.0, 1.0);
+    then value_at(one_bucket, 0, 9.0) == 0.51;
+    then value_at(one_bucket, 1, 9.0) == 0.52;
+    then value_at(one_bucket, 2, 9.0) == 0.53;
+    when let edges: Array[Float] = [1.0, 0.999, 0.0, 1.0];
+    when let ends = checked_bucket_sort(edges, 0.0, 1.0);
+    then size_of(ends) == 4;
+    then value_at(ends, 0, 9.0) == 0.0;
+    then value_at(ends, 1, 9.0) == 0.999;
+    then value_at(ends, 2, 9.0) == 1.0;
+    then value_at(ends, 3, 9.0) == 1.0;
+}
+
+spec "checked_bucket_sort refusals" {
+    when let xs: Array[Float] = [0.5, 0.25];
+    when let flat = checked_bucket_sort(xs, 1.0, 1.0);
+    then error_text(flat) == "empty range";
+    then size_of(flat) == -1;
+    then error_text(checked_bucket_sort(xs, 2.0, 1.0)) == "empty range";
+    then error_text(checked_bucket_sort(xs, 0.0 / 0.0, 1.0)) == "empty range";
+    then error_text(checked_bucket_sort(xs, 0.0, 0.4)) == "value out of range";
+    then error_text(checked_bucket_sort(xs, 0.3, 1.0)) == "value out of range";
+    when let nan: Array[Float] = [0.5, 0.0 / 0.0];
+    then error_text(checked_bucket_sort(nan, 0.0, 1.0)) == "value out of range";
+    when let huge: Array[Float] = [1.0e308, -1.0e308, 0.0];
+    when let wide = checked_bucket_sort(huge, -1.0e308, 1.0e308);
+    then size_of(wide) == 3;
+    then value_at(wide, 0, 9.0) == -1.0e308;
+    then value_at(wide, 2, 9.0) == 1.0e308;
+}
+
+spec slot {
+    then std::core::unwrap_or(slot(0.0, 0.0, 1.0, 4), -1) == 0;
+    then std::core::unwrap_or(slot(0.6, 0.0, 1.0, 4), -1) == 2;
+    then std::core::unwrap_or(slot(1.0, 0.0, 1.0, 4), -1) == 3;
+    then std::core::unwrap_or(slot(40.0, -10.0, 40.0, 7), -1) == 6;
+    then std::core::unwrap_or(slot(1.5, 0.0, 1.0, 4), -1) == -1;
+    then std::core::unwrap_or(slot(-0.5, 0.0, 1.0, 4), -1) == -1;
+}
+
+spec error_text {
+    when let fine: Result[Array[Float], Str] = Ok { value: [] };
+    then error_text(fine) == "";
+    when let broken: Result[Array[Float], Str] = Err { error: "boom" };
+    then error_text(broken) == "boom";
+}
+
+spec size_of {
+    when let two: Result[Array[Float], Str] = Ok { value: [0.5, 0.25] };
+    then size_of(two) == 2;
+    when let broken: Result[Array[Float], Str] = Err { error: "boom" };
+    then size_of(broken) == -1;
+}
+
+spec value_at {
+    when let two: Result[Array[Float], Str] = Ok { value: [0.5, 0.25] };
+    then value_at(two, 1, 9.0) == 0.25;
+    then value_at(two, 2, 9.0) == 9.0;
+    then value_at(two, -1, 9.0) == 9.0;
+    when let broken: Result[Array[Float], Str] = Err { error: "boom" };
+    then value_at(broken, 0, 9.0) == 9.0;
+}

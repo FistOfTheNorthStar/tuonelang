@@ -1,0 +1,197 @@
+module app;
+
+/// One value on a shelf, with the next larger one behind it.
+struct Item {
+    value: Float,
+    next: Option[Box[Item]],
+}
+
+/// One bucket: its sorted items, and the shelves for the higher buckets.
+struct Shelf {
+    items: Option[Box[Item]],
+    rest: Option[Box[Shelf]],
+}
+
+/// A rack of `k` empty shelves, bucket 0 first; `None` when `k <= 0`.
+fn shelves(take k: Int) -> Option[Box[Shelf]] {
+    if k <= 0 {
+        None
+    } else {
+        Some { value: std::boxed::new(Shelf { items: None, rest: shelves(k - 1) }) }
+    }
+}
+
+/// The ascending item list `items` with `x` put after every item not
+/// greater than it.
+fn place(take items: Option[Box[Item]], take x: Float) -> Option[Box[Item]] {
+    match items {
+        None => Some { value: std::boxed::new(Item { value: x, next: None }) },
+        Some { value: boxed } => {
+            let Item { value, next } = std::boxed::into(boxed);
+            if x < value {
+                let rest = Some { value: std::boxed::new(Item { value, next }) };
+                Some { value: std::boxed::new(Item { value: x, next: rest }) }
+            } else {
+                Some { value: std::boxed::new(Item { value, next: place(next, x) }) }
+            }
+        },
+    }
+}
+
+/// The rack with `x` placed on shelf `b`, counting from the shelf given;
+/// a shelf number past the end of the rack changes nothing.
+fn drop_on(take rack: Option[Box[Shelf]], take b: Int, take x: Float) -> Option[Box[Shelf]] {
+    match rack {
+        None => None,
+        Some { value: boxed } => {
+            let Shelf { items, rest } = std::boxed::into(boxed);
+            if b == 0 {
+                Some { value: std::boxed::new(Shelf { items: place(items, x), rest }) }
+            } else {
+                Some { value: std::boxed::new(Shelf { items, rest: drop_on(rest, b, x) }) }
+            }
+        },
+    }
+}
+
+/// Appends the values of an item list, front to back, to `out`.
+fn read_items(in items: Option[Box[Item]], mut out: Array[Float]) -> () {
+    match items {
+        None => {},
+        Some { value } => {
+            let item = std::boxed::get(value);
+            std::array::push(out, item.value);
+            read_items(item.next, out);
+        },
+    }
+}
+
+/// Appends every shelf's values, lowest shelf first, to `out`.
+fn read_rack(in rack: Option[Box[Shelf]], mut out: Array[Float]) -> () {
+    match rack {
+        None => {},
+        Some { value } => {
+            let shelf = std::boxed::get(value);
+            read_items(shelf.items, out);
+            read_rack(shelf.rest, out);
+        },
+    }
+}
+
+/// Bucket sort with boxed linked lists instead of index arrays: a rack of
+/// `n = len(xs)` shelves, each holding its values as an ascending linked
+/// list. Value `x` in `0.0 <= x < 1.0` goes on shelf
+/// `(x * n as Float) as Int`, and reading the rack shelf by shelf gives the
+/// sorted values. Returns them as an array; an empty array for empty input
+/// or when a value is outside the range (NaN included).
+///
+/// Running time: O(n^2) shelf steps, because reaching shelf `b` walks `b`
+/// boxes, though the items on each shelf stay short for uniform input.
+/// Loop invariant: after `k` values are placed, every shelf's list is
+/// ascending and the rack holds exactly `xs[0..k]`.
+fn boxed_bucket_sort(in xs: Array[Float]) -> Array[Float] {
+    let n = std::array::len(xs);
+    var out: Array[Float] = [];
+    for x in xs {
+        if !(x >= 0.0 && x < 1.0) {
+            return out;
+        }
+    }
+    var rack = shelves(n);
+    for x in xs {
+        rack = drop_on(rack, (x * n as Float) as Int, x);
+    }
+    read_rack(rack, out);
+    out
+}
+
+spec boxed_bucket_sort {
+    when let xs: Array[Float] = [0.42, 0.06, 0.77, 0.4, 0.93, 0.48];
+    when let out = boxed_bucket_sort(xs);
+    then std::array::len(out) == 6;
+    then out[0] == 0.06;
+    then out[1] == 0.4;
+    then out[2] == 0.42;
+    then out[3] == 0.48;
+    then out[4] == 0.77;
+    then out[5] == 0.93;
+}
+
+spec "boxed_bucket_sort boundaries" {
+    when let none: Array[Float] = [];
+    then std::array::len(boxed_bucket_sort(none)) == 0;
+    when let crowded: Array[Float] = [0.27, 0.21, 0.29, 0.25];
+    when let one_shelf = boxed_bucket_sort(crowded);
+    then one_shelf[0] == 0.21;
+    then one_shelf[1] == 0.25;
+    then one_shelf[2] == 0.27;
+    then one_shelf[3] == 0.29;
+    when let edges: Array[Float] = [0.999, 0.0, 0.999];
+    when let ends = boxed_bucket_sort(edges);
+    then std::array::len(ends) == 3;
+    then ends[0] == 0.0;
+    then ends[2] == 0.999;
+    when let bad: Array[Float] = [0.5, -0.5];
+    then std::array::len(boxed_bucket_sort(bad)) == 0;
+}
+
+spec shelves {
+    when var out: Array[Float] = [];
+    when read_rack(shelves(3), out);
+    then std::array::len(out) == 0;
+    when let rack = drop_on(shelves(2), 1, 0.5);
+    when read_rack(rack, out);
+    then std::array::len(out) == 1;
+}
+
+spec place {
+    when let one = place(None, 0.5);
+    when let two = place(one, 0.25);
+    when let three = place(two, 0.75);
+    when var out: Array[Float] = [];
+    when read_items(place(three, 0.5), out);
+    then std::array::len(out) == 4;
+    then out[0] == 0.25;
+    then out[1] == 0.5;
+    then out[2] == 0.5;
+    then out[3] == 0.75;
+}
+
+spec drop_on {
+    when let rack = drop_on(drop_on(drop_on(shelves(3), 2, 0.75), 0, 0.125), 2, 0.7);
+    when var out: Array[Float] = [];
+    when read_rack(rack, out);
+    then std::array::len(out) == 3;
+    then out[0] == 0.125;
+    then out[1] == 0.7;
+    then out[2] == 0.75;
+    when let past_end = drop_on(shelves(1), 4, 0.5);
+    when var none: Array[Float] = [];
+    when read_rack(past_end, none);
+    then std::array::len(none) == 0;
+}
+
+spec read_items {
+    when var out: Array[Float] = [1.5];
+    when read_items(Some { value: std::boxed::new(Item { value: 2.5, next: None }) }, out);
+    then std::array::len(out) == 2;
+    then out[1] == 2.5;
+}
+
+spec read_rack {
+    when var out: Array[Float] = [];
+    when read_rack(None, out);
+    then std::array::len(out) == 0;
+}
+
+/// Sorts six values through the boxed rack and exits with the middle-low
+/// one, 0.42, as a whole percentage: 42.
+fn main() -> Int {
+    let xs: Array[Float] = [0.42, 0.06, 0.77, 0.4, 0.93, 0.48];
+    let out = boxed_bucket_sort(xs);
+    (out[2] * 100.0) as Int
+}
+
+spec main {
+    then main() == 42;
+}

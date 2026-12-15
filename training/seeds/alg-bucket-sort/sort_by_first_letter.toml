@@ -1,0 +1,21 @@
+task = """
+Sort words with bucket sort keyed on their first letter: 26 buckets, \
+`a` to `z`. `letter_bucket(in word: Str) -> Int` gives 0 to 25 from the \
+first byte, or -1 for an empty word or one that does not start with a \
+lowercase ASCII letter. `word_before(in a: Str, in b: Str) -> Bool` is \
+strict byte-wise order, a proper prefix first. \
+`sort_by_first_letter(in words: Array[Str]) -> Array[Str]` links each \
+word into its bucket's index chain at its `word_before` position and \
+returns the words read out bucket by bucket. It returns an empty array \
+for no words and when any word gets -1 from `letter_bucket`. `main` \
+sorts mango, apple, kiwi, avocado, banana, melon, cherry and exits with \
+ten times the first word's length plus the last word's length, 55."""
+notes = """
+A `Str` element is `Copy`, so `words[at]` reads a word straight out of \
+the array and `std::array::push(out, words[at])` copies it without \
+`std::array::get`. Bytes come back from `std::str::byte_at` as plain \
+`Int`s, so the bucket is `first - 97`, with no character type in \
+between."""
+run_exit = 55
+tier = "executable"
+difficulty = 3

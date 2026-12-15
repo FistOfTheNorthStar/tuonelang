@@ -1,0 +1,222 @@
+module app;
+
+/// A 64-bit linear congruential generator's state.
+struct Rng {
+    state: U64,
+}
+
+/// Steps the state to `state * 6364136223846793005 + 1442695040888963407`
+/// modulo 2^64 and returns its top 53 bits as a `Float` in
+/// `0.0 <= x < 1.0`.
+fn next_unit(mut rng: Rng) -> Float {
+    rng.state = std::int::wrapping_add(std::int::wrapping_mul(rng.state, 6364136223846793005), 1442695040888963407);
+    (rng.state >> 11) as Float / 9007199254740992.0
+}
+
+/// `count` draws from a generator started at `seed`, in draw order; empty
+/// for `count <= 0`.
+fn samples(take count: Int, take seed: U64) -> Array[Float] {
+    var rng = Rng { state: seed };
+    var xs: Array[Float] = [];
+    var k = 0;
+    while k < count {
+        std::array::push(xs, next_unit(rng));
+        k = k + 1;
+    }
+    xs
+}
+
+/// Bucket sort of samples in `0.0 <= x < 1.0` with `n = len(xs)` buckets,
+/// each an index chain (`heads`, `next`, -1 for none) kept ascending as
+/// indices are linked in, read out in bucket order. Returns the sorted
+/// copy; an empty array for empty input or when a sample is outside the
+/// range (NaN included).
+///
+/// Running time: O(n) expected, since the generator's draws are close to
+/// uniform; O(n^2) in the worst case. Loop invariant: after `i` indices are
+/// linked, each chain is ascending and they hold exactly `0..i`.
+fn sort_unit_samples(in xs: Array[Float]) -> Array[Float] {
+    let n = std::array::len(xs);
+    var out: Array[Float] = [];
+    for x in xs {
+        if !(x >= 0.0 && x < 1.0) {
+            return out;
+        }
+    }
+    var heads = std::array::filled(n, -1);
+    var next = std::array::filled(n, -1);
+    var i = 0;
+    while i < n {
+        let b = (xs[i] * n as Float) as Int;
+        var prev = -1;
+        var at = heads[b];
+        while at != -1 && xs[at] <= xs[i] {
+            prev = at;
+            at = next[at];
+        }
+        next[i] = at;
+        if prev == -1 {
+            heads[b] = i;
+        } else {
+            next[prev] = i;
+        }
+        i = i + 1;
+    }
+    var b = 1;
+    while b < n {
+        var at = heads[b];
+        while at != -1 {
+            std::array::push(out, xs[at]);
+            at = next[at];
+        }
+        b = b + 1;
+    }
+    out
+}
+
+/// An independent oracle: a sorted copy of `xs` made by plain insertion
+/// sort, O(n^2), with no buckets.
+fn reference_sort(in xs: Array[Float]) -> Array[Float] {
+    var out: Array[Float] = [];
+    for x in xs {
+        std::array::push(out, x);
+        var j = std::array::len(out) - 1;
+        while j > 0 && out[j - 1] > x {
+            out[j] = out[j - 1];
+            j = j - 1;
+        }
+        out[j] = x;
+    }
+    out
+}
+
+/// Whether the two arrays have equal lengths and equal elements.
+fn agree(in a: Array[Float], in b: Array[Float]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The median of a sorted array: the middle element, or the mean of the
+/// two middle ones for an even length; 0.0 for an empty array.
+fn median_of(in sorted: Array[Float]) -> Float {
+    let n = std::array::len(sorted);
+    if n == 0 {
+        return 0.0;
+    }
+    if n % 2 == 1 {
+        sorted[n / 2]
+    } else {
+        (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
+    }
+}
+
+/// The largest difference between neighbours of a sorted array; 0.0 for
+/// fewer than two elements.
+fn largest_step(in sorted: Array[Float]) -> Float {
+    var best = 0.0;
+    var i = 1;
+    while i < std::array::len(sorted) {
+        best = std::math::fmax(best, sorted[i] - sorted[i - 1]);
+        i = i + 1;
+    }
+    best
+}
+
+spec sort_unit_samples {
+    when let xs = samples(100, 2026);
+    when let out = sort_unit_samples(xs);
+    then std::array::len(out) == 100;
+    then agree(out, reference_sort(xs));
+    then out[0] == 0.0005221608037777603;
+    then out[99] == 0.9919990049466966;
+    when let few: Array[Float] = [0.75, 0.125, 0.5];
+    when let three = sort_unit_samples(few);
+    then three[0] == 0.125;
+    then three[1] == 0.5;
+    then three[2] == 0.75;
+}
+
+spec "sort_unit_samples boundaries" {
+    when let none: Array[Float] = [];
+    then std::array::len(sort_unit_samples(none)) == 0;
+    when let crowded: Array[Float] = [0.204, 0.201, 0.203, 0.202, 0.2];
+    when let one_bucket = sort_unit_samples(crowded);
+    then agree(one_bucket, [0.2, 0.201, 0.202, 0.203, 0.204]);
+    when let edges: Array[Float] = [0.999, 0.0, 0.5];
+    then agree(sort_unit_samples(edges), [0.0, 0.5, 0.999]);
+    when let bad: Array[Float] = [0.5, 1.0];
+    then std::array::len(sort_unit_samples(bad)) == 0;
+}
+
+spec next_unit {
+    when var rng = Rng { state: 7 };
+    when let a = next_unit(rng);
+    when let b = next_unit(rng);
+    when let c = next_unit(rng);
+    then a == 0.4932122668392295;
+    then b == 0.9556595384052861;
+    then c == 0.9065758219926131;
+}
+
+spec samples {
+    when let xs = samples(3, 7);
+    then std::array::len(xs) == 3;
+    then xs[1] == 0.9556595384052861;
+    then std::array::len(samples(0, 7)) == 0;
+}
+
+spec reference_sort {
+    when let xs: Array[Float] = [0.5, 0.25, 0.75, 0.25];
+    then agree(reference_sort(xs), [0.25, 0.25, 0.5, 0.75]);
+    when let none: Array[Float] = [];
+    then std::array::len(reference_sort(none)) == 0;
+}
+
+spec agree {
+    when let a: Array[Float] = [0.5, 0.25];
+    then agree(a, [0.5, 0.25]);
+    then !agree(a, [0.25, 0.5]);
+    then !agree(a, [0.5]);
+}
+
+spec median_of {
+    when let odd: Array[Float] = [0.25, 0.5, 0.75];
+    then median_of(odd) == 0.5;
+    when let even: Array[Float] = [0.25, 0.5, 0.75, 1.0];
+    then median_of(even) == 0.625;
+    when let none: Array[Float] = [];
+    then median_of(none) == 0.0;
+}
+
+spec largest_step {
+    when let xs: Array[Float] = [0.0, 0.25, 0.375, 0.875];
+    then largest_step(xs) == 0.5;
+    when let one: Array[Float] = [0.5];
+    then largest_step(one) == 0.0;
+}
+
+/// Draws 100 samples from seed 2026, bucket-sorts them, and checks the
+/// result against the insertion-sort oracle, exiting 255 if they differ.
+/// Otherwise exits with the median as a whole percentage, 43, plus the
+/// largest step in thousandths, 54: 97.
+fn main() -> Int {
+    let xs = samples(100, 2026);
+    let sorted = sort_unit_samples(xs);
+    if !agree(sorted, reference_sort(xs)) {
+        return 255;
+    }
+    (median_of(sorted) * 100.0) as Int + (largest_step(sorted) * 1000.0) as Int
+}
+
+spec main {
+    then main() == 97;
+}

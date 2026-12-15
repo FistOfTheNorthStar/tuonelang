@@ -1,0 +1,155 @@
+module app;
+
+/// Insertion sort of the slice `xs[lo..hi]` in place, for the small or
+/// undividable buckets the recursion stops at.
+fn settle(mut xs: Array[Float], take lo: Int, take hi: Int) -> () {
+    var i = lo + 1;
+    while i < hi {
+        let v = xs[i];
+        var j = i - 1;
+        while j >= lo && xs[j] > v {
+            xs[j + 1] = xs[j];
+            j = j - 1;
+        }
+        xs[j + 1] = v;
+        i = i + 1;
+    }
+}
+
+/// Sorts `xs[lo..hi]`, whose values lie in `low <= x < high`, by splitting
+/// it into four sub-buckets of width `(high - low) / 4` and sorting each
+/// the same way on its own quarter of the range. A slice of four or fewer
+/// values, or one reached at `depth` 0, is settled by insertion sort
+/// instead, which also ends the recursion on many equal values.
+fn rebucket(mut xs: Array[Float], take lo: Int, take hi: Int, take low: Float, take high: Float, take depth: Int) -> () {
+    if hi - lo <= 4 || depth == 0 {
+        settle(xs, lo, hi);
+        return;
+    }
+    let width = (high - low) / 4.0;
+    var starts = std::array::filled(5, 0);
+    var k = lo;
+    while k < hi {
+        let b = std::core::min(((xs[k] - low) / width) as Int, 3);
+        starts[b + 1] = starts[b + 1] + 1;
+        k = k + 1;
+    }
+    var b = 0;
+    while b < 4 {
+        starts[b + 1] = starts[b + 1] + starts[b];
+        b = b + 1;
+    }
+    var fill: Array[Int] = [starts[0], starts[1], starts[2], starts[3]];
+    var tmp = std::array::filled(hi - lo, 0.0);
+    k = lo;
+    while k < hi {
+        let q = std::core::min(((xs[k] - low) / width) as Int, 3);
+        tmp[fill[q]] = xs[k];
+        fill[q] = fill[q] + 1;
+        k = k + 1;
+    }
+    k = 0;
+    while k < hi - lo - 1 {
+        xs[lo + k] = tmp[k];
+        k = k + 1;
+    }
+    b = 0;
+    while b < 4 {
+        let from = low + b as Float * width;
+        rebucket(xs, lo + starts[b], lo + starts[b + 1], from, from + width, depth - 1);
+        b = b + 1;
+    }
+}
+
+/// Recursive bucket sort for values in `0.0 <= x < 1.0`: an overfull
+/// bucket is not insertion-sorted but bucket-sorted again on its own
+/// narrower range, up to eight levels deep. Returns the ascending copy; an
+/// empty array for empty input or when a value is outside the range (NaN
+/// included).
+///
+/// Running time: O(n) expected for uniform input; clustered input costs
+/// more levels, and the depth cap keeps the worst case at O(n) per level
+/// plus O(n^2) for the insertion sort of a bucket that never splits.
+/// Invariant: when `rebucket` returns, its slice is ascending and holds
+/// the same values as before.
+fn recursive_bucket_sort(in xs: Array[Float]) -> Array[Float] {
+    var out: Array[Float] = [];
+    for x in xs {
+        if !(x >= 0.0 && x < 1.0) {
+            return [];
+        }
+        std::array::push(out, x);
+    }
+    let n = std::array::len(out);
+    rebucket(out, 0, n, 0.0, 1.0, 8);
+    out
+}
+
+spec recursive_bucket_sort {
+    when let xs: Array[Float] = [0.61, 0.12, 0.93, 0.35, 0.07, 0.88, 0.49, 0.26, 0.74];
+    when let out = recursive_bucket_sort(xs);
+    then std::array::len(out) == 9;
+    then out[0] == 0.07;
+    then out[1] == 0.12;
+    then out[2] == 0.26;
+    then out[3] == 0.35;
+    then out[4] == 0.49;
+    then out[5] == 0.61;
+    then out[6] == 0.74;
+    then out[7] == 0.88;
+    then out[8] == 0.93;
+}
+
+spec "recursive_bucket_sort boundaries" {
+    when let none: Array[Float] = [];
+    then std::array::len(recursive_bucket_sort(none)) == 0;
+    when let crowded: Array[Float] = [0.506, 0.502, 0.509, 0.501, 0.505, 0.503, 0.508];
+    when let one_bucket = recursive_bucket_sort(crowded);
+    then one_bucket[0] == 0.501;
+    then one_bucket[1] == 0.502;
+    then one_bucket[2] == 0.503;
+    then one_bucket[3] == 0.505;
+    then one_bucket[4] == 0.506;
+    then one_bucket[5] == 0.508;
+    then one_bucket[6] == 0.509;
+    when let edges: Array[Float] = [0.999, 0.0, 0.999, 0.0, 0.5, 0.25];
+    when let ends = recursive_bucket_sort(edges);
+    then ends[0] == 0.0;
+    then ends[1] == 0.0;
+    then ends[2] == 0.25;
+    then ends[3] == 0.5;
+    then ends[4] == 0.999;
+    then ends[5] == 0.999;
+    when let bad: Array[Float] = [0.5, 1.0];
+    then std::array::len(recursive_bucket_sort(bad)) == 0;
+}
+
+spec "recursive_bucket_sort on equal values" {
+    when let same: Array[Float] = [0.3, 0.3, 0.3, 0.3, 0.3, 0.3];
+    when let out = recursive_bucket_sort(same);
+    then std::array::len(out) == 6;
+    then out[0] == 0.3;
+    then out[5] == 0.3;
+}
+
+spec rebucket {
+    when var xs: Array[Float] = [9.0, 0.7, 0.2, 0.9, 0.4, 0.1, 0.6, -9.0];
+    when rebucket(xs, 1, 7, 0.0, 1.0, 3);
+    then xs[0] == 9.0;
+    then xs[1] == 0.1;
+    then xs[2] == 0.2;
+    then xs[3] == 0.4;
+    then xs[4] == 0.6;
+    then xs[5] == 0.7;
+    then xs[6] == 0.9;
+    then xs[7] == -9.0;
+}
+
+spec settle {
+    when var xs: Array[Float] = [0.5, 0.25, 0.75, 0.0];
+    when settle(xs, 0, 3);
+    then xs[0] == 0.25;
+    then xs[1] == 0.5;
+    then xs[2] == 0.75;
+    then xs[3] == 0.0;
+}

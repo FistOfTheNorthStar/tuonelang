@@ -1,0 +1,25 @@
+task = """
+Check the invariant bucket sort relies on, as its own function. With \
+`struct Chains { heads: Array[Int], next: Array[Int] }` describing \
+bucket chains of indices (-1 ends a chain), \
+`chain_buckets(in xs: Array[Float]) -> Chains` builds the layout for \
+values in `0.0 <= x < 1.0` with `n = len(xs)` buckets, putting `x` at \
+the front of bucket `(x * n as Float) as Int`, and returns empty arrays \
+when a value is out of range or NaN. `buckets_separated(in xs: \
+Array[Float], in chains: Chains) -> Bool` is true when every value in \
+each bucket is strictly greater than every value in all lower buckets, \
+and true for no values. `read_out(in xs: Array[Float], in chains: \
+Chains) -> Array[Float]` lists the chains in bucket order, and \
+`is_sorted_permutation(in before: Array[Float], in after: \
+Array[Float]) -> Bool` is the sort's postcondition. `main` checks six \
+readings and exits with 10 for separated buckets plus 1 for a sorted \
+readout, which is 10, since the unsorted chains are read as they are."""
+notes = """
+A struct may hold growable arrays, and a spec reads them as field paths \
+such as `chains.heads[0]`, so the layout can be returned whole and \
+inspected scalar by scalar. `Chains { heads, next }` uses field \
+shorthand for locals named like the fields. A hand-written `Chains` \
+literal in a spec is how the checker is shown a layout that is wrong."""
+run_exit = 10
+tier = "executable"
+difficulty = 3

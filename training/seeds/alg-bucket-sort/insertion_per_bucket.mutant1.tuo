@@ -1,0 +1,131 @@
+module app;
+
+/// Sorts the slice `xs[lo..hi]` ascending in place with insertion sort,
+/// leaving everything outside it untouched; a slice of fewer than two
+/// elements is already sorted. The caller keeps `0 <= lo <= hi <= len`.
+fn insertion_sort_range(mut xs: Array[Float], take lo: Int, take hi: Int) -> () {
+    var i = lo + 1;
+    while i < hi {
+        let v = xs[i];
+        var j = i;
+        while j > lo && xs[j - 1] > v {
+            xs[j] = xs[j - 1];
+            j = j - 1;
+        }
+        xs[j] = v;
+        i = i + 1;
+    }
+}
+
+/// Bucket sort in two passes over one output array. The first pass deals
+/// the indices of `xs` (values in `0.0 <= x < 1.0`) into `n` buckets by
+/// `(x * n as Float) as Int`, appending to each bucket's index chain so it
+/// keeps input order, and copies the chains out bucket by bucket while
+/// recording where each bucket ends. The second pass calls
+/// `insertion_sort_range` once per bucket on its slice. Returns the
+/// ascending copy; an empty array for empty input or when any value is
+/// outside the range (NaN included).
+///
+/// Running time: O(n) expected for uniform input, since each bucket holds
+/// O(1) values on average; O(n^2) when one bucket holds them all. Loop
+/// invariant of the second pass: before bucket `b` is sorted, `out[0..start]`
+/// is ascending and holds the values of buckets `0..b`.
+fn bucket_insertion_sort(in xs: Array[Float]) -> Array[Float] {
+    let n = std::array::len(xs);
+    var out: Array[Float] = [];
+    for x in xs {
+        if !(x >= 0.0 && x < 1.0) {
+            return out;
+        }
+    }
+    var head = std::array::filled(n, -1);
+    var tail = std::array::filled(n, -1);
+    var link = std::array::filled(n, -1);
+    var i = 0;
+    while i < n {
+        let b = (xs[i] * n as Float) as Int;
+        if tail[b] == -1 {
+            head[b] = i;
+        } else {
+            link[tail[b]] = i;
+        }
+        tail[b] = i;
+        i = i + 1;
+    }
+    var ends = std::array::filled(n, 0);
+    var b = 0;
+    while b < n {
+        var at = head[b];
+        while at != -1 {
+            std::array::push(out, xs[at]);
+            at = link[at];
+        }
+        ends[b] = std::array::len(out);
+        b = b + 1;
+    }
+    var start = 0;
+    b = 0;
+    while b < n {
+        insertion_sort_range(out, start, ends[b] - 1);
+        start = ends[b];
+        b = b + 1;
+    }
+    out
+}
+
+spec bucket_insertion_sort {
+    when let xs: Array[Float] = [0.897, 0.565, 0.656, 0.1234, 0.665, 0.3434];
+    when let out = bucket_insertion_sort(xs);
+    then std::array::len(out) == 6;
+    then out[0] == 0.1234;
+    then out[1] == 0.3434;
+    then out[2] == 0.565;
+    then out[3] == 0.656;
+    then out[4] == 0.665;
+    then out[5] == 0.897;
+}
+
+spec "bucket_insertion_sort boundaries" {
+    when let none: Array[Float] = [];
+    then std::array::len(bucket_insertion_sort(none)) == 0;
+    when let crowded: Array[Float] = [0.39, 0.33, 0.38, 0.34, 0.36];
+    when let one_bucket = bucket_insertion_sort(crowded);
+    then one_bucket[0] == 0.33;
+    then one_bucket[1] == 0.34;
+    then one_bucket[2] == 0.36;
+    then one_bucket[3] == 0.38;
+    then one_bucket[4] == 0.39;
+    when let edges: Array[Float] = [0.999, 0.0, 0.9995];
+    when let ends = bucket_insertion_sort(edges);
+    then ends[0] == 0.0;
+    then ends[1] == 0.999;
+    then ends[2] == 0.9995;
+    when let bad: Array[Float] = [0.25, 2.0];
+    then std::array::len(bucket_insertion_sort(bad)) == 0;
+}
+
+spec "bucket_insertion_sort keeps duplicates" {
+    when let xs: Array[Float] = [0.5, 0.25, 0.5, 0.75, 0.25];
+    when let out = bucket_insertion_sort(xs);
+    then std::array::len(out) == 5;
+    then out[0] == 0.25;
+    then out[1] == 0.25;
+    then out[2] == 0.5;
+    then out[3] == 0.5;
+    then out[4] == 0.75;
+}
+
+spec insertion_sort_range {
+    when var xs: Array[Float] = [9.0, 0.3, 0.1, 0.2, -4.0];
+    when insertion_sort_range(xs, 1, 4);
+    then xs[0] == 9.0;
+    then xs[1] == 0.1;
+    then xs[2] == 0.2;
+    then xs[3] == 0.3;
+    then xs[4] == -4.0;
+    when insertion_sort_range(xs, 2, 2);
+    then xs[2] == 0.2;
+    when insertion_sort_range(xs, 0, 5);
+    then xs[0] == -4.0;
+    then xs[4] == 9.0;
+}

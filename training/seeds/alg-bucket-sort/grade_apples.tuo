@@ -1,0 +1,125 @@
+module app;
+
+/// The crate for an apple of `grams`: crate 0 takes 100 to 149 g, crate
+/// 1 takes 150 to 199 g, and so on up to crate 4 for 300 to 349 g. An
+/// apple outside 100 to 349 g fits no crate: -1.
+fn crate_for(take grams: Int) -> Int {
+    if grams < 100 || grams > 349 {
+        -1
+    } else {
+        (grams - 100) / 50
+    }
+}
+
+/// Lines a harvest up from lightest to heaviest apple the way the packing
+/// shed does it: count the apples per 50-gram crate, work out where each
+/// crate's run starts on the conveyor, put every apple in its crate's run,
+/// and finally order each run by hand with insertion sort. This is bucket
+/// sort with five buckets. Returns the weights in order; an empty array
+/// for an empty harvest or when any apple fits no crate.
+///
+/// Running time: O(n) for the counting and placing, plus O(m^2) per crate
+/// of m apples for the hand ordering, so O(n^2) when one crate gets the
+/// whole harvest. Loop invariant of the placing pass: `slot[c]` is the next
+/// free place in crate `c`'s run.
+fn grade_apples(in grams: Array[Int]) -> Array[Int] {
+    var line: Array[Int] = [];
+    for g in grams {
+        if crate_for(g) == -1 {
+            return line;
+        }
+    }
+    var count = [0, 0, 0, 0, 0];
+    for g in grams {
+        let c = crate_for(g);
+        count[c] = count[c] + 1;
+    }
+    var slot = [0, 0, 0, 0, 0];
+    var c = 1;
+    while c < 5 {
+        slot[c] = slot[c - 1] + count[c - 1];
+        c = c + 1;
+    }
+    line = std::array::filled(std::array::len(grams), 0);
+    for g in grams {
+        let into = crate_for(g);
+        line[slot[into]] = g;
+        slot[into] = slot[into] + 1;
+    }
+    var start = 0;
+    c = 0;
+    while c < 5 {
+        var k = start + 1;
+        while k < start + count[c] {
+            let apple = line[k];
+            var j = k - 1;
+            while j >= start && line[j] > apple {
+                line[j + 1] = line[j];
+                j = j - 1;
+            }
+            line[j + 1] = apple;
+            k = k + 1;
+        }
+        start = start + count[c];
+        c = c + 1;
+    }
+    line
+}
+
+spec grade_apples {
+    when let harvest: Array[Int] = [212, 148, 305, 187, 260, 133, 299, 214, 176];
+    when let line = grade_apples(harvest);
+    then std::array::len(line) == 9;
+    then line[0] == 133;
+    then line[1] == 148;
+    then line[2] == 176;
+    then line[3] == 187;
+    then line[4] == 212;
+    then line[5] == 214;
+    then line[6] == 260;
+    then line[7] == 299;
+    then line[8] == 305;
+    then std::collections::sum(line) == std::collections::sum(harvest);
+}
+
+spec "grade_apples boundaries" {
+    when let none: Array[Int] = [];
+    then std::array::len(grade_apples(none)) == 0;
+    when let one_crate: Array[Int] = [171, 152, 199, 150, 163];
+    when let same = grade_apples(one_crate);
+    then same[0] == 150;
+    then same[1] == 152;
+    then same[2] == 163;
+    then same[3] == 171;
+    then same[4] == 199;
+    when let ends: Array[Int] = [349, 100, 349, 100];
+    when let lightest_and_heaviest = grade_apples(ends);
+    then lightest_and_heaviest[0] == 100;
+    then lightest_and_heaviest[1] == 100;
+    then lightest_and_heaviest[3] == 349;
+    when let tiny: Array[Int] = [150, 99];
+    then std::array::len(grade_apples(tiny)) == 0;
+    when let huge: Array[Int] = [350, 150];
+    then std::array::len(grade_apples(huge)) == 0;
+}
+
+spec crate_for {
+    then crate_for(100) == 0;
+    then crate_for(149) == 0;
+    then crate_for(150) == 1;
+    then crate_for(349) == 4;
+    then crate_for(99) == -1;
+    then crate_for(350) == -1;
+}
+
+/// Lines up nine apples and exits with the middle apple's weight above
+/// 100 g: 212 - 100 = 112.
+fn main() -> Int {
+    let harvest: Array[Int] = [212, 148, 305, 187, 260, 133, 299, 214, 176];
+    let line = grade_apples(harvest);
+    line[4] - 100
+}
+
+spec main {
+    then main() == 112;
+}
