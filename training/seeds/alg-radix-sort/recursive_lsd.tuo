@@ -31,8 +31,8 @@ fn lsd_from(in xs: Array[Int], take place: Int, take top: Int) -> Array[Int] {
 /// sort in base 10, the passes written as a recursion over the place value
 /// in place of a loop. An empty array gives an empty array.
 ///
-/// Running time: O(d(n + k)) for d digits of the largest element and k =
-/// 10, with recursion depth d. Invariant: each call of `lsd_from` at
+/// Running time: O(d * k * n) for d digits of the largest element and k =
+/// 10, since each pass sweeps `xs` once per digit, with recursion depth d. Invariant: each call of `lsd_from` at
 /// `place` receives elements ordered by their digits below `place`, and
 /// returns them ordered by every digit of `top`.
 fn recursive_lsd(in xs: Array[Int]) -> Array[Int] {

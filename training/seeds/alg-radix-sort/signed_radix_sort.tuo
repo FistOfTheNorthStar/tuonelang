@@ -48,7 +48,8 @@ fn sign_pass(in xs: Array[Int]) -> Array[Int] {
 /// magnitude, then one pass that puts the negatives first. An empty array
 /// gives an empty array. The smallest `Int` has no magnitude and traps.
 ///
-/// Running time: O(d(n + k)) with k = 10, plus O(n) for the sign pass.
+/// Running time: O(d * k * n) with k = 10, since each pass sweeps `xs`
+/// once per digit value, plus O(n) for the sign pass.
 /// Invariant: after the pass at `place`, `out` is ordered by `|x| % (place
 /// * 10)`; after the sign pass, negatives come by falling magnitude and
 /// the rest by rising magnitude.
