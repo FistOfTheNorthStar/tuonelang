@@ -7,8 +7,8 @@ range `low..=high`, with `x = high` in bucket `n - 1`, or `None` when \
 Array[Float], take low: Float, take high: Float) -> Result[Array[Float], \
 Str]` uses `n = len(xs)` buckets as in-order index chains and returns \
 `Ok` with the ascending values (an empty array for empty input), \
-`Err(\"empty range\")` when `low < high` fails (NaN bounds too), or \
-`Err(\"value out of range\")` when a value has no slot. Add the readers \
+`Err` with \"empty range\" when `low < high` fails (NaN bounds too), or \
+`Err` with \"value out of range\" when a value has no slot. Add the readers \
 `error_text(in outcome: Result[Array[Float], Str]) -> Str` (\"\" for \
 `Ok`), `size_of(in outcome: Result[Array[Float], Str]) -> Int` (-1 for \
 `Err`) and `value_at(in outcome: Result[Array[Float], Str], take i: \
