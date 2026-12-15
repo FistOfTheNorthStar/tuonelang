@@ -34,26 +34,28 @@ fn chain_buckets(in xs: Array[Float]) -> Chains {
 /// every value in bucket `b` is strictly greater than every value in each
 /// lower bucket, so sorting inside the buckets is all that is left to do.
 /// Walks the buckets in order with the largest value seen so far; true
-/// for a layout with no values.
+/// for a layout with no values. Each bucket's maximum starts from its own
+/// head value, never from a fixed number, so negative values work too.
 ///
 /// Running time: O(n + k) for n values in k buckets. Loop invariant: at
-/// bucket `b`, `top` is the largest value in buckets `0..b`, and every
-/// bucket before `b` was above everything before it.
+/// bucket `b`, once `seen`, `top` is the largest value in buckets `0..b`,
+/// and every bucket before `b` was above everything before it.
 fn buckets_separated(in xs: Array[Float], in chains: Chains) -> Bool {
     var seen = false;
     var top = 0.0;
     var b = 0;
     while b < std::array::len(chains.heads) {
-        var biggest = top;
-        var at = chains.heads[b];
-        while at != -1 {
-            if seen && !(xs[at] > top) {
-                return false;
+        let head = chains.heads[b];
+        if head != -1 {
+            var biggest = xs[head];
+            var at = head;
+            while at != -1 {
+                if seen && !(xs[at] > top) {
+                    return false;
+                }
+                biggest = xs[head];
+                at = chains.next[at];
             }
-            biggest = xs[chains.heads[b]];
-            at = chains.next[at];
-        }
-        if chains.heads[b] != -1 {
             seen = true;
             top = biggest;
         }
@@ -136,6 +138,10 @@ spec "buckets_separated boundaries" {
     when let tie = Chains { heads: [0, 1], next: [-1, -1] };
     when let equal: Array[Float] = [0.5, 0.5];
     then !buckets_separated(equal, tie);
+    when let below_zero: Array[Float] = [-2.0, -1.0];
+    then buckets_separated(below_zero, tie);
+    when let below_zero_swapped = Chains { heads: [1, 0], next: [-1, -1] };
+    then !buckets_separated(below_zero, below_zero_swapped);
 }
 
 spec chain_buckets {
