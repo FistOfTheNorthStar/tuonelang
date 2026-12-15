@@ -12,15 +12,20 @@ fn gap_slot(take x: Float, take low: Float, take high: Float, take n: Int) -> In
 /// `n - 1` neighbour gaps add up to `high - low`, so the largest is at
 /// least one bucket width and never lies inside a bucket: it is the
 /// biggest step from one non-empty bucket's maximum to the next non-empty
-/// bucket's minimum, and only those are kept. Returns 0.0 for fewer than
-/// two values or when all are equal, and -1.0 when a value is negative or
-/// NaN.
+/// bucket's minimum, and only those are kept. Returns -1.0 when a value is
+/// negative or NaN, a single value included, and otherwise 0.0 for fewer
+/// than two values or when all are equal. Values must be finite.
 ///
 /// Running time: O(n) in every case, since no bucket is ever sorted.
 /// Invariant of the final scan: `prev` is the maximum of the last
 /// non-empty bucket before `s`, and `widest` the largest gap between the
 /// non-empty buckets before it.
 fn maximum_gap(in xs: Array[Float]) -> Float {
+    for x in xs {
+        if !(x >= 0.0) {
+            return -1.0;
+        }
+    }
     let n = std::array::len(xs);
     if n < 2 {
         return 0.0;
@@ -28,9 +33,6 @@ fn maximum_gap(in xs: Array[Float]) -> Float {
     var low = xs[0];
     var high = xs[0];
     for x in xs {
-        if !(x >= 0.0) {
-            return -1.0;
-        }
         low = std::math::fmin(low, x);
         high = std::math::fmax(high, x);
     }
@@ -88,6 +90,10 @@ spec "maximum_gap boundaries" {
     then maximum_gap(negative) == -1.0;
     when let nan: Array[Float] = [1.0, 0.0 / 0.0];
     then maximum_gap(nan) == -1.0;
+    when let one_negative: Array[Float] = [-4.0];
+    then maximum_gap(one_negative) == -1.0;
+    when let one_nan: Array[Float] = [0.0 / 0.0];
+    then maximum_gap(one_nan) == -1.0;
 }
 
 spec gap_slot {

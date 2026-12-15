@@ -7,8 +7,9 @@ start at `low` and are `(high - low) / (n - 1)` wide, so `high` falls \
 in bucket `n - 1`. `maximum_gap(in xs: Array[Float]) -> Float` keeps \
 only the minimum and maximum of each bucket and returns the biggest \
 step from one non-empty bucket's maximum to the next one's minimum. It \
-returns 0.0 for an empty or one-value array and when every value is \
-equal, and -1.0 if any value is negative or NaN. `main` exits with ten \
+returns -1.0 if any value is negative or NaN, even a lone value, and \
+otherwise 0.0 for an empty or one-value array and when every value is \
+equal; values are finite. `main` exits with ten \
 times the gap of 0.5, 3.0, 1.0, 9.0, 6.5, which is 35."""
 notes = """
 `std::math::fmin` and `fmax` keep the running extremes without an `if` \
