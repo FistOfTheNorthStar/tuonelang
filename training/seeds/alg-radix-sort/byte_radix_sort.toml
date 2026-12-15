@@ -1,0 +1,20 @@
+task = """
+Sort non-negative integers with LSD radix sort in base 256, taking each \
+digit out with a shift and a mask instead of division. \
+`byte_at_shift(take x: Int, take shift: Int) -> Int` is `(x >> shift) & \
+255`. `byte_pass(in xs: Array[Int], take shift: Int) -> Array[Int]` \
+returns a new array ordered by that byte, stably, using 256 buckets. \
+`byte_radix_sort(in xs: Array[Int]) -> Array[Int]` passes over byte 0 and \
+then each higher byte while the largest element has any bit set at or \
+above it, and returns the sorted copy; an empty array gives an empty \
+array, and negative elements are outside the contract. `main` sorts `[770, \
+1, 513, 66051, 259, 2, 769, 0]` and exits with 16 times the middle byte of \
+the largest element plus the second smallest, 33."""
+notes = """
+A shift amount outside `0..64` traps instead of giving 0, so the loop \
+tests `shift < 64` before it evaluates `top >> shift`; `&&` does not \
+evaluate its right side when the left is false. The 256 bucket starts \
+live in a fixed `[Int; 256]` on the stack, written `[0; 256]`."""
+run_exit = 33
+tier = "executable"
+difficulty = 2

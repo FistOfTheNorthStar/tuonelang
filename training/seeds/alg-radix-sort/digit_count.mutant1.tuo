@@ -1,0 +1,144 @@
+module app;
+
+/// The number of decimal digits of a non-negative `x`; 0 has one digit.
+fn digit_count(take x: Int) -> Int {
+    var rest = x;
+    var digits = 1;
+    while rest >= 10 {
+        rest = rest / 10;
+        digits = digits + 1;
+    }
+    digits
+}
+
+/// One stable pass on the digit at `place` through ten buckets kept in one
+/// flat array: bucket `d` is the slots `d * n` to `d * n + n - 1`, and
+/// `fill[d]` says how many of them are used. The buckets are then read out
+/// in digit order.
+fn bucket_pass(in xs: Array[Int], take place: Int) -> Array[Int] {
+    let n = std::array::len(xs);
+    var slots = std::array::filled(10 * n, 0);
+    var fill = std::array::filled(10, 0);
+    for x in xs {
+        let d = (x / place) % 10;
+        slots[d * n + fill[d]] = x;
+        fill[d] = fill[d] + 1;
+    }
+    var out: Array[Int] = [];
+    var d = 0;
+    while d < 10 {
+        var j = 0;
+        while j < fill[d] {
+            std::array::push(out, slots[d * n + j]);
+            j = j + 1;
+        }
+        d = d + 1;
+    }
+    out
+}
+
+/// Sorts non-negative integers ascending into a new array with LSD radix
+/// sort in base 10, running exactly `digit_count` of the largest element
+/// passes. An empty array gives an empty array.
+///
+/// Running time: O(d(n + k)) for d digits of the maximum and k = 10, with
+/// O(k * n) bucket space. Invariant: after `pass` passes, `out` is ordered
+/// by the last `pass` digits of each element.
+fn sort_by_digits(in xs: Array[Int]) -> Array[Int] {
+    if std::array::len(xs) == 0 {
+        return [];
+    }
+    let largest = std::core::unwrap_or(std::collections::max_of(xs), 0);
+    let passes = digit_count(xs[0]);
+    var out = bucket_pass(xs, 1);
+    var place = 1;
+    var pass = 1;
+    while pass < passes {
+        place = place * 10;
+        out = bucket_pass(out, place);
+        pass = pass + 1;
+    }
+    out
+}
+
+spec digit_count {
+    then digit_count(0) == 1;
+    then digit_count(7) == 1;
+    then digit_count(9) == 1;
+    then digit_count(10) == 2;
+    then digit_count(99) == 2;
+    then digit_count(802) == 3;
+    then digit_count(1000) == 4;
+    then digit_count(9223372036854775807) == 19;
+}
+
+spec bucket_pass {
+    when let start: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when let ones = bucket_pass(start, 1);
+    then ones[0] == 170;
+    then ones[1] == 90;
+    then ones[2] == 802;
+    then ones[3] == 2;
+    then ones[4] == 24;
+    then ones[5] == 45;
+    then ones[6] == 75;
+    then ones[7] == 66;
+    when let tens = bucket_pass(ones, 10);
+    then tens[0] == 802;
+    then tens[1] == 2;
+    then tens[2] == 24;
+    then tens[3] == 45;
+    then tens[4] == 66;
+    then tens[5] == 170;
+    then tens[6] == 75;
+    then tens[7] == 90;
+    when let hundreds = bucket_pass(tens, 100);
+    then hundreds[0] == 2;
+    then hundreds[1] == 24;
+    then hundreds[2] == 45;
+    then hundreds[3] == 66;
+    then hundreds[4] == 75;
+    then hundreds[5] == 90;
+    then hundreds[6] == 170;
+    then hundreds[7] == 802;
+}
+
+spec sort_by_digits {
+    when let mixed: Array[Int] = [5, 310, 42, 0, 7, 1999, 42, 68];
+    when let sorted = sort_by_digits(mixed);
+    then std::array::len(sorted) == 8;
+    then sorted[0] == 0;
+    then sorted[1] == 5;
+    then sorted[2] == 7;
+    then sorted[3] == 42;
+    then sorted[4] == 42;
+    then sorted[5] == 68;
+    then sorted[6] == 310;
+    then sorted[7] == 1999;
+    when let tens = sort_by_digits([10, 9, 11, 1]);
+    then tens[0] == 1;
+    then tens[1] == 9;
+    then tens[2] == 10;
+    then tens[3] == 11;
+}
+
+spec "sort_by_digits on boundary arrays" {
+    when let empty: Array[Int] = [];
+    then std::array::len(sort_by_digits(empty)) == 0;
+    when let one = sort_by_digits([4096]);
+    then std::array::len(one) == 1;
+    then one[0] == 4096;
+    when let zeros = sort_by_digits([0, 100, 0, 100]);
+    then zeros[0] == 0;
+    then zeros[1] == 0;
+    then zeros[2] == 100;
+    then zeros[3] == 100;
+}
+
+/// Sorts a list whose largest value has four digits and exits with ten
+/// times that digit count plus the smallest value: 10 * 4 + 3 = 43.
+fn main() -> Int {
+    let xs: Array[Int] = [58, 3, 1024, 777, 3, 46];
+    let sorted = sort_by_digits(xs);
+    10 * digit_count(sorted[5]) + sorted[0]
+}

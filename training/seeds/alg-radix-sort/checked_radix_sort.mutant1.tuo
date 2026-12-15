@@ -1,0 +1,155 @@
+module app;
+
+/// The index of the first negative element of `xs`, or `None` when every
+/// element is at least 0.
+fn first_negative(in xs: Array[Int]) -> Option[Int] {
+    var i = 0;
+    while i < std::array::len(xs) {
+        if xs[i] <= 0 {
+            return Some { value: i };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// One stable pass, in place, on the decimal digit at `place` of
+/// non-negative elements: the elements are dealt from the back into a
+/// scratch array at the end of their digit's bucket, then copied back.
+fn stable_digit_pass(mut xs: Array[Int], take place: Int) -> () {
+    let n = std::array::len(xs);
+    var ends = std::array::filled(10, 0);
+    for x in xs {
+        let d = (x / place) % 10;
+        ends[d] = ends[d] + 1;
+    }
+    var d = 1;
+    while d < 10 {
+        ends[d] = ends[d] + ends[d - 1];
+        d = d + 1;
+    }
+    var scratch = std::array::filled(n, 0);
+    var i = n - 1;
+    while i >= 0 {
+        let d = (xs[i] / place) % 10;
+        ends[d] = ends[d] - 1;
+        scratch[ends[d]] = xs[i];
+        i = i - 1;
+    }
+    i = 0;
+    while i < n {
+        xs[i] = scratch[i];
+        i = i + 1;
+    }
+}
+
+/// Sorts `xs` ascending in place with LSD radix sort in base 10 and
+/// returns `Ok` of the number of passes it ran (0 for an empty array).
+/// A negative element is invalid input: the result is `Err` and `xs` is
+/// left as it was. No input makes it trap, the largest `Int` included.
+///
+/// Running time: O(d(n + k)) for d digits of the largest element and k =
+/// 10, plus O(n) for the check. Invariant: after the pass at `place`,
+/// `xs` is ordered by its digits up to `place`, and `place` never exceeds
+/// the largest element, so `place * 10` cannot overflow.
+fn checked_radix_sort(mut xs: Array[Int]) -> Result[Int, Str] {
+    if std::core::is_some(first_negative(xs)) {
+        return Err { error: "a negative element has no digits to sort on" };
+    }
+    if std::array::len(xs) == 0 {
+        return Ok { value: 0 };
+    }
+    var top = 0;
+    for x in xs {
+        top = std::core::max(top, x);
+    }
+    stable_digit_pass(xs, 1);
+    var place = 1;
+    var passes = 1;
+    while top / place >= 10 {
+        place = place * 10;
+        stable_digit_pass(xs, place);
+        passes = passes + 1;
+    }
+    Ok { value: passes }
+}
+
+spec first_negative {
+    then std::core::unwrap_or(first_negative([4, -2, 7, -9]), -1) == 1;
+    then std::core::unwrap_or(first_negative([-1]), -1) == 0;
+    then std::core::is_none(first_negative([0, 3, 0]));
+    then std::core::is_none(first_negative([]));
+}
+
+spec stable_digit_pass {
+    when var xs: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when stable_digit_pass(xs, 1);
+    then xs[0] == 170;
+    then xs[1] == 90;
+    then xs[2] == 802;
+    then xs[3] == 2;
+    then xs[4] == 24;
+    then xs[5] == 45;
+    then xs[6] == 75;
+    then xs[7] == 66;
+    when stable_digit_pass(xs, 10);
+    then xs[0] == 802;
+    then xs[1] == 2;
+    then xs[2] == 24;
+    then xs[3] == 45;
+    then xs[4] == 66;
+    then xs[5] == 170;
+    then xs[6] == 75;
+    then xs[7] == 90;
+    when stable_digit_pass(xs, 100);
+    then xs[0] == 2;
+    then xs[1] == 24;
+    then xs[2] == 45;
+    then xs[3] == 66;
+    then xs[4] == 75;
+    then xs[5] == 90;
+    then xs[6] == 170;
+    then xs[7] == 802;
+}
+
+spec checked_radix_sort {
+    when var mixed: Array[Int] = [5, 310, 42, 0, 7, 1999, 42, 68];
+    when let sorted = checked_radix_sort(mixed);
+    then std::core::ok_or(sorted, -1) == 4;
+    then mixed[0] == 0;
+    then mixed[1] == 5;
+    then mixed[2] == 7;
+    then mixed[3] == 42;
+    then mixed[4] == 42;
+    then mixed[5] == 68;
+    then mixed[6] == 310;
+    then mixed[7] == 1999;
+    when var huge: Array[Int] = [9223372036854775807, 0, 1000000000000000000];
+    when let wide = checked_radix_sort(huge);
+    then std::core::ok_or(wide, -1) == 19;
+    then huge[0] == 0;
+    then huge[1] == 1000000000000000000;
+    then huge[2] == 9223372036854775807;
+}
+
+spec "checked_radix_sort on boundary and invalid arrays" {
+    when var empty: Array[Int] = [];
+    then std::core::ok_or(checked_radix_sort(empty), -1) == 0;
+    when var one: Array[Int] = [42];
+    when let single = checked_radix_sort(one);
+    then std::core::ok_or(single, -1) == 2;
+    then one[0] == 42;
+    when var zeros: Array[Int] = [0, 7, 0, 7];
+    when let low = checked_radix_sort(zeros);
+    then std::core::ok_or(low, -1) == 1;
+    then zeros[0] == 0;
+    then zeros[1] == 0;
+    then zeros[2] == 7;
+    then zeros[3] == 7;
+    when var bad: Array[Int] = [30, -4, 2];
+    when let refused = checked_radix_sort(bad);
+    then std::core::is_err(refused);
+    then bad[0] == 30;
+    then bad[1] == -4;
+    then bad[2] == 2;
+}

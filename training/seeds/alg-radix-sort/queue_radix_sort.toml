@@ -1,0 +1,23 @@
+task = """
+Implement LSD radix sort on a linked list kept in an index arena, so \
+that a pass relinks nodes instead of copying keys. Node `i` has key \
+`keys[i]` and successor `next[i]`, with -1 for none. \
+`link_in_order(take n: Int) -> Array[Int]` gives the links of `n` nodes \
+chained 0, 1, ..., n - 1. `chain_values(in keys: Array[Int], in next: \
+Array[Int], take head: Int) -> Array[Int]` lists the keys along the chain \
+from `head` (empty for -1). `relink_pass(in keys: Array[Int], mut next: \
+Array[Int], take head: Int, take place: Int) -> Int` distributes the chain \
+into ten first-in-first-out queues by the base-10 digit at `place`, joins \
+them in digit order and returns the new head. `queue_radix_sort(in keys: \
+Array[Int]) -> Array[Int]` runs a pass per digit of the largest \
+non-negative key and returns the keys sorted; an empty array sorts to an \
+empty array. `main` exits with the median of `[512, 8, 128, 64, 1024, 16, \
+256]`, 128."""
+notes = """
+A `Box` cannot be an array element, so the list is two parallel \
+`Array[Int]`s and a node is an index. The keys are borrowed `in` and \
+never move; only `next` is borrowed `mut`, and the queue heads and tails \
+are two arrays of ten indices, -1 meaning an empty queue."""
+run_exit = 128
+tier = "executable"
+difficulty = 4

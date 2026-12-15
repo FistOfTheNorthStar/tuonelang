@@ -1,0 +1,22 @@
+task = """
+A mail sorting machine has ten bins, numbered 0 to 9. To put a sack of \
+letters in order of their five-digit postcodes it runs the whole sack \
+through five times: each run reads one digit of each code, the last \
+digit on the first run, drops the letter into that digit's bin, and then \
+empties the bins in order, bin 0 first, every bin in the order its \
+letters fell in. This is LSD radix sort. A code is an `Int` (00100 is \
+100). Write `postcode_digit(take code: Int, take run: Int) -> Int`, \
+`sorting_run(in letters: Array[Int], take run: Int) -> Array[Int]`, \
+`route_mail(in letters: Array[Int]) -> Array[Int]` (an empty sack comes \
+back empty) and `first_for_area(in sack: Array[Int], take area: Int) -> \
+Int`, the index of the first letter whose code starts with the two digits \
+`area`, or -1. `main` exits with that index for area 33 in a sack of ten, \
+4."""
+notes = """
+Postcodes are fixed width, so `route_mail` always makes five runs, \
+written as `const CODE_DIGITS: Int = 5;`, and never looks for the \
+largest code. Leading zeros vanish in an `Int`, and the runs do not need \
+them: dividing 100 by 10^4 gives the first digit, 0."""
+run_exit = 4
+tier = "executable"
+difficulty = 2

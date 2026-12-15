@@ -1,0 +1,19 @@
+task = """
+Instrument LSD radix sort (base 10, non-negative integers) to count its \
+basic steps and check the count against the O(d(n + k)) bound. \
+`counted_pass(in xs: Array[Int], take place: Int, mut ops: Int) -> \
+Array[Int]` is one stable counting pass on the digit at `place` that adds \
+1 to `ops` for every element counted, every one of the 10 buckets turned \
+into a start position, and every element placed. `counted_radix_sort(in \
+xs: Array[Int], mut ops: Int) -> Array[Int]` runs one pass per digit of \
+the largest element and returns the sorted copy; an empty array returns \
+at once, adding nothing. `op_bound(take n: Int, take digits: Int) -> Int` \
+is the exact total, `digits * (2 * n + 10)`, which never exceeds `2 * \
+digits * (n + 10)`. Use `const BUCKETS: Int = 10;`."""
+notes = """
+The counter is an `Int` passed `mut`, so each pass adds to the caller's \
+own variable, and a spec reads it back after every call with `then ops \
+== 52`. The bucket count is a typed `const`, which both the arithmetic \
+and `std::array::filled(BUCKETS, 0)` use."""
+tier = "executable"
+difficulty = 3

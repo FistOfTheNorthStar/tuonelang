@@ -1,0 +1,22 @@
+task = """
+Make the number of radix sort passes explicit: write the digit count as \
+its own function and let it drive an LSD radix sort. `digit_count(take \
+x: Int) -> Int` returns how many decimal digits a non-negative `x` has, \
+with 1 for 0. `bucket_pass(in xs: Array[Int], take place: Int) -> \
+Array[Int]` distributes `xs` into ten buckets by the digit at `place` and \
+collects them in digit order, keeping the input order inside each bucket. \
+`sort_by_digits(in xs: Array[Int]) -> Array[Int]` runs exactly \
+`digit_count` of the largest element passes, for places 1, 10, 100, ..., \
+and returns the sorted copy; an empty array gives an empty array, and \
+negative elements are outside the contract. `main` \
+sorts `[58, 3, 1024, 777, 3, 46]` and exits with ten times the digit count \
+of the largest plus the smallest, 43."""
+notes = """
+Arrays do not nest, so the ten buckets are one flat array of `10 * n` \
+slots, bucket `d` starting at `d * n`, with a separate `fill` count per \
+bucket. Writing into it with `slots[d * n + fill[d]] = x` is an indexed \
+write on a `var` array of `Copy` elements, so no `std::array::set` is \
+needed."""
+run_exit = 43
+tier = "executable"
+difficulty = 2

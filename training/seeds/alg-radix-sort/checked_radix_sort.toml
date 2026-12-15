@@ -1,0 +1,19 @@
+task = """
+Harden an in-place LSD radix sort (base 10) so that no input makes it \
+trap and invalid input comes back as an `Err`. `first_negative(in xs: \
+Array[Int]) -> Option[Int]` is the index of the first element below 0, \
+`None` if there is none. `stable_digit_pass(mut xs: Array[Int], take \
+place: Int) -> ()` reorders a non-negative array in place, stably, by the \
+digit at `place`. `checked_radix_sort(mut xs: Array[Int]) -> Result[Int, \
+Str]` returns `Err` for an array with a negative element and leaves it \
+untouched; otherwise it sorts ascending with one pass per digit of the \
+largest element and returns `Ok` of the pass count: 0 for an empty array, \
+1 for one-digit values, 19 when the largest `Int` is present."""
+notes = """
+The overflow trap is avoided by the loop condition, not a check: \
+`place` is multiplied by 10 only after `top / place >= 10` has shown that \
+`place * 10 <= top`. The validation runs first and returns before the \
+`mut` array is touched, which is what lets the spec read `bad` back \
+unchanged."""
+tier = "executable"
+difficulty = 3

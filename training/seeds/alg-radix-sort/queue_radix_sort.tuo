@@ -1,0 +1,184 @@
+module app;
+
+/// The links of an arena of `n` nodes chained in index order: node `i`
+/// points to `i + 1`, and the last node to -1, the end of the chain.
+fn link_in_order(take n: Int) -> Array[Int] {
+    var next = std::array::filled(n, -1);
+    var i = 0;
+    while i + 1 < n {
+        next[i] = i + 1;
+        i = i + 1;
+    }
+    next
+}
+
+/// The keys of the chain that starts at node `head`, in chain order;
+/// empty when `head` is -1.
+fn chain_values(in keys: Array[Int], in next: Array[Int], take head: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var node = head;
+    while node != -1 {
+        std::array::push(out, keys[node]);
+        node = next[node];
+    }
+    out
+}
+
+/// One radix pass that moves no key: it walks the chain from `head`,
+/// appends each node to the tail of the queue for its digit at `place`,
+/// then joins the ten queues in digit order by rewriting `next`. Returns
+/// the new head, -1 for an empty chain.
+fn relink_pass(in keys: Array[Int], mut next: Array[Int], take head: Int, take place: Int) -> Int {
+    var heads = std::array::filled(10, -1);
+    var tails = std::array::filled(10, -1);
+    var node = head;
+    while node != -1 {
+        let after = next[node];
+        let d = (keys[node] / place) % 10;
+        next[node] = -1;
+        if heads[d] == -1 {
+            heads[d] = node;
+        } else {
+            next[tails[d]] = node;
+        }
+        tails[d] = node;
+        node = after;
+    }
+    var first = -1;
+    var last = -1;
+    var d = 0;
+    while d < 10 {
+        if heads[d] != -1 {
+            if first == -1 {
+                first = heads[d];
+            } else {
+                next[last] = heads[d];
+            }
+            last = tails[d];
+        }
+        d = d + 1;
+    }
+    first
+}
+
+/// Sorts non-negative integers ascending with LSD radix sort on a linked
+/// chain in an index arena: the keys stay where they are, and each pass
+/// only relinks the nodes through ten FIFO queues. Returns the keys in
+/// sorted order; an empty array gives an empty array.
+///
+/// Running time: O(d(n + k)) for d digits of the largest key and k = 10.
+/// Invariant: after the pass at `place`, the chain visits the nodes
+/// ordered by their last digits up to `place`, ties in their earlier chain
+/// order, because each queue is first in, first out.
+fn queue_radix_sort(in keys: Array[Int]) -> Array[Int] {
+    let n = std::array::len(keys);
+    var next = link_in_order(n);
+    var head = if n == 0 {
+        -1
+    } else {
+        0
+    };
+    var top = 0;
+    for k in keys {
+        top = std::core::max(top, k);
+    }
+    var place = 1;
+    head = relink_pass(keys, next, head, place);
+    while top / place >= 10 {
+        place = place * 10;
+        head = relink_pass(keys, next, head, place);
+    }
+    chain_values(keys, next, head)
+}
+
+spec link_in_order {
+    when let three = link_in_order(3);
+    then std::array::len(three) == 3;
+    then three[0] == 1;
+    then three[1] == 2;
+    then three[2] == -1;
+    then std::array::len(link_in_order(0)) == 0;
+}
+
+spec chain_values {
+    when let keys: Array[Int] = [10, 20, 30];
+    when let links: Array[Int] = [-1, 0, 1];
+    when let walked = chain_values(keys, links, 2);
+    then std::array::len(walked) == 3;
+    then walked[0] == 30;
+    then walked[1] == 20;
+    then walked[2] == 10;
+    then std::array::len(chain_values(keys, links, -1)) == 0;
+}
+
+spec relink_pass {
+    when let keys: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when var next = link_in_order(8);
+    when let h1 = relink_pass(keys, next, 0, 1);
+    when let ones = chain_values(keys, next, h1);
+    then ones[0] == 170;
+    then ones[1] == 90;
+    then ones[2] == 802;
+    then ones[3] == 2;
+    then ones[4] == 24;
+    then ones[5] == 45;
+    then ones[6] == 75;
+    then ones[7] == 66;
+    when let h2 = relink_pass(keys, next, h1, 10);
+    when let tens = chain_values(keys, next, h2);
+    then tens[0] == 802;
+    then tens[1] == 2;
+    then tens[2] == 24;
+    then tens[3] == 45;
+    then tens[4] == 66;
+    then tens[5] == 170;
+    then tens[6] == 75;
+    then tens[7] == 90;
+    when let h3 = relink_pass(keys, next, h2, 100);
+    when let hundreds = chain_values(keys, next, h3);
+    then h3 == 6;
+    then hundreds[0] == 2;
+    then hundreds[1] == 24;
+    then hundreds[2] == 45;
+    then hundreds[3] == 66;
+    then hundreds[4] == 75;
+    then hundreds[5] == 90;
+    then hundreds[6] == 170;
+    then hundreds[7] == 802;
+}
+
+spec queue_radix_sort {
+    when let mixed: Array[Int] = [5, 310, 42, 0, 7, 1999, 42, 68];
+    when let sorted = queue_radix_sort(mixed);
+    then std::array::len(sorted) == 8;
+    then sorted[0] == 0;
+    then sorted[1] == 5;
+    then sorted[2] == 7;
+    then sorted[3] == 42;
+    then sorted[4] == 42;
+    then sorted[5] == 68;
+    then sorted[6] == 310;
+    then sorted[7] == 1999;
+}
+
+spec "queue_radix_sort on boundary arrays" {
+    when let empty: Array[Int] = [];
+    then std::array::len(queue_radix_sort(empty)) == 0;
+    when let one = queue_radix_sort([33]);
+    then std::array::len(one) == 1;
+    then one[0] == 33;
+    when let zeros = queue_radix_sort([20, 0, 2, 0, 20]);
+    then zeros[0] == 0;
+    then zeros[1] == 0;
+    then zeros[2] == 2;
+    then zeros[3] == 20;
+    then zeros[4] == 20;
+}
+
+/// Sorts seven ticket numbers through the arena and exits with the
+/// median, 128.
+fn main() -> Int {
+    let tickets: Array[Int] = [512, 8, 128, 64, 1024, 16, 256];
+    let sorted = queue_radix_sort(tickets);
+    sorted[3]
+}

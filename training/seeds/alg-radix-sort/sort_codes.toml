@@ -1,0 +1,20 @@
+task = """
+Sort fixed-width strings, such as three-letter airport codes, with LSD \
+radix sort over their bytes, starting from the last character. \
+`same_width(in codes: Array[Str], take width: Int) -> Bool` says whether \
+every code has `width` bytes. `position_pass(in codes: Array[Str], take \
+pos: Int) -> Array[Str]` returns the codes stably ordered by the byte at \
+`pos`, using 256 buckets. `sort_codes(in codes: Array[Str]) -> \
+Array[Str]` takes the width from the first code, runs a pass for each \
+position from `width - 1` down to 0, and returns the codes in byte order \
+(uppercase before lowercase). For an empty array, or codes of unequal \
+widths, it returns a copy in the input order. `main` sorts `HEL JFK ARN \
+HAM CDG AMS OUL HEL` and exits with the first byte of the last code, 79."""
+notes = """
+A `Str` is a `Copy` view, so `std::array::filled(n, \"\")` makes the output \
+buffer and `out[i] = code` fills it with plain indexed writes. The unequal \
+width check runs before any pass, because `std::str::byte_at` past the \
+end of a shorter code would trap."""
+run_exit = 79
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,163 @@
+module app;
+
+/// The decimal digit at `place` of the magnitude of `x`, so -45 and 45
+/// have the same digits.
+fn magnitude_digit(take x: Int, take place: Int) -> Int {
+    (std::core::abs(x) / place) % 10
+}
+
+/// One stable pass on the magnitude digit at `place`: ten sweeps over
+/// `xs`, the sweep for digit `d` appending every element whose digit is
+/// `d`, in input order.
+fn magnitude_pass(in xs: Array[Int], take place: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var d = 0;
+    while d < 10 {
+        for x in xs {
+            if magnitude_digit(x, place) == d {
+                std::array::push(out, x);
+            }
+        }
+        d = d + 1;
+    }
+    out
+}
+
+/// The final pass for signs: `xs` is ordered by magnitude, so the
+/// negatives are read from the back (largest magnitude, most negative,
+/// first) and the non-negatives from the front.
+fn sign_pass(in xs: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = std::array::len(xs) - 1;
+    while i >= 0 {
+        if xs[i] < 0 {
+            std::array::push(out, xs[i]);
+        }
+        i = i - 1;
+    }
+    for x in xs {
+        if x >= 0 {
+            std::array::push(out, x);
+        }
+    }
+    out
+}
+
+/// Sorts signed integers ascending into a new array: LSD radix sort in
+/// base 10 on the magnitudes, one stable pass per digit of the largest
+/// magnitude, then one pass that puts the negatives first. An empty array
+/// gives an empty array. The smallest `Int` has no magnitude and traps.
+///
+/// Running time: O(d(n + k)) with k = 10, plus O(n) for the sign pass.
+/// Invariant: after the pass at `place`, `out` is ordered by `|x| % (place
+/// * 10)`; after the sign pass, negatives come by falling magnitude and
+/// the rest by rising magnitude.
+fn signed_radix_sort(in xs: Array[Int]) -> Array[Int] {
+    var widest = 0;
+    for x in xs {
+        widest = std::core::max(widest, std::core::abs(x));
+    }
+    var out = magnitude_pass(xs, 1);
+    var place = 1;
+    while widest / place >= 10 {
+        place = place * 10;
+        out = magnitude_pass(out, place);
+    }
+    sign_pass(out)
+}
+
+spec magnitude_digit {
+    then magnitude_digit(-45, 1) == 5;
+    then magnitude_digit(45, 1) == 5;
+    then magnitude_digit(-802, 100) == 8;
+    then magnitude_digit(-802, 10) == 0;
+    then magnitude_digit(0, 1) == 0;
+}
+
+spec magnitude_pass {
+    when let start: Array[Int] = [170, -45, 75, -90, 802, 24, -2, 66];
+    when let ones = magnitude_pass(start, 1);
+    then ones[0] == 170;
+    then ones[1] == -90;
+    then ones[2] == 802;
+    then ones[3] == -2;
+    then ones[4] == 24;
+    then ones[5] == -45;
+    then ones[6] == 75;
+    then ones[7] == 66;
+    when let tens = magnitude_pass(ones, 10);
+    then tens[0] == 802;
+    then tens[1] == -2;
+    then tens[2] == 24;
+    then tens[3] == -45;
+    then tens[4] == 66;
+    then tens[5] == 170;
+    then tens[6] == 75;
+    then tens[7] == -90;
+    when let hundreds = magnitude_pass(tens, 100);
+    then hundreds[0] == -2;
+    then hundreds[1] == 24;
+    then hundreds[2] == -45;
+    then hundreds[3] == 66;
+    then hundreds[4] == 75;
+    then hundreds[5] == -90;
+    then hundreds[6] == 170;
+    then hundreds[7] == 802;
+}
+
+spec sign_pass {
+    when let by_size: Array[Int] = [-2, 24, -45, 66, 75, -90, 170, 802];
+    when let signed = sign_pass(by_size);
+    then std::array::len(signed) == 8;
+    then signed[0] == -90;
+    then signed[1] == -45;
+    then signed[2] == -2;
+    then signed[3] == 24;
+    then signed[4] == 66;
+    then signed[5] == 75;
+    then signed[6] == 170;
+    then signed[7] == 802;
+    then std::array::len(sign_pass([])) == 0;
+}
+
+spec signed_radix_sort {
+    when let mixed: Array[Int] = [-5, 310, -42, 0, 7, -1999, 42, -42, 68];
+    when let sorted = signed_radix_sort(mixed);
+    then std::array::len(sorted) == 9;
+    then sorted[0] == -1999;
+    then sorted[1] == -42;
+    then sorted[2] == -42;
+    then sorted[3] == -5;
+    then sorted[4] == 0;
+    then sorted[5] == 7;
+    then sorted[6] == 42;
+    then sorted[7] == 68;
+    then sorted[8] == 310;
+    then std::collections::sum(sorted) == std::collections::sum(mixed);
+}
+
+spec "signed_radix_sort on boundary arrays" {
+    when let empty: Array[Int] = [];
+    then std::array::len(signed_radix_sort(empty)) == 0;
+    when let one = signed_radix_sort([-7]);
+    then std::array::len(one) == 1;
+    then one[0] == -7;
+    when let small = signed_radix_sort([0, -1, 0, 1, -1]);
+    then small[0] == -1;
+    then small[1] == -1;
+    then small[2] == 0;
+    then small[3] == 0;
+    then small[4] == 1;
+    when let negatives = signed_radix_sort([-3, -30, -300]);
+    then negatives[0] == -300;
+    then negatives[1] == -30;
+    then negatives[2] == -3;
+}
+
+/// Sorts a week of temperature changes and exits with the highest minus
+/// the lowest, 12 - (-9) = 21.
+fn main() -> Int {
+    let changes: Array[Int] = [3, -9, 0, 12, -1, 4, -9];
+    let sorted = signed_radix_sort(changes);
+    sorted[6] - sorted[0]
+}

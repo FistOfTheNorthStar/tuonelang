@@ -1,0 +1,126 @@
+module app;
+
+/// One stable pass on the decimal digit at `place`: for each digit from 0
+/// to 9 in turn, the elements of `xs` with that digit are appended in
+/// input order.
+fn digit_pass(in xs: Array[Int], take place: Int) -> Array[Int] {
+    let digits: [Int; 10] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    var out: Array[Int] = [];
+    for d in digits {
+        for x in xs {
+            if (x / place) % 10 == d {
+                std::array::push(out, x);
+            }
+        }
+    }
+    out
+}
+
+/// Runs the pass at `place` and then, while `top` still has a digit above
+/// `place`, calls itself one place higher. `xs` must already be ordered by
+/// the digits below `place`.
+fn lsd_from(in xs: Array[Int], take place: Int, take top: Int) -> Array[Int] {
+    let passed = digit_pass(xs, place);
+    if top / place < 10 {
+        return passed;
+    }
+    lsd_from(passed, place * 100, top)
+}
+
+/// Sorts non-negative integers ascending into a new array with LSD radix
+/// sort in base 10, the passes written as a recursion over the place value
+/// in place of a loop. An empty array gives an empty array.
+///
+/// Running time: O(d(n + k)) for d digits of the largest element and k =
+/// 10, with recursion depth d. Invariant: each call of `lsd_from` at
+/// `place` receives elements ordered by their digits below `place`, and
+/// returns them ordered by every digit of `top`.
+fn recursive_lsd(in xs: Array[Int]) -> Array[Int] {
+    var top = 0;
+    for x in xs {
+        top = std::core::max(top, x);
+    }
+    lsd_from(xs, 1, top)
+}
+
+spec digit_pass {
+    when let start: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when let ones = digit_pass(start, 1);
+    then ones[0] == 170;
+    then ones[1] == 90;
+    then ones[2] == 802;
+    then ones[3] == 2;
+    then ones[4] == 24;
+    then ones[5] == 45;
+    then ones[6] == 75;
+    then ones[7] == 66;
+    when let tens = digit_pass(ones, 10);
+    then tens[0] == 802;
+    then tens[1] == 2;
+    then tens[2] == 24;
+    then tens[3] == 45;
+    then tens[4] == 66;
+    then tens[5] == 170;
+    then tens[6] == 75;
+    then tens[7] == 90;
+    when let hundreds = digit_pass(tens, 100);
+    then hundreds[0] == 2;
+    then hundreds[1] == 24;
+    then hundreds[2] == 45;
+    then hundreds[3] == 66;
+    then hundreds[4] == 75;
+    then hundreds[5] == 90;
+    then hundreds[6] == 170;
+    then hundreds[7] == 802;
+}
+
+spec lsd_from {
+    when let ones_done: Array[Int] = [170, 90, 802, 2, 24, 45, 75, 66];
+    when let rest = lsd_from(ones_done, 10, 802);
+    then rest[0] == 2;
+    then rest[1] == 24;
+    then rest[2] == 45;
+    then rest[3] == 66;
+    then rest[4] == 75;
+    then rest[5] == 90;
+    then rest[6] == 170;
+    then rest[7] == 802;
+    when let low = lsd_from([31, 13, 22], 1, 31);
+    then low[0] == 13;
+    then low[1] == 22;
+    then low[2] == 31;
+}
+
+spec recursive_lsd {
+    when let mixed: Array[Int] = [5, 310, 42, 0, 7, 1999, 42, 68];
+    when let sorted = recursive_lsd(mixed);
+    then std::array::len(sorted) == 8;
+    then sorted[0] == 0;
+    then sorted[1] == 5;
+    then sorted[2] == 7;
+    then sorted[3] == 42;
+    then sorted[4] == 42;
+    then sorted[5] == 68;
+    then sorted[6] == 310;
+    then sorted[7] == 1999;
+    when let big = recursive_lsd([1000000, 999999, 10, 1000001]);
+    then big[0] == 10;
+    then big[1] == 999999;
+    then big[2] == 1000000;
+    then big[3] == 1000001;
+}
+
+spec "recursive_lsd on boundary arrays" {
+    when let empty: Array[Int] = [];
+    then std::array::len(recursive_lsd(empty)) == 0;
+    when let one = recursive_lsd([505]);
+    then std::array::len(one) == 1;
+    then one[0] == 505;
+    when let zeros = recursive_lsd([0, 0, 5, 50, 5, 0]);
+    then zeros[0] == 0;
+    then zeros[1] == 0;
+    then zeros[2] == 0;
+    then zeros[3] == 5;
+    then zeros[4] == 5;
+    then zeros[5] == 50;
+}

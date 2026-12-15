@@ -1,0 +1,22 @@
+task = """
+Write the correctness checks of LSD radix sort as functions of their own, \
+and a sort that runs them on itself. `pass_on(in xs: Array[Int], take \
+place: Int) -> Array[Int]` is one stable counting pass on the base-10 \
+digit at `place`. `holds_after_pass(in xs: Array[Int], take modulus: Int) \
+-> Bool` is the loop invariant: the elements are non-decreasing modulo \
+`modulus`. `is_permutation_of(in before: Array[Int], in after: \
+Array[Int]) -> Bool` compares element counts. `verified_passes(in xs: \
+Array[Int]) -> Int` sorts non-negative integers with one pass per digit \
+of the largest, checks the invariant with modulus `place * 10` after each \
+pass and then the postcondition (sorted, and a permutation of `xs`), and \
+returns the number of passes, or -1 when a check fails. An empty array \
+takes one pass. `main` exits with the passes for a ten-element list whose \
+largest value is 40213, 5."""
+notes = """
+The permutation check counts with `std::collections::counts`, a `Map[Int, \
+Int]`, and reads a missing key through `std::core::unwrap_or(..., 0)`, \
+since `std::map::get` returns an `Option`. Walking `std::map::keys(want)` \
+with `for` is fine because the loop only reads both maps."""
+run_exit = 5
+tier = "executable"
+difficulty = 3

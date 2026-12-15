@@ -1,0 +1,22 @@
+task = """
+Extend LSD radix sort to signed integers with a final sign pass. \
+`magnitude_digit(take x: Int, take place: Int) -> Int` is the base-10 \
+digit at `place` of `|x|`. `magnitude_pass(in xs: Array[Int], take place: \
+Int) -> Array[Int]` returns `xs` reordered stably by that digit. \
+`sign_pass(in xs: Array[Int]) -> Array[Int]` takes an array already \
+sorted by magnitude and returns the negatives first, from the largest \
+magnitude down, then the rest in their order. \
+`signed_radix_sort(in xs: Array[Int]) -> Array[Int]` runs a magnitude \
+pass per digit of the largest magnitude and then the sign pass, and \
+returns a new sorted array (empty for empty input). The smallest `Int` \
+has no magnitude that fits and is outside the contract. `main` sorts `[3, -9, \
+0, 12, -1, 4, -9]` and exits with its maximum minus its minimum, 21."""
+notes = """
+`std::core::abs` traps on the smallest `Int`, whose magnitude does not \
+fit, and the doc comment says so rather than hiding it. The passes build \
+their result with `std::array::push` into an `Array[Int]` that starts as \
+`[]`, which needs the type annotation because an empty literal says \
+nothing about its elements."""
+run_exit = 21
+tier = "executable"
+difficulty = 3

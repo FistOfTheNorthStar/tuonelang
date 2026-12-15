@@ -1,0 +1,154 @@
+module app;
+
+/// The decimal digit of `x` at `place` (1 for the ones, 10 for the tens,
+/// 100 for the hundreds, ...), for a non-negative `x`.
+fn digit_at(take x: Int, take place: Int) -> Int {
+    (x / place) % 10
+}
+
+/// The largest element of `xs`, or 0 for an empty array; every element is
+/// non-negative, so 0 is never larger than one of them.
+fn max_value(in xs: Array[Int]) -> Int {
+    var best = 0;
+    for x in xs {
+        if x > best {
+            best = x;
+        }
+    }
+    best
+}
+
+/// One stable counting pass: a new array with the elements of `xs` ordered
+/// by their digit at `place`, elements with equal digits in the order they
+/// had in `xs`. The counts become end-of-bucket positions, and the input is
+/// read back to front so the last element of a bucket lands last.
+fn counting_pass(in xs: Array[Int], take place: Int) -> Array[Int] {
+    let n = std::array::len(xs);
+    var counts = std::array::filled(10, 0);
+    for x in xs {
+        let d = digit_at(x, place);
+        counts[d] = counts[d] + 1;
+    }
+    var d = 1;
+    while d < 10 {
+        counts[d] = counts[d] + counts[d - 1];
+        d = d + 1;
+    }
+    var out = std::array::filled(n, 0);
+    var i = n - 1;
+    while i >= 0 {
+        let x = xs[i];
+        let k = digit_at(x, place);
+        counts[k] = counts[k] - 1;
+        out[counts[k]] = x;
+        i = i - 1;
+    }
+    out
+}
+
+/// Sorts the non-negative integers in `xs` ascending into a new array with
+/// least-significant-digit radix sort in base 10: one stable counting pass
+/// for the ones, then the tens, and so on up to the highest digit of the
+/// largest element. An empty array gives an empty array.
+///
+/// Running time: O(d(n + k)) for n elements, d digits in the largest one
+/// and k = 10 digit values. Invariant: after the pass at `place`, `out` is
+/// ordered by `x % (place * 10)`, the digits passed so far, because a
+/// stable pass keeps the earlier order among equal digits.
+fn radix_sort(in xs: Array[Int]) -> Array[Int] {
+    let top = max_value(xs);
+    var out = counting_pass(xs, 1);
+    var place = 1;
+    while top / place >= 10 {
+        place = place * 10;
+        out = counting_pass(out, place);
+    }
+    out
+}
+
+spec digit_at {
+    then digit_at(802, 1) == 2;
+    then digit_at(802, 10) == 0;
+    then digit_at(802, 100) == 8;
+    then digit_at(802, 1000) == 0;
+    then digit_at(0, 1) == 0;
+    then digit_at(1999, 100) == 9;
+}
+
+spec max_value {
+    then max_value([170, 45, 75, 90, 802, 24, 2, 66]) == 802;
+    then max_value([5, 310, 42]) == 310;
+    then max_value([0, 0]) == 0;
+    then max_value([]) == 0;
+}
+
+spec counting_pass {
+    when let start: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when let ones = counting_pass(start, 1);
+    then ones[0] == 170;
+    then ones[1] == 90;
+    then ones[2] == 802;
+    then ones[3] == 2;
+    then ones[4] == 24;
+    then ones[5] == 45;
+    then ones[6] == 75;
+    then ones[7] == 66;
+    when let tens = counting_pass(ones, 10);
+    then tens[0] == 802;
+    then tens[1] == 2;
+    then tens[2] == 24;
+    then tens[3] == 45;
+    then tens[4] == 66;
+    then tens[5] == 170;
+    then tens[6] == 75;
+    then tens[7] == 90;
+    when let hundreds = counting_pass(tens, 100);
+    then hundreds[0] == 2;
+    then hundreds[1] == 24;
+    then hundreds[2] == 45;
+    then hundreds[3] == 66;
+    then hundreds[4] == 75;
+    then hundreds[5] == 90;
+    then hundreds[6] == 170;
+    then hundreds[7] == 802;
+}
+
+spec radix_sort {
+    when let mixed: Array[Int] = [5, 310, 42, 0, 7, 1999, 42, 68];
+    when let sorted = radix_sort(mixed);
+    then std::array::len(sorted) == 8;
+    then sorted[0] == 0;
+    then sorted[1] == 5;
+    then sorted[2] == 7;
+    then sorted[3] == 42;
+    then sorted[4] == 42;
+    then sorted[5] == 68;
+    then sorted[6] == 310;
+    then sorted[7] == 1999;
+    then std::collections::sum(sorted) == std::collections::sum(mixed);
+    when let textbook: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when let book = radix_sort(textbook);
+    then std::collections::is_sorted(book);
+    then book[0] == 2;
+    then book[7] == 802;
+}
+
+spec "radix_sort on boundary arrays" {
+    when let empty: Array[Int] = [];
+    then std::array::len(radix_sort(empty)) == 0;
+    when let one = radix_sort([9]);
+    then std::array::len(one) == 1;
+    then one[0] == 9;
+    when let zeros = radix_sort([0, 0, 0]);
+    then std::array::len(zeros) == 3;
+    then zeros[0] == 0;
+    then zeros[2] == 0;
+    when let repeats = radix_sort([3, 0, 3, 10, 0, 100, 3]);
+    then repeats[0] == 0;
+    then repeats[1] == 0;
+    then repeats[2] == 3;
+    then repeats[3] == 3;
+    then repeats[4] == 3;
+    then repeats[5] == 10;
+    then repeats[6] == 100;
+}
