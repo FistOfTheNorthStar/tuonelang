@@ -13,7 +13,8 @@ fn bucket_count(take lo: Int, take hi: Int, take w: Int) -> Int {
 /// chain is copied to the output and insertion-sorted there before the
 /// next bucket is copied. Returns an ascending copy of `xs`; an empty copy
 /// for empty input, for `w < 1` or `lo > hi`, or when a key is outside the
-/// range.
+/// range. The bounds must be close enough for `hi - lo` to fit in an `Int`;
+/// bounds further apart trap on that subtraction.
 ///
 /// Running time: O(n + k) expected for keys spread evenly over the k
 /// buckets, O(n^2) when one bucket gets them all. Loop invariant: when

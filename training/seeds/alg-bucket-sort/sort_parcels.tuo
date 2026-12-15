@@ -7,8 +7,8 @@ struct Parcel {
 }
 
 /// The bucket of a weight in `0.0 <= kilos < 20.0` among `n` buckets of
-/// `20.0 / n` kilos each. Division can round a weight just under 20 up to
-/// exactly `n`, so the result is capped at `n - 1`.
+/// `20.0 / n` kilos each, capped at `n - 1` defensively so a rounding
+/// error can never index past the last bucket.
 fn weight_bucket(take kilos: Float, take n: Int) -> Int {
     std::core::min((kilos / 20.0 * n as Float) as Int, n - 1)
 }
