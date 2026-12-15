@@ -11,7 +11,8 @@ its own function, `keys_fit(in xs: Array[Int], take k: Int) -> Bool`, \
 true when every key lies in `0..k` (and for an empty array). An empty \
 `xs` sorts to an empty array; for invalid input, `k < 1` or any key \
 outside `0..k`, `counting_sort` returns an empty array rather than \
-trapping."""
+trapping. The count array has `k` slots, so `k` is trusted to be a \
+small, known key range; the seed sets no cap of its own."""
 notes = """
 The signature returns a plain `Array[Int]`, so a refusal cannot be an \
 `Option`: the empty array is the refusal, and `keys_fit` runs before \

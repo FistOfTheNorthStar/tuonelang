@@ -13,8 +13,8 @@ lengths, 3 when `output` is not ascending, and 4 when it is ascending \
 but holds other keys; two empty arrays pass. `sort_keys(in xs: \
 Array[Int], take k: Int) -> Array[Int]` is the counting sort under \
 test, returning an empty array for an empty `xs` and on the same \
-invalid input. `main` runs five checks and exits 25 when all hold, else 100 plus the first failing \
-position."""
+invalid input. `main` runs five checks and exits 25 when all hold, \
+else 100 plus the first failing position."""
 notes = """
 `histogram` returns an `Option[Array[Int]]`, and every caller takes it \
 apart with `match` and named-field patterns: `Some { value }` to use \

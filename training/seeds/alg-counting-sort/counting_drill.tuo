@@ -1,5 +1,6 @@
 module app;
 
+/// The generator's modulus, 2^31; every state stays below it.
 const MODULUS: Int = 2147483648;
 
 /// One scheduled event: the time slot it falls in and its position in
