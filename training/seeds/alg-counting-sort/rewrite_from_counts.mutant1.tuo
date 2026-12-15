@@ -1,0 +1,122 @@
+module app;
+
+/// How many times each key `0..k` occurs in `xs`, as an array of length
+/// `k`; an empty array when `k < 1` or some key lies outside `0..k`.
+fn tally_keys(in xs: Array[Int], take k: Int) -> Array[Int] {
+    if k < 1 {
+        return [];
+    }
+    var counts = std::array::filled(k, 0);
+    for x in xs {
+        if x < 0 || x >= k {
+            return [];
+        }
+        counts[x] = counts[x] + 1;
+    }
+    counts
+}
+
+/// Sorts the keys of `xs` ascending in place by counting them and then
+/// writing each key `v` back `counts[v]` times, smallest key first. Only
+/// key values survive, so this simple form is not stable and has no
+/// prefix pass. Returns true when `xs` was sorted (an empty `xs`
+/// included) and false, with `xs` untouched, when `k < 1` or a key lies
+/// outside `0..k`.
+///
+/// Running time: O(n + k). Invariant of the rewrite loop: `xs[0..w]`
+/// holds, in order, every key smaller than `v` plus the first `c` copies
+/// of `v`.
+fn rewrite_from_counts(mut xs: Array[Int], take k: Int) -> Bool {
+    let counts = tally_keys(xs, k);
+    if std::array::len(counts) == 0 {
+        return false;
+    }
+    var w = 0;
+    var v = 1;
+    while v < k {
+        var c = 0;
+        while c < counts[v] {
+            xs[w] = v;
+            w = w + 1;
+            c = c + 1;
+        }
+        v = v + 1;
+    }
+    true
+}
+
+spec tally_keys {
+    when let counts = tally_keys([2, 0, 2, 3, 2], 4);
+    then std::array::len(counts) == 4;
+    then counts[0] == 1;
+    then counts[1] == 0;
+    then counts[2] == 3;
+    then counts[3] == 1;
+    then std::array::len(tally_keys([], 3)) == 3;
+    then std::array::len(tally_keys([1, 4], 4)) == 0;
+    then std::array::len(tally_keys([1], 0)) == 0;
+}
+
+spec rewrite_from_counts {
+    when var xs: Array[Int] = [3, 0, 2, 3, 1, 0, 3];
+    when let want = std::collections::sorted_ascending(xs);
+    when let done = rewrite_from_counts(xs, 4);
+    then done;
+    then std::array::len(xs) == 7;
+    then xs[0] == want[0];
+    then xs[1] == want[1];
+    then xs[2] == want[2];
+    then xs[3] == want[3];
+    then xs[4] == want[4];
+    then xs[5] == want[5];
+    then xs[6] == want[6];
+    then std::collections::is_sorted(xs);
+}
+
+spec "rewrite_from_counts on edges and refusals" {
+    when var low: Array[Int] = [0, 0, 0];
+    when let low_done = rewrite_from_counts(low, 1);
+    then low_done;
+    then low[0] == 0;
+    then low[2] == 0;
+    when var top: Array[Int] = [9, 0, 9];
+    when let top_done = rewrite_from_counts(top, 10);
+    then top_done;
+    then top[0] == 0;
+    then top[1] == 9;
+    then top[2] == 9;
+    when var none: Array[Int] = [];
+    when let none_done = rewrite_from_counts(none, 5);
+    then none_done;
+    then std::array::len(none) == 0;
+    when var bad: Array[Int] = [2, 7, 1];
+    when let refused = rewrite_from_counts(bad, 7);
+    then !refused;
+    then bad[0] == 2;
+    then bad[1] == 7;
+    then bad[2] == 1;
+    when let no_range = rewrite_from_counts(bad, 0);
+    then !no_range;
+    then bad[0] == 2;
+}
+
+spec main {
+    then main() == 127;
+}
+
+/// Sorts a day's shelf numbers, each in `0..6`, and exits with the
+/// weighted sum `xs[0] * 1 + xs[1] * 2 + ...` of the result, or 255 when
+/// the rewrite refused.
+fn main() -> Int {
+    var shelves: Array[Int] = [5, 1, 4, 0, 5, 2, 1, 3];
+    if !rewrite_from_counts(shelves, 6) {
+        return 255;
+    }
+    var total = 0;
+    var i = 0;
+    while i < std::array::len(shelves) {
+        total = total + shelves[i] * (i + 1);
+        i = i + 1;
+    }
+    total
+}

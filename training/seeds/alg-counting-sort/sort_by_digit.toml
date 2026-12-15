@@ -1,0 +1,20 @@
+task = """
+Write the subroutine LSD radix sort is built on: a stable counting sort \
+of non-negative integers by a single decimal digit. \
+`is_power_of_ten(take place: Int) -> Bool` accepts exactly 1, 10, 100 \
+and so on. `digit_at(take x: Int, take place: Int) -> Int` is `(x / \
+place) % 10`, a digit in the inclusive range `0..=9`. `sort_by_digit(in \
+xs: Array[Int], take place: Int) -> Array[Int]` counts the digits in ten \
+slots, takes inclusive prefix sums and places the keys from the last \
+one down, so keys sharing a digit keep their input order; sorting \
+`[170, 45, 75, 90, 802, 24, 2, 66]` by place 1 gives `[170, 90, 802, 2, \
+24, 45, 75, 66]`. Only this one pass is asked for, not the full radix \
+sort. An empty `xs` gives an empty array, and so does invalid input: a \
+`place` that is not a power of ten, or any negative key."""
+notes = """
+`%` keeps the sign of its left operand, so a negative key would give a \
+negative digit and index the count array below zero, which traps. The \
+pass refuses negative keys before it computes any digit, which keeps \
+every digit inside `0..=9` and every index valid."""
+tier = "executable"
+difficulty = 3

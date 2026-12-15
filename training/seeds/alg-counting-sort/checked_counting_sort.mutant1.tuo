@@ -1,0 +1,105 @@
+module app;
+
+/// The largest upper key `checked_counting_sort` accepts, which bounds
+/// its count array at `MAX_TOP + 1` slots.
+const MAX_TOP: Int = 511;
+
+/// Sorts keys from the inclusive range `0..=top` with a stable counting
+/// sort, refusing instead of trapping: `Some` of the ascending keys, or
+/// `None` when `top < 0`, `top > MAX_TOP`, or any key lies outside
+/// `0..=top`. An empty `xs` with a valid `top` gives `Some` of an empty
+/// array. Keys are checked against the length of the count array itself,
+/// `top + 1`, so the check and the indexing cannot disagree.
+///
+/// Running time: O(n + top). Invariant of the backward placement loop:
+/// `counts[v]` is the number of keys below `v` plus the copies of `v`
+/// not yet placed.
+fn checked_counting_sort(in xs: Array[Int], take top: Int) -> Option[Array[Int]] {
+    if top < 0 || top > MAX_TOP {
+        return None;
+    }
+    var counts = std::array::filled(top, 0);
+    let slots = std::array::len(counts);
+    for x in xs {
+        if x < 0 || x >= slots {
+            return None;
+        }
+        counts[x] = counts[x] + 1;
+    }
+    var v = 1;
+    while v < slots {
+        counts[v] = counts[v] + counts[v - 1];
+        v = v + 1;
+    }
+    let n = std::array::len(xs);
+    var out = std::array::filled(n, 0);
+    var i = n - 1;
+    while i >= 0 {
+        counts[xs[i]] = counts[xs[i]] - 1;
+        out[counts[xs[i]]] = xs[i];
+        i = i - 1;
+    }
+    Some { value: out }
+}
+
+/// The length of a sorted result, or -1 when it was refused.
+fn length_or_refused(in result: Option[Array[Int]]) -> Int {
+    match result {
+        Some { value } => std::array::len(value),
+        None => -1,
+    }
+}
+
+/// Element `i` of a sorted result, or `fallback` when the result was
+/// refused or has no element `i`.
+fn element_or(in result: Option[Array[Int]], take i: Int, take fallback: Int) -> Int {
+    match result {
+        Some { value } => {
+            if i < 0 || i >= std::array::len(value) {
+                return fallback;
+            }
+            value[i]
+        },
+        None => fallback,
+    }
+}
+
+spec length_or_refused {
+    then length_or_refused(Some { value: [4, 5] }) == 2;
+    then length_or_refused(None) == -1;
+}
+
+spec element_or {
+    then element_or(Some { value: [4, 5] }, 1, -1) == 5;
+    then element_or(Some { value: [4, 5] }, 2, -1) == -1;
+    then element_or(Some { value: [4, 5] }, -1, -9) == -9;
+    then element_or(None, 0, -7) == -7;
+}
+
+spec checked_counting_sort {
+    when let r = checked_counting_sort([6, 2, 8, 2, 0, 5], 8);
+    then length_or_refused(r) == 6;
+    then element_or(r, 0, -1) == 0;
+    then element_or(r, 1, -1) == 2;
+    then element_or(r, 2, -1) == 2;
+    then element_or(r, 3, -1) == 5;
+    then element_or(r, 4, -1) == 6;
+    then element_or(r, 5, -1) == 8;
+}
+
+spec "checked_counting_sort keeps 0 and top, and refuses what does not fit" {
+    when let ends = checked_counting_sort([3, 0, 3], 3);
+    then element_or(ends, 0, -1) == 0;
+    then element_or(ends, 1, -1) == 3;
+    then element_or(ends, 2, -1) == 3;
+    when let zeros = checked_counting_sort([0, 0], 0);
+    then length_or_refused(zeros) == 2;
+    then element_or(zeros, 1, -1) == 0;
+    then length_or_refused(checked_counting_sort([], 5)) == 0;
+    then length_or_refused(checked_counting_sort([511, 1], 511)) == 2;
+    then length_or_refused(checked_counting_sort([4, 1], 3)) == -1;
+    then length_or_refused(checked_counting_sort([-1, 1], 3)) == -1;
+    then length_or_refused(checked_counting_sort([1], -1)) == -1;
+    then length_or_refused(checked_counting_sort([1], 512)) == -1;
+    then length_or_refused(checked_counting_sort([1], 9223372036854775807)) == -1;
+}

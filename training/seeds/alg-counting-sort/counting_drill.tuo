@@ -1,0 +1,236 @@
+module app;
+
+const MODULUS: Int = 2147483648;
+
+/// One scheduled event: the time slot it falls in and its position in
+/// the input, which a stable sort must keep in order within a slot.
+struct Event {
+    slot: Int,
+    id: Int,
+}
+
+/// One step of the generator `state * 1103515245 + 12345` modulo 2^31;
+/// a state in `0..2^31` stays in that range and the product never
+/// overflows.
+fn next_state(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % MODULUS
+}
+
+/// `n` events whose slots, in `0..k`, come from bits 16 and up of the
+/// successive states after `seed`; event `i` gets id `i`. Empty when
+/// `n <= 0` or `k < 1`.
+fn make_events(take n: Int, take seed: Int, take k: Int) -> Array[Event] {
+    var events: Array[Event] = [];
+    if k < 1 {
+        return events;
+    }
+    var state = seed;
+    var i = 0;
+    while i < n {
+        state = next_state(state);
+        std::array::push(events, Event { slot: (state / 65536) % k, id: i });
+        i = i + 1;
+    }
+    events
+}
+
+/// Sorts the events by slot with a stable counting sort: counts per slot,
+/// inclusive prefix sums, and placement from the last event down. Empty
+/// when `k < 1` or a slot lies outside `0..k`; an empty input sorts to an
+/// empty array.
+///
+/// Running time: O(n + k). Invariant of the placement loop: `ends[s]` is
+/// the number of events in slots below `s` plus those of slot `s` among
+/// `events[0..=i]`.
+fn sort_events(in events: Array[Event], take k: Int) -> Array[Event] {
+    if k < 1 {
+        return [];
+    }
+    var ends = std::array::filled(k, 0);
+    for e in events {
+        if e.slot < 0 || e.slot >= k {
+            return [];
+        }
+        ends[e.slot] = ends[e.slot] + 1;
+    }
+    var s = 1;
+    while s < k {
+        ends[s] = ends[s] + ends[s - 1];
+        s = s + 1;
+    }
+    let n = std::array::len(events);
+    var out = std::array::filled(n, Event { slot: 0, id: 0 });
+    var i = n - 1;
+    while i >= 0 {
+        let e = events[i];
+        ends[e.slot] = ends[e.slot] - 1;
+        out[ends[e.slot]] = e;
+        i = i - 1;
+    }
+    out
+}
+
+/// Whether no event's slot is smaller than the slot before it.
+fn slots_ascending(in events: Array[Event]) -> Bool {
+    var i = 1;
+    while i < std::array::len(events) {
+        if events[i].slot < events[i - 1].slot {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether every pair of neighbouring events in the same slot has
+/// increasing ids, the trace stability leaves.
+fn ties_in_order(in events: Array[Event]) -> Bool {
+    var i = 1;
+    while i < std::array::len(events) {
+        let same = events[i].slot == events[i - 1].slot;
+        if same && events[i].id < events[i - 1].id {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether `a` and `b` have the same number of events in every slot
+/// `0..k`, ignoring slots outside that range.
+fn same_slot_counts(in a: Array[Event], in b: Array[Event], take k: Int) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var balance = std::array::filled(k, 0);
+    for e in a {
+        if e.slot >= 0 && e.slot < k {
+            balance[e.slot] = balance[e.slot] + 1;
+        }
+    }
+    for e in b {
+        if e.slot >= 0 && e.slot < k {
+            balance[e.slot] = balance[e.slot] - 1;
+        }
+    }
+    for left in balance {
+        if left != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+/// Makes `n` events in `k` slots from `seed`, sorts them and grades the
+/// result: 0 when it is ascending, stable and has the input's slot
+/// counts; 1 when not ascending; 2 when a tie is out of order; 3 when the
+/// counts changed; -1 for `n < 0` or `k < 1`.
+fn trial(take n: Int, take seed: Int, take k: Int) -> Int {
+    if n < 0 || k < 1 {
+        return -1;
+    }
+    let events = make_events(n, seed, k);
+    let sorted = sort_events(events, k);
+    if !slots_ascending(sorted) {
+        return 1;
+    }
+    if !ties_in_order(sorted) {
+        return 2;
+    }
+    if !same_slot_counts(events, sorted, k) {
+        return 3;
+    }
+    0
+}
+
+spec next_state {
+    then next_state(0) == 12345;
+    then next_state(1) == 1103527590;
+    then next_state(next_state(1)) == 377401575;
+}
+
+spec make_events {
+    when let events = make_events(3, 1, 10);
+    then std::array::len(events) == 3;
+    then events[0].slot == 8;
+    then events[1].slot == 8;
+    then events[2].slot == 3;
+    then events[2].id == 2;
+    then std::array::len(make_events(0, 1, 10)) == 0;
+    then std::array::len(make_events(4, 1, 0)) == 0;
+}
+
+spec sort_events {
+    when let events: Array[Event] = [Event { slot: 2, id: 0 }, Event { slot: 0, id: 1 }, Event { slot: 2, id: 2 }, Event { slot: 1, id: 3 }, Event { slot: 0, id: 4 }];
+    when let out = sort_events(events, 3);
+    then std::array::len(out) == 5;
+    then out[0].id == 1;
+    then out[1].id == 4;
+    then out[2].id == 3;
+    then out[3].id == 0;
+    then out[4].id == 2;
+}
+
+spec "sort_events at slots 0 and k - 1, and refusals" {
+    when let events: Array[Event] = [Event { slot: 3, id: 0 }, Event { slot: 3, id: 1 }, Event { slot: 0, id: 2 }];
+    when let out = sort_events(events, 4);
+    then out[0].id == 2;
+    then out[1].id == 0;
+    then out[2].id == 1;
+    then std::array::len(sort_events(events, 3)) == 0;
+    then std::array::len(sort_events(events, 0)) == 0;
+    when let none: Array[Event] = [];
+    then std::array::len(sort_events(none, 2)) == 0;
+}
+
+spec slots_ascending {
+    when let up: Array[Event] = [Event { slot: 0, id: 5 }, Event { slot: 0, id: 1 }, Event { slot: 4, id: 0 }];
+    then slots_ascending(up);
+    when let down: Array[Event] = [Event { slot: 1, id: 0 }, Event { slot: 0, id: 1 }];
+    then !slots_ascending(down);
+}
+
+spec ties_in_order {
+    when let fine: Array[Event] = [Event { slot: 0, id: 1 }, Event { slot: 0, id: 4 }, Event { slot: 2, id: 0 }];
+    then ties_in_order(fine);
+    when let flipped: Array[Event] = [Event { slot: 0, id: 4 }, Event { slot: 0, id: 1 }];
+    then !ties_in_order(flipped);
+}
+
+spec same_slot_counts {
+    when let a: Array[Event] = [Event { slot: 1, id: 0 }, Event { slot: 0, id: 1 }];
+    when let b: Array[Event] = [Event { slot: 0, id: 1 }, Event { slot: 1, id: 0 }];
+    when let c: Array[Event] = [Event { slot: 0, id: 1 }, Event { slot: 0, id: 0 }];
+    then same_slot_counts(a, b, 2);
+    then !same_slot_counts(a, c, 2);
+    then !same_slot_counts(a, [], 2);
+}
+
+spec trial {
+    then trial(40, 7, 5) == 0;
+    then trial(25, 11, 25) == 0;
+    then trial(12, 3, 1) == 0;
+    then trial(0, 9, 4) == 0;
+    then trial(-1, 1, 3) == -1;
+    then trial(5, 1, 0) == -1;
+}
+
+spec main {
+    then main() == 42;
+}
+
+/// Runs five trials, `(n, seed, k)` = (0, 1, 4), (1, 2, 4), (9, 3, 1),
+/// (30, 4, 3) and (60, 5, 12), and exits 42 when all pass, or 100 plus
+/// the position of the first that fails.
+fn main() -> Int {
+    let sizes: [Int; 5] = [0, 1, 9, 30, 60];
+    let slots: [Int; 5] = [4, 4, 1, 3, 12];
+    var t = 0;
+    while t < 5 {
+        if trial(sizes[t], t + 1, slots[t]) != 0 {
+            return 100 + t;
+        }
+        t = t + 1;
+    }
+    42
+}

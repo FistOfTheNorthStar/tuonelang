@@ -1,0 +1,20 @@
+task = """
+Counting sort with an offset, for keys whose range is not known in \
+advance and may be negative. Declare `struct Span { low: Int, high: \
+Int }` and write `find_span(in xs: Array[Int]) -> Span`, the minimum and \
+maximum of a non-empty array found in one pass. Then `span_sort(in xs: \
+Array[Int]) -> Array[Int]` finds the span first, allocates a count array \
+of exactly `high - low + 1` slots (the range is inclusive at both ends), \
+counts key `x` in slot `x - low`, takes inclusive prefix sums and places \
+the keys back to front into a new ascending array. With `const \
+MAX_WIDTH: Int = 512;` it returns an empty array instead of \
+allocating when the width exceeds `MAX_WIDTH` or when `high - low` \
+itself would overflow; an empty `xs` also gives an empty array."""
+notes = """
+`high - low` on two extreme keys is the one subtraction here that could \
+trap, so the width is taken with `std::int::checked_sub`, and its \
+`None` folds into the same refusal as a width that is merely too large. \
+Every other offset `x - low` lies between 0 and that checked width, so \
+it cannot overflow."""
+tier = "executable"
+difficulty = 3

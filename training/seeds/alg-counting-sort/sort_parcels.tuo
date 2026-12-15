@@ -1,0 +1,129 @@
+module app;
+
+/// A parcel waiting at the depot: the delivery zone it goes to and the
+/// label printed on it.
+struct Parcel {
+    zone: Int,
+    label: Str,
+}
+
+/// For each zone `z` in `0..zones`, how many parcels go to a zone `<= z`:
+/// the per-zone counts turned into an inclusive running total, so entry
+/// `z` is one past the last slot zone `z` will occupy. Empty when
+/// `zones < 1` or some parcel's zone lies outside `0..zones`.
+fn zone_ends(in parcels: Array[Parcel], take zones: Int) -> Array[Int] {
+    if zones < 1 {
+        return [];
+    }
+    var ends = std::array::filled(zones, 0);
+    for p in parcels {
+        if p.zone < 0 || p.zone >= zones {
+            return [];
+        }
+        ends[p.zone] = ends[p.zone] + 1;
+    }
+    var z = 1;
+    while z < zones {
+        ends[z] = ends[z] + ends[z - 1];
+        z = z + 1;
+    }
+    ends
+}
+
+/// Sorts the parcels by zone with a stable counting sort: parcels of the
+/// same zone keep the order they arrived in. Returns an empty array when
+/// there are no parcels, when `zones < 1`, or when a zone lies outside
+/// `0..zones`.
+///
+/// Running time: O(n + zones). Invariant of the placement loop, which
+/// walks the input from the back: `ends[z]` is the number of parcels in
+/// zones below `z` plus the parcels of zone `z` not yet placed, so the
+/// last parcel of each zone takes the last slot of its block.
+fn sort_parcels(in parcels: Array[Parcel], take zones: Int) -> Array[Parcel] {
+    var ends = zone_ends(parcels, zones);
+    let n = std::array::len(parcels);
+    if std::array::len(ends) == 0 || n == 0 {
+        return [];
+    }
+    var out = std::array::filled(n, Parcel { zone: 0, label: "" });
+    var i = n - 1;
+    while i >= 0 {
+        let p = parcels[i];
+        ends[p.zone] = ends[p.zone] - 1;
+        out[ends[p.zone]] = p;
+        i = i - 1;
+    }
+    out
+}
+
+/// The labels of `parcels` in order, written one after another.
+fn label_run(in parcels: Array[Parcel]) -> String {
+    var run = std::string::empty();
+    for p in parcels {
+        std::string::append(run, p.label);
+    }
+    run
+}
+
+spec zone_ends {
+    when let parcels: Array[Parcel] = [Parcel { zone: 2, label: "a" }, Parcel { zone: 0, label: "b" }, Parcel { zone: 2, label: "c" }];
+    when let ends = zone_ends(parcels, 4);
+    then std::array::len(ends) == 4;
+    then ends[0] == 1;
+    then ends[1] == 1;
+    then ends[2] == 3;
+    then ends[3] == 3;
+    then std::array::len(zone_ends(parcels, 2)) == 0;
+    then std::array::len(zone_ends(parcels, 0)) == 0;
+}
+
+spec label_run {
+    when let parcels: Array[Parcel] = [Parcel { zone: 1, label: "x" }, Parcel { zone: 0, label: "yz" }];
+    then std::string::as_str(label_run(parcels)) == "xyz";
+    when let none: Array[Parcel] = [];
+    then std::string::len(label_run(none)) == 0;
+}
+
+spec sort_parcels {
+    when let parcels: Array[Parcel] = [Parcel { zone: 3, label: "A" }, Parcel { zone: 1, label: "B" }, Parcel { zone: 3, label: "C" }, Parcel { zone: 0, label: "D" }, Parcel { zone: 1, label: "E" }, Parcel { zone: 3, label: "F" }, Parcel { zone: 1, label: "G" }];
+    when let out = sort_parcels(parcels, 4);
+    then std::array::len(out) == 7;
+    then out[0].zone == 0;
+    then out[1].zone == 1;
+    then out[3].zone == 1;
+    then out[4].zone == 3;
+    then out[6].zone == 3;
+    then std::string::as_str(label_run(out)) == "DBEGACF";
+}
+
+spec "sort_parcels keeps ties in order at both ends and refuses bad zones" {
+    when let ties: Array[Parcel] = [Parcel { zone: 4, label: "p" }, Parcel { zone: 0, label: "q" }, Parcel { zone: 4, label: "r" }, Parcel { zone: 0, label: "s" }];
+    when let out = sort_parcels(ties, 5);
+    then std::string::as_str(label_run(out)) == "qspr";
+    then out[0].zone == 0;
+    then out[3].zone == 4;
+    when let one: Array[Parcel] = [Parcel { zone: 0, label: "solo" }];
+    then std::string::as_str(label_run(sort_parcels(one, 1))) == "solo";
+    when let none: Array[Parcel] = [];
+    then std::array::len(sort_parcels(none, 3)) == 0;
+    then std::array::len(sort_parcels(ties, 4)) == 0;
+    then std::array::len(sort_parcels(ties, 0)) == 0;
+    when let negative: Array[Parcel] = [Parcel { zone: -1, label: "n" }];
+    then std::array::len(sort_parcels(negative, 3)) == 0;
+}
+
+spec main {
+    then main() == 33;
+}
+
+/// Sorts six parcels across three zones and exits with 33 when the labels
+/// come out zone by zone in arrival order, "NJLKMO", or 1 otherwise.
+fn main() -> Int {
+    let parcels: Array[Parcel] = [Parcel { zone: 2, label: "K" }, Parcel { zone: 0, label: "N" }, Parcel { zone: 1, label: "J" }, Parcel { zone: 2, label: "M" }, Parcel { zone: 1, label: "L" }, Parcel { zone: 2, label: "O" }];
+    let out = sort_parcels(parcels, 3);
+    if std::string::as_str(label_run(out)) == "NJLKMO" {
+        33
+    } else {
+        1
+    }
+}

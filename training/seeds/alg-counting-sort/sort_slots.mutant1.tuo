@@ -1,0 +1,97 @@
+module app;
+
+/// Whether the first `used` slots of `slots` are in ascending order.
+fn front_ascending(in slots: [Int; 8], take used: Int) -> Bool {
+    var i = 1;
+    while i < used {
+        if slots[i] < slots[i - 1] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// A copy of the fixed buffer `slots` whose first `used` entries, keys in
+/// `0..k`, are sorted ascending by a stable counting sort; the entries
+/// from `used` on are copied unchanged. Everything lives on the stack: the
+/// buffer is a `[Int; 8]` and the counts a `[Int; 16]`, so `k` may be at
+/// most 16. When `used` is outside `0..=8`, `k` is outside `1..=16`, or a
+/// used key is outside `0..k`, the copy is returned with nothing sorted.
+///
+/// Running time: O(used + k). Invariant of the backward placement loop:
+/// `counts[v]` is the number of used keys below `v` plus the copies of
+/// `v` not yet placed, so every write lands inside `0..used`.
+fn sort_slots(in slots: [Int; 8], take used: Int, take k: Int) -> [Int; 8] {
+    var out = slots;
+    if used < 0 || used > 8 || k < 1 || k > 16 {
+        return out;
+    }
+    var counts: [Int; 16] = [0; 16];
+    var i = 0;
+    while i < used {
+        let x = slots[i];
+        if x < 0 || x >= k {
+            return out;
+        }
+        counts[x] = counts[x] + 1;
+        i = i + 1;
+    }
+    var v = 1;
+    while v < k {
+        counts[v] = counts[v] + counts[v - 1];
+        v = v + 1;
+    }
+    var j = used - 1;
+    while j >= 0 {
+        let x = slots[j];
+        out[counts[x]] = x;
+        counts[x] = counts[x] - 1;
+        j = j - 1;
+    }
+    out
+}
+
+spec front_ascending {
+    then front_ascending([1, 2, 2, 9, 0, 0, 0, 0], 4);
+    then !front_ascending([1, 2, 2, 9, 0, 0, 0, 0], 5);
+    then front_ascending([5, 4, 3, 2, 1, 0, 0, 0], 1);
+    then front_ascending([5, 4, 3, 2, 1, 0, 0, 0], 0);
+}
+
+spec sort_slots {
+    when let out = sort_slots([6, 1, 4, 1, 0, 99, 98, 97], 5, 7);
+    then out[0] == 0;
+    then out[1] == 1;
+    then out[2] == 1;
+    then out[3] == 4;
+    then out[4] == 6;
+    then out[5] == 99;
+    then out[6] == 98;
+    then out[7] == 97;
+    then front_ascending(out, 5);
+}
+
+spec "sort_slots with a full buffer, keys 0 and k - 1, and refusals" {
+    when let full = sort_slots([15, 0, 7, 15, 0, 3, 8, 1], 8, 16);
+    then full[0] == 0;
+    then full[1] == 0;
+    then full[2] == 1;
+    then full[3] == 3;
+    then full[4] == 7;
+    then full[5] == 8;
+    then full[6] == 15;
+    then full[7] == 15;
+    when let none = sort_slots([3, 2, 1, 0, 0, 0, 0, 0], 0, 4);
+    then none[0] == 3;
+    then none[2] == 1;
+    when let bad_key = sort_slots([3, 2, 9, 0, 0, 0, 0, 0], 3, 4);
+    then bad_key[0] == 3;
+    then bad_key[2] == 9;
+    when let bad_used = sort_slots([3, 2, 1, 0, 0, 0, 0, 0], 9, 4);
+    then bad_used[0] == 3;
+    when let bad_k = sort_slots([3, 2, 1, 0, 0, 0, 0, 0], 3, 17);
+    then bad_k[0] == 3;
+    then sort_slots([3, 2, 1, 0, 0, 0, 0, 0], 3, 0)[0] == 3;
+    then sort_slots([3, 2, 1, 0, 0, 0, 0, 0], -1, 4)[0] == 3;
+}

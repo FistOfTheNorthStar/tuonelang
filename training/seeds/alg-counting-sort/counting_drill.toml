@@ -1,0 +1,31 @@
+task = """
+Build a self-checking program that generates scheduled events, sorts \
+them by time slot with a stable counting sort, verifies the result and \
+reports the verdict as its exit status. With `const MODULUS: Int = \
+2147483648;` and `struct Event { slot: Int, id: Int }`, write \
+`next_state(take state: Int) -> Int`, the step `(state * 1103515245 + \
+12345) % MODULUS`; `make_events(take n: Int, take seed: Int, take k: \
+Int) -> Array[Event]`, where event `i` has id `i` and slot `(state / \
+65536) % k` of the `i + 1`-th state after `seed` (empty for `n <= 0` or \
+`k < 1`); `sort_events(in events: Array[Event], take k: Int) -> \
+Array[Event]`, counting sort by slot with inclusive prefix sums and \
+backward placement, empty for an empty input, for `k < 1` or for a slot \
+outside `0..k`; the checkers `slots_ascending(in events: Array[Event]) \
+-> Bool`, `ties_in_order(in events: Array[Event]) -> Bool` (ids \
+increase within a slot) and `same_slot_counts(in a: Array[Event], in b: \
+Array[Event], take k: Int) -> Bool`; and `trial(take n: Int, take seed: \
+Int, take k: Int) -> Int`, giving 0 for a correct sort, 1 if not \
+ascending, 2 if a tie is out of order, 3 if counts changed, -1 for `n < \
+0` or `k < 1`. `main` runs `(n, seed, k)` = (0, 1, 4), (1, 2, 4), (9, \
+3, 1), (30, 4, 3), (60, 5, 12) and exits 42 if all pass, else 100 plus \
+the first failing position."""
+notes = """
+`same_slot_counts` keeps one balance array, adding for `a` and \
+subtracting for `b`, and walks it with `for left in balance` only after \
+both loops have finished writing to it: a `for` over an array may not \
+modify that array, so the check reads it in a separate loop. The \
+generator state stays below 2^31, so `state * 1103515245` fits in an \
+`Int` and plain `*` cannot trap."""
+run_exit = 42
+tier = "executable"
+difficulty = 5

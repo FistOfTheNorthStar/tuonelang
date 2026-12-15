@@ -1,0 +1,118 @@
+module app;
+
+/// Whether `place` is one of 1, 10, 100, ..., a power of ten that fits
+/// in an `Int`.
+fn is_power_of_ten(take place: Int) -> Bool {
+    if place < 1 {
+        return false;
+    }
+    var p = place;
+    while p % 10 == 0 {
+        p = p / 10;
+    }
+    p == 1
+}
+
+/// The decimal digit of the non-negative `x` at `place`, a power of ten:
+/// `(x / place) % 10`, always in `0..=9`.
+fn digit_at(take x: Int, take place: Int) -> Int {
+    (x / place) % 10
+}
+
+/// One pass of LSD radix sort: a stable counting sort of the
+/// non-negative keys of `xs` by their digit at `place` alone. Keys with
+/// the same digit keep their input order, which is what lets the next
+/// pass build on this one. Returns an empty array when `place` is not a
+/// power of ten or some key is negative; an empty `xs` gives an empty
+/// array.
+///
+/// Running time: O(n + 10). Invariant of the backward placement loop:
+/// `ends[d]` counts the keys whose digit is below `d` plus the keys with
+/// digit `d` not yet placed.
+fn sort_by_digit(in xs: Array[Int], take place: Int) -> Array[Int] {
+    if !is_power_of_ten(place) {
+        return [];
+    }
+    var ends = std::array::filled(9, 0);
+    for x in xs {
+        if x < 0 {
+            return [];
+        }
+        let d = digit_at(x, place);
+        ends[d] = ends[d] + 1;
+    }
+    var d = 1;
+    while d <= 9 {
+        ends[d] = ends[d] + ends[d - 1];
+        d = d + 1;
+    }
+    let n = std::array::len(xs);
+    var out = std::array::filled(n, 0);
+    var i = n - 1;
+    while i >= 0 {
+        let digit = digit_at(xs[i], place);
+        ends[digit] = ends[digit] - 1;
+        out[ends[digit]] = xs[i];
+        i = i - 1;
+    }
+    out
+}
+
+spec is_power_of_ten {
+    then is_power_of_ten(1);
+    then is_power_of_ten(10);
+    then is_power_of_ten(1000000);
+    then !is_power_of_ten(0);
+    then !is_power_of_ten(-10);
+    then !is_power_of_ten(20);
+    then !is_power_of_ten(101);
+}
+
+spec digit_at {
+    then digit_at(802, 1) == 2;
+    then digit_at(802, 10) == 0;
+    then digit_at(802, 100) == 8;
+    then digit_at(802, 1000) == 0;
+    then digit_at(9, 1) == 9;
+}
+
+spec sort_by_digit {
+    when let xs: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when let ones = sort_by_digit(xs, 1);
+    then std::array::len(ones) == 8;
+    then ones[0] == 170;
+    then ones[1] == 90;
+    then ones[2] == 802;
+    then ones[3] == 2;
+    then ones[4] == 24;
+    then ones[5] == 45;
+    then ones[6] == 75;
+    then ones[7] == 66;
+    when let tens = sort_by_digit(ones, 10);
+    then tens[0] == 802;
+    then tens[1] == 2;
+    then tens[2] == 24;
+    then tens[3] == 45;
+    then tens[4] == 66;
+    then tens[5] == 170;
+    then tens[6] == 75;
+    then tens[7] == 90;
+}
+
+spec "sort_by_digit with digits 0 and 9, ties, and refusals" {
+    when let ends = sort_by_digit([19, 30, 9, 0, 99, 10], 1);
+    then ends[0] == 30;
+    then ends[1] == 0;
+    then ends[2] == 10;
+    then ends[3] == 19;
+    then ends[4] == 9;
+    then ends[5] == 99;
+    when let high = sort_by_digit([5, 950, 12], 100);
+    then high[0] == 5;
+    then high[1] == 12;
+    then high[2] == 950;
+    then std::array::len(sort_by_digit([], 10)) == 0;
+    then std::array::len(sort_by_digit([3, -1], 1)) == 0;
+    then std::array::len(sort_by_digit([3, 1], 0)) == 0;
+    then std::array::len(sort_by_digit([3, 1], 5)) == 0;
+}

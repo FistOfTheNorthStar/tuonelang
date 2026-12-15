@@ -1,0 +1,23 @@
+task = """
+Make counting sort take its key as a function value. `sort_by_key(in \
+xs: Array[Int], take key: fn(take Int) -> Int, take k: Int) -> \
+Array[Int]` computes `key(x)` once per element with `keys_of(in xs: \
+Array[Int], take key: fn(take Int) -> Int) -> Array[Int]`, counts the \
+keys in `k` slots, takes inclusive prefix sums and places the elements \
+from the last one down, so elements with equal keys stay in input \
+order. Supply two keys: `last_digit(take x: Int) -> Int`, `x % 10`, and \
+`band_of_ten(take x: Int) -> Int`, `x / 10`. The result is empty for an \
+empty `xs`, for `k < 1`, and when the key of some element falls outside \
+`0..k` (a negative element under `last_digit`, say). `main` groups nine \
+exam scores with `band_of_ten` and `k = 10` and exits with the element \
+at position 6 of the result, 92, the first score of the 90s band; 255 \
+if the sort refused."""
+notes = """
+A function value in tuonelang must capture nothing, so the key is a \
+named top-level `fn` passed by name, `sort_by_key(xs, last_digit, 10)`, \
+and its type spells out the parameter mode, `fn(take Int) -> Int`. The \
+keys are stored once in their own array because the placement loop \
+needs each element's key a second time."""
+run_exit = 92
+tier = "executable"
+difficulty = 3

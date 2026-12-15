@@ -1,0 +1,114 @@
+module app;
+
+/// The widest key range, `high - low + 1`, that `span_sort` will allocate
+/// counts for.
+const MAX_WIDTH: Int = 512;
+
+/// The smallest and the largest key of an array, both inclusive.
+struct Span {
+    low: Int,
+    high: Int,
+}
+
+/// The inclusive range `low..=high` of the keys of `xs`, found in one
+/// pass; `xs` must not be empty.
+fn find_span(in xs: Array[Int]) -> Span {
+    var low = xs[0];
+    var high = xs[0];
+    for x in xs {
+        if x < low {
+            low = x;
+        }
+        if x > high {
+            high = x;
+        }
+    }
+    Span { low: low, high: high }
+}
+
+/// Sorts any `Int` keys ascending with a counting sort over their own
+/// range: the minimum and maximum are found first and key `x` is counted
+/// in slot `x - low` of an array of `high - low + 1` slots, so negative
+/// keys need no special case. Returns an empty array for an empty `xs`,
+/// and also when the range is wider than `MAX_WIDTH` (or so wide that
+/// `high - low` overflows), instead of allocating it.
+///
+/// Running time: O(n + w) for a range of width `w`. Invariant of the
+/// backward placement loop: `slots[d]` is the number of keys below
+/// `low + d` plus the keys equal to `low + d` still to be placed.
+fn span_sort(in xs: Array[Int]) -> Array[Int] {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return [];
+    }
+    let span = find_span(xs);
+    let width = match std::int::checked_sub(span.high, span.low) {
+        Some { value } => value + 1,
+        None => MAX_WIDTH + 1,
+    };
+    if width > MAX_WIDTH {
+        return [];
+    }
+    var slots = std::array::filled(width, 0);
+    for x in xs {
+        slots[x - span.low] = slots[x - span.low] + 1;
+    }
+    var d = 1;
+    while d < width {
+        slots[d] = slots[d - 1] + slots[d];
+        d = d + 1;
+    }
+    var out = std::array::filled(n, 0);
+    var i = n - 1;
+    while i >= 0 {
+        let slot = xs[i] - span.low;
+        slots[slot] = slots[slot] - 1;
+        out[slots[slot]] = xs[i];
+        i = i - 1;
+    }
+    out
+}
+
+spec find_span {
+    when let s = find_span([4, -2, 9, 0, 9]);
+    then s.low == -2;
+    then s.high == 9;
+    when let one = find_span([7]);
+    then one.low == 7;
+    then one.high == 7;
+}
+
+spec span_sort {
+    when let xs: Array[Int] = [103, 98, 100, 103, 99, 101, 98];
+    when let want = std::collections::sorted_ascending(xs);
+    when let out = span_sort(xs);
+    then std::array::len(out) == 7;
+    then out[0] == want[0];
+    then out[1] == want[1];
+    then out[2] == want[2];
+    then out[3] == want[3];
+    then out[4] == want[4];
+    then out[5] == want[5];
+    then out[6] == want[6];
+    when let mixed = span_sort([3, -5, 0, -5, 2]);
+    then mixed[0] == -5;
+    then mixed[1] == -5;
+    then mixed[2] == 0;
+    then mixed[3] == 2;
+    then mixed[4] == 3;
+}
+
+spec "span_sort on its own minimum and maximum, one key, and too wide" {
+    when let ends = span_sort([40, 31, 40, 31]);
+    then ends[0] == 31;
+    then ends[1] == 31;
+    then ends[2] == 40;
+    then ends[3] == 40;
+    when let same = span_sort([-8, -8, -8]);
+    then same[0] == -8;
+    then same[2] == -8;
+    then std::array::len(span_sort([])) == 0;
+    then std::array::len(span_sort([0, 512])) == 0;
+    then std::array::len(span_sort([-1, 510])) == 2;
+    then std::array::len(span_sort([-9223372036854775807, 9223372036854775807])) == 0;
+}

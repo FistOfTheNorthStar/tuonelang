@@ -1,0 +1,21 @@
+task = """
+Sort the bytes of a borrowed `Str` into a new owned `String` using \
+counting sort over the 256 byte values. `byte_tally(in s: Str) -> \
+Array[Int]` returns 256 counts, entry `b` being how often byte `b` \
+occurs. `sort_bytes(in s: Str) -> String` emits each byte value from 0 \
+up as many times as it was counted, so "banana" becomes "aaabnn"; the \
+empty `Str` gives the empty `String`, and since every byte lies in \
+`0..256` there is no invalid input to refuse (multi-byte characters are \
+split into their bytes, so the result need not be UTF-8). \
+`bytes_ascending(in s: String) -> Bool` reports whether no byte of `s` \
+is smaller than the one before it. `main` sorts "counting" and exits \
+with the first sorted byte, 99 for `c`."""
+notes = """
+The input is an `in s: Str`, a borrowed view, and the output is built \
+in an owned `String` with `std::string::push_byte`, so the caller's text \
+is never copied or changed. Bytes come out of `std::str::byte_at` as \
+`Int` values already in `0..256`, which makes them valid indices into \
+the 256-slot tally with no check."""
+run_exit = 99
+tier = "executable"
+difficulty = 2
