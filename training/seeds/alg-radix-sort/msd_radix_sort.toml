@@ -1,0 +1,24 @@
+task = """
+Write most-significant-digit radix sort, recursively, for non-negative \
+integers in base 10. `top_place(take x: Int) -> Int` is the largest power \
+of ten not above `x` (1 when `x < 10`). `split_on_digit(mut xs: \
+Array[Int], take lo: Int, take hi: Int, take place: Int) -> Array[Int]` \
+reorders the half-open range `xs[lo..hi]` stably by the digit at `place` \
+and returns 11 bounds, bucket `d` being `xs[bounds[d]..bounds[d + 1]]`. \
+`msd_sort(mut xs: Array[Int], take lo: Int, take hi: Int, take place: \
+Int) -> ()` splits the range and recurses into each bucket with `place / \
+10`, stopping on ranges shorter than two or at `place == 0`. \
+`msd_radix_sort(mut xs: Array[Int]) -> ()` sorts the whole array in place \
+from the leading digit of its largest element; an empty array stays \
+empty, and negative elements are outside the contract. `main` sorts \
+`[329, 457, 657, 839, 436, 720, 355]` and exits with \
+the difference of its two largest values, 119."""
+notes = """
+The recursion needs each bucket's bounds after the split has rewritten \
+the range, so `split_on_digit` returns them as a fresh `Array[Int]`: a \
+function has one result, and arrays do not nest, so 11 flat bounds stand \
+in for a list of ranges. The array itself stays one `mut` borrow that \
+every level of the recursion rearranges."""
+run_exit = 119
+tier = "executable"
+difficulty = 3

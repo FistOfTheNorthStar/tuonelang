@@ -1,0 +1,23 @@
+task = """
+Write binary radix exchange sort: an in-place sort of non-negative \
+integers that partitions on one bit at a time, from the highest down, the \
+way quicksort partitions on a pivot. `bit_is_set(take x: Int, take bit: \
+Int) -> Bool`; `top_bit(take x: Int) -> Int`, the highest set bit, -1 for \
+0; `partition_on_bit(mut xs: Array[Int], take lo: Int, take hi: Int, take \
+bit: Int) -> Int`, which moves the elements of `xs[lo..=hi]` with the bit \
+clear before those with it set by swapping from both ends, and returns the \
+first index of the set group (`hi + 1` if it is empty); \
+`exchange_on_bits(mut xs: Array[Int], take lo: Int, take hi: Int, take \
+bit: Int) -> ()`, which partitions and recurses into both groups with \
+`bit - 1`, stopping at ranges of one element or `bit < 0`; and \
+`radix_exchange_sort(mut xs: Array[Int]) -> ()`. An empty array is left \
+alone. `main` sorts `[13, 7, 0, 9, 4, 15, 7, 2]` and exits with ten times \
+`xs[4]` plus `xs[1]`, 72."""
+notes = """
+An empty array gives `hi = -1` and the all-zero array gives `top_bit` -1, \
+and both stop at the first test of `exchange_on_bits` before any index \
+or shift is computed: `x >> -1` would trap. The swap goes through a local \
+`held`, because there is no tuple assignment to exchange two elements."""
+run_exit = 72
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,172 @@
+module app;
+
+/// The key that sorts numbers by value: the number itself.
+fn by_value(take x: Int) -> Int {
+    x
+}
+
+/// The key that sorts numbers by their last two decimal digits.
+fn last_two_digits(take x: Int) -> Int {
+    x % 100
+}
+
+/// The key that sorts numbers by the sum of their decimal digits.
+fn digit_sum(take x: Int) -> Int {
+    var rest = x;
+    var total = 0;
+    while rest > 0 {
+        total = total + rest % 10;
+        rest = rest / 10;
+    }
+    total
+}
+
+/// One stable pass over a permutation of indices: returns `order`
+/// rearranged by the decimal digit at `place` of `keys[order[i]]`, indices
+/// with equal digits keeping their order.
+fn order_pass(in keys: Array[Int], in order: Array[Int], take place: Int) -> Array[Int] {
+    var ends = std::array::filled(10, 0);
+    for i in order {
+        let d = (keys[i] / place) % 10;
+        ends[d] = ends[d] + 1;
+    }
+    var d = 1;
+    while d < 10 {
+        ends[d] = ends[d] + ends[d - 1];
+        d = d + 1;
+    }
+    var out = std::array::filled(std::array::len(order), 0);
+    var j = std::array::len(order) - 1;
+    while j >= 0 {
+        let i = order[j];
+        let digit = (keys[i] / place) % 10;
+        ends[digit] = ends[digit] - 1;
+        out[ends[digit]] = i;
+        j = j - 1;
+    }
+    out
+}
+
+/// Sorts `xs` into a new array ascending by `key`, which must map every
+/// element to a non-negative `Int`, with LSD radix sort in base 10. Each
+/// key is computed once; the passes reorder indices, and the elements are
+/// gathered at the end. Elements with equal keys keep their input order,
+/// and an empty array gives an empty array.
+///
+/// Running time: O(n) calls of `key`, then O(d(n + k)) for d digits of the
+/// largest key and k = 10. Invariant: after the pass at `place`, `order`
+/// lists the indices ordered by `key % (place * 10)`.
+fn radix_sort_by(in xs: Array[Int], take key: fn(take Int) -> Int) -> Array[Int] {
+    let keys = std::collections::map_into(xs, key);
+    let top = std::core::unwrap_or(std::collections::max_of(keys), 0);
+    var order: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(xs) {
+        std::array::push(order, i);
+        i = i + 1;
+    }
+    var place = 1;
+    order = order_pass(keys, order, place);
+    while top / place >= 10 {
+        place = place * 10;
+        order = order_pass(keys, order, place);
+    }
+    var out: Array[Int] = [];
+    for k in order {
+        std::array::push(out, xs[k]);
+    }
+    out
+}
+
+spec by_value {
+    then by_value(802) == 802;
+    then by_value(0) == 0;
+}
+
+spec last_two_digits {
+    then last_two_digits(1907) == 7;
+    then last_two_digits(1300) == 0;
+    then last_two_digits(85) == 85;
+}
+
+spec digit_sum {
+    then digit_sum(1907) == 17;
+    then digit_sum(1300) == 4;
+    then digit_sum(0) == 0;
+}
+
+spec order_pass {
+    when let keys: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when let start: Array[Int] = [0, 1, 2, 3, 4, 5, 6, 7];
+    when let ones = order_pass(keys, start, 1);
+    then ones[0] == 0;
+    then ones[1] == 3;
+    then ones[2] == 4;
+    then ones[3] == 6;
+    then ones[4] == 5;
+    then ones[5] == 1;
+    then ones[6] == 2;
+    then ones[7] == 7;
+    when let tens = order_pass(keys, ones, 10);
+    then tens[0] == 4;
+    then tens[1] == 6;
+    then tens[2] == 5;
+    then tens[3] == 1;
+    then tens[4] == 7;
+    then tens[5] == 0;
+    then tens[6] == 2;
+    then tens[7] == 3;
+    when let hundreds = order_pass(keys, tens, 100);
+    then hundreds[0] == 6;
+    then hundreds[1] == 5;
+    then hundreds[2] == 1;
+    then hundreds[3] == 7;
+    then hundreds[4] == 2;
+    then hundreds[5] == 3;
+    then hundreds[6] == 0;
+    then hundreds[7] == 4;
+}
+
+spec radix_sort_by {
+    when let xs: Array[Int] = [1907, 85, 300, 12, 4, 1300, 85, 49];
+    when let plain = radix_sort_by(xs, by_value);
+    then plain[0] == 4;
+    then plain[1] == 12;
+    then plain[2] == 49;
+    then plain[3] == 85;
+    then plain[4] == 85;
+    then plain[5] == 300;
+    then plain[6] == 1300;
+    then plain[7] == 1907;
+    when let tail = radix_sort_by(xs, last_two_digits);
+    then tail[0] == 300;
+    then tail[1] == 1300;
+    then tail[2] == 4;
+    then tail[3] == 1907;
+    then tail[4] == 12;
+    then tail[5] == 49;
+    then tail[6] == 85;
+    then tail[7] == 85;
+    when let sums = radix_sort_by(xs, digit_sum);
+    then sums[0] == 300;
+    then sums[1] == 12;
+    then sums[2] == 4;
+    then sums[3] == 1300;
+    then sums[4] == 85;
+    then sums[5] == 85;
+    then sums[6] == 49;
+    then sums[7] == 1907;
+}
+
+spec "radix_sort_by on boundary arrays" {
+    when let empty: Array[Int] = [];
+    then std::array::len(radix_sort_by(empty, by_value)) == 0;
+    when let one = radix_sort_by([77], digit_sum);
+    then std::array::len(one) == 1;
+    then one[0] == 77;
+    when let zeros = radix_sort_by([0, 100, 0, 1], last_two_digits);
+    then zeros[0] == 0;
+    then zeros[1] == 100;
+    then zeros[2] == 0;
+    then zeros[3] == 1;
+}

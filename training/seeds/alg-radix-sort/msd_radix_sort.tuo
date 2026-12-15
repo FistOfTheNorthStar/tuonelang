@@ -1,0 +1,176 @@
+module app;
+
+/// The largest power of ten that is at most `x`: the place value of the
+/// leading digit of a positive `x`, and 1 for any `x` below 10.
+fn top_place(take x: Int) -> Int {
+    var place = 1;
+    while x / place >= 10 {
+        place = place * 10;
+    }
+    place
+}
+
+/// Rearranges `xs[lo..hi]` stably by the digit at `place`, through a
+/// scratch buffer, and returns the 11 bucket bounds: bucket `d` is
+/// `xs[bounds[d]..bounds[d + 1]]`, with `bounds[0] == lo` and
+/// `bounds[10] == hi`. Elements outside the range are not touched.
+fn split_on_digit(mut xs: Array[Int], take lo: Int, take hi: Int, take place: Int) -> Array[Int] {
+    var bounds = std::array::filled(11, 0);
+    var i = lo;
+    while i < hi {
+        let d = (xs[i] / place) % 10;
+        bounds[d + 1] = bounds[d + 1] + 1;
+        i = i + 1;
+    }
+    bounds[0] = lo;
+    var cursor = std::array::filled(10, 0);
+    var d = 0;
+    while d < 10 {
+        bounds[d + 1] = bounds[d + 1] + bounds[d];
+        cursor[d] = bounds[d] - lo;
+        d = d + 1;
+    }
+    var scratch = std::array::filled(hi - lo, 0);
+    i = lo;
+    while i < hi {
+        let digit = (xs[i] / place) % 10;
+        scratch[cursor[digit]] = xs[i];
+        cursor[digit] = cursor[digit] + 1;
+        i = i + 1;
+    }
+    i = lo;
+    while i < hi {
+        xs[i] = scratch[i - lo];
+        i = i + 1;
+    }
+    bounds
+}
+
+/// Sorts `xs[lo..hi]` by the digits at `place` and every lower place:
+/// splits the range on the digit at `place`, then sorts each bucket on the
+/// next digit down. A range of fewer than two elements, or a `place` of 0
+/// (no digit left), is already sorted.
+fn msd_sort(mut xs: Array[Int], take lo: Int, take hi: Int, take place: Int) -> () {
+    if hi - lo < 2 || place == 0 {
+        return;
+    }
+    let bounds = split_on_digit(xs, lo, hi, place);
+    var d = 0;
+    while d < 10 {
+        msd_sort(xs, bounds[d], bounds[d + 1], place / 10);
+        d = d + 1;
+    }
+}
+
+/// Sorts the non-negative integers in `xs` ascending in place with
+/// recursive most-significant-digit radix sort in base 10, starting at the
+/// leading digit of the largest element. An empty array is left empty.
+///
+/// Running time: O(d(n + k)) for d digits and k = 10, since every level of
+/// the recursion touches each element once. Invariant: when a call on
+/// `xs[lo..hi]` at `place` begins, every element of the range shares its
+/// digits above `place`, and every element before `lo` sorts before them.
+fn msd_radix_sort(mut xs: Array[Int]) -> () {
+    var top = 0;
+    for x in xs {
+        if x > top {
+            top = x;
+        }
+    }
+    msd_sort(xs, 0, std::array::len(xs), top_place(top));
+}
+
+spec top_place {
+    then top_place(0) == 1;
+    then top_place(9) == 1;
+    then top_place(10) == 10;
+    then top_place(802) == 100;
+    then top_place(1999) == 1000;
+}
+
+spec split_on_digit {
+    when var xs: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when let first = split_on_digit(xs, 0, 8, 100);
+    then xs[0] == 45;
+    then xs[1] == 75;
+    then xs[2] == 90;
+    then xs[3] == 24;
+    then xs[4] == 2;
+    then xs[5] == 66;
+    then xs[6] == 170;
+    then xs[7] == 802;
+    then first[0] == 0;
+    then first[1] == 6;
+    then first[2] == 7;
+    then first[8] == 7;
+    then first[9] == 8;
+    then first[10] == 8;
+    when let second = split_on_digit(xs, 0, 6, 10);
+    then xs[0] == 2;
+    then xs[1] == 24;
+    then xs[2] == 45;
+    then xs[3] == 66;
+    then xs[4] == 75;
+    then xs[5] == 90;
+    then xs[6] == 170;
+    then xs[7] == 802;
+    then second[0] == 0;
+    then second[1] == 1;
+    then second[3] == 2;
+    then second[10] == 6;
+}
+
+spec msd_sort {
+    when var xs: Array[Int] = [999, 31, 13, 30, 3, 0];
+    when msd_sort(xs, 1, 5, 10);
+    then xs[0] == 999;
+    then xs[1] == 3;
+    then xs[2] == 13;
+    then xs[3] == 30;
+    then xs[4] == 31;
+    then xs[5] == 0;
+}
+
+spec msd_radix_sort {
+    when var mixed: Array[Int] = [5, 310, 42, 0, 7, 1999, 42, 68];
+    when msd_radix_sort(mixed);
+    then mixed[0] == 0;
+    then mixed[1] == 5;
+    then mixed[2] == 7;
+    then mixed[3] == 42;
+    then mixed[4] == 42;
+    then mixed[5] == 68;
+    then mixed[6] == 310;
+    then mixed[7] == 1999;
+    when var book: Array[Int] = [329, 457, 657, 839, 436, 720, 355];
+    when msd_radix_sort(book);
+    then std::collections::is_sorted(book);
+    then book[0] == 329;
+    then book[1] == 355;
+    then std::collections::sum(book) == 3793;
+}
+
+spec "msd_radix_sort on boundary arrays" {
+    when var empty: Array[Int] = [];
+    when msd_radix_sort(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [70];
+    when msd_radix_sort(one);
+    then one[0] == 70;
+    when var zeros: Array[Int] = [0, 10, 0, 1, 10, 0];
+    when msd_radix_sort(zeros);
+    then zeros[0] == 0;
+    then zeros[1] == 0;
+    then zeros[2] == 0;
+    then zeros[3] == 1;
+    then zeros[4] == 10;
+    then zeros[5] == 10;
+}
+
+/// Sorts seven three-digit numbers in place and exits with the gap between
+/// the two largest, 839 - 720 = 119.
+fn main() -> Int {
+    var xs: Array[Int] = [329, 457, 657, 839, 436, 720, 355];
+    msd_radix_sort(xs);
+    xs[6] - xs[5]
+}

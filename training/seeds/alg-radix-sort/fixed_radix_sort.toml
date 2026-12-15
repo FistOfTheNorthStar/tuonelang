@@ -1,0 +1,21 @@
+task = """
+Radix-sort a fixed tray with no heap allocation: the values live in a \
+`[Int; 8]` and only the first `used` slots hold data. Write \
+`tray_pass(mut tray: [Int; 8], take used: Int, take place: Int) -> ()`, \
+one stable in-place pass of LSD radix sort on the base-10 digit at \
+`place`, done through a `[Int; 8]` scratch tray and a `[Int; 10]` of \
+bucket starts; and `fixed_radix_sort(mut tray: [Int; 8], take used: Int) \
+-> ()`, which sorts the first `used` non-negative values ascending, one \
+pass per digit of the largest of them, and never touches the slots after \
+them. `used` of 0 or 1 sorts nothing, and a `used` below 0 or above 8 \
+leaves the tray as it was. `main` sorts the first six slots of `[91, 4, \
+250, 17, 4, 63, 0, 0]` and exits with the smallest plus the largest of \
+them, 254."""
+notes = """
+A `[Int; 8]` passed `mut` is borrowed from the caller's stack, so \
+`tray_pass` sorts the caller's tray directly and returns `()`. Its \
+scratch tray `[0; 8]` and bucket starts `[0; 10]` are fixed arrays too: \
+their lengths are literals, so the whole sort runs without allocating."""
+run_exit = 254
+tier = "executable"
+difficulty = 2

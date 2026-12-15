@@ -1,0 +1,158 @@
+module app;
+
+/// The number of digits in a postcode; codes below 10000 have leading
+/// zeros, so 00100 is stored as 100.
+const CODE_DIGITS: Int = 5;
+
+/// The digit of a postcode the machine reads on run `run`: run 0 reads the
+/// last digit, run 4 the first.
+fn postcode_digit(take code: Int, take run: Int) -> Int {
+    var place = 1;
+    var k = 0;
+    while k <= run {
+        place = place * 10;
+        k = k + 1;
+    }
+    (code / place) % 10
+}
+
+/// One run through the machine: every letter drops into bin 0 to 9 by its
+/// postcode digit for `run`, and the bins are emptied in order, bin 0
+/// first, each in the order its letters arrived.
+fn sorting_run(in letters: Array[Int], take run: Int) -> Array[Int] {
+    var ends = std::array::filled(10, 0);
+    for code in letters {
+        let bin = postcode_digit(code, run);
+        ends[bin] = ends[bin] + 1;
+    }
+    var bin = 1;
+    while bin < 10 {
+        ends[bin] = ends[bin] + ends[bin - 1];
+        bin = bin + 1;
+    }
+    var tray = std::array::filled(std::array::len(letters), 0);
+    var i = std::array::len(letters) - 1;
+    while i >= 0 {
+        let b = postcode_digit(letters[i], run);
+        ends[b] = ends[b] - 1;
+        tray[ends[b]] = letters[i];
+        i = i - 1;
+    }
+    tray
+}
+
+/// Puts a sack of letters in postcode order by running it through the
+/// machine five times, last digit first. An empty sack stays empty.
+///
+/// Running time: O(5(n + 10)) for n letters, linear in the sack. Invariant:
+/// after run `r`, the letters are ordered by the last `r + 1` digits of
+/// their postcodes, because each run keeps the order of equal bins.
+fn route_mail(in letters: Array[Int]) -> Array[Int] {
+    var sack = sorting_run(letters, 0);
+    var run = 1;
+    while run < CODE_DIGITS {
+        sack = sorting_run(sack, run);
+        run = run + 1;
+    }
+    sack
+}
+
+/// The position in an ordered sack of the first letter for the postal area
+/// `area`, the first two digits of the code; -1 when none goes there.
+fn first_for_area(in sack: Array[Int], take area: Int) -> Int {
+    var i = 0;
+    while i < std::array::len(sack) {
+        if sack[i] / 1000 == area {
+            return i;
+        }
+        i = i + 1;
+    }
+    -1
+}
+
+spec postcode_digit {
+    then postcode_digit(33720, 0) == 0;
+    then postcode_digit(33720, 1) == 2;
+    then postcode_digit(33720, 2) == 7;
+    then postcode_digit(33720, 4) == 3;
+    then postcode_digit(100, 4) == 0;
+}
+
+spec sorting_run {
+    when let sack: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when let first = sorting_run(sack, 0);
+    then first[0] == 170;
+    then first[1] == 90;
+    then first[2] == 802;
+    then first[3] == 2;
+    then first[4] == 24;
+    then first[5] == 45;
+    then first[6] == 75;
+    then first[7] == 66;
+    when let second = sorting_run(first, 1);
+    then second[0] == 802;
+    then second[1] == 2;
+    then second[2] == 24;
+    then second[3] == 45;
+    then second[4] == 66;
+    then second[5] == 170;
+    then second[6] == 75;
+    then second[7] == 90;
+    when let third = sorting_run(second, 2);
+    then third[0] == 2;
+    then third[1] == 24;
+    then third[2] == 45;
+    then third[3] == 66;
+    then third[4] == 75;
+    then third[5] == 90;
+    then third[6] == 170;
+    then third[7] == 802;
+    when let fourth = sorting_run(third, 3);
+    then fourth[0] == 2;
+    then fourth[7] == 802;
+}
+
+spec route_mail {
+    when let sack: Array[Int] = [0, 99999, 2770, 100, 2770, 41];
+    when let ordered = route_mail(sack);
+    then std::array::len(ordered) == 6;
+    then ordered[0] == 0;
+    then ordered[1] == 41;
+    then ordered[2] == 100;
+    then ordered[3] == 2770;
+    then ordered[4] == 2770;
+    then ordered[5] == 99999;
+    when let city = route_mail([33100, 90100, 100, 20100, 33100, 530, 96100, 65100, 170, 33720]);
+    then city[0] == 100;
+    then city[3] == 20100;
+    then city[6] == 33720;
+    then city[9] == 96100;
+}
+
+spec "route_mail on boundary sacks" {
+    when let empty: Array[Int] = [];
+    then std::array::len(route_mail(empty)) == 0;
+    when let one = route_mail([65100]);
+    then std::array::len(one) == 1;
+    then one[0] == 65100;
+    when let same = route_mail([100, 0, 100, 0]);
+    then same[0] == 0;
+    then same[1] == 0;
+    then same[2] == 100;
+    then same[3] == 100;
+}
+
+spec first_for_area {
+    when let sack: Array[Int] = [100, 170, 20100, 33100, 33720];
+    then first_for_area(sack, 0) == 0;
+    then first_for_area(sack, 33) == 3;
+    then first_for_area(sack, 90) == -1;
+}
+
+/// Orders a sack of ten letters and exits with the position of the first
+/// one for Tampere, area 33: four letters come before it, so 4.
+fn main() -> Int {
+    let sack: Array[Int] = [33100, 90100, 100, 20100, 33100, 530, 96100, 65100, 170, 33720];
+    let ordered = route_mail(sack);
+    first_for_area(ordered, 33)
+}

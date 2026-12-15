@@ -1,0 +1,25 @@
+task = """
+Write a self-checking program around LSD radix sort in base 100. With \
+`const BOUND: Int = 1000;` and `struct Rng { state: U64 }`, `next(mut \
+rng: Rng) -> Int` steps the state to `state * 6364136223846793005 + \
+1442695040888963407` mod 2^64 and returns `state >> 33`, and `fill(mut \
+rng: Rng, take n: Int) -> Array[Int]` draws `n` values `next(rng) % \
+BOUND` (none for `n <= 0`). `centesimal_pass(in xs: Array[Int], take \
+place: Int) -> Array[Int]` is a stable pass on the base-100 digit at \
+`place`, and `radix_sort_100(in xs: Array[Int]) -> Array[Int]` sorts a \
+copy with one pass per base-100 digit of the largest element (empty \
+stays empty). Check the result with `in_order(in xs: Array[Int]) -> \
+Bool` and `same_tallies(in a: Array[Int], in b: Array[Int]) -> Bool`, \
+false for unequal lengths or a value outside `0..BOUND`. `checksum(in \
+xs: Array[Int]) -> Int` is the sum of `(i + 1) * xs[i]` mod 256. \
+`drill(take n: Int, take seed: Int) -> Int` sorts `n` values from state \
+`seed` and returns -1 if out of order, -2 if not a rearrangement, else \
+the checksum. `main` exits with `drill(50, 7)`, 127, or 255 on failure."""
+notes = """
+The tally check indexes an array of `BOUND` counters, and an index out \
+of range traps, so `same_tallies` tests each value against `0..BOUND` \
+before it counts it. The generator's step uses `std::int::wrapping_mul` \
+and `wrapping_add` on `U64`, since plain `*` and `+` trap on overflow."""
+run_exit = 127
+tier = "executable"
+difficulty = 5

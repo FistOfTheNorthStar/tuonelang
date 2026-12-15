@@ -1,0 +1,19 @@
+task = """
+Make LSD radix sort take its sort key as a function value. A key is a \
+`fn(take Int) -> Int` that maps every element to a non-negative `Int`. \
+Provide `by_value(take x: Int) -> Int` (the number itself), \
+`last_two_digits(take x: Int) -> Int` (`x % 100`) and `digit_sum(take x: \
+Int) -> Int` (0 for 0). `order_pass(in keys: Array[Int], in order: \
+Array[Int], take place: Int) -> Array[Int]` stably reorders a permutation \
+of indices by the base-10 digit at `place` of `keys[order[i]]`. \
+`radix_sort_by(in xs: Array[Int], take key: fn(take Int) -> Int) -> \
+Array[Int]` computes each key once, sorts the indices with one pass per \
+digit of the largest key, and returns the elements in key order, ties in \
+input order. An empty array gives an empty array."""
+notes = """
+The key is a non-capturing top-level `fn` passed by name, and \
+`std::collections::map_into(xs, key)` applies it once per element up \
+front. Sorting indices against that key array, and gathering `xs` only at \
+the end, means no pass ever calls the key again."""
+tier = "executable"
+difficulty = 3

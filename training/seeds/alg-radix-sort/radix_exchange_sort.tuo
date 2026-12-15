@@ -1,0 +1,174 @@
+module app;
+
+/// Whether bit `bit` (0 is the lowest) of `x` is set.
+fn bit_is_set(take x: Int, take bit: Int) -> Bool {
+    ((x >> bit) & 1) == 1
+}
+
+/// The index of the highest set bit of a non-negative `x`, or -1 for 0,
+/// which has none.
+fn top_bit(take x: Int) -> Int {
+    var bit = -1;
+    while (x >> (bit + 1)) > 0 {
+        bit = bit + 1;
+    }
+    bit
+}
+
+/// Partitions the closed range `xs[lo..=hi]` in place on bit `bit`: two
+/// cursors close in from the ends and swap a set element on the left with
+/// a clear one on the right. Returns the index of the first element with
+/// the bit set, `hi + 1` when no element has it.
+fn partition_on_bit(mut xs: Array[Int], take lo: Int, take hi: Int, take bit: Int) -> Int {
+    var i = lo;
+    var j = hi;
+    while i <= j {
+        if !bit_is_set(xs[i], bit) {
+            i = i + 1;
+        } else if bit_is_set(xs[j], bit) {
+            j = j - 1;
+        } else {
+            let held = xs[i];
+            xs[i] = xs[j];
+            xs[j] = held;
+            i = i + 1;
+            j = j - 1;
+        }
+    }
+    i
+}
+
+/// Sorts `xs[lo..=hi]` on bit `bit` and every bit below it: partitions on
+/// `bit`, then sorts both halves on `bit - 1`. A range of at most one
+/// element, or a bit below 0, is done.
+fn exchange_on_bits(mut xs: Array[Int], take lo: Int, take hi: Int, take bit: Int) -> () {
+    if lo >= hi || bit < 0 {
+        return;
+    }
+    let split = partition_on_bit(xs, lo, hi, bit);
+    exchange_on_bits(xs, lo, split - 1, bit - 1);
+    exchange_on_bits(xs, split, hi, bit - 1);
+}
+
+/// Sorts the non-negative integers in `xs` ascending in place with binary
+/// radix exchange sort: partition on the highest bit of the largest
+/// element, then recurse into both halves one bit lower. An empty array is
+/// left empty.
+///
+/// Running time: O(b * n) for b bits in the largest element, with no extra
+/// array. Invariant: a call on `xs[lo..=hi]` at `bit` holds elements that
+/// agree on every bit above `bit`, and all of them sort after `xs[..lo]`
+/// and before `xs[hi + 1..]`.
+fn radix_exchange_sort(mut xs: Array[Int]) -> () {
+    var top = 0;
+    for x in xs {
+        if x > top {
+            top = x;
+        }
+    }
+    exchange_on_bits(xs, 0, std::array::len(xs) - 1, top_bit(top));
+}
+
+spec bit_is_set {
+    then bit_is_set(802, 9);
+    then bit_is_set(802, 8);
+    then !bit_is_set(802, 7);
+    then bit_is_set(802, 1);
+    then !bit_is_set(802, 0);
+    then !bit_is_set(0, 0);
+}
+
+spec top_bit {
+    then top_bit(0) == -1;
+    then top_bit(1) == 0;
+    then top_bit(3) == 1;
+    then top_bit(802) == 9;
+    then top_bit(1024) == 10;
+    then top_bit(9223372036854775807) == 62;
+}
+
+spec partition_on_bit {
+    when var xs: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when let nine = partition_on_bit(xs, 0, 7, 9);
+    then nine == 7;
+    then xs[0] == 170;
+    then xs[1] == 45;
+    then xs[2] == 75;
+    then xs[3] == 90;
+    then xs[4] == 66;
+    then xs[5] == 24;
+    then xs[6] == 2;
+    then xs[7] == 802;
+    when let eight = partition_on_bit(xs, 0, 6, 8);
+    then eight == 7;
+    when let seven = partition_on_bit(xs, 0, 6, 7);
+    then seven == 6;
+    then xs[0] == 2;
+    then xs[1] == 45;
+    then xs[5] == 24;
+    then xs[6] == 170;
+    when let six = partition_on_bit(xs, 0, 5, 6);
+    then six == 3;
+    then xs[0] == 2;
+    then xs[1] == 45;
+    then xs[2] == 24;
+    then xs[3] == 90;
+    then xs[4] == 66;
+    then xs[5] == 75;
+}
+
+spec exchange_on_bits {
+    when var xs: Array[Int] = [9, 6, 5, 3, 0, 1];
+    when exchange_on_bits(xs, 1, 4, 2);
+    then xs[0] == 9;
+    then xs[1] == 0;
+    then xs[2] == 3;
+    then xs[3] == 5;
+    then xs[4] == 6;
+    then xs[5] == 1;
+}
+
+spec radix_exchange_sort {
+    when var mixed: Array[Int] = [5, 310, 42, 0, 7, 1999, 42, 68];
+    when radix_exchange_sort(mixed);
+    then mixed[0] == 0;
+    then mixed[1] == 5;
+    then mixed[2] == 7;
+    then mixed[3] == 42;
+    then mixed[4] == 42;
+    then mixed[5] == 68;
+    then mixed[6] == 310;
+    then mixed[7] == 1999;
+    when var book: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when radix_exchange_sort(book);
+    then std::collections::is_sorted(book);
+    then std::collections::sum(book) == 1274;
+}
+
+spec "radix_exchange_sort on boundary arrays" {
+    when var empty: Array[Int] = [];
+    when radix_exchange_sort(empty);
+    then std::array::len(empty) == 0;
+    when var one: Array[Int] = [12];
+    when radix_exchange_sort(one);
+    then one[0] == 12;
+    when var zeros: Array[Int] = [0, 0, 0];
+    when radix_exchange_sort(zeros);
+    then zeros[0] == 0;
+    then zeros[2] == 0;
+    when var repeats: Array[Int] = [4, 1, 4, 0, 1];
+    when radix_exchange_sort(repeats);
+    then repeats[0] == 0;
+    then repeats[1] == 1;
+    then repeats[2] == 1;
+    then repeats[3] == 4;
+    then repeats[4] == 4;
+}
+
+/// Sorts eight four-bit values in place and exits with ten times the
+/// middle one plus the second smallest: 10 * 7 + 2 = 72.
+fn main() -> Int {
+    var xs: Array[Int] = [13, 7, 0, 9, 4, 15, 7, 2];
+    radix_exchange_sort(xs);
+    10 * xs[4] + xs[1]
+}

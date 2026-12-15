@@ -1,0 +1,150 @@
+module app;
+
+/// The number of bucket values in base 10.
+const BUCKETS: Int = 10;
+
+/// The operation count `counted_radix_sort` makes on `n` elements whose
+/// largest has `digits` digits: per pass, one count and one placement per
+/// element and one step per bucket. It equals `digits * (2 * n +
+/// BUCKETS)`, inside the O(d(n + k)) bound `2 * digits * (n + BUCKETS)`.
+fn op_bound(take n: Int, take digits: Int) -> Int {
+    digits * (2 * n + BUCKETS)
+}
+
+/// One stable counting pass on the digit at `place` that adds every basic
+/// step to `ops`: a count per element, a step per bucket while turning the
+/// counts into start positions, and a placement per element.
+fn counted_pass(in xs: Array[Int], take place: Int, mut ops: Int) -> Array[Int] {
+    var start = std::array::filled(BUCKETS, 0);
+    for x in xs {
+        let d = (x / place) % BUCKETS;
+        start[d] = start[d] + 1;
+        ops = ops + 1;
+    }
+    var sum = 0;
+    var d = 0;
+    while d < BUCKETS {
+        let size = start[d];
+        start[d] = sum;
+        sum = sum + size;
+        d = d + 1;
+    }
+    ops = ops + 1;
+    var out = std::array::filled(std::array::len(xs), 0);
+    for x in xs {
+        let d = (x / place) % BUCKETS;
+        out[start[d]] = x;
+        start[d] = start[d] + 1;
+        ops = ops + 1;
+    }
+    out
+}
+
+/// Sorts non-negative integers ascending into a new array with LSD radix
+/// sort in base 10 and adds the number of basic steps it took to `ops`.
+/// An empty array is returned at once and adds nothing.
+///
+/// Running time: O(d(n + k)) for d digits of the largest element and k =
+/// 10; `ops` grows by exactly `op_bound(n, d)`. Invariant: after the pass
+/// at `place`, `out` is ordered by the digits up to `place`, and `ops`
+/// has grown by `2 * n + 10` for each pass so far.
+fn counted_radix_sort(in xs: Array[Int], mut ops: Int) -> Array[Int] {
+    if std::array::len(xs) == 0 {
+        return [];
+    }
+    var top = 0;
+    for x in xs {
+        top = std::core::max(top, x);
+    }
+    var out = counted_pass(xs, 1, ops);
+    var place = 1;
+    while top / place >= BUCKETS {
+        place = place * BUCKETS;
+        out = counted_pass(out, place, ops);
+    }
+    out
+}
+
+spec op_bound {
+    then op_bound(8, 3) == 78;
+    then op_bound(1, 1) == 12;
+    then op_bound(0, 0) == 0;
+    then op_bound(8, 3) <= 2 * 3 * (8 + 10);
+}
+
+spec counted_pass {
+    when let start: Array[Int] = [170, 45, 75, 90, 802, 24, 2, 66];
+    when var ops = 0;
+    when let ones = counted_pass(start, 1, ops);
+    then ops == 26;
+    then ones[0] == 170;
+    then ones[1] == 90;
+    then ones[2] == 802;
+    then ones[3] == 2;
+    then ones[4] == 24;
+    then ones[5] == 45;
+    then ones[6] == 75;
+    then ones[7] == 66;
+    when let tens = counted_pass(ones, 10, ops);
+    then ops == 52;
+    then tens[0] == 802;
+    then tens[1] == 2;
+    then tens[2] == 24;
+    then tens[3] == 45;
+    then tens[4] == 66;
+    then tens[5] == 170;
+    then tens[6] == 75;
+    then tens[7] == 90;
+    when let hundreds = counted_pass(tens, 100, ops);
+    then ops == 78;
+    then hundreds[0] == 2;
+    then hundreds[1] == 24;
+    then hundreds[2] == 45;
+    then hundreds[3] == 66;
+    then hundreds[4] == 75;
+    then hundreds[5] == 90;
+    then hundreds[6] == 170;
+    then hundreds[7] == 802;
+}
+
+spec counted_radix_sort {
+    when let mixed: Array[Int] = [5, 310, 42, 0, 7, 1999, 42, 68];
+    when var ops = 0;
+    when let sorted = counted_radix_sort(mixed, ops);
+    then ops == op_bound(8, 4);
+    then ops == 104;
+    then ops <= 2 * 4 * (8 + 10);
+    then sorted[0] == 0;
+    then sorted[1] == 5;
+    then sorted[2] == 7;
+    then sorted[3] == 42;
+    then sorted[4] == 42;
+    then sorted[5] == 68;
+    then sorted[6] == 310;
+    then sorted[7] == 1999;
+    when var book_ops = 0;
+    when let book = counted_radix_sort([170, 45, 75, 90, 802, 24, 2, 66], book_ops);
+    then book_ops == 78;
+    then std::collections::is_sorted(book);
+}
+
+spec "counted_radix_sort on boundary arrays" {
+    when var ops = 0;
+    when let empty: Array[Int] = [];
+    then std::array::len(counted_radix_sort(empty, ops)) == 0;
+    then ops == 0;
+    when let one = counted_radix_sort([7], ops);
+    then ops == 12;
+    then one[0] == 7;
+    when var zero_ops = 0;
+    when let zeros = counted_radix_sort([0, 0, 0, 0], zero_ops);
+    then zero_ops == 18;
+    then zeros[0] == 0;
+    then zeros[3] == 0;
+    when var same_ops = 0;
+    when let same = counted_radix_sort([55, 55, 5], same_ops);
+    then same_ops == 32;
+    then same[0] == 5;
+    then same[1] == 55;
+    then same[2] == 55;
+}

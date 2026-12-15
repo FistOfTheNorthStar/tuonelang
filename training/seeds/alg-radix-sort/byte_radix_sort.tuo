@@ -1,0 +1,146 @@
+module app;
+
+/// The byte of `x` that starts `shift` bits up: `shift` 0 is the lowest
+/// byte, 8 the next one. A shift and a mask replace `/` and `%` by 256.
+fn byte_at_shift(take x: Int, take shift: Int) -> Int {
+    (x >> shift) & 255
+}
+
+/// One stable pass on the byte at `shift`: the counts become the first
+/// slot of each of the 256 buckets, and the elements are dealt front to
+/// back, so equal bytes keep their input order.
+fn byte_pass(in xs: Array[Int], take shift: Int) -> Array[Int] {
+    var starts: [Int; 256] = [0; 256];
+    for x in xs {
+        let b = byte_at_shift(x, shift);
+        starts[b] = starts[b] + 1;
+    }
+    var total = 0;
+    var b = 0;
+    while b < 256 {
+        let here = starts[b];
+        starts[b] = total;
+        total = total + here;
+        b = b + 1;
+    }
+    var out = std::array::filled(std::array::len(xs), 0);
+    for x in xs {
+        let key = byte_at_shift(x, shift);
+        out[starts[key]] = x;
+        starts[key] = starts[key] + 1;
+    }
+    out
+}
+
+/// Sorts non-negative integers ascending into a new array with LSD radix
+/// sort in base 256: a stable pass on the lowest byte, then on each higher
+/// byte while the largest element still has bits there. An empty array
+/// gives an empty array.
+///
+/// Running time: O(d(n + 256)) for n elements and d bytes in the largest
+/// element, at most 8. Invariant: after the pass at `shift`, `out` is
+/// ordered by the low `shift + 8` bits of each element.
+fn byte_radix_sort(in xs: Array[Int]) -> Array[Int] {
+    var top = 0;
+    for x in xs {
+        if x > top {
+            top = x;
+        }
+    }
+    var out = byte_pass(xs, 0);
+    var shift = 8;
+    while shift < 64 && (top >> shift) > 0 {
+        out = byte_pass(out, shift);
+        shift = shift + 8;
+    }
+    out
+}
+
+spec byte_at_shift {
+    then byte_at_shift(66051, 0) == 3;
+    then byte_at_shift(66051, 8) == 2;
+    then byte_at_shift(66051, 16) == 1;
+    then byte_at_shift(66051, 24) == 0;
+    then byte_at_shift(255, 0) == 255;
+    then byte_at_shift(256, 0) == 0;
+    then byte_at_shift(256, 8) == 1;
+}
+
+spec byte_pass {
+    when let start: Array[Int] = [770, 1, 513, 66051, 259, 2, 769, 0];
+    when let low = byte_pass(start, 0);
+    then low[0] == 0;
+    then low[1] == 1;
+    then low[2] == 513;
+    then low[3] == 769;
+    then low[4] == 770;
+    then low[5] == 2;
+    then low[6] == 66051;
+    then low[7] == 259;
+    when let middle = byte_pass(low, 8);
+    then middle[0] == 0;
+    then middle[1] == 1;
+    then middle[2] == 2;
+    then middle[3] == 259;
+    then middle[4] == 513;
+    then middle[5] == 66051;
+    then middle[6] == 769;
+    then middle[7] == 770;
+    when let high = byte_pass(middle, 16);
+    then high[0] == 0;
+    then high[1] == 1;
+    then high[2] == 2;
+    then high[3] == 259;
+    then high[4] == 513;
+    then high[5] == 769;
+    then high[6] == 770;
+    then high[7] == 66051;
+}
+
+spec byte_radix_sort {
+    when let mixed: Array[Int] = [65536, 255, 0, 256, 7, 70000, 255, 300];
+    when let sorted = byte_radix_sort(mixed);
+    then std::array::len(sorted) == 8;
+    then sorted[0] == 0;
+    then sorted[1] == 7;
+    then sorted[2] == 255;
+    then sorted[3] == 255;
+    then sorted[4] == 256;
+    then sorted[5] == 300;
+    then sorted[6] == 65536;
+    then sorted[7] == 70000;
+    then std::collections::sum(sorted) == std::collections::sum(mixed);
+    when let wide = byte_radix_sort([4294967296, 1, 9223372036854775807, 16777216]);
+    then wide[0] == 1;
+    then wide[1] == 16777216;
+    then wide[2] == 4294967296;
+    then wide[3] == 9223372036854775807;
+    when let high_bits = byte_radix_sort([4095, 256, 240, 15]);
+    then high_bits[0] == 15;
+    then high_bits[1] == 240;
+    then high_bits[2] == 256;
+    then high_bits[3] == 4095;
+}
+
+spec "byte_radix_sort on boundary arrays" {
+    when let empty: Array[Int] = [];
+    then std::array::len(byte_radix_sort(empty)) == 0;
+    when let one = byte_radix_sort([513]);
+    then std::array::len(one) == 1;
+    then one[0] == 513;
+    when let zeros = byte_radix_sort([0, 0, 256, 0, 256]);
+    then zeros[0] == 0;
+    then zeros[1] == 0;
+    then zeros[2] == 0;
+    then zeros[3] == 256;
+    then zeros[4] == 256;
+}
+
+/// Sorts eight values of one to three bytes and exits with 16 times the
+/// middle byte of the largest, 66051 = 0x010203, plus the second smallest:
+/// 16 * 2 + 1 = 33.
+fn main() -> Int {
+    let values: Array[Int] = [770, 1, 513, 66051, 259, 2, 769, 0];
+    let sorted = byte_radix_sort(values);
+    byte_at_shift(sorted[7], 8) * 16 + sorted[1]
+}

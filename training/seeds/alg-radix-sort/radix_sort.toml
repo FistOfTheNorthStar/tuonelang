@@ -1,0 +1,19 @@
+task = """
+Implement least-significant-digit radix sort for non-negative integers in \
+base 10. Write `digit_at(take x: Int, take place: Int) -> Int`, the digit \
+of `x` at the place value `place` (1, 10, 100, ...); `max_value(in xs: \
+Array[Int]) -> Int`, the largest element, 0 for an empty array; \
+`counting_pass(in xs: Array[Int], take place: Int) -> Array[Int]`, a new \
+array ordered by the digit at `place` with a stable counting sort, so \
+equal digits keep their input order; and `radix_sort(in xs: Array[Int]) \
+-> Array[Int]`, which runs one pass for every digit of the largest \
+element, ones first, and returns the sorted copy. An empty array sorts to \
+an empty array. The input is not changed, and negative elements are \
+outside the contract."""
+notes = """
+Integer overflow traps, so the loop never computes a place value it does \
+not need: it tests `top / place >= 10` and only then multiplies `place` \
+by 10, which keeps `place` at most `top`. A loop that multiplied first and \
+tested `top / place > 0` afterwards would trap on an element above 10^18."""
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,23 @@
+task = """
+Sort race results by finishing time with radix sort in base 60, so that \
+the digits are seconds, minutes and hours. Each result is `struct Runner \
+{ bib: Int, seconds: Int }`. `time_digit(take seconds: Int, take place: \
+Int) -> Int` is `(seconds / place) % 60`. `results_pass(in runners: \
+Array[Runner], take place: Int) -> Array[Runner]` reorders the runners \
+stably by that digit with 60 buckets. `sort_runners(in runners: \
+Array[Runner]) -> Array[Runner]` passes at places 1, 60 and 3600, as many \
+as the slowest time needs, and returns the results fastest first; equal \
+times keep their input order, and an empty field gives an empty result; \
+negative times are outside the contract. \
+`rank_of(in results: Array[Runner], take bib: Int) -> Int` is a bib's \
+1-based place, 0 if absent. `main` sorts eight runners and exits with ten \
+times bib 9's place plus bib 1's, 48."""
+notes = """
+The sort key is a field of a record, and the record is `Copy` because \
+both fields are `Int`, so the pass copies whole `Runner`s with \
+`out[ends[d]] = r` and the bib travels with its time. The 60 bucket ends \
+fit a stack array, `[0; 60]`, which `for` cannot write to, so the prefix \
+sums run in a `while` over the indices."""
+run_exit = 48
+tier = "executable"
+difficulty = 3

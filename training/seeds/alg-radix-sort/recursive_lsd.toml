@@ -1,0 +1,18 @@
+task = """
+Write LSD radix sort in base 10 with recursion in place of the pass \
+loop. `digit_pass(in xs: Array[Int], take place: Int) -> Array[Int]` \
+returns `xs` stably reordered by the digit at `place`, gathering the \
+elements with digit 0, then 1, up to 9. `lsd_from(in xs: Array[Int], \
+take place: Int, take top: Int) -> Array[Int]` runs the pass at `place` \
+and recurses with `place * 10` while `top / place >= 10`, returning the \
+last pass's result. `recursive_lsd(in xs: Array[Int]) -> Array[Int]` \
+sorts non-negative integers by calling `lsd_from` at place 1 with the \
+largest element as `top`, and returns a new array; an empty array gives \
+an empty array."""
+notes = """
+Each recursive call borrows the previous pass's array `in`, and the \
+array it builds is returned up the chain, so no level mutates anything. \
+The ten digits are a fixed `[Int; 10]` literal walked with `for`, which \
+reads the array and never needs an index cursor."""
+tier = "executable"
+difficulty = 2

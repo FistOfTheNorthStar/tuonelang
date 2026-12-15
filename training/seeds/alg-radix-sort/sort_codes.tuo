@@ -1,0 +1,144 @@
+module app;
+
+/// True when every code in `codes` is exactly `width` bytes long; true for
+/// an empty array.
+fn same_width(in codes: Array[Str], take width: Int) -> Bool {
+    for code in codes {
+        if std::str::len(code) != width {
+            return false;
+        }
+    }
+    true
+}
+
+/// One stable pass on byte position `pos`: a new array of the codes
+/// ordered by their byte at `pos`, codes with the same byte in their
+/// input order. Every code must be longer than `pos`.
+fn position_pass(in codes: Array[Str], take pos: Int) -> Array[Str] {
+    var next = std::array::filled(257, 0);
+    for code in codes {
+        let b = std::str::byte_at(code, pos);
+        next[b + 1] = next[b + 1] + 1;
+    }
+    var b = 1;
+    while b < 257 {
+        next[b] = next[b] + next[b - 1];
+        b = b + 1;
+    }
+    var out = std::array::filled(std::array::len(codes), "");
+    for code in codes {
+        let key = std::str::byte_at(code, pos);
+        out[next[key]] = code;
+        next[key] = next[key] + 1;
+    }
+    out
+}
+
+/// Sorts fixed-width codes into byte order with LSD radix sort, one stable
+/// pass per byte position from the last position to the first. The width
+/// is the first code's; when another code has a different width, or the
+/// array is empty, the codes come back in their input order.
+///
+/// Running time: O(w(n + 256)) for n codes of w bytes. Invariant: after
+/// the pass on position `pos`, the codes are in byte order of their
+/// suffixes starting at `pos`.
+fn sort_codes(in codes: Array[Str]) -> Array[Str] {
+    var out = std::array::filled(std::array::len(codes), "");
+    var i = 0;
+    while i < std::array::len(codes) {
+        out[i] = codes[i];
+        i = i + 1;
+    }
+    if std::array::len(codes) == 0 {
+        return out;
+    }
+    let width = std::str::len(codes[0]);
+    if !same_width(codes, width) {
+        return out;
+    }
+    var pos = width - 1;
+    while pos >= 0 {
+        out = position_pass(out, pos);
+        pos = pos - 1;
+    }
+    out
+}
+
+spec same_width {
+    then same_width(["HEL", "JFK"], 3);
+    then !same_width(["HEL", "JFK"], 2);
+    then !same_width(["HEL", "OSLO"], 3);
+    then same_width([], 5);
+}
+
+spec position_pass {
+    when let start: Array[Str] = ["HEL", "JFK", "ARN", "HAM", "CDG", "AMS", "OUL", "HEL"];
+    when let last = position_pass(start, 2);
+    then last[0] == "CDG";
+    then last[1] == "JFK";
+    then last[2] == "HEL";
+    then last[3] == "OUL";
+    then last[4] == "HEL";
+    then last[5] == "HAM";
+    then last[6] == "ARN";
+    then last[7] == "AMS";
+    when let middle = position_pass(last, 1);
+    then middle[0] == "HAM";
+    then middle[1] == "CDG";
+    then middle[2] == "HEL";
+    then middle[3] == "HEL";
+    then middle[4] == "JFK";
+    then middle[5] == "AMS";
+    then middle[6] == "ARN";
+    then middle[7] == "OUL";
+    when let first = position_pass(middle, 0);
+    then first[0] == "AMS";
+    then first[1] == "ARN";
+    then first[2] == "CDG";
+    then first[3] == "HAM";
+    then first[4] == "HEL";
+    then first[5] == "HEL";
+    then first[6] == "JFK";
+    then first[7] == "OUL";
+}
+
+spec sort_codes {
+    when let words: Array[Str] = ["tab", "bat", "Cat", "cab", "abc", "tab", "ba1"];
+    when let sorted = sort_codes(words);
+    then std::array::len(sorted) == 7;
+    then sorted[0] == "Cat";
+    then sorted[1] == "abc";
+    then sorted[2] == "ba1";
+    then sorted[3] == "bat";
+    then sorted[4] == "cab";
+    then sorted[5] == "tab";
+    then sorted[6] == "tab";
+    when let digits = sort_codes(["900", "090", "009", "000", "090"]);
+    then digits[0] == "000";
+    then digits[1] == "009";
+    then digits[2] == "090";
+    then digits[3] == "090";
+    then digits[4] == "900";
+}
+
+spec "sort_codes on boundary arrays" {
+    when let empty: Array[Str] = [];
+    then std::array::len(sort_codes(empty)) == 0;
+    when let one = sort_codes(["XYZ"]);
+    then std::array::len(one) == 1;
+    then one[0] == "XYZ";
+    when let blank = sort_codes(["", ""]);
+    then std::array::len(blank) == 2;
+    when let ragged = sort_codes(["OSLO", "HEL", "ARN"]);
+    then ragged[0] == "OSLO";
+    then ragged[1] == "HEL";
+    then ragged[2] == "ARN";
+}
+
+/// Sorts eight airport codes and exits with the first byte of the last
+/// one, `OUL`: `O` is 79.
+fn main() -> Int {
+    let codes: Array[Str] = ["HEL", "JFK", "ARN", "HAM", "CDG", "AMS", "OUL", "HEL"];
+    let sorted = sort_codes(codes);
+    std::str::byte_at(sorted[7], 0)
+}

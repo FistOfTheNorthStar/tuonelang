@@ -1,0 +1,158 @@
+module app;
+
+/// One finisher of a race: the bib number and the finishing time in
+/// seconds, never negative.
+struct Runner {
+    bib: Int,
+    seconds: Int,
+}
+
+/// The base-60 digit of a time at `place`: 1 gives the seconds, 60 the
+/// minutes and 3600 the hours (up to 59 of them).
+fn time_digit(take seconds: Int, take place: Int) -> Int {
+    (seconds / place) % 60
+}
+
+/// One stable pass over the runners on the time digit at `place`, with 60
+/// buckets. The counts are turned into the end of each bucket and the
+/// runners are placed from the last one back, so runners with the same
+/// digit keep their order.
+fn results_pass(in runners: Array[Runner], take place: Int) -> Array[Runner] {
+    let n = std::array::len(runners);
+    var ends: [Int; 60] = [0; 60];
+    for r in runners {
+        let d = time_digit(r.seconds, place);
+        ends[d] = ends[d] + 1;
+    }
+    var d = 1;
+    while d < 60 {
+        ends[d] = ends[d] + ends[d - 1];
+        d = d + 1;
+    }
+    var out = std::array::filled(n, Runner { bib: 0, seconds: 0 });
+    var i = n - 1;
+    while i >= 0 {
+        let r = runners[i];
+        let d = time_digit(r.seconds, place);
+        ends[d] = ends[d] - 1;
+        out[ends[d]] = r;
+        i = i - 1;
+    }
+    out
+}
+
+/// Orders race results by finishing time with LSD radix sort in base 60:
+/// a pass on the seconds, one on the minutes, then one on the hours if the
+/// slowest time reaches an hour. Runners with equal times keep the order
+/// they had in `runners`. No runners give no results.
+///
+/// Running time: O(d(n + 60)) for d base-60 digits of the slowest time,
+/// at most 3 for a race under 60 hours. Invariant: after the pass at
+/// `place`, the results are ordered by `seconds % (place * 60)`.
+fn sort_runners(in runners: Array[Runner]) -> Array[Runner] {
+    var slowest = 0;
+    for r in runners {
+        slowest = std::core::max(slowest, r.seconds);
+    }
+    var out = results_pass(runners, 1);
+    var place = 1;
+    while slowest / place >= 60 {
+        place = place * 60;
+        out = results_pass(out, place);
+    }
+    out
+}
+
+/// The 1-based finishing place of bib `bib` in sorted results, or 0 when
+/// no runner wears it.
+fn rank_of(in results: Array[Runner], take bib: Int) -> Int {
+    var i = 0;
+    while i < std::array::len(results) {
+        if results[i].bib == bib {
+            return i + 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+spec time_digit {
+    then time_digit(3725, 1) == 5;
+    then time_digit(3725, 60) == 2;
+    then time_digit(3725, 3600) == 1;
+    then time_digit(59, 60) == 0;
+    then time_digit(0, 1) == 0;
+}
+
+spec results_pass {
+    when let field: Array[Runner] = [Runner { bib: 7, seconds: 3725 }, Runner { bib: 3, seconds: 125 }, Runner { bib: 12, seconds: 3600 }, Runner { bib: 5, seconds: 65 }, Runner { bib: 9, seconds: 125 }, Runner { bib: 1, seconds: 7322 }, Runner { bib: 4, seconds: 59 }, Runner { bib: 8, seconds: 3665 }];
+    when let secs = results_pass(field, 1);
+    then secs[0].bib == 12;
+    then secs[1].bib == 1;
+    then secs[2].bib == 7;
+    then secs[3].bib == 3;
+    then secs[4].bib == 5;
+    then secs[5].bib == 9;
+    then secs[6].bib == 8;
+    then secs[7].bib == 4;
+    when let mins = results_pass(secs, 60);
+    then mins[0].bib == 12;
+    then mins[1].bib == 4;
+    then mins[2].bib == 5;
+    then mins[3].bib == 8;
+    then mins[4].bib == 1;
+    then mins[5].bib == 7;
+    then mins[6].bib == 3;
+    then mins[7].bib == 9;
+    when let hours = results_pass(mins, 3600);
+    then hours[0].bib == 4;
+    then hours[1].bib == 5;
+    then hours[2].bib == 3;
+    then hours[3].bib == 9;
+    then hours[4].bib == 12;
+    then hours[5].bib == 8;
+    then hours[6].bib == 7;
+    then hours[7].bib == 1;
+    then hours[7].seconds == 7322;
+}
+
+spec sort_runners {
+    when let field: Array[Runner] = [Runner { bib: 21, seconds: 0 }, Runner { bib: 22, seconds: 61 }, Runner { bib: 23, seconds: 3599 }, Runner { bib: 24, seconds: 60 }, Runner { bib: 25, seconds: 0 }, Runner { bib: 26, seconds: 86399 }];
+    when let results = sort_runners(field);
+    then std::array::len(results) == 6;
+    then results[0].bib == 21;
+    then results[1].bib == 25;
+    then results[2].bib == 24;
+    then results[3].bib == 22;
+    then results[4].bib == 23;
+    then results[5].bib == 26;
+    then results[5].seconds == 86399;
+}
+
+spec "sort_runners on boundary fields" {
+    when let nobody: Array[Runner] = [];
+    then std::array::len(sort_runners(nobody)) == 0;
+    when let alone = sort_runners([Runner { bib: 1, seconds: 4000 }]);
+    then std::array::len(alone) == 1;
+    then alone[0].bib == 1;
+    when let tied = sort_runners([Runner { bib: 9, seconds: 600 }, Runner { bib: 2, seconds: 600 }, Runner { bib: 5, seconds: 600 }]);
+    then tied[0].bib == 9;
+    then tied[1].bib == 2;
+    then tied[2].bib == 5;
+}
+
+spec rank_of {
+    when let results: Array[Runner] = [Runner { bib: 4, seconds: 59 }, Runner { bib: 5, seconds: 65 }];
+    then rank_of(results, 4) == 1;
+    then rank_of(results, 5) == 2;
+    then rank_of(results, 6) == 0;
+}
+
+/// Sorts eight finishers and exits with ten times the place of bib 9, who
+/// tied bib 3 at 2:05 and finished after them, plus the place of bib 1:
+/// 10 * 4 + 8 = 48.
+fn main() -> Int {
+    let field: Array[Runner] = [Runner { bib: 7, seconds: 3725 }, Runner { bib: 3, seconds: 125 }, Runner { bib: 12, seconds: 3600 }, Runner { bib: 5, seconds: 65 }, Runner { bib: 9, seconds: 125 }, Runner { bib: 1, seconds: 7322 }, Runner { bib: 4, seconds: 59 }, Runner { bib: 8, seconds: 3665 }];
+    let results = sort_runners(field);
+    10 * rank_of(results, 9) + rank_of(results, 1)
+}

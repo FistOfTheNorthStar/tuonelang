@@ -1,0 +1,21 @@
+task = """
+Sort pairs lexicographically with radix sort, by running a stable sort on \
+the second component and then a stable sort on the first. The pairs are \
+`struct Version { major: Int, minor: Int }` with non-negative parts. \
+`component(in v: Version, take which: Int) -> Int` reads `major` for \
+`which == 0` and `minor` for any other value. `component_pass(in vs: \
+Array[Version], take which: Int, take place: Int) -> Array[Version]` is \
+one stable counting pass on the decimal digit at `place` of that part. \
+`stable_by(in vs: Array[Version], take which: Int) -> Array[Version]` is a \
+full LSD radix sort on one part. `sort_pairs(in vs: Array[Version]) -> \
+Array[Version]` returns the versions in `major.minor` order, and an empty \
+array for an empty one. `main` sorts 1.9, 2.3, 0.12, 2.0 and 1.10 and \
+exits with the newest as `10 * major + minor`, 23."""
+notes = """
+`Version` has only `Int` fields, so it is `Copy`: the output buffer is \
+`std::array::filled(n, Version { major: 0, minor: 0 })` and whole \
+versions move with indexed writes. Specs compare scalars, never structs, \
+so they check `sorted[i].major` and `sorted[i].minor` one at a time."""
+run_exit = 23
+tier = "executable"
+difficulty = 3
