@@ -8,13 +8,16 @@ of exactly `high - low + 1` slots (the range is inclusive at both ends), \
 counts key `x` in slot `x - low`, takes inclusive prefix sums and places \
 the keys back to front into a new ascending array. With `const \
 MAX_WIDTH: Int = 512;` it returns an empty array instead of \
-allocating when the width exceeds `MAX_WIDTH` or when `high - low` \
-itself would overflow; an empty `xs` also gives an empty array."""
+allocating when the width exceeds `MAX_WIDTH`, including a span so \
+wide that `high - low` or `high - low + 1` would overflow; it never \
+traps on any `Int` keys, and an empty `xs` also gives an empty array."""
 notes = """
-`high - low` on two extreme keys is the one subtraction here that could \
-trap, so the width is taken with `std::int::checked_sub`, and its \
-`None` folds into the same refusal as a width that is merely too large. \
-Every other offset `x - low` lies between 0 and that checked width, so \
-it cannot overflow."""
+Two steps of the width could overflow on extreme keys: `high - low` \
+when the keys sit at opposite ends of `Int`, and the `+ 1` when the \
+difference is exactly the largest `Int`. The difference is taken with \
+`std::int::checked_sub`, its `None` counts as too wide, and the `+ 1` \
+runs only after the difference is known to be below `MAX_WIDTH`. Every \
+offset `x - low` then lies between 0 and that difference, so it cannot \
+overflow either."""
 tier = "executable"
 difficulty = 3

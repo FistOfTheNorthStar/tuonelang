@@ -30,8 +30,10 @@ fn find_span(in xs: Array[Int]) -> Span {
 /// range: the minimum and maximum are found first and key `x` is counted
 /// in slot `x - low` of an array of `high - low + 1` slots, so negative
 /// keys need no special case. Returns an empty array for an empty `xs`,
-/// and also when the range is wider than `MAX_WIDTH` (or so wide that
-/// `high - low` overflows), instead of allocating it.
+/// and also when the range is wider than `MAX_WIDTH`, instead of
+/// allocating it. Both steps that could overflow are guarded: `high -
+/// low` goes through `checked_sub`, and the `+ 1` runs only after the
+/// difference is known to be below `MAX_WIDTH`.
 ///
 /// Running time: O(n + w) for a range of width `w`. Invariant of the
 /// backward placement loop: `slots[d]` is the number of keys below
@@ -42,13 +44,14 @@ fn span_sort(in xs: Array[Int]) -> Array[Int] {
         return [];
     }
     let span = find_span(xs);
-    let width = match std::int::checked_sub(span.high, span.low) {
-        Some { value } => value + 1,
-        None => MAX_WIDTH + 1,
+    let difference = match std::int::checked_sub(span.high, span.low) {
+        Some { value } => value,
+        None => MAX_WIDTH,
     };
-    if width > MAX_WIDTH {
+    if difference >= MAX_WIDTH {
         return [];
     }
+    let width = difference + 1;
     var slots = std::array::filled(width, 0);
     for x in xs {
         slots[x - span.low] = slots[x - span.low] + 1;
@@ -111,4 +114,6 @@ spec "span_sort on its own minimum and maximum, one key, and too wide" {
     then std::array::len(span_sort([0, 512])) == 0;
     then std::array::len(span_sort([-1, 510])) == 2;
     then std::array::len(span_sort([-9223372036854775807, 9223372036854775807])) == 0;
+    then std::array::len(span_sort([0, 9223372036854775807])) == 0;
+    then std::array::len(span_sort([-1, 9223372036854775806])) == 0;
 }
