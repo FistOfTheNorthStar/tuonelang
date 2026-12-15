@@ -1,0 +1,24 @@
+task = """
+Use the counting phase of counting sort to answer range-count queries in \
+O(1) after O(n + k) preprocessing. Declare `struct KeyIndex { below: \
+Array[Int], k: Int }`. `index_keys(in xs: Array[Int], take k: Int) -> \
+Option[KeyIndex]` counts the keys and stores exclusive running totals, \
+`below[v]` being how many keys are smaller than `v` for each `v` in \
+`0..=k` (so `k + 1` entries); it returns `None` when `k < 1` or a key is \
+outside `0..k`, and an empty `xs` gives an index of zeros. `count_in(in \
+index: KeyIndex, take a: Int, take b: Int) -> Int` answers how many keys \
+`x` satisfy `a <= x < b`, clamping both bounds into `0..=k` and \
+returning 0 for an empty range. `count_or_minus(in built: \
+Option[KeyIndex], take a: Int, take b: Int) -> Int` is `count_in` on a \
+present index and -1 on `None`. `main` indexes twelve hourly buckets in \
+`0..12` and exits with ten times the count in `3..6` plus the count in \
+`11..12`, 62, or 255 if the index is refused."""
+notes = """
+The index is an owned struct with an `Array[Int]` field, and \
+`count_in` borrows it `in`, so one `KeyIndex` answers any number of \
+queries without being copied. Clamping the bounds with \
+`std::core::clamp` before indexing is what lets a query like `-5..100` \
+answer instead of trapping on `below[-5]`."""
+run_exit = 62
+tier = "executable"
+difficulty = 3

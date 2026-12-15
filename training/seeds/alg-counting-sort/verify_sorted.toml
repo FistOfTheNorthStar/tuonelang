@@ -1,0 +1,26 @@
+task = """
+Write the postcondition of counting sort as a checker function and use \
+it to test a counting sort. `ascending(in xs: Array[Int]) -> Bool` \
+reports whether no element is smaller than its predecessor. \
+`histogram(in xs: Array[Int], take k: Int) -> Option[Array[Int]]` \
+counts each key `0..k` (for `k >= 1`) and is `None` when a key is \
+outside that range. `same_keys(in a: Array[Int], in b: Array[Int], take \
+k: Int) -> Bool` is true when both histograms exist and agree, so `b` is \
+a permutation of `a`. `verify_sorted(in input: Array[Int], in output: \
+Array[Int], take k: Int) -> Int` returns 0 when `output` is `input` \
+sorted, 1 for `k < 1` or an input key outside `0..k`, 2 for different \
+lengths, 3 when `output` is not ascending, and 4 when it is ascending \
+but holds other keys; two empty arrays pass. `sort_keys(in xs: \
+Array[Int], take k: Int) -> Array[Int]` is the counting sort under \
+test, returning an empty array for an empty `xs` and on the same \
+invalid input. `main` runs five checks and exits 25 when all hold, \
+else 100 plus the first failing position."""
+notes = """
+`histogram` returns an `Option[Array[Int]]`, and every caller takes it \
+apart with `match` and named-field patterns: `Some { value }` to use \
+the counts and `Some { value: _ }` where only the success matters. A \
+`return` inside a `match` arm, as in `sort_keys`, leaves the function \
+early with the empty refusal."""
+run_exit = 25
+tier = "executable"
+difficulty = 4

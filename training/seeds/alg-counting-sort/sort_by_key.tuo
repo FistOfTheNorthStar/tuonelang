@@ -1,0 +1,126 @@
+module app;
+
+/// The last decimal digit of `x`; negative for a negative `x`, which
+/// `sort_by_key` then refuses.
+fn last_digit(take x: Int) -> Int {
+    x % 10
+}
+
+/// The band of ten `x` falls in: 0 for `0..10`, 1 for `10..20`, and so on.
+fn band_of_ten(take x: Int) -> Int {
+    x / 10
+}
+
+/// The key of every element of `xs` under `key`, in input order.
+fn keys_of(in xs: Array[Int], take key: fn(take Int) -> Int) -> Array[Int] {
+    var keys: Array[Int] = [];
+    for x in xs {
+        std::array::push(keys, key(x));
+    }
+    keys
+}
+
+/// Sorts `xs` by `key(x)` with a stable counting sort, where `key` is any
+/// non-capturing function mapping each element into `0..k`; elements with
+/// equal keys keep their input order. Each key is computed once, up front.
+/// Returns an empty array for an empty `xs`, when `k < 1`, or when `key`
+/// sends some element outside `0..k`.
+///
+/// Running time: O(n + k) plus n calls of `key`. Invariant of the
+/// backward placement loop: `ends[v]` is the number of elements whose key
+/// is below `v` plus those with key `v` not yet placed.
+fn sort_by_key(in xs: Array[Int], take key: fn(take Int) -> Int, take k: Int) -> Array[Int] {
+    let n = std::array::len(xs);
+    if n == 0 || k < 1 {
+        return [];
+    }
+    let keys = keys_of(xs, key);
+    var ends = std::array::filled(k, 0);
+    for v in keys {
+        if v < 0 || v >= k {
+            return [];
+        }
+        ends[v] = ends[v] + 1;
+    }
+    var b = 1;
+    while b < k {
+        ends[b] = ends[b] + ends[b - 1];
+        b = b + 1;
+    }
+    var out = std::array::filled(n, 0);
+    var i = n - 1;
+    while i >= 0 {
+        ends[keys[i]] = ends[keys[i]] - 1;
+        out[ends[keys[i]]] = xs[i];
+        i = i - 1;
+    }
+    out
+}
+
+spec last_digit {
+    then last_digit(47) == 7;
+    then last_digit(50) == 0;
+    then last_digit(-3) == -3;
+}
+
+spec band_of_ten {
+    then band_of_ten(47) == 4;
+    then band_of_ten(9) == 0;
+    then band_of_ten(10) == 1;
+}
+
+spec keys_of {
+    when let keys = keys_of([47, 50, 9], last_digit);
+    then std::array::len(keys) == 3;
+    then keys[0] == 7;
+    then keys[1] == 0;
+    then keys[2] == 9;
+}
+
+spec sort_by_key {
+    when let xs: Array[Int] = [47, 12, 33, 40, 17, 2, 39];
+    when let by_digit = sort_by_key(xs, last_digit, 10);
+    then by_digit[0] == 40;
+    then by_digit[1] == 12;
+    then by_digit[2] == 2;
+    then by_digit[3] == 33;
+    then by_digit[4] == 47;
+    then by_digit[5] == 17;
+    then by_digit[6] == 39;
+    when let by_band = sort_by_key(xs, band_of_ten, 5);
+    then by_band[0] == 2;
+    then by_band[1] == 12;
+    then by_band[2] == 17;
+    then by_band[3] == 33;
+    then by_band[4] == 39;
+    then by_band[5] == 47;
+    then by_band[6] == 40;
+}
+
+spec "sort_by_key at keys 0 and k - 1, and refusals" {
+    when let ends = sort_by_key([49, 3, 41, 8, 45], band_of_ten, 5);
+    then ends[0] == 3;
+    then ends[1] == 8;
+    then ends[2] == 49;
+    then ends[3] == 41;
+    then ends[4] == 45;
+    then std::array::len(sort_by_key([], last_digit, 10)) == 0;
+    then std::array::len(sort_by_key([12, 50], band_of_ten, 5)) == 0;
+    then std::array::len(sort_by_key([12, -4], last_digit, 10)) == 0;
+    then std::array::len(sort_by_key([12, 4], last_digit, 0)) == 0;
+}
+
+spec main {
+    then main() == 92;
+}
+
+/// Groups nine exam scores by band of ten and exits with the first score
+/// of the top band, 92, or 255 when the sort refused.
+fn main() -> Int {
+    let scores: Array[Int] = [71, 92, 58, 85, 99, 64, 90, 77, 81];
+    let grouped = sort_by_key(scores, band_of_ten, 10);
+    if std::array::len(grouped) != 9 {
+        return 255;
+    }
+    grouped[6]
+}

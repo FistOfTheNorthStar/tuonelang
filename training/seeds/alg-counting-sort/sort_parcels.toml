@@ -1,0 +1,26 @@
+task = """
+Sort depot parcels by delivery zone with a stable counting sort, so \
+parcels bound for the same zone leave in the order they arrived. Declare \
+`struct Parcel { zone: Int, label: Str }`. `zone_ends(in parcels: \
+Array[Parcel], take zones: Int) -> Array[Int]` counts the parcels of \
+each zone `0..zones` and turns the counts into inclusive running totals \
+(entry `z` is how many parcels go to a zone `<= z`); it returns an empty \
+array when `zones < 1` or any zone is outside `0..zones`. \
+`sort_parcels(in parcels: Array[Parcel], take zones: Int) -> \
+Array[Parcel]` places the parcels by walking the input from its last \
+element down, decrementing the zone's running total and writing the \
+parcel at it; it returns an empty array for no parcels and for every \
+input `zone_ends` refuses. `label_run(in parcels: Array[Parcel]) -> \
+String` writes the labels one after another, which is how the specs \
+see the order of ties. `main` sorts six parcels into three zones and \
+exits 33 when the labels read "NJLKMO", else 1."""
+notes = """
+A `Parcel` holds only an `Int` and a `Str`, both `Copy`, so it is \
+`Copy` too: `let p = parcels[i];` copies a parcel out of an `in` \
+array and `out[slot] = p;` writes it without `std::array::set`. Specs \
+cannot compare two structs, so stability is checked through \
+`label_run`, a `String` read back with `std::string::as_str` and \
+compared as a `Str`."""
+run_exit = 33
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,27 @@
+task = """
+An airline boards passengers by group, numbered 1 to 6, and within a \
+group in the order they checked in. Passenger `i` holds seat `seats[i]` \
+and boards with group `groups[i]`. Solve it with counting sort using \
+forward placement over the inclusive range `1..=6` (`const GROUPS: Int \
+= 6;`, group `g` at index `g - 1`). `group_starts(in groups: \
+Array[Int]) -> Result[Array[Int], Str]` gives, per group, how many \
+passengers board before that group's first, or `Err { error: "group \
+outside 1..=6" }`. `boarding_order(in groups: Array[Int], in seats: \
+Array[Int]) -> Result[Array[Int], Str]` returns `Ok` of the seats in \
+boarding order, with `Err { error: "groups and seats differ in length" \
+}` for mismatched arrays and the `group_starts` error for a bad group; \
+no passengers give `Ok` of an empty array. Readers for the specs: \
+`boarded(in order: Result[Array[Int], Str]) -> Int` (length, or -1), \
+`seat_at(in order: Result[Array[Int], Str], take i: Int) -> Int` (the \
+seat, or -1) and `refusal(in order: Result[Array[Int], Str]) -> Str` \
+(the error, or ""). `main` boards seven passengers and exits with the \
+last seat to board, 61, or 255 on a refusal."""
+notes = """
+`Result` payloads are named fields, so the error is forwarded with \
+`Err { error } => { return Err { error: error }; }` inside the `match` \
+that unpacks the starting places, and `Err { error: _ }` ignores it \
+where only the failure counts. The error is a `Str` literal, a `Copy` \
+view, so it can be returned out of an `in` borrow of the result."""
+run_exit = 61
+tier = "executable"
+difficulty = 3

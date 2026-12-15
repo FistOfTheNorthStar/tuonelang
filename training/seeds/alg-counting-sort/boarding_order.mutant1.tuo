@@ -1,0 +1,161 @@
+module app;
+
+/// The number of boarding groups; groups are numbered `1..=GROUPS`.
+const GROUPS: Int = 6;
+
+/// For each group `g` in `1..=GROUPS`, stored at index `g - 1`, how many
+/// passengers board before the first one of group `g`: those of every
+/// lower-numbered group. `Err` names the first group number outside
+/// `1..=GROUPS`.
+fn group_starts(in groups: Array[Int]) -> Result[Array[Int], Str] {
+    var starts = std::array::filled(GROUPS, 0);
+    for g in groups {
+        if g < 1 || g >= GROUPS {
+            return Err { error: "group outside 1..=6" };
+        }
+        starts[g - 1] = starts[g - 1] + 1;
+    }
+    var waiting = 0;
+    var slot = 0;
+    while slot < GROUPS {
+        let in_group = starts[slot];
+        starts[slot] = waiting;
+        waiting = waiting + in_group;
+        slot = slot + 1;
+    }
+    Ok { value: starts }
+}
+
+/// The seats in the order their passengers board: group 1 first, then
+/// group 2, and so on, and within a group in check-in order. Passenger
+/// `i` checked in `i`-th, holds `seats[i]` and boards with `groups[i]`.
+/// Each passenger takes the next free place of their group, starting at
+/// the place `group_starts` gives it. `Err` when the two arrays differ in
+/// length or a group is outside `1..=GROUPS`; no passengers board in an
+/// empty, `Ok` order.
+///
+/// Running time: O(n + GROUPS). Invariant of the boarding loop:
+/// `next[g - 1]` is the number of passengers in groups below `g` plus
+/// those of group `g` among the first `i` to check in.
+fn boarding_order(in groups: Array[Int], in seats: Array[Int]) -> Result[Array[Int], Str] {
+    let n = std::array::len(groups);
+    if std::array::len(seats) != n {
+        return Err { error: "groups and seats differ in length" };
+    }
+    var next = match group_starts(groups) {
+        Ok { value } => value,
+        Err { error } => {
+            return Err { error: error };
+        },
+    };
+    var order = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        let slot = groups[i] - 1;
+        order[next[slot]] = seats[i];
+        next[slot] = next[slot] + 1;
+        i = i + 1;
+    }
+    Ok { value: order }
+}
+
+/// How many seats an order holds, or -1 when it was refused.
+fn boarded(in order: Result[Array[Int], Str]) -> Int {
+    match order {
+        Ok { value } => std::array::len(value),
+        Err { error: _ } => -1,
+    }
+}
+
+/// The seat boarding `i`-th, or -1 when the order was refused or is
+/// shorter than that.
+fn seat_at(in order: Result[Array[Int], Str], take i: Int) -> Int {
+    match order {
+        Ok { value } => {
+            if i < 0 || i >= std::array::len(value) {
+                return -1;
+            }
+            value[i]
+        },
+        Err { error: _ } => -1,
+    }
+}
+
+/// The reason an order was refused, or "" when it was not.
+fn refusal(in order: Result[Array[Int], Str]) -> Str {
+    match order {
+        Ok { value: _ } => "",
+        Err { error } => error,
+    }
+}
+
+spec group_starts {
+    when let starts = group_starts([3, 1, 3, 6, 2]);
+    then match starts {
+        Ok { value } => value[0] == 0 && value[1] == 1 && value[2] == 2 && value[3] == 4 && value[4] == 4 && value[5] == 4,
+        Err { error: _ } => false,
+    };
+    when let bad = group_starts([3, 7]);
+    then match bad {
+        Ok { value: _ } => false,
+        Err { error } => error == "group outside 1..=6",
+    };
+}
+
+spec boarded {
+    then boarded(Ok { value: [4, 9] }) == 2;
+    then boarded(Err { error: "no" }) == -1;
+}
+
+spec seat_at {
+    then seat_at(Ok { value: [4, 9] }, 1) == 9;
+    then seat_at(Ok { value: [4, 9] }, 2) == -1;
+    then seat_at(Err { error: "no" }, 0) == -1;
+}
+
+spec refusal {
+    then refusal(Ok { value: [] }) == "";
+    then refusal(Err { error: "late" }) == "late";
+}
+
+spec boarding_order {
+    when let order = boarding_order([2, 1, 3, 1, 2, 1], [14, 3, 22, 7, 15, 9]);
+    then boarded(order) == 6;
+    then seat_at(order, 0) == 3;
+    then seat_at(order, 1) == 7;
+    then seat_at(order, 2) == 9;
+    then seat_at(order, 3) == 14;
+    then seat_at(order, 4) == 15;
+    then seat_at(order, 5) == 22;
+}
+
+spec "boarding_order with the first and last groups, and refusals" {
+    when let ends = boarding_order([6, 1, 6, 1], [40, 2, 31, 5]);
+    then seat_at(ends, 0) == 2;
+    then seat_at(ends, 1) == 5;
+    then seat_at(ends, 2) == 40;
+    then seat_at(ends, 3) == 31;
+    then boarded(boarding_order([], [])) == 0;
+    when let zero = boarding_order([0, 2], [1, 2]);
+    then boarded(zero) == -1;
+    then refusal(zero) == "group outside 1..=6";
+    then refusal(boarding_order([7], [1])) == "group outside 1..=6";
+    then refusal(boarding_order([1, 2], [1])) == "groups and seats differ in length";
+}
+
+spec main {
+    then main() == 61;
+}
+
+/// Boards seven passengers and exits with the seat of the last one to
+/// board, 61, or 255 when the order was refused.
+fn main() -> Int {
+    let groups: Array[Int] = [4, 2, 6, 2, 1, 6, 4];
+    let seats: Array[Int] = [33, 12, 58, 18, 2, 61, 35];
+    let order = boarding_order(groups, seats);
+    let n = boarded(order);
+    if n < 1 {
+        return 255;
+    }
+    seat_at(order, n - 1)
+}

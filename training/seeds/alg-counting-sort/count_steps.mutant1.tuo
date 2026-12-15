@@ -1,0 +1,126 @@
+module app;
+
+/// A sorted result together with the number of basic steps spent on it.
+struct Tallied {
+    sorted: Array[Int],
+    steps: Int,
+}
+
+/// Counting sort of keys in `0..k` that also counts its basic steps: one
+/// per key tallied, one per prefix addition and one per key placed, which
+/// is exactly `2 * n + k - 1` for `n` keys. Returns an empty result with 0
+/// steps when `k < 1` or a key lies outside `0..k`; an empty `xs` costs
+/// only the `k - 1` prefix additions.
+///
+/// Running time: O(n + k), as the step count shows. Invariant of the
+/// placement loop: `steps` is `n + k - 1` plus the `n - 1 - i` keys
+/// placed so far.
+fn count_steps(in xs: Array[Int], take k: Int) -> Tallied {
+    let refused = Tallied { sorted: [], steps: 0 };
+    if k < 1 {
+        return refused;
+    }
+    let n = std::array::len(xs);
+    var counts = std::array::filled(k, 0);
+    var steps = 0;
+    for x in xs {
+        if x < 0 || x >= k {
+            return refused;
+        }
+        counts[x] = counts[x] + 1;
+        steps = steps + 1;
+    }
+    var v = 1;
+    while v < k {
+        counts[v] = counts[v] + counts[v - 1];
+        v = v + 1;
+    }
+    var out = std::array::filled(n, 0);
+    var i = n - 1;
+    while i >= 0 {
+        counts[xs[i]] = counts[xs[i]] - 1;
+        out[counts[xs[i]]] = xs[i];
+        steps = steps + 1;
+        i = i - 1;
+    }
+    Tallied { sorted: out, steps: steps }
+}
+
+/// Whether a run over `n` keys in `0..k` stayed within the linear bound
+/// `2 * (n + k)` steps.
+fn within_bound(in t: Tallied, take n: Int, take k: Int) -> Bool {
+    t.steps <= 2 * (n + k)
+}
+
+/// `n` keys in `0..k` made by stepping `(7 * i + 3) % k`, a fixed input
+/// with every residue represented when `n >= k`.
+fn sample_keys(take n: Int, take k: Int) -> Array[Int] {
+    var keys: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(keys, (7 * i + 3) % k);
+        i = i + 1;
+    }
+    keys
+}
+
+spec sample_keys {
+    when let keys = sample_keys(4, 5);
+    then std::array::len(keys) == 4;
+    then keys[0] == 3;
+    then keys[1] == 0;
+    then keys[2] == 2;
+    then keys[3] == 4;
+}
+
+spec within_bound {
+    then within_bound(Tallied { sorted: [], steps: 10 }, 2, 3);
+    then !within_bound(Tallied { sorted: [], steps: 11 }, 2, 3);
+}
+
+spec count_steps {
+    when let t = count_steps([4, 1, 3, 1, 0], 5);
+    then t.steps == 14;
+    then within_bound(t, 5, 5);
+    then t.sorted[0] == 0;
+    then t.sorted[1] == 1;
+    then t.sorted[2] == 1;
+    then t.sorted[3] == 3;
+    then t.sorted[4] == 4;
+    when let big = count_steps(sample_keys(40, 9), 9);
+    then big.steps == 2 * 40 + 9 - 1;
+    then within_bound(big, 40, 9);
+    then std::collections::is_sorted(big.sorted);
+    then std::collections::sum(big.sorted) == std::collections::sum(sample_keys(40, 9));
+}
+
+spec "count_steps on empty input, keys 0 and k - 1, and refusals" {
+    when let empty = count_steps([], 6);
+    then empty.steps == 5;
+    then std::array::len(empty.sorted) == 0;
+    when let ends = count_steps([0, 7, 0, 7], 8);
+    then ends.steps == 15;
+    then ends.sorted[0] == 0;
+    then ends.sorted[1] == 0;
+    then ends.sorted[2] == 7;
+    then ends.sorted[3] == 7;
+    when let bad = count_steps([0, 8], 8);
+    then bad.steps == 0;
+    then std::array::len(bad.sorted) == 0;
+    then count_steps([1], 0).steps == 0;
+    then count_steps([-1], 4).steps == 0;
+}
+
+spec main {
+    then main() == 49;
+}
+
+/// Sorts 20 sample keys in `0..10` and exits with the steps counted,
+/// `2 * 20 + 10 - 1` = 49, or 255 if the run broke the linear bound.
+fn main() -> Int {
+    let t = count_steps(sample_keys(20, 10), 10);
+    if !within_bound(t, 20, 10) {
+        return 255;
+    }
+    t.steps
+}

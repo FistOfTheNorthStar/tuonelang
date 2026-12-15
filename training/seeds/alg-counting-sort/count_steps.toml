@@ -1,0 +1,23 @@
+task = """
+Instrument counting sort so that it proves its own linear running time. \
+Declare `struct Tallied { sorted: Array[Int], steps: Int }`. \
+`count_steps(in xs: Array[Int], take k: Int) -> Tallied` sorts keys in \
+`0..k` with counts, inclusive prefix sums and backward placement, adding \
+one step per key tallied, per prefix addition and per key placed, so \
+that `steps` is exactly `2 * n + k - 1`. An empty `xs` costs `k - 1` \
+steps; for `k < 1` or a key outside `0..k` it returns an empty `sorted` \
+and 0 steps. `within_bound(in t: Tallied, take n: Int, take k: Int) -> \
+Bool` checks the `n + k` bound in the form `steps <= 2 * (n + k)`, and \
+`sample_keys(take n: Int, take k: Int) -> Array[Int]` makes the test \
+input `(7 * i + 3) % k` for `i` in `0..n`. `main` sorts \
+`sample_keys(20, 10)` and exits with its step count, 49, or with 255 if \
+the bound failed."""
+notes = """
+The refusal value is built once as `let refused` and returned from two \
+places. It owns an empty `Array[Int]`, so each `return` moves it, and \
+the ownership checker accepts this because only one of the returns can \
+ever run. Specs read the struct only through its scalar fields, \
+`t.steps` and `t.sorted[i]`."""
+run_exit = 49
+tier = "executable"
+difficulty = 3

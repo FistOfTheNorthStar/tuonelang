@@ -1,0 +1,20 @@
+task = """
+Run a counting sort entirely in fixed-size stack arrays. \
+`sort_slots(in slots: [Int; 8], take used: Int, take k: Int) -> [Int; \
+8]` returns a copy of the buffer in which the first `used` entries, \
+keys in `0..k`, are sorted ascending by counting sort with a `[Int; \
+16]` count array, inclusive prefix sums and a backward placement pass \
+over `slots[0..used]`; entries from index `used` on are copied \
+unchanged. `used = 0` sorts nothing. Invalid input, `used` outside \
+`0..=8`, `k` outside `1..=16` (the count array's size) or a used key \
+outside `0..k`, returns the unchanged copy. \
+`front_ascending(in slots: [Int; 8], take used: Int) -> Bool` reports \
+whether the first `used` entries are in ascending order."""
+notes = """
+A `[Int; 8]` is `Copy`, so `var out = slots;` is an independent copy of \
+the caller's buffer and the function writes into it freely while \
+reading the original through the `in` borrow. The count array is a \
+`[0; 16]` literal on the stack, which is why `k` is capped at 16 and \
+checked before the first count is written."""
+tier = "executable"
+difficulty = 3

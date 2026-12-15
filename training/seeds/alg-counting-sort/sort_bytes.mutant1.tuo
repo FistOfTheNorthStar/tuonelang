@@ -1,0 +1,107 @@
+module app;
+
+/// How many times each byte value `0..256` occurs in `s`, as an array of
+/// 256 counts.
+fn byte_tally(in s: Str) -> Array[Int] {
+    var tally = std::array::filled(256, 0);
+    var i = 0;
+    while i < std::str::len(s) {
+        let byte = std::str::byte_at(s, i);
+        tally[byte] = 1;
+        i = i + 1;
+    }
+    tally
+}
+
+/// Whether no byte of `s` is smaller than the byte before it.
+fn bytes_ascending(in s: String) -> Bool {
+    var i = 1;
+    while i < std::string::len(s) {
+        if std::string::byte_at(s, i) < std::string::byte_at(s, i - 1) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The bytes of `s` in ascending order as a new owned `String`, by
+/// counting sort over the 256 possible byte values: tally every byte,
+/// then emit each value `b` `tally[b]` times from 0 up. An empty `s`
+/// gives an empty `String`. No input is invalid, since every byte is in
+/// `0..256`; the result need not be valid UTF-8 when `s` holds multi-byte
+/// characters.
+///
+/// Running time: O(n + 256). Invariant of the emit loop: `out` holds, in
+/// order, every byte of `s` smaller than `b`.
+fn sort_bytes(in s: Str) -> String {
+    let tally = byte_tally(s);
+    var out = std::string::empty();
+    var b = 0;
+    while b < 256 {
+        var c = 0;
+        while c < tally[b] {
+            std::string::push_byte(out, b);
+            c = c + 1;
+        }
+        b = b + 1;
+    }
+    out
+}
+
+spec byte_tally {
+    when let t = byte_tally("banana");
+    then std::array::len(t) == 256;
+    then t[97] == 3;
+    then t[98] == 1;
+    then t[110] == 2;
+    then t[0] == 0;
+    when let z = byte_tally("a\0\0");
+    then z[0] == 2;
+    then z[97] == 1;
+}
+
+spec bytes_ascending {
+    then bytes_ascending(std::string::from_str("aabz"));
+    then bytes_ascending(std::string::from_str(""));
+    then !bytes_ascending(std::string::from_str("ba"));
+}
+
+spec sort_bytes {
+    then std::string::as_str(sort_bytes("banana")) == "aaabnn";
+    then std::string::as_str(sort_bytes("counting")) == "cginnotu";
+    then std::string::as_str(sort_bytes("Zebra 42")) == " 24Zaber";
+    when let mixed = sort_bytes("sort me, then check");
+    then std::string::len(mixed) == 19;
+    then bytes_ascending(mixed);
+}
+
+spec "sort_bytes on empty, zero and high bytes" {
+    then std::string::len(sort_bytes("")) == 0;
+    when let zeros = sort_bytes("b\0a\0");
+    then std::string::len(zeros) == 4;
+    then std::string::byte_at(zeros, 0) == 0;
+    then std::string::byte_at(zeros, 1) == 0;
+    then std::string::byte_at(zeros, 2) == 97;
+    then std::string::byte_at(zeros, 3) == 98;
+    when let high = sort_bytes("\u{e9}a");
+    then std::string::len(high) == 3;
+    then std::string::byte_at(high, 0) == 97;
+    then std::string::byte_at(high, 1) == 169;
+    then std::string::byte_at(high, 2) == 195;
+    then std::string::as_str(sort_bytes("zzz")) == "zzz";
+}
+
+spec main {
+    then main() == 99;
+}
+
+/// Sorts the bytes of "counting" and exits with the first of them, the
+/// byte of `c`, 99.
+fn main() -> Int {
+    let sorted = sort_bytes("counting");
+    if std::string::len(sorted) == 0 {
+        return 255;
+    }
+    std::string::byte_at(sorted, 0)
+}

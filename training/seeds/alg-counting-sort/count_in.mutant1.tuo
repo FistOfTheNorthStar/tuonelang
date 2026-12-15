@@ -1,0 +1,106 @@
+module app;
+
+/// The preprocessed form of a multiset of keys in `0..k`: `below[v]` is
+/// how many keys are smaller than `v`, for every `v` in `0..=k`.
+struct KeyIndex {
+    below: Array[Int],
+    k: Int,
+}
+
+/// Counts the keys of `xs` and turns the counts into the exclusive
+/// running totals of a `KeyIndex`, `k + 1` entries starting at 0. `None`
+/// when `k < 1` or a key lies outside `0..k`.
+///
+/// Running time: O(n + k). Invariant of the running-total loop:
+/// `below[v]` is the number of keys smaller than `v` once the loop has
+/// passed `v`.
+fn index_keys(in xs: Array[Int], take k: Int) -> Option[KeyIndex] {
+    if k < 1 {
+        return None;
+    }
+    var below = std::array::filled(k + 1, 0);
+    for x in xs {
+        if x < 0 || x >= k {
+            return None;
+        }
+        below[x + 1] = below[x + 1] + 1;
+    }
+    var v = 1;
+    while v <= k {
+        below[v] = below[v] + below[v - 1];
+        v = v + 1;
+    }
+    Some { value: KeyIndex { below: below, k: k } }
+}
+
+/// How many indexed keys `x` satisfy `a <= x < b`, in O(1): the bounds
+/// are clamped to `0..=k` and the answer is `below[b] - below[a]`; 0
+/// whenever the clamped range is empty.
+fn count_in(in index: KeyIndex, take a: Int, take b: Int) -> Int {
+    let lo = std::core::clamp(a, 0, index.k);
+    let hi = std::core::clamp(b, 0, index.k - 1);
+    if lo >= hi {
+        return 0;
+    }
+    index.below[hi] - index.below[lo]
+}
+
+/// `count_in` for an index that may have been refused: -1 when there is
+/// no index.
+fn count_or_minus(in built: Option[KeyIndex], take a: Int, take b: Int) -> Int {
+    match built {
+        Some { value } => count_in(value, a, b),
+        None => -1,
+    }
+}
+
+spec index_keys {
+    when let built = index_keys([2, 0, 2, 3], 4);
+    then count_or_minus(built, 0, 4) == 4;
+    then count_or_minus(built, 2, 3) == 2;
+    then count_or_minus(index_keys([1, 4], 4), 0, 4) == -1;
+    then count_or_minus(index_keys([0, -1], 4), 0, 4) == -1;
+    then count_or_minus(index_keys([0], 0), 0, 1) == -1;
+    then count_or_minus(index_keys([], 3), 0, 3) == 0;
+}
+
+spec count_in {
+    when let built = index_keys([5, 1, 3, 3, 7, 0, 3, 9, 1], 10);
+    then count_or_minus(built, 1, 4) == 5;
+    then count_or_minus(built, 3, 4) == 3;
+    then count_or_minus(built, 4, 7) == 1;
+    then count_or_minus(built, 2, 3) == 0;
+    then count_or_minus(built, 0, 10) == 9;
+}
+
+spec "count_in at keys 0 and k - 1, and with bounds outside the range" {
+    when let built = index_keys([0, 0, 6, 2, 6, 6], 7);
+    then count_or_minus(built, 0, 1) == 2;
+    then count_or_minus(built, 6, 7) == 3;
+    then count_or_minus(built, -5, 1) == 2;
+    then count_or_minus(built, 6, 100) == 3;
+    then count_or_minus(built, -3, 50) == 6;
+    then count_or_minus(built, 4, 4) == 0;
+    then count_or_minus(built, 5, 2) == 0;
+    then count_or_minus(built, 7, 9) == 0;
+}
+
+spec count_or_minus {
+    then count_or_minus(index_keys([1, 2], 3), 1, 2) == 1;
+    then count_or_minus(index_keys([1, 2], 2), 1, 2) == -1;
+}
+
+spec main {
+    then main() == 62;
+}
+
+/// Indexes a week of hourly visitor counts bucketed into 0..12 and exits
+/// with the visitors in buckets 3..6 times ten plus those in bucket 11,
+/// 62, or 255 when the index was refused.
+fn main() -> Int {
+    let buckets: Array[Int] = [3, 11, 4, 0, 5, 3, 7, 4, 11, 9, 2, 5];
+    match index_keys(buckets, 12) {
+        Some { value } => count_in(value, 3, 6) * 10 + count_in(value, 11, 12),
+        None => 255,
+    }
+}

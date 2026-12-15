@@ -1,0 +1,21 @@
+task = """
+Harden counting sort so that no input can make it trap; every refusal \
+is an `Option`. Keys come from the inclusive range `0..=top`. With \
+`const MAX_TOP: Int = 511;`, `checked_counting_sort(in xs: Array[Int], \
+take top: Int) -> Option[Array[Int]]` returns `Some` of the keys in \
+ascending order, made by a count array of `top + 1` slots, inclusive \
+prefix sums and backward placement, and returns `None` when `top < 0`, \
+`top > MAX_TOP`, or any key is outside `0..=top`. An empty `xs` with a \
+valid `top` is `Some` of an empty array. Two readers let the specs look \
+inside the result: `length_or_refused(in result: Option[Array[Int]]) -> \
+Int`, the length or -1 for `None`, and `element_or(in result: \
+Option[Array[Int]], take i: Int, take fallback: Int) -> Int`, element \
+`i` or `fallback` when there is no such element."""
+notes = """
+The bound check on `top` comes before `top + 1`, so even the largest \
+`Int` is refused rather than overflowing the slot count, and the \
+allocation can never be larger than `MAX_TOP + 1`. Each key is then \
+checked against `std::array::len(counts)`, not against `top` again, so \
+the comparison and the index it protects come from the same value."""
+tier = "executable"
+difficulty = 3

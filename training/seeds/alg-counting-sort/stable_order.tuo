@@ -1,0 +1,129 @@
+module app;
+
+/// The starting slot of each key `0..k` in sorted order: entry `v` is the
+/// number of keys of `keys` strictly smaller than `v`, an exclusive
+/// prefix sum of the counts. Empty when `k < 1` or a key lies outside
+/// `0..k`.
+fn start_slots(in keys: Array[Int], take k: Int) -> Array[Int] {
+    if k < 1 {
+        return [];
+    }
+    var starts = std::array::filled(k, 0);
+    for x in keys {
+        if x < 0 || x >= k {
+            return [];
+        }
+        starts[x] = starts[x] + 1;
+    }
+    var total = 0;
+    var v = 0;
+    while v < k {
+        let count = starts[v];
+        starts[v] = total;
+        total = total + count;
+        v = v + 1;
+    }
+    starts
+}
+
+/// The stable sorting permutation of `keys`: `order[j]` is the input
+/// index of the element that belongs at position `j`, ties ordered by
+/// index. Computed by counting sort with forward placement: because the
+/// prefix now holds each key's first free slot (the count of strictly
+/// smaller keys) instead of one past its last slot, the pass walks the
+/// input from the front and writes before it advances the slot. Empty
+/// for an empty `keys` and whenever `start_slots` refuses.
+///
+/// Running time: O(n + k). Invariant of the placement loop: `next[v]` is
+/// the number of keys smaller than `v` plus the keys equal to `v` among
+/// `keys[0..i]`.
+fn stable_order(in keys: Array[Int], take k: Int) -> Array[Int] {
+    var next = start_slots(keys, k);
+    let n = std::array::len(keys);
+    if std::array::len(next) == 0 || n == 0 {
+        return [];
+    }
+    var order = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        let x = keys[i];
+        order[next[x]] = i;
+        next[x] = next[x] + 1;
+        i = i + 1;
+    }
+    order
+}
+
+/// The keys of `keys` read in the order `order` gives, one per index.
+fn gather(in keys: Array[Int], in order: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for j in order {
+        std::array::push(out, keys[j]);
+    }
+    out
+}
+
+spec start_slots {
+    when let s = start_slots([3, 1, 3, 0, 1, 1], 5);
+    then std::array::len(s) == 5;
+    then s[0] == 0;
+    then s[1] == 1;
+    then s[2] == 4;
+    then s[3] == 4;
+    then s[4] == 6;
+    then std::array::len(start_slots([1, 5], 5)) == 0;
+    then std::array::len(start_slots([1], 0)) == 0;
+}
+
+spec gather {
+    when let g = gather([7, 8, 9], [2, 0, 1]);
+    then g[0] == 9;
+    then g[1] == 7;
+    then g[2] == 8;
+    then std::array::len(gather([7], [])) == 0;
+}
+
+spec stable_order {
+    when let keys: Array[Int] = [2, 0, 2, 1, 0, 2];
+    when let order = stable_order(keys, 3);
+    then std::array::len(order) == 6;
+    then order[0] == 1;
+    then order[1] == 4;
+    then order[2] == 3;
+    then order[3] == 0;
+    then order[4] == 2;
+    then order[5] == 5;
+    when let sorted = gather(keys, order);
+    then std::collections::is_sorted(sorted);
+    then std::collections::sum(sorted) == 7;
+}
+
+spec "stable_order at keys 0 and k - 1, and refusals" {
+    when let order = stable_order([4, 4, 0, 4, 0], 5);
+    then order[0] == 2;
+    then order[1] == 4;
+    then order[2] == 0;
+    then order[3] == 1;
+    then order[4] == 3;
+    when let single = stable_order([0], 1);
+    then single[0] == 0;
+    then std::array::len(stable_order([], 4)) == 0;
+    then std::array::len(stable_order([1, 9], 4)) == 0;
+    then std::array::len(stable_order([1, -2], 4)) == 0;
+    then std::array::len(stable_order([1, 2], 0)) == 0;
+}
+
+spec main {
+    then main() == 47;
+}
+
+/// Orders eight runners' finishing groups and exits with the input index
+/// of the runner placed first times ten plus the index placed last, 47.
+fn main() -> Int {
+    let groups: Array[Int] = [2, 1, 3, 2, 0, 1, 3, 3];
+    let order = stable_order(groups, 4);
+    if std::array::len(order) != 8 {
+        return 255;
+    }
+    order[0] * 10 + order[7]
+}

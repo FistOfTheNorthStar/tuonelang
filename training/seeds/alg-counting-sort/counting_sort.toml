@@ -1,0 +1,23 @@
+task = """
+Implement counting sort for integer keys in a known half-open range: \
+`counting_sort(in xs: Array[Int], take k: Int) -> Array[Int]` returns a \
+new array holding the keys of `xs` in ascending order, where every key \
+must satisfy `0 <= x <= k - 1`. Use the three classic passes: a count \
+array of size `k`, an inclusive prefix-sum pass so each slot holds how \
+many keys are `<=` its value, and a placement pass that walks `xs` from \
+the last index down, decrements the key's slot and only then writes the \
+key at it, which keeps equal keys in input order. Write the guard as \
+its own function, `keys_fit(in xs: Array[Int], take k: Int) -> Bool`, \
+true when every key lies in `0..k` (and for an empty array). An empty \
+`xs` sorts to an empty array; for invalid input, `k < 1` or any key \
+outside `0..k`, `counting_sort` returns an empty array rather than \
+trapping. The count array has `k` slots, so `k` is trusted to be a \
+small, known key range; the seed sets no cap of its own."""
+notes = """
+The signature returns a plain `Array[Int]`, so a refusal cannot be an \
+`Option`: the empty array is the refusal, and `keys_fit` runs before \
+any indexing because `counts[x]` with a key outside `0..k` traps. The \
+backward loop's cursor is a signed `Int` that ends at -1, which is why \
+the loop condition is `i >= 0` and not a test on an unsigned index."""
+tier = "executable"
+difficulty = 2

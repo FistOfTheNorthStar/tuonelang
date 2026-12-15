@@ -1,0 +1,22 @@
+task = """
+Write counting sort with no loops at all: every pass is a recursive \
+function over an index. `fits_from(in xs: Array[Int], take i: Int, take \
+k: Int) -> Bool` checks that the keys from index `i` on lie in `0..k`. \
+`tally_from(in xs: Array[Int], take i: Int, mut counts: Array[Int]) -> \
+()` counts the keys from index `i` on. `accumulate_from(mut counts: \
+Array[Int], take v: Int) -> ()` turns `counts[v..]` into inclusive \
+running totals, assuming `counts[v - 1]` is already one. \
+`place_from(in xs: Array[Int], mut ends: Array[Int], mut out: \
+Array[Int], take i: Int) -> ()` places `xs[i]` down to `xs[0]`, \
+decrementing the key's total before writing at it. \
+`counting_sort_rec(in xs: Array[Int], take k: Int) -> Array[Int]` \
+chains them and returns the keys ascending; it returns an empty array \
+for an empty `xs`, for `k < 1`, and when a key is outside `0..k`."""
+notes = """
+The count array and the output are threaded through the recursion as \
+`mut` parameters, so each call updates the caller's arrays in place \
+and no pass has to return a new array. Every recursion stops on an \
+index test before it indexes, which is the recursive form of the loop \
+conditions `i < n` and `i >= 0`."""
+tier = "executable"
+difficulty = 3

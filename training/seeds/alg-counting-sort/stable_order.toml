@@ -1,0 +1,25 @@
+task = """
+Compute the stable sorting permutation of small keys with the \
+forward-placement form of counting sort. `start_slots(in keys: \
+Array[Int], take k: Int) -> Array[Int]` returns, for each key `v` in \
+`0..k`, the number of keys strictly smaller than `v`: an exclusive \
+prefix sum, which is the first slot key `v` occupies. `stable_order(in \
+keys: Array[Int], take k: Int) -> Array[Int]` walks the keys from the \
+front and, for the key at index `i`, writes `i` at its key's next slot \
+and then advances that slot, so `order[j]` is the input index that \
+belongs at sorted position `j` and equal keys appear by increasing \
+index. `gather(in keys: Array[Int], in order: Array[Int]) -> \
+Array[Int]` reads the keys in that order. Empty input gives an empty \
+order; when `k < 1` or a key is outside `0..k`, both `start_slots` and \
+`stable_order` return an empty array. `main` orders eight runners by \
+finishing group in `0..4` and exits with ten times the first index of \
+the order plus its last, 47."""
+notes = """
+The order holds indices, not keys, so stability is visible as plain \
+`Int` values a spec can compare. Turning the counts into starting slots \
+happens in place in one forward loop, with the count read into a \
+`let` before the slot is overwritten; there is no second array and no \
+`k + 1` entry to keep in range."""
+run_exit = 47
+tier = "executable"
+difficulty = 3
