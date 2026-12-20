@@ -94,9 +94,18 @@ enum Command {
     /// traps. No latency is promised — the reported timing is measured.
     Spec {
         /// Run only the specs of this function (or the free-standing spec of
-        /// this name); omit to run every spec.
+        /// this name); omit to run every spec. With `--mutate`, mutate only
+        /// this function's body.
         #[arg(long, short)]
         target: Option<String>,
+        /// Measure the specs instead of the program: make one small edit at a
+        /// time to each function body (`<` for `<=`, `+` for `-`, a literal
+        /// off by one, a condition negated), rerun the specs that reach it,
+        /// and report every edit no spec noticed. A survivor is either a gap
+        /// in the specs or an edit that changes nothing; the tool cannot tell
+        /// which, so survivors do not fail the run.
+        #[arg(long)]
+        mutate: bool,
         /// The tuonelang source files forming the program.
         #[arg(required = true)]
         files: Vec<PathBuf>,
@@ -492,7 +501,17 @@ impl Cli {
                     check::run(&files, mode)
                 }
             }
-            Some(Command::Spec { target, files }) => spec::run(target, &files, mode),
+            Some(Command::Spec {
+                target,
+                mutate,
+                files,
+            }) => {
+                if mutate {
+                    spec::mutate(target.as_deref(), &files, mode)
+                } else {
+                    spec::run(target, &files, mode)
+                }
+            }
             Some(Command::Verify {
                 affected_by,
                 files,

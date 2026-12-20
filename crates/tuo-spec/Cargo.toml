@@ -17,6 +17,7 @@ workspace = true
 # directly, never through tuo-compiler.
 tuo-source.workspace = true
 tuo-diagnostics.workspace = true
+tuo-lexer.workspace = true
 tuo-parser.workspace = true
 tuo-ast.workspace = true
 tuo-resolve.workspace = true

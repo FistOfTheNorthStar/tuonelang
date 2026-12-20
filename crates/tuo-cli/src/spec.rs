@@ -27,8 +27,9 @@ use serde_json::{Value, json};
 use tuo_compiler::IncrementalSession;
 use tuo_compiler::diagnostics;
 use tuo_compiler::source::{SourceId, SourceMap, Span};
+use tuo_spec::mutate::{MutantResult, MutantStatus};
 use tuo_spec::report::{AssertionResult, Outcome, SkippedSpec, SpecReport, SpecRun, TrapReport};
-use tuo_spec::{Limits, RunOutcome, Selection};
+use tuo_spec::{Limits, MutationOutcome, MutationReport, RunOutcome, Selection};
 
 use crate::output::OutputMode;
 use crate::protocol::{self, Emitter, Event, ProtocolCommand, Status};
@@ -92,6 +93,226 @@ pub(crate) fn run(target: Option<String>, files: &[PathBuf], mode: OutputMode) -
         ProtocolCommand::Spec,
         mode,
     )
+}
+
+/// `tuo spec --mutate [--target] <files>`: measure whether the specs notice
+/// small edits to the program (see [`tuo_spec::mutate`]).
+///
+/// Fails only when no measurement could be made — front-end errors, or a
+/// spec that already fails on the unedited program. Surviving mutants are the
+/// result, not a failure: some are edits that change nothing.
+pub(crate) fn mutate(target: Option<&str>, files: &[PathBuf], mode: OutputMode) -> ExitCode {
+    let (map, sources, scope) = match load(files, ProtocolCommand::Spec, mode) {
+        Ok(loaded) => loaded,
+        Err(code) => return code,
+    };
+    let outcome = tuo_spec::mutate(&map, &sources, &scope, target, Limits::default());
+    if mode.is_machine() {
+        mutation_machine(&outcome, &map, files, mode)
+    } else {
+        mutation_human(&outcome, &map)
+    }
+}
+
+/// Human mode for `--mutate`: survivors and invalid mutants one per line with
+/// the edited source line, per-function tallies, unreached functions, then the
+/// score.
+#[expect(
+    clippy::print_stderr,
+    reason = "this is the CLI presentation layer: stderr carries diagnostics and results"
+)]
+fn mutation_human(outcome: &MutationOutcome, map: &SourceMap) -> ExitCode {
+    match outcome {
+        MutationOutcome::NotChecked(problems) => {
+            if !problems.is_empty() {
+                eprint!("{}", diagnostics::render::render_all(problems, map));
+            }
+            eprintln!("error: cannot mutate: the program has front-end errors");
+            ExitCode::FAILURE
+        }
+        MutationOutcome::BaselineFailed(report) => {
+            eprint!("{}", present(report, map));
+            eprintln!("error: cannot mutate: the specs must pass on the unedited program first");
+            ExitCode::FAILURE
+        }
+        MutationOutcome::Ran(report) => {
+            eprint!("{}", present_mutation(report, map));
+            ExitCode::SUCCESS
+        }
+    }
+}
+
+/// Render a mutation report as human-readable text.
+fn present_mutation(report: &MutationReport, map: &SourceMap) -> String {
+    let mut out = String::new();
+    let mut functions: Vec<&str> = Vec::new();
+    for mutant in &report.mutants {
+        if !functions.contains(&mutant.function.as_str()) {
+            functions.push(&mutant.function);
+        }
+    }
+    for function in functions {
+        let mine: Vec<&MutantResult> = report
+            .mutants
+            .iter()
+            .filter(|mutant| mutant.function == function)
+            .collect();
+        let killed = mine
+            .iter()
+            .filter(|mutant| matches!(mutant.status, MutantStatus::Killed(_)))
+            .count();
+        out.push_str(&format!(
+            "{function}: {killed} of {} mutant(s) killed\n",
+            mine.len()
+        ));
+        for mutant in mine {
+            let verdict = match &mutant.status {
+                MutantStatus::Killed(_) => continue,
+                MutantStatus::Survived => "survived",
+                MutantStatus::Invalid(_) => "invalid ",
+            };
+            out.push_str(&format!(
+                "  {verdict} {}  `{}` -> `{}`\n",
+                location(map, mutant.span),
+                mutant.original,
+                mutant.replacement,
+            ));
+            if let MutantStatus::Invalid(reason) = &mutant.status {
+                out.push_str(&format!("           {reason}\n"));
+            } else if let Some(line) = edited_line(map, mutant) {
+                out.push_str(&format!("           {line}\n"));
+            }
+        }
+    }
+    for function in &report.unreached {
+        out.push_str(&format!(
+            "{}: not mutated, no spec reaches it ({})\n",
+            function.name,
+            location(map, function.span)
+        ));
+    }
+    let killed = report.killed();
+    let valid = killed + report.survived();
+    let score = report
+        .score()
+        .map_or_else(|| "n/a".to_owned(), |score| format!("{score:.0}%"));
+    out.push_str(&format!(
+        "\nmutation score {score}: {killed} of {valid} killed, {} survived, {} invalid, \
+         {} function(s) unreached, in {}\n",
+        report.survived(),
+        report.invalid(),
+        report.unreached.len(),
+        format_duration(report.duration),
+    ));
+    if report.survived() > 0 {
+        out.push_str(
+            "a survivor is a behavior no spec pins down, or an edit that changes nothing\n",
+        );
+    }
+    out
+}
+
+/// The source line a mutant edits, with the edit applied and trimmed.
+fn edited_line(map: &SourceMap, mutant: &MutantResult) -> Option<String> {
+    let text = map.get_source(mutant.span.source())?;
+    let start = mutant.span.range().start();
+    let line = text.line_col(start).ok()?.line;
+    let range = text.line_range(line).ok()?;
+    let whole = text.slice(range).ok()?;
+    let at = start.as_usize() - range.start().as_usize();
+    let end = (at + mutant.original.len()).min(whole.len());
+    let edited = format!("{}{}{}", &whole[..at], mutant.replacement, &whole[end..]);
+    Some(edited.trim().to_owned())
+}
+
+/// Machine mode for `--mutate`: one `item` per mutant (`kind: "mutant"`) and
+/// per unreached function (`kind: "mutation_unreached"`), then a `finished`
+/// summary with the score.
+fn mutation_machine(
+    outcome: &MutationOutcome,
+    map: &SourceMap,
+    files: &[PathBuf],
+    mode: OutputMode,
+) -> ExitCode {
+    let Some(mut emitter) = mode.emitter(ProtocolCommand::Spec) else {
+        return ExitCode::FAILURE;
+    };
+    let names: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
+    let write = (|| -> std::io::Result<()> {
+        emitter.emit(&Event::started(&names))?;
+        match outcome {
+            MutationOutcome::NotChecked(problems) => emit_not_checked(&mut emitter, problems, map),
+            MutationOutcome::BaselineFailed(report) => emit_ran(&mut emitter, report, map),
+            MutationOutcome::Ran(report) => emit_mutation(&mut emitter, report, map),
+        }
+    })();
+    if write.is_err() {
+        mode.log("protocol: stdout write failed");
+    }
+    if matches!(outcome, MutationOutcome::Ran(_)) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// Emit the stream for a completed mutation run.
+fn emit_mutation(
+    emitter: &mut Emitter<std::io::Stdout>,
+    report: &MutationReport,
+    map: &SourceMap,
+) -> std::io::Result<()> {
+    emitter.emit(&Event::progress(
+        "mutating",
+        format!("ran {} mutant(s)", report.mutants.len()),
+    ))?;
+    for mutant in &report.mutants {
+        let (verdict, killed_by, reason) = match &mutant.status {
+            MutantStatus::Killed(kill) => (
+                "killed",
+                json!({
+                    "spec": kill.spec,
+                    "assertion": kill.assertion,
+                    "trap": kill.trap,
+                }),
+                Value::Null,
+            ),
+            MutantStatus::Survived => ("survived", Value::Null, Value::Null),
+            MutantStatus::Invalid(reason) => ("invalid", Value::Null, json!(reason)),
+        };
+        let payload = json!({
+            "kind": "mutant",
+            "function": mutant.function,
+            "range": protocol::range(mutant.span, map),
+            "operator": mutant.operator.label(),
+            "original": mutant.original,
+            "replacement": mutant.replacement,
+            "verdict": verdict,
+            "killed_by": killed_by,
+            "reason": reason,
+            "duration_micros": mutant.duration.as_micros(),
+        });
+        emitter.emit(&Event::item(Status::Ok, payload))?;
+    }
+    for function in &report.unreached {
+        let payload = json!({
+            "kind": "mutation_unreached",
+            "function": function.name,
+            "range": protocol::range(function.span, map),
+        });
+        emitter.emit(&Event::item(Status::Ok, payload))?;
+    }
+    let summary = json!({
+        "mutants": report.mutants.len(),
+        "killed": report.killed(),
+        "survived": report.survived(),
+        "invalid": report.invalid(),
+        "unreached": report.unreached.len(),
+        "score": report.score(),
+        "duration_micros": report.duration.as_micros(),
+    });
+    emitter.emit(&Event::finished(Status::Ok, summary))?;
+    emitter.finish()
 }
 
 /// `tuo verify [--affected-by <file>] <files>`: all static checks, then run

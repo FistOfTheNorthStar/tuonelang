@@ -141,3 +141,89 @@ fn a_call_to_a_body_that_was_not_lowered_names_it_and_why() {
     // pointing there must not appear.
     assert!(!stderr.contains("can still execute it"), "{stderr}");
 }
+
+#[test]
+fn spec_mutate_reports_survivors_with_the_edited_line() {
+    let output = run(&["spec", "--mutate", &path("mutation.tuo")]);
+    let stderr = String::from_utf8(output.stderr).expect("utf-8");
+    // Survivors are the result, not a failure.
+    assert!(output.status.success(), "{stderr}");
+    // The untested boundary survives and is shown as the edited source line.
+    assert!(
+        stderr.contains("in_range: 0 of 1 mutant(s) killed"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("survived"), "{stderr}");
+    assert!(stderr.contains("`<=` -> `<`"), "{stderr}");
+    assert!(stderr.contains("x < hi"), "{stderr}");
+    // The exactly pinned function loses every mutant.
+    assert!(
+        stderr.contains("total: 1 of 1 mutant(s) killed"),
+        "{stderr}"
+    );
+    // A function no spec reaches is named, not mutated.
+    assert!(
+        stderr.contains("report: not mutated, no spec reaches it"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("mutation score 50%: 1 of 2 killed, 1 survived"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn spec_mutate_refuses_a_program_whose_specs_already_fail() {
+    let output = run(&["spec", "--mutate", &path("failing.tuo")]);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr).expect("utf-8");
+    assert!(
+        stderr.contains("the specs must pass on the unedited program first"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn spec_mutate_machine_output_has_one_item_per_mutant() {
+    let output = run(&[
+        "--message-format=json-lines",
+        "spec",
+        "--mutate",
+        &path("mutation.tuo"),
+    ]);
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).expect("utf-8");
+    let events: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+        .collect();
+    let items = |kind: &str| -> Vec<&serde_json::Value> {
+        events
+            .iter()
+            .filter(|event| event["event"] == "item" && event["kind"] == kind)
+            .collect()
+    };
+    let mutants = items("mutant");
+    assert_eq!(mutants.len(), 2, "{stdout}");
+    let survivor = mutants
+        .iter()
+        .find(|event| event["verdict"] == "survived")
+        .expect("one survivor");
+    assert_eq!(survivor["function"], "in_range");
+    assert_eq!(survivor["operator"], "boundary");
+    assert_eq!(survivor["original"], "<=");
+    assert_eq!(survivor["replacement"], "<");
+    let killed = mutants
+        .iter()
+        .find(|event| event["function"] == "total")
+        .expect("total's mutant");
+    assert_eq!(killed["killed_by"]["spec"], "total");
+    assert_eq!(items("mutation_unreached").len(), 1);
+    let finished = events.last().expect("a finished event");
+    assert_eq!(finished["event"], "finished");
+    // An item's verdict never replaces the event's own status.
+    assert!(mutants.iter().all(|event| event["status"] == "ok"));
+    assert_eq!(finished["summary"]["killed"], 1);
+    assert_eq!(finished["summary"]["survived"], 1);
+    assert_eq!(finished["summary"]["unreached"], 1);
+}

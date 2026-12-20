@@ -1569,6 +1569,7 @@ dependencies = [
  "tuo-ast",
  "tuo-diagnostics",
  "tuo-hir",
+ "tuo-lexer",
  "tuo-mir",
  "tuo-mir-interp",
  "tuo-ownership",

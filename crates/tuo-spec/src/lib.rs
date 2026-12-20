@@ -41,9 +41,11 @@
 //! [`SpecReport::total_duration`](report::SpecReport::total_duration)) so
 //! callers can measure and report actual performance.
 
+pub mod mutate;
 pub mod report;
 mod runner;
 
+pub use mutate::{MutationOutcome, MutationReport, mutate};
 pub use report::{
     AssertionResult, Failure, Outcome, SkippedSpec, SpecReport, SpecRun, TraceFrame, TrapReport,
 };
