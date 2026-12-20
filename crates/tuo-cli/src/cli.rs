@@ -300,6 +300,14 @@ enum Command {
     /// its specs, so `test` and `verify` run the same set; `test` is the
     /// conventionally-named command.
     Test {
+        /// Mutation-test the specs instead of only running them: make
+        /// one-token edits to each function body a spec reaches and report
+        /// the ones no spec notices (see `tuo spec --mutate`).
+        #[arg(long)]
+        mutate: bool,
+        /// With `--mutate`, edit only this function's body.
+        #[arg(long, value_name = "NAME", requires = "mutate")]
+        target: Option<String>,
         /// The directory holding the package manifest (default `.`).
         #[arg(long, value_name = "DIR")]
         manifest: Option<PathBuf>,
@@ -555,7 +563,11 @@ impl Cli {
             Some(Command::Remove { name, manifest }) => {
                 package::remove(&name, &manifest_dir(manifest), mode)
             }
-            Some(Command::Test { manifest }) => package::test(&manifest_dir(manifest), mode),
+            Some(Command::Test {
+                mutate,
+                target,
+                manifest,
+            }) => package::test(&manifest_dir(manifest), mutate, target.as_deref(), mode),
             Some(Command::Package(PackageCommand::Symbols { manifest })) => {
                 package::symbols(&manifest_dir(manifest), mode)
             }

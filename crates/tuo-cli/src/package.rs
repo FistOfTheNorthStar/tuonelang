@@ -225,8 +225,23 @@ pub(crate) fn verify(dir: &Path, mode: OutputMode) -> ExitCode {
 /// mechanism — across the resolved graph. In v0 a package's tests are its
 /// colocated specs, so `test` executes exactly the specs `verify` does; it
 /// exists as the conventionally-named command.
-pub(crate) fn test(dir: &Path, mode: OutputMode) -> ExitCode {
+///
+/// With `mutate`, measure those specs instead (`tuo spec --mutate` over the
+/// package's sources, optionally only `target`'s body): which one-token edits
+/// to the package's functions no spec notices.
+pub(crate) fn test(dir: &Path, mutate: bool, target: Option<&str>, mode: OutputMode) -> ExitCode {
     compile_command(dir, mode, |map, sources, packaged, names, mode| {
+        if mutate {
+            return spec::mutate_loaded(
+                map,
+                sources,
+                packaged,
+                target,
+                names,
+                ProtocolCommand::Test,
+                mode,
+            );
+        }
         spec::execute(
             map,
             sources,

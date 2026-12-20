@@ -314,6 +314,47 @@ fn app_depending_on_util(ws: &Path) -> (PathBuf, PathBuf) {
 }
 
 #[test]
+fn test_mutate_edits_the_package_and_its_dependencies() {
+    let ws = workspace("package_test_mutate");
+    let (app, _util) = app_depending_on_util(&ws);
+
+    // `util::double`'s `x + x` and app's literal 21 (to 22 and to 20) all
+    // change `main()`, which `spec main` pins. `util` was scaffolded with a
+    // `main` of its own (`0`, to `1`): two functions named `main`, reported
+    // apart, each labelled with its file.
+    let all = run_in(&app, &["test", "--mutate"]);
+    expect_success(&all, "tuo test --mutate");
+    let stderr = String::from_utf8_lossy(&all.stderr);
+    assert!(
+        stderr.contains("double: 1 of 1 mutant(s) killed"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("main (app/main.tuo): 2 of 2 mutant(s) killed"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("main (util/main.tuo): 1 of 1 mutant(s) killed"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("mutation score 100%: 4 of 4 killed"),
+        "{stderr}"
+    );
+
+    // `--target` narrows the edits to one function, wherever it lives.
+    let one = run_in(&app, &["test", "--mutate", "--target", "double"]);
+    expect_success(&one, "tuo test --mutate --target double");
+    let stderr = String::from_utf8_lossy(&one.stderr);
+    assert!(stderr.contains("1 of 1 killed"), "{stderr}");
+    assert!(!stderr.contains("main:"), "{stderr}");
+
+    // `--target` alone would silently mean nothing for `test`, so it is refused.
+    let alone = run_in(&app, &["test", "--target", "double"]);
+    assert_eq!(alone.status.code(), Some(2), "a usage error");
+}
+
+#[test]
 fn run_with_no_files_runs_the_package_across_its_graph() {
     let ws = workspace("package_run");
     let (app, _util) = app_depending_on_util(&ws);
