@@ -266,6 +266,7 @@ spec max2 {
 }
 
 spec isqrt {
+    then isqrt(-4) == 0; // a negative input has no root; it floors to 0
     then isqrt(0) == 0;
     then isqrt(1) == 1;
     then isqrt(15) == 3;
