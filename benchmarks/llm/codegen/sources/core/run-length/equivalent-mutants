@@ -1,0 +1,1 @@
+var run = 0;  [1 -> 0] # the run loop then counts the starting byte itself, so the run is the same

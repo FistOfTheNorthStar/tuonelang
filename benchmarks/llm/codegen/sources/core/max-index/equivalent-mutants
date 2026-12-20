@@ -1,0 +1,1 @@
+var i = 0;  [1 -> 0] # the extra step compares xs[0] with itself, which never replaces best

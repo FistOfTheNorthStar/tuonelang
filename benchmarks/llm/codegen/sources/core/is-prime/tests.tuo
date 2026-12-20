@@ -3,4 +3,6 @@ spec is_prime {
     then !is_prime(0);
     then is_prime(97);
     then !is_prime(91);
+    then !is_prime(4);
+    then !is_prime(49);
 }
