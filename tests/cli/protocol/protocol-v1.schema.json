@@ -44,7 +44,7 @@
       }
     },
     "item": {
-      "$comment": "One per-result item. Its `kind` field names the shape: spec_result, spec_skipped, fmt_file.",
+      "$comment": "One per-result item. Its `kind` field names the shape: spec_result, spec_skipped, fmt_file, and under `spec --mutate` mutant and mutation_unreached.",
       "required": ["kind"],
       "kinds": {
         "spec_result": {
@@ -62,6 +62,25 @@
         "spec_skipped": {
           "required": ["id", "name", "reason", "range"]
         },
+        "mutant": {
+          "$comment": "`spec --mutate`: one small edit to a function body and whether a spec noticed. The item's `status` is always `ok`; the result is `verdict`.",
+          "required": ["function", "range", "operator", "original", "replacement", "verdict", "killed_by", "reason", "duration_micros"],
+          "operators": ["arithmetic", "boundary", "equality", "logical", "bitwise", "remove_not", "bool_literal", "int_literal", "negate_condition"],
+          "verdicts": ["killed", "survived", "invalid"],
+          "fields": {
+            "function": "the edited function's name",
+            "range": "a source-range object: the edited text in the unedited source",
+            "original": "the text the edit replaced",
+            "replacement": "what replaced it",
+            "killed_by": "for a killed mutant {spec, assertion, trap}: the first assertion that failed, and the trap label when it aborted rather than returned false; else null",
+            "reason": "for an invalid mutant (the edit does not compile), why; else null",
+            "duration_micros": "measured time to compile and run the mutant (no latency is promised)"
+          }
+        },
+        "mutation_unreached": {
+          "$comment": "`spec --mutate`: a function no spec reaches, so it was not mutated.",
+          "required": ["function", "range"]
+        },
         "fmt_file": {
           "required": ["file", "outcome"],
           "outcomes": ["unchanged", "reformatted", "would-reformat", "unsafe", "error"]
@@ -77,7 +96,7 @@
       }
     },
     "finished": {
-      "$comment": "Always the last event; status is `ok` or `error`, never `running`. The summary shape is command-specific: check → {errors, warnings}; spec/verify → {passed, failed, ran, skipped, duration_micros} or {checked:false, reason}; fmt → {check, reformatted, would_reformat}; build → {artifact} (the executable path) or {stage, message, unsupported} on a codegen/link failure; run → {exit_status, trapped} (the built program's exit code; `trapped` is true iff it aborted via the runtime trap, which is the only case run reports as `error`). Any command may carry {io_error:{path,message}} on a pre-run I/O failure.",
+      "$comment": "Always the last event; status is `ok` or `error`, never `running`. The summary shape is command-specific: check → {errors, warnings}; spec/verify → {passed, failed, ran, skipped, duration_micros} or {checked:false, reason}; spec --mutate → {mutants, killed, survived, invalid, unreached, score, duration_micros} (score: killed share of killed+survived in percent, or null), or the spec summary of the failing unedited run; fmt → {check, reformatted, would_reformat}; build → {artifact} (the executable path) or {stage, message, unsupported} on a codegen/link failure; run → {exit_status, trapped} (the built program's exit code; `trapped` is true iff it aborted via the runtime trap, which is the only case run reports as `error`). Any command may carry {io_error:{path,message}} on a pre-run I/O failure.",
       "required": ["summary"],
       "fields": { "summary": "a command-specific summary object (see the comment above)" }
     }

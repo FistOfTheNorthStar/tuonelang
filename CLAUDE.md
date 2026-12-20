@@ -32,6 +32,7 @@ cargo run -p tuo-cli -- --help # run the CLI
 cargo run -p tuo-cli -- check file.tuo         # parse, resolve, type-check, ownership-check (specs included)
 cargo run -p tuo-cli -- spec file.tuo          # execute the program's specs (MIR interpreter)
 cargo run -p tuo-cli -- spec --target f file.tuo # run only the specs of function `f`
+cargo run -p tuo-cli -- spec --mutate [--target f] file.tuo # mutation-test the specs: which one-token edits does no spec notice?
 cargo run -p tuo-cli -- verify file.tuo        # all static checks + execute specs
 cargo run -p tuo-cli -- verify --affected-by a.tuo a.tuo b.tuo # …only specs an edit to a.tuo could affect
 cargo run -p tuo-cli -- debug syntax file.tuo  # dump the lossless CST (dev tool)
@@ -160,7 +161,28 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   latency promise; `verify --affected-by <file>` runs only the specs whose semantic
   dependency closure touches a symbol defined in `<file>` — the specs an edit to it could
   have changed, selected through the incremental dependency graph — and a cold `verify`
-  with no such flag runs every spec), `tuo fmt [--check] <files>` (the canonical
+  with no such flag runs every spec), `tuo spec --mutate [--target <name>] <files>`
+  (measures the *specs* rather than the program — `tuo_spec::mutate`: one
+  edit at a time to the **source** of each function body — `<`/`<=`, `+`/`-`,
+  `==`/`!=`, `&&`/`||`, a dropped `!`, a flipped `Bool`, an integer literal
+  ±1, an `if`/`while` condition negated — each mutant driven through the real
+  front end and interpreter against only the specs whose MIR call graph
+  (`tuo_mir::reachable_from`) reaches that function; a mutant is *killed* when
+  a spec fails or traps, *invalid* (unscored) when the edit does not compile,
+  and a function no spec reaches is listed rather than mutated. Mutants run
+  in parallel (results in source order) with their fuel capped at ten times
+  the costliest unedited assertion's (`Interpreter::run_metered`), so an
+  edit that makes a loop endless is killed `out_of_fuel` in milliseconds
+  rather than burning the default budget — uncapped, `log-analytics` took
+  over ten minutes; capped and parallel, about four seconds in a debug build. Mutating
+  source rather than MIR keeps compiler-inserted code — bounds checks, loop
+  counters — out of reach and makes every mutant a program a reader can see.
+  A survivor is a spec gap *or* an equivalent edit, which the tool cannot
+  tell apart, so survivors never fail the run; it fails only when the
+  unedited program has front-end errors or failing specs. The idea is
+  Rattle's "a contract can be too weak and still prove — break the body on
+  purpose", automated for TDG; pinned by `crates/tuo-spec/tests/mutate.rs`
+  and `tuo-cli/tests/spec_command.rs`), `tuo fmt [--check] <files>` (the canonical
   formatter — deterministic,
   idempotent, zero configuration), `tuo build [-o <path>] [--release] <files>` and
   `tuo run [--release] <files>` (compile the accepted program to verified MIR, run the

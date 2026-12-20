@@ -117,6 +117,19 @@ impl<'p> Interpreter<'p> {
     ///
     /// As [`Self::run`].
     pub fn run_traced(&self, name: &str, args: Vec<Value>, trace: &mut Trace) -> RunResult {
+        self.run_inner(name, args, trace).0
+    }
+
+    /// Like [`Self::run`], but also returns the instruction fuel the run
+    /// consumed (statements and terminators executed, the unit
+    /// [`Limits::fuel`](crate::Limits::fuel) counts), whether it returned or
+    /// aborted — a deterministic cost measure, unlike wall-clock time.
+    pub fn run_metered(&self, name: &str, args: Vec<Value>) -> (RunResult, u64) {
+        let mut trace = Trace::new();
+        self.run_inner(name, args, &mut trace)
+    }
+
+    fn run_inner(&self, name: &str, args: Vec<Value>, trace: &mut Trace) -> (RunResult, u64) {
         let Some(&index) = self.by_name.get(name) else {
             // No natural span for a missing entry; attribute it to the first
             // function if the program has one, else a synthetic placeholder.
@@ -125,12 +138,13 @@ impl<'p> Interpreter<'p> {
                 .functions
                 .first()
                 .map_or_else(placeholder_span, |function| function.span);
-            return Err(RuntimeError {
+            let missing = RuntimeError {
                 kind: TrapKind::Internal(format!("no entry function named `{name}`")),
                 message: format!("the program has no function named `{name}` to run"),
                 span,
                 backtrace: Vec::new(),
-            });
+            };
+            return (Err(missing), 0);
         };
         let entry = &self.program.functions[index];
         let mut machine = Machine {
@@ -145,7 +159,7 @@ impl<'p> Interpreter<'p> {
         // The trace records the whole run regardless of outcome (including the
         // trap event, if any), so the caller can inspect a failed execution.
         *trace = std::mem::take(&mut machine.trace);
-        outcome
+        (outcome, self.limits.fuel - machine.fuel)
     }
 
     /// Look up a called function by its symbol.

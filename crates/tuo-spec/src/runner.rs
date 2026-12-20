@@ -90,33 +90,55 @@ pub fn run_scoped(
     selection: &Selection,
     limits: Limits,
 ) -> RunOutcome {
-    // The interpreter recurses on the host stack once per tuonelang call, so
-    // the recursion ceiling is only a ceiling if the host stack outlasts it. A
-    // debug build spends ~10-13 KiB of host stack per interpreted call, and an
-    // 8 MiB main thread overflowed at about 700 calls — before the default
-    // 1,024 — killing the process (`fatal runtime error: stack overflow`)
-    // instead of reporting `RecursionLimit`. So the run gets its own thread
-    // with a stack sized from the configured depth.
-    let stack = usize::try_from(limits.max_call_depth)
-        .unwrap_or(usize::MAX)
-        .saturating_mul(HOST_STACK_PER_CALL)
-        .max(MIN_HOST_STACK);
+    on_spec_stack(limits, || {
+        run_on_this_thread(map, sources, scope, selection, limits)
+    })
+}
+
+/// Run `work` on a thread whose stack is sized for `limits`.
+///
+/// The interpreter recurses on the host stack once per tuonelang call, so
+/// the recursion ceiling is only a ceiling if the host stack outlasts it. A
+/// debug build spends ~10-13 KiB of host stack per interpreted call, and an
+/// 8 MiB main thread overflowed at about 700 calls — before the default
+/// 1,024 — killing the process (`fatal runtime error: stack overflow`)
+/// instead of reporting `RecursionLimit`. So the run gets its own thread
+/// with a stack sized from the configured depth.
+pub(crate) fn on_spec_stack<T: Send>(limits: Limits, work: impl FnOnce() -> T + Send) -> T {
+    let stack = spec_stack_size(limits);
+    let work = std::sync::Mutex::new(Some(work));
+    let take = || {
+        work.lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
+            .map(|work| work())
+    };
     std::thread::scope(|scope_| {
         let worker = std::thread::Builder::new()
             .name("tuo-spec".to_owned())
             .stack_size(stack)
-            .spawn_scoped(scope_, || {
-                run_on_this_thread(map, sources, scope, selection, limits)
-            });
-        match worker {
+            .spawn_scoped(scope_, take);
+        let ran = match worker {
             Ok(handle) => match handle.join() {
                 Ok(outcome) => outcome,
                 Err(panic) => std::panic::resume_unwind(panic),
             },
             // No thread to be had (resource exhaustion): run here, as before.
-            Err(_) => run_on_this_thread(map, sources, scope, selection, limits),
+            Err(_) => None,
+        };
+        match ran {
+            Some(outcome) => outcome,
+            None => take().unwrap_or_else(|| unreachable!("the work runs exactly once")),
         }
     })
+}
+
+/// The host stack a thread running specs under `limits` needs.
+pub(crate) fn spec_stack_size(limits: Limits) -> usize {
+    usize::try_from(limits.max_call_depth)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(HOST_STACK_PER_CALL)
+        .max(MIN_HOST_STACK)
 }
 
 /// Host stack reserved per permitted interpreter call (see [`run_scoped`]):
@@ -134,10 +156,62 @@ fn run_on_this_thread(
     selection: &Selection,
     limits: Limits,
 ) -> RunOutcome {
-    // The spec runner is a MIR consumer, like a backend: it drives the
-    // front-end stages directly rather than through the orchestration facade
-    // (which sits above it). A program with front-end errors does not run
-    // (ADR-0002).
+    let lowered = match front_end(map, sources) {
+        Ok(lowered) => lowered,
+        Err(diagnostics) => return RunOutcome::NotChecked(diagnostics),
+    };
+    let (resolution, specs) = (&lowered.resolution, &lowered.specs);
+
+    // The interpreter constructor is the mandatory verification gate. Lowering
+    // is expected to emit verifiable MIR; if it somehow did not, surface that
+    // as diagnostics rather than executing malformed MIR. Tracing stays off —
+    // failure reporting uses the trap's own backtrace, not the full trace.
+    let interpreter = match Interpreter::new(&specs.program, &lowered.types)
+        .map(|interpreter| interpreter.with_limits(limits))
+    {
+        Ok(interpreter) => interpreter,
+        Err(problems) => return RunOutcome::NotChecked(problems),
+    };
+
+    let mut report = SpecReport::default();
+    for skipped in &specs.skipped {
+        if !scope.contains(&skipped.span.source()) {
+            continue;
+        }
+        report.skipped.push(SkippedSpec {
+            symbol: skipped.symbol,
+            name: skipped.name.clone(),
+            reason: skipped.reason.clone(),
+            span: skipped.span,
+        });
+    }
+    for spec in &specs.specs {
+        if !scope.contains(&spec.span.source()) || !selects(selection, spec, resolution) {
+            continue;
+        }
+        report.runs.push(run_one(&interpreter, spec, map));
+    }
+    RunOutcome::Ran(report)
+}
+
+/// A program that passed the front end, lowered for spec execution.
+pub(crate) struct Lowered {
+    /// Name resolution, for spec selection.
+    pub(crate) resolution: Resolution,
+    /// The type-check result the interpreter is built over.
+    pub(crate) types: tuo_types::TypeckResult,
+    /// The program's functions and the specs' synthetic assertion functions.
+    pub(crate) specs: tuo_mir::spec::SpecProgram,
+}
+
+/// Run the front end over `sources` and lower the specs, or return the
+/// front-end diagnostics if any is an error.
+///
+/// The spec runner is a MIR consumer, like a backend: it drives the
+/// front-end stages directly rather than through the orchestration facade
+/// (which sits above it). A program with front-end errors does not run
+/// (ADR-0002).
+pub(crate) fn front_end(map: &SourceMap, sources: &[SourceId]) -> Result<Lowered, Vec<Diagnostic>> {
     let parses: Vec<tuo_parser::ParseResult> = sources
         .iter()
         .map(|&id| tuo_parser::parse(map.source(id)))
@@ -161,42 +235,15 @@ fn run_on_this_thread(
         .iter()
         .any(|diagnostic| diagnostic.severity == Severity::Error)
     {
-        return RunOutcome::NotChecked(diagnostics);
+        return Err(diagnostics);
     }
-
     let lowered_hir = tuo_hir::lower(&asts, &resolution);
     let specs = tuo_mir::lower_specs(&lowered_hir, &resolution, &types);
-
-    // The interpreter constructor is the mandatory verification gate. Lowering
-    // is expected to emit verifiable MIR; if it somehow did not, surface that
-    // as diagnostics rather than executing malformed MIR. Tracing stays off —
-    // failure reporting uses the trap's own backtrace, not the full trace.
-    let interpreter = match Interpreter::new(&specs.program, &types)
-        .map(|interpreter| interpreter.with_limits(limits))
-    {
-        Ok(interpreter) => interpreter,
-        Err(problems) => return RunOutcome::NotChecked(problems),
-    };
-
-    let mut report = SpecReport::default();
-    for skipped in &specs.skipped {
-        if !scope.contains(&skipped.span.source()) {
-            continue;
-        }
-        report.skipped.push(SkippedSpec {
-            symbol: skipped.symbol,
-            name: skipped.name.clone(),
-            reason: skipped.reason.clone(),
-            span: skipped.span,
-        });
-    }
-    for spec in &specs.specs {
-        if !scope.contains(&spec.span.source()) || !selects(selection, spec, &resolution) {
-            continue;
-        }
-        report.runs.push(run_one(&interpreter, spec, map));
-    }
-    RunOutcome::Ran(report)
+    Ok(Lowered {
+        resolution,
+        types,
+        specs,
+    })
 }
 
 /// Does `selection` include `spec`?
@@ -217,7 +264,7 @@ fn selects(selection: &Selection, spec: &SpecMir, resolution: &Resolution) -> bo
 }
 
 /// Execute one spec's assertions, timing the whole spec.
-fn run_one(interpreter: &Interpreter<'_>, spec: &SpecMir, map: &SourceMap) -> SpecRun {
+pub(crate) fn run_one(interpreter: &Interpreter<'_>, spec: &SpecMir, map: &SourceMap) -> SpecRun {
     let started = Instant::now();
     let assertions = spec
         .assertions
@@ -236,7 +283,7 @@ fn run_one(interpreter: &Interpreter<'_>, spec: &SpecMir, map: &SourceMap) -> Sp
 }
 
 /// Execute one `then` / `assert` clause.
-fn run_assertion(
+pub(crate) fn run_assertion(
     interpreter: &Interpreter<'_>,
     assertion: &SpecAssertion,
     map: &SourceMap,

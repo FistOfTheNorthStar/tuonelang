@@ -40,15 +40,34 @@ pub fn retain_reachable(
     let Some(root) = program.functions.iter().find(|f| f.name == entry) else {
         return 0;
     };
-    let mut reachable: HashSet<SymbolId> = HashSet::new();
-    let mut work = vec![root.symbol];
-    work.extend(
+    let roots = std::iter::once(root.symbol).chain(
         program
             .functions
             .iter()
             .filter(|function| keep(function))
             .map(|function| function.symbol),
     );
+    let reachable = reachable_from(program, roots);
+    let before = program.functions.len();
+    program
+        .functions
+        .retain(|function| reachable.contains(&function.symbol));
+    before - program.functions.len()
+}
+
+/// Every function symbol reachable from `roots` — the roots themselves, and
+/// every function they reach through a direct call or by naming it as a
+/// function value ([`Const::Fn`]), transitively.
+///
+/// Several functions may share a symbol (a spec's synthetic assertion
+/// functions share the spec's); a root symbol reaches through all of them.
+#[must_use]
+pub fn reachable_from(
+    program: &Program,
+    roots: impl IntoIterator<Item = SymbolId>,
+) -> HashSet<SymbolId> {
+    let mut reachable: HashSet<SymbolId> = HashSet::new();
+    let mut work: Vec<SymbolId> = roots.into_iter().collect();
     while let Some(symbol) = work.pop() {
         if !reachable.insert(symbol) {
             continue;
@@ -59,11 +78,7 @@ pub fn retain_reachable(
             }
         }
     }
-    let before = program.functions.len();
-    program
-        .functions
-        .retain(|function| reachable.contains(&function.symbol));
-    before - program.functions.len()
+    reachable
 }
 
 /// The body lowering declined that a native build of `program` would need:
