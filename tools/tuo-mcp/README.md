@@ -34,6 +34,7 @@ Set `TUO_BIN` to use a different binary.
 | `tuo_type_at`, `tuo_definition`, `tuo_references`, `tuo_signature`, `tuo_members`, `tuo_specs_for` | same names | Positional queries; positions are one-based `line`/`column`. |
 | `tuo_available_imports`, `tuo_imports_for_symbol` | same names | Which module exports a name, instead of guessing. |
 | `tuo_run_spec` | `run_spec` | Execute specs on the reference interpreter. |
+| `tuo_mutate` | `mutate` | Mutation-test the specs (`tuo spec --mutate`): which one-token edits to a function no spec notices, and which functions no spec reaches. |
 | `tuo_apply_safe_fix` | `apply_safe_fix` | Only compiler-authored, machine-applicable fixes. |
 | `tuo_context_at`, `tuo_expected_type_at`, `tuo_visible_symbols_at`, `tuo_valid_members_of`, `tuo_call_signature`, `tuo_expected_syntax_at` | same names | The generation queries: what to write next at a position, with their honesty flags (`complete`, `exhaustive`) passed through untouched. |
 | `tuo_cheatsheet` | `tuo cheatsheet` (CLI) | The generated language brief (ADR-0018). |
@@ -50,5 +51,6 @@ node tools/tuo-mcp/test.mjs
 ```
 
 drives the bridge over its real stdio transport: initialize, list tools, open a
-program, check it, break it and see `R0002`, ask a generation query, provoke
-an error, fetch the brief.
+program, check it, break it and see `R0002`, ask a generation query,
+mutation-test a spec that cannot see a boundary, provoke an error, fetch the
+brief.

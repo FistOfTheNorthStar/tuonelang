@@ -21,7 +21,8 @@ use tuo_compiler::{IncrementalSession, Semantics};
 use tuo_diagnostics::{Confidence, Diagnostic, Severity, Suggestion};
 use tuo_resolve::{Resolution, SymbolId, SymbolKind};
 use tuo_source::{ByteOffset, FileId, SourceMap, Span};
-use tuo_spec::{Limits, RunOutcome, Selection};
+use tuo_spec::mutate::MutantStatus;
+use tuo_spec::{Limits, MutationOutcome, RunOutcome, Selection};
 use tuo_types::Ty;
 
 use crate::convert::{Position, Range};
@@ -217,6 +218,49 @@ impl Session {
     pub fn run_spec(&self, target: Option<&str>) -> Result<Value, ResponseError> {
         let selection = target.map_or(Selection::All, |t| Selection::Target(t.to_owned()));
         self.run_specs(&selection)
+    }
+
+    /// `mutate`: measure the specs rather than the program. Make one-token
+    /// edits to each function body that a spec reaches (only the functions of
+    /// `target` when given), rerun the specs that reach it, and report which
+    /// edits no spec noticed (see [`tuo_spec::mutate`]). A survivor is a gap
+    /// in the specs or an edit that changes nothing; the tool cannot tell
+    /// which, so the answer lists each with its edited line.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorCode::Unavailable`] if the program has front-end errors, or if
+    /// its specs already fail unedited (the spec report is attached as
+    /// error data).
+    pub fn mutate(&self, target: Option<&str>) -> Result<Value, ResponseError> {
+        let outcome = self.with_program(|map, sources, scope| {
+            tuo_spec::mutate(map, sources, scope, target, Limits::default())
+        });
+        match outcome {
+            MutationOutcome::NotChecked(problems) => {
+                let data = self.with_program(|map, _, _| {
+                    let diagnostics: Vec<Value> =
+                        problems.iter().map(|d| diagnostic_json(map, d)).collect();
+                    json!({ "diagnostics": diagnostics })
+                });
+                Err(ResponseError::new(
+                    ErrorCode::Unavailable,
+                    "cannot mutate: the program has front-end errors",
+                )
+                .with_data(data))
+            }
+            MutationOutcome::BaselineFailed(report) => {
+                let data = self.with_program(|map, _, _| spec_report_json(&report, map));
+                Err(ResponseError::new(
+                    ErrorCode::Unavailable,
+                    "cannot mutate: the specs must pass on the unedited program first",
+                )
+                .with_data(data))
+            }
+            MutationOutcome::Ran(report) => {
+                Ok(self.with_program(|map, _, _| mutation_report_json(&report, map)))
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -883,6 +927,61 @@ fn spec_report_json(report: &tuo_spec::SpecReport, map: &SourceMap) -> Value {
         },
         "runs": runs,
         "skipped_specs": skipped,
+    })
+}
+
+/// A mutation report as a wire object: every mutant in source order, the
+/// functions no spec reaches, and a summary with the score.
+fn mutation_report_json(report: &tuo_spec::MutationReport, map: &SourceMap) -> Value {
+    let mutants: Vec<Value> = report
+        .mutants
+        .iter()
+        .map(|mutant| {
+            let (verdict, killed_by, reason) = match &mutant.status {
+                MutantStatus::Killed(kill) => (
+                    "killed",
+                    json!({
+                        "spec": kill.spec,
+                        "assertion": kill.assertion,
+                        "trap": kill.trap,
+                    }),
+                    Value::Null,
+                ),
+                MutantStatus::Survived => ("survived", Value::Null, Value::Null),
+                MutantStatus::Invalid(reason) => ("invalid", Value::Null, json!(reason)),
+            };
+            json!({
+                "function": mutant.function,
+                "range": range_json(map, mutant.span),
+                "operator": mutant.operator.label(),
+                "original": mutant.original,
+                "replacement": mutant.replacement,
+                "edited_line": mutant.edited_line(map),
+                "verdict": verdict,
+                "killed_by": killed_by,
+                "reason": reason,
+                "duration_micros": mutant.duration.as_micros(),
+            })
+        })
+        .collect();
+    let unreached: Vec<Value> = report
+        .unreached
+        .iter()
+        .map(|function| json!({ "function": function.name, "range": range_json(map, function.span) }))
+        .collect();
+    json!({
+        "summary": {
+            "mutants": report.mutants.len(),
+            "killed": report.killed(),
+            "survived": report.survived(),
+            "invalid": report.invalid(),
+            "unreached": report.unreached.len(),
+            "score": report.score(),
+            "duration_micros": report.duration.as_micros(),
+        },
+        "mutants": mutants,
+        "unreached": unreached,
+        "note": "a survivor is a behavior no spec pins down, or an edit that changes nothing",
     })
 }
 

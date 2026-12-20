@@ -1138,7 +1138,8 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   method is a read-only projection of what `IncrementalSession` already computed —
   `initialize`, `check`, `verify`, `format`, `diagnostics`, `type_at`, `definition`,
   `references`, `symbols`, `signature`, `members`, `available_imports`, `specs_for`,
-  `run_spec`, and `apply_safe_fix` (which offers **only** compiler-authored,
+  `run_spec`, `mutate` (the `tuo spec --mutate` report: which edits no spec
+  notices), and `apply_safe_fix` (which offers **only** compiler-authored,
   machine-applicable fixes, never an invented one). The crate is three layers mirroring the
   LSP's: `protocol` (the versioned `Request`/`Response`/`ResponseError` envelopes, carrying
   no compiler types), `convert` (the one place wire positions meet compiler byte offsets —
