@@ -18,6 +18,14 @@
 //! | `tags`            | one tag per line (area, level `L1`–`L5`, kind)     |
 //! | `variants`        | optional; one `label: note` per line               |
 //! | `reference.tuo`   | a known-good solution, kept out of the task set    |
+//! | `equivalent-mutants` | optional; reviewed edits the tests cannot see (below) |
+//!
+//! A reference that passes is not enough: a *wrong* program that also passes
+//! the specs and held-out tests scores as a pass. So every one-token edit
+//! `tuo spec --mutate` makes to the reference must fail one of them, unless the
+//! task's `equivalent-mutants` file lists it with the reason it cannot change
+//! the answer (`every_tasks_tests_tell_the_reference_from_its_near_misses`).
+//! Neither file is part of the task set, so neither changes a digest.
 //!
 //! The JSON is generated, never hand-edited; regenerate it (re-pinning every
 //! digest) after an intended change with:
@@ -196,4 +204,113 @@ fn every_task_is_well_formed() {
         let level = task.tags.iter().filter(|t| t.starts_with('L')).count();
         assert_eq!(level, 1, "{}: exactly one difficulty tag L1..L5", task.id);
     }
+}
+
+/// Every one-token edit to a reference that its task's specs **and** held-out
+/// tests both miss, as `"<edited line>  [<original> -> <replacement>]"`.
+fn surviving_mutants(dir: &Path, task: &BenchTask) -> Vec<String> {
+    let reference = read(&dir.join("reference.tuo"));
+    let mut program = reference;
+    for spec in task.specs.iter().chain(&task.tests) {
+        program.push('\n');
+        program.push_str(spec);
+    }
+    let mut map = SourceMap::new();
+    let file = map.intern_file("reference.tuo");
+    let source = map
+        .add_source(file, program.clone())
+        .expect("source interns");
+    let mut sources = vec![source];
+    for module in tuo_stdlib::referenced_by([program.as_str()]) {
+        let file = map.intern_file(module.name);
+        sources.push(map.add_source(file, module.source).expect("module interns"));
+    }
+    let report = match tuo_spec::mutate(&map, &sources, &[source], None, Limits::default()) {
+        tuo_spec::MutationOutcome::Ran(report) => report,
+        other => panic!("{}: the reference did not mutate: {other:?}", task.id),
+    };
+    let text = map.source(source);
+    report
+        .mutants
+        .iter()
+        .filter(|mutant| matches!(mutant.status, tuo_spec::mutate::MutantStatus::Survived))
+        .map(|mutant| {
+            let start = mutant.span.range().start();
+            let line = text.line_col(start).expect("in range").line;
+            let range = text.line_range(line).expect("a line");
+            let whole = text.slice(range).expect("a slice");
+            let at = start.as_usize() - range.start().as_usize();
+            let edited = format!(
+                "{}{}{}",
+                &whole[..at],
+                mutant.replacement,
+                &whole[at + mutant.original.len()..]
+            );
+            format!(
+                "{}  [{} -> {}]",
+                edited.trim(),
+                mutant.original,
+                mutant.replacement
+            )
+        })
+        .collect()
+}
+
+/// A wrong program that passes a task's specs and held-out tests scores as a
+/// pass on SpecPass@1 *and* TestPass@1, so the tests must tell a reference
+/// from its near misses. This makes every one-token edit `tuo spec --mutate`
+/// would make to the reference and requires each to fail a spec or a held-out
+/// test, unless the task's `equivalent-mutants` file lists it with the reason
+/// it cannot change the answer (one per line: the key this test prints, then
+/// `#` and the reason). A listed mutant that is now killed is stale and fails
+/// too, so the list cannot rot.
+///
+/// The first run found inverted predicates, untested grade boundaries, and an
+/// is-prime that skipped 2 all passing as correct in six tasks.
+#[test]
+fn every_tasks_tests_tell_the_reference_from_its_near_misses() {
+    let mut failures = Vec::new();
+    for dir in task_dirs() {
+        let task = load_task(&dir);
+        let listed_path = dir.join("equivalent-mutants");
+        let listed: Vec<String> = if listed_path.exists() {
+            read(&listed_path)
+                .lines()
+                .filter(|line| !line.trim().is_empty())
+                .map(|line| {
+                    let (key, reason) = line
+                        .split_once(" # ")
+                        .unwrap_or_else(|| panic!("{}: `{line}` gives no `# reason`", task.id));
+                    assert!(
+                        !reason.trim().is_empty(),
+                        "{}: `{line}` gives no reason",
+                        task.id
+                    );
+                    key.trim().to_owned()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let surviving = surviving_mutants(&dir, &task);
+        for mutant in &surviving {
+            if !listed.contains(mutant) {
+                failures.push(format!(
+                    "{}: no spec or held-out test notices `{mutant}`; add a held-out test \
+                     that does, or list it in equivalent-mutants with the reason it cannot \
+                     change the answer",
+                    task.id
+                ));
+            }
+        }
+        for entry in &listed {
+            if !surviving.contains(entry) {
+                failures.push(format!(
+                    "{}: equivalent-mutants lists `{entry}`, which no longer survives; remove it",
+                    task.id
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

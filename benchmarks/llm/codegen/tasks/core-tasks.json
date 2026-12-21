@@ -96,7 +96,7 @@
       }
     },
     {
-      "digest": "e9a1e3ba65591aea",
+      "digest": "cc43f206b8922322",
       "task": {
         "id": "caesar-shift",
         "instruction": "Write `caesar(in s: Str, take k: Int) -> String` that shifts every lowercase ASCII letter (bytes 97 to 122) forward by k positions in the alphabet, wrapping from 'z' back to 'a', for 0 <= k < 26. Every other byte is copied unchanged.",
@@ -104,7 +104,7 @@
           "spec caesar {\n    then std::string::as_str(caesar(\"abc\", 1)) == \"bcd\";\n    then std::string::as_str(caesar(\"xyz\", 3)) == \"abc\";\n}\n"
         ],
         "tests": [
-          "spec caesar {\n    then std::string::as_str(caesar(\"hello, world\", 13)) == \"uryyb, jbeyq\";\n    then std::string::as_str(caesar(\"ABC z\", 1)) == \"ABC a\";\n    then std::string::as_str(caesar(\"same\", 0)) == \"same\";\n}\n"
+          "spec caesar {\n    then std::string::as_str(caesar(\"hello, world\", 13)) == \"uryyb, jbeyq\";\n    then std::string::as_str(caesar(\"ABC z\", 1)) == \"ABC a\";\n    then std::string::as_str(caesar(\"same\", 0)) == \"same\";\n    then std::string::as_str(caesar(\"`{\", 1)) == \"`{\";\n}\n"
         ],
         "tags": [
           "strings",
@@ -186,7 +186,7 @@
       }
     },
     {
-      "digest": "c86dbed2e82dc3ed",
+      "digest": "a9400ce8d670dab3",
       "task": {
         "id": "count-if",
         "instruction": "Write `count_if(in xs: [Int; 6], take pred: fn(take Int) -> Bool) -> Int` returning how many elements satisfy pred, and the predicates `is_negative(take x: Int) -> Bool` and `is_multiple_of_three(take x: Int) -> Bool`.",
@@ -194,7 +194,7 @@
           "spec count_if {\n    then count_if([0 - 1, 2, 0 - 3, 4, 0 - 5, 6], is_negative) == 3;\n    then count_if([1, 3, 6, 7, 9, 10], is_multiple_of_three) == 3;\n}\n"
         ],
         "tests": [
-          "spec count_if {\n    then count_if([1, 2, 3, 4, 5, 6], is_negative) == 0;\n    then count_if([0, 0 - 3, 3, 1, 2, 4], is_multiple_of_three) == 3;\n}\n"
+          "spec count_if {\n    then count_if([1, 2, 3, 4, 5, 6], is_negative) == 0;\n    then count_if([0, 0 - 3, 3, 1, 2, 4], is_multiple_of_three) == 3;\n    then count_if([3, 6, 9, 1, 12, 15], is_multiple_of_three) == 5;\n    then count_if([0, 0, 0 - 1, 1, 2, 3], is_negative) == 1;\n}\n"
         ],
         "tags": [
           "function-values",
@@ -369,7 +369,7 @@
       }
     },
     {
-      "digest": "f74a68db0155f1f2",
+      "digest": "3b54297814a4382b",
       "task": {
         "id": "grade-report",
         "instruction": "Write a small grading program. Define `struct Score { student: Int, points: Int }`. Write `letter(take points: Int) -> Int` mapping points to a grade number: 90 and above is 4, 80-89 is 3, 70-79 is 2, 60-69 is 1, below 60 is 0. Write `passing(in scores: [Score; 5]) -> Array[Int]` returning, in input order, the student numbers whose grade is at least 1, and `class_average(in scores: [Score; 5]) -> Int` returning the floor of the mean points.",
@@ -377,7 +377,7 @@
           "spec passing {\n    then letter(95) == 4;\n    then letter(59) == 0;\n    then std::array::len(passing([Score { student: 1, points: 90 }, Score { student: 2, points: 40 }, Score { student: 3, points: 60 }, Score { student: 4, points: 59 }, Score { student: 5, points: 75 }])) == 3;\n}\n"
         ],
         "tests": [
-          "spec passing {\n    then letter(80) == 3;\n    then letter(79) == 2;\n    then std::array::get(passing([Score { student: 1, points: 90 }, Score { student: 2, points: 40 }, Score { student: 3, points: 60 }, Score { student: 4, points: 59 }, Score { student: 5, points: 75 }]), 1) == 3;\n    then class_average([Score { student: 1, points: 90 }, Score { student: 2, points: 40 }, Score { student: 3, points: 60 }, Score { student: 4, points: 59 }, Score { student: 5, points: 75 }]) == 64;\n}\n"
+          "spec passing {\n    then letter(80) == 3;\n    then letter(79) == 2;\n    then std::array::get(passing([Score { student: 1, points: 90 }, Score { student: 2, points: 40 }, Score { student: 3, points: 60 }, Score { student: 4, points: 59 }, Score { student: 5, points: 75 }]), 1) == 3;\n    then class_average([Score { student: 1, points: 90 }, Score { student: 2, points: 40 }, Score { student: 3, points: 60 }, Score { student: 4, points: 59 }, Score { student: 5, points: 75 }]) == 64;\n    then letter(90) == 4;\n    then letter(89) == 3;\n    then letter(70) == 2;\n    then letter(69) == 1;\n    then letter(65) == 1;\n    then letter(60) == 1;\n}\n"
         ],
         "tags": [
           "structs",
@@ -442,7 +442,7 @@
       }
     },
     {
-      "digest": "02d4b36d6dbd5382",
+      "digest": "a8a47df606fb9fcf",
       "task": {
         "id": "is-prime",
         "instruction": "Write `is_prime(take n: Int) -> Bool`, true exactly when n is a prime number. Numbers below 2 are not prime.",
@@ -450,7 +450,7 @@
           "spec is_prime {\n    then is_prime(2);\n    then is_prime(13);\n    then !is_prime(15);\n}\n"
         ],
         "tests": [
-          "spec is_prime {\n    then !is_prime(1);\n    then !is_prime(0);\n    then is_prime(97);\n    then !is_prime(91);\n}\n"
+          "spec is_prime {\n    then !is_prime(1);\n    then !is_prime(0);\n    then is_prime(97);\n    then !is_prime(91);\n    then !is_prime(4);\n    then !is_prime(49);\n}\n"
         ],
         "tags": [
           "loops",
@@ -805,7 +805,7 @@
       }
     },
     {
-      "digest": "f3458c578b1886b3",
+      "digest": "65954b6d3ed2d82a",
       "task": {
         "id": "run-length",
         "instruction": "Write `rle(in s: Str) -> String` returning the run-length encoding of s: each maximal run of one repeated byte becomes that byte followed by the run's length in decimal, so \"aaabcc\" becomes \"a3b1c2\". The empty string encodes to the empty string.",
@@ -813,7 +813,7 @@
           "spec rle {\n    then std::string::as_str(rle(\"aaabcc\")) == \"a3b1c2\";\n    then std::string::len(rle(\"\")) == 0;\n}\n"
         ],
         "tests": [
-          "spec rle {\n    then std::string::as_str(rle(\"x\")) == \"x1\";\n    then std::string::as_str(rle(\"zzzzzzzzzzzz\")) == \"z12\";\n    then std::string::as_str(rle(\"abab\")) == \"a1b1a1b1\";\n}\n"
+          "spec rle {\n    then std::string::as_str(rle(\"x\")) == \"x1\";\n    then std::string::as_str(rle(\"zzzzzzzzzzzz\")) == \"z12\";\n    then std::string::as_str(rle(\"abab\")) == \"a1b1a1b1\";\n    then std::string::as_str(rle(\"aaaaaaaaa\")) == \"a9\";\n    then std::string::as_str(rle(\"bbbbbbbbbb\")) == \"b10\";\n    then std::string::as_str(rle(\"ccccccccccccccccccc\")) == \"c19\";\n}\n"
         ],
         "tags": [
           "strings",
@@ -969,7 +969,7 @@
       }
     },
     {
-      "digest": "32c048afcf48f772",
+      "digest": "a89a65961eec4153",
       "task": {
         "id": "word-lengths-map",
         "instruction": "Write `longest_word_length(in text: Str) -> Int` returning the length of the longest space-separated word in text (0 for text with no words), and `count_word(in text: Str, in word: Str) -> Int` returning how many space-separated words of text equal word exactly. Words are separated by one or more ' ' bytes. count_word must use a `Map[Str, Int]`.",
@@ -977,7 +977,7 @@
           "spec count_word {\n    then count_word(\"the cat and the hat\", \"the\") == 2;\n    then longest_word_length(\"the cat and the hat\") == 3;\n}\n"
         ],
         "tests": [
-          "spec count_word {\n    then count_word(\"a  b a\", \"a\") == 2;\n    then count_word(\"a  b a\", \"c\") == 0;\n    then longest_word_length(\"\") == 0;\n    then longest_word_length(\"  hello   world!  \") == 6;\n}\n"
+          "spec count_word {\n    then count_word(\"a  b a\", \"a\") == 2;\n    then count_word(\"a  b a\", \"c\") == 0;\n    then longest_word_length(\"\") == 0;\n    then longest_word_length(\"  hello   world!  \") == 6;\n    then longest_word_length(\"hello hi\") == 5;\n    then count_word(\" a b\", \"a\") == 1;\n}\n"
         ],
         "tags": [
           "maps",

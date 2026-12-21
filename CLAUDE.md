@@ -437,7 +437,11 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   `tests/core_tasks.rs` (`TUO_BLESS=1` regenerates), which also proves each
   task **solvable**: a `reference.tuo` — never shown to a model — must pass the
   task's specs and held-out tests through the harness's own `evaluate`, and
-  must be canonically formatted. The model sees only the instruction, so every
+  must be canonically formatted, and **must be told apart from its near
+  misses**: every one-token edit `tuo spec --mutate` makes to it has to fail a
+  spec or held-out test, unless the task's `equivalent-mutants` file lists it
+  with a reason (the first audit found six tasks where an inverted predicate,
+  an untested boundary, or an is-prime skipping 2 passed as correct). The model sees only the instruction, so every
   instruction states the exact signature its specs call. The CLI
   cannot generate live (no model is embedded), so `tuo bench report <tasks> <run>`
   *proves* a recorded run's metrics instead: it verifies the task-set pins
