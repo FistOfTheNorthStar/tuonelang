@@ -106,11 +106,34 @@ pub(crate) fn mutate(target: Option<&str>, files: &[PathBuf], mode: OutputMode) 
         Ok(loaded) => loaded,
         Err(code) => return code,
     };
-    let outcome = tuo_spec::mutate(&map, &sources, &scope, target, Limits::default());
+    mutate_loaded(
+        &map,
+        &sources,
+        &scope,
+        target,
+        files,
+        ProtocolCommand::Spec,
+        mode,
+    )
+}
+
+/// Mutation-test an already-loaded program: the shared body of
+/// `tuo spec --mutate <files>` and the package form `tuo test --mutate`.
+/// `scope` is the sources whose functions are mutated and whose specs run.
+pub(crate) fn mutate_loaded(
+    map: &SourceMap,
+    sources: &[SourceId],
+    scope: &[SourceId],
+    target: Option<&str>,
+    files: &[PathBuf],
+    command: ProtocolCommand,
+    mode: OutputMode,
+) -> ExitCode {
+    let outcome = tuo_spec::mutate(map, sources, scope, target, Limits::default());
     if mode.is_machine() {
-        mutation_machine(&outcome, &map, files, mode)
+        mutation_machine(&outcome, map, files, command, mode)
     } else {
-        mutation_human(&outcome, &map)
+        mutation_human(&outcome, map)
     }
 }
 
@@ -145,24 +168,36 @@ fn mutation_human(outcome: &MutationOutcome, map: &SourceMap) -> ExitCode {
 /// Render a mutation report as human-readable text.
 fn present_mutation(report: &MutationReport, map: &SourceMap) -> String {
     let mut out = String::new();
-    let mut functions: Vec<&str> = Vec::new();
+    // A function is its name *and* its file: a package graph can hold two
+    // `main`s (every scaffolded package has one), which must not be merged.
+    let mut functions: Vec<(&str, SourceId)> = Vec::new();
     for mutant in &report.mutants {
-        if !functions.contains(&mutant.function.as_str()) {
-            functions.push(&mutant.function);
+        let key = (mutant.function.as_str(), mutant.span.source());
+        if !functions.contains(&key) {
+            functions.push(key);
         }
     }
-    for function in functions {
+    for &(function, source) in &functions {
         let mine: Vec<&MutantResult> = report
             .mutants
             .iter()
-            .filter(|mutant| mutant.function == function)
+            .filter(|mutant| mutant.function == function && mutant.span.source() == source)
             .collect();
         let killed = mine
             .iter()
             .filter(|mutant| matches!(mutant.status, MutantStatus::Killed(_)))
             .count();
+        let shared = functions
+            .iter()
+            .filter(|(name, _)| *name == function)
+            .count()
+            > 1;
+        let label = match map.get_source(source) {
+            Some(text) if shared => format!("{function} ({})", map.file_name(text.file())),
+            _ => function.to_owned(),
+        };
         out.push_str(&format!(
-            "{function}: {killed} of {} mutant(s) killed\n",
+            "{label}: {killed} of {} mutant(s) killed\n",
             mine.len()
         ));
         for mutant in mine {
@@ -219,9 +254,10 @@ fn mutation_machine(
     outcome: &MutationOutcome,
     map: &SourceMap,
     files: &[PathBuf],
+    command: ProtocolCommand,
     mode: OutputMode,
 ) -> ExitCode {
-    let Some(mut emitter) = mode.emitter(ProtocolCommand::Spec) else {
+    let Some(mut emitter) = mode.emitter(command) else {
         return ExitCode::FAILURE;
     };
     let names: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();

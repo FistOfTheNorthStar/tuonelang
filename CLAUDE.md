@@ -52,6 +52,7 @@ cargo run -p tuo-cli -- build [--release]      # …resolve+compile the package 
 cargo run -p tuo-cli -- run [--release]        # …resolve+compile+run the package; exit status = `main`'s result
 cargo run -p tuo-cli -- verify                 # …resolve+static-check+run the package's specs
 cargo run -p tuo-cli -- test                   # run the package's tests (its specs) across the graph
+cargo run -p tuo-cli -- test --mutate [--target f] # …mutation-test them instead (`spec --mutate` over the package graph)
 cargo run -p tuo-cli -- --message-format=json package symbols # a package's real exported symbols
 cargo run -p tuo-cli -- corpus validate file.tuo # validate a program through the compiler-validated corpus pipeline
 cargo run -p tuo-cli -- corpus validate --category type-repair a.tuo # …proving it fails at exactly one stage
@@ -181,7 +182,9 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   tell apart, so survivors never fail the run; it fails only when the
   unedited program has front-end errors or failing specs. The idea is
   Rattle's "a contract can be too weak and still prove — break the body on
-  purpose", automated for TDG; pinned by `crates/tuo-spec/tests/mutate.rs`
+  purpose", automated for TDG; the package form is `tuo test --mutate
+  [--target <name>]`, which mutates the whole resolved graph and labels a
+  function with its file when two share a name; pinned by `crates/tuo-spec/tests/mutate.rs`
   and `tuo-cli/tests/spec_command.rs`; what a passing `verify` does and
   does not establish is written down in `specification/guarantees.md`), `tuo fmt [--check] <files>` (the canonical
   formatter — deterministic,
