@@ -182,7 +182,8 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   unedited program has front-end errors or failing specs. The idea is
   Rattle's "a contract can be too weak and still prove — break the body on
   purpose", automated for TDG; pinned by `crates/tuo-spec/tests/mutate.rs`
-  and `tuo-cli/tests/spec_command.rs`), `tuo fmt [--check] <files>` (the canonical
+  and `tuo-cli/tests/spec_command.rs`; what a passing `verify` does and
+  does not establish is written down in `specification/guarantees.md`), `tuo fmt [--check] <files>` (the canonical
   formatter — deterministic,
   idempotent, zero configuration), `tuo build [-o <path>] [--release] <files>` and
   `tuo run [--release] <files>` (compile the accepted program to verified MIR, run the
