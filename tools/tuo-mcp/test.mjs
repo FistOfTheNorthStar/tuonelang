@@ -54,6 +54,15 @@ assert.ok(
   JSON.stringify(sum),
 );
 
+// A spec that never tests the boundary lets the `<` -> `<=` edit survive.
+const weak = "fn small(take x: Int) -> Bool {\n    x < 10\n}\n\nspec small {\n    then small(3);\n    then !small(20);\n}\n";
+await rpc("tools/call", { name: "tuo_open", arguments: { uri: "t.tuo", text: weak } });
+const mutated = text(await rpc("tools/call", { name: "tuo_mutate", arguments: {} }));
+assert.ok(
+  mutated.mutants.some((m) => m.original === "<" && m.replacement === "<=" && m.verdict === "survived" && m.edited_line === "x <= 10"),
+  JSON.stringify(mutated),
+);
+
 const bad = await rpc("tools/call", { name: "tuo_diagnostics", arguments: { uri: "nope.tuo" } });
 assert.equal(bad.result.isError, true);
 
