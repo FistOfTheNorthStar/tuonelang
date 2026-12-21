@@ -214,7 +214,7 @@ fn present_mutation(report: &MutationReport, map: &SourceMap) -> String {
             ));
             if let MutantStatus::Invalid(reason) = &mutant.status {
                 out.push_str(&format!("           {reason}\n"));
-            } else if let Some(line) = edited_line(map, mutant) {
+            } else if let Some(line) = mutant.edited_line(map) {
                 out.push_str(&format!("           {line}\n"));
             }
         }
@@ -245,19 +245,6 @@ fn present_mutation(report: &MutationReport, map: &SourceMap) -> String {
         );
     }
     out
-}
-
-/// The source line a mutant edits, with the edit applied and trimmed.
-fn edited_line(map: &SourceMap, mutant: &MutantResult) -> Option<String> {
-    let text = map.get_source(mutant.span.source())?;
-    let start = mutant.span.range().start();
-    let line = text.line_col(start).ok()?.line;
-    let range = text.line_range(line).ok()?;
-    let whole = text.slice(range).ok()?;
-    let at = start.as_usize() - range.start().as_usize();
-    let end = (at + mutant.original.len()).min(whole.len());
-    let edited = format!("{}{}{}", &whole[..at], mutant.replacement, &whole[end..]);
-    Some(edited.trim().to_owned())
 }
 
 /// Machine mode for `--mutate`: one `item` per mutant (`kind: "mutant"`) and

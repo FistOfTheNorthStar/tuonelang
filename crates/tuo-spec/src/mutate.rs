@@ -148,6 +148,29 @@ pub struct MutantResult {
     pub duration: Duration,
 }
 
+impl MutantResult {
+    /// The source line the edit is on, with the edit applied and the
+    /// indentation trimmed: what the mutant reads like. `None` if `map` is
+    /// not the map the mutation ran over.
+    #[must_use]
+    pub fn edited_line(&self, map: &SourceMap) -> Option<String> {
+        let text = map.get_source(self.span.source())?;
+        let start = self.span.range().start();
+        let line = text.line_col(start).ok()?.line;
+        let range = text.line_range(line).ok()?;
+        let whole = text.slice(range).ok()?;
+        let at = start.as_usize().checked_sub(range.start().as_usize())?;
+        let end = (at + self.original.len()).min(whole.len());
+        let edited = format!(
+            "{}{}{}",
+            whole.get(..at)?,
+            self.replacement,
+            whole.get(end..)?
+        );
+        Some(edited.trim().to_owned())
+    }
+}
+
 /// What a mutant's run showed.
 #[derive(Clone, Debug)]
 pub enum MutantStatus {

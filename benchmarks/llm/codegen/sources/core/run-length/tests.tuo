@@ -2,4 +2,7 @@ spec rle {
     then std::string::as_str(rle("x")) == "x1";
     then std::string::as_str(rle("zzzzzzzzzzzz")) == "z12";
     then std::string::as_str(rle("abab")) == "a1b1a1b1";
+    then std::string::as_str(rle("aaaaaaaaa")) == "a9";
+    then std::string::as_str(rle("bbbbbbbbbb")) == "b10";
+    then std::string::as_str(rle("ccccccccccccccccccc")) == "c19";
 }

@@ -97,7 +97,7 @@ fn initialize_reports_the_protocol_and_methods() {
             .contains("not an AI model")
     );
     let methods = result["methods"].as_array().unwrap();
-    for expected in ["check", "type_at", "run_spec", "apply_safe_fix"] {
+    for expected in ["check", "type_at", "run_spec", "mutate", "apply_safe_fix"] {
         assert!(
             methods.iter().any(|m| m == expected),
             "advertises {expected}"
@@ -319,6 +319,45 @@ fn run_spec_refuses_a_broken_program() {
     assert_eq!(response["error"]["code"], "unavailable");
     // The front-end errors are attached so the agent can act on them.
     assert!(response["error"]["data"]["diagnostics"].is_array());
+}
+
+#[test]
+fn mutate_reports_each_edit_and_the_functions_no_spec_reaches() {
+    let mut server = server_with_lib();
+    let result = result(&mut server, 2, "mutate", json!({}));
+    // `a + b` -> `a - b` makes `add(2, 3)` return -1, which the spec sees.
+    let mutants = result["mutants"].as_array().unwrap();
+    assert_eq!(mutants.len(), 1, "{result:#}");
+    let mutant = &mutants[0];
+    assert_eq!(mutant["function"], "add");
+    assert_eq!(mutant["operator"], "arithmetic");
+    assert_eq!(mutant["original"], "+");
+    assert_eq!(mutant["replacement"], "-");
+    assert_eq!(mutant["edited_line"], "a - b");
+    assert_eq!(mutant["verdict"], "killed");
+    assert_eq!(mutant["killed_by"]["spec"], "add");
+    assert_eq!(mutant["range"]["start"]["line"], 2);
+    // `double` has no spec, so it is listed rather than mutated.
+    assert_eq!(result["unreached"][0]["function"], "double");
+    assert_eq!(result["summary"]["killed"], 1);
+    assert_eq!(result["summary"]["survived"], 0);
+    assert_eq!(result["summary"]["score"], 100.0);
+}
+
+#[test]
+fn mutate_refuses_a_program_whose_specs_already_fail() {
+    let mut server = Server::new(Box::new(StubFormatter));
+    request(
+        &mut server,
+        1,
+        "set_document",
+        json!({ "uri": "f.tuo", "text": LIB.replace("== 5", "== 6") }),
+    );
+    let response = request(&mut server, 2, "mutate", json!({}));
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], "unavailable");
+    // The failing spec report is attached, so the agent can fix it first.
+    assert_eq!(response["error"]["data"]["passed"], false);
 }
 
 #[test]

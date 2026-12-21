@@ -185,7 +185,8 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   purpose", automated for TDG; the package form is `tuo test --mutate
   [--target <name>]`, which mutates the whole resolved graph and labels a
   function with its file when two share a name; pinned by `crates/tuo-spec/tests/mutate.rs`
-  and `tuo-cli/tests/spec_command.rs`), `tuo fmt [--check] <files>` (the canonical
+  and `tuo-cli/tests/spec_command.rs`; what a passing `verify` does and
+  does not establish is written down in `specification/guarantees.md`), `tuo fmt [--check] <files>` (the canonical
   formatter — deterministic,
   idempotent, zero configuration), `tuo build [-o <path>] [--release] <files>` and
   `tuo run [--release] <files>` (compile the accepted program to verified MIR, run the
@@ -439,7 +440,11 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   `tests/core_tasks.rs` (`TUO_BLESS=1` regenerates), which also proves each
   task **solvable**: a `reference.tuo` — never shown to a model — must pass the
   task's specs and held-out tests through the harness's own `evaluate`, and
-  must be canonically formatted. The model sees only the instruction, so every
+  must be canonically formatted, and **must be told apart from its near
+  misses**: every one-token edit `tuo spec --mutate` makes to it has to fail a
+  spec or held-out test, unless the task's `equivalent-mutants` file lists it
+  with a reason (the first audit found six tasks where an inverted predicate,
+  an untested boundary, or an is-prime skipping 2 passed as correct). The model sees only the instruction, so every
   instruction states the exact signature its specs call. The CLI
   cannot generate live (no model is embedded), so `tuo bench report <tasks> <run>`
   *proves* a recorded run's metrics instead: it verifies the task-set pins
@@ -1141,7 +1146,8 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   method is a read-only projection of what `IncrementalSession` already computed —
   `initialize`, `check`, `verify`, `format`, `diagnostics`, `type_at`, `definition`,
   `references`, `symbols`, `signature`, `members`, `available_imports`, `specs_for`,
-  `run_spec`, and `apply_safe_fix` (which offers **only** compiler-authored,
+  `run_spec`, `mutate` (the `tuo spec --mutate` report: which edits no spec
+  notices), and `apply_safe_fix` (which offers **only** compiler-authored,
   machine-applicable fixes, never an invented one). The crate is three layers mirroring the
   LSP's: `protocol` (the versioned `Request`/`Response`/`ResponseError` envelopes, carrying
   no compiler types), `convert` (the one place wire positions meet compiler byte offsets —

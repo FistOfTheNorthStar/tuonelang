@@ -1,0 +1,2 @@
+while i <= 2 {  [< -> <=] # the extra step compares the middle element with itself
+while i < 3 {  [2 -> 3] # the extra step compares the middle element with itself

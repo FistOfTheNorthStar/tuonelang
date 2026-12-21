@@ -108,6 +108,10 @@ impl Server {
                 let params = RunSpecParams::parse(&request.params)?;
                 self.session.run_spec(params.target.as_deref())
             }
+            "mutate" => {
+                let params = RunSpecParams::parse(&request.params)?;
+                self.session.mutate(params.target.as_deref())
+            }
             "apply_safe_fix" => {
                 let params = FixParams::parse(&request.params)?;
                 self.session.apply_safe_fix(&params.uri, params.range)
@@ -204,6 +208,7 @@ const METHODS: &[&str] = &[
     "available_imports",
     "specs_for",
     "run_spec",
+    "mutate",
     "apply_safe_fix",
     // Compiler-guided generation queries.
     "context_at",
@@ -306,7 +311,8 @@ impl FixParams {
     }
 }
 
-/// `{target?}` — run the specs of a target (all when omitted).
+/// `{target?}` — run (or, for `mutate`, mutation-test) the specs of a target
+/// (all when omitted).
 #[derive(Deserialize)]
 struct RunSpecParams {
     #[serde(default)]

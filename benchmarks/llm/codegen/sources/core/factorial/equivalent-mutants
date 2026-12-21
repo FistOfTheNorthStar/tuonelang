@@ -1,0 +1,2 @@
+if n < 1 {  [<= -> <] # factorial(1) recurses once to factorial(0) and is still 1
+if n <= 0 {  [1 -> 0] # factorial(1) recurses once to factorial(0) and is still 1

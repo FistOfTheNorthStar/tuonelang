@@ -1,0 +1,2 @@
+if current >= best {  [> -> >=] # on a tie best is set to the value it already has
+if i >= start {  [> -> >=] # only adds empty slices to the map, which no word (non-empty by the instruction) looks up

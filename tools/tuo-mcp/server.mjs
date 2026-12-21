@@ -182,6 +182,14 @@ const TOOLS = [
     params: (a) => (a.target ? { target: a.target } : {}),
   },
   {
+    name: "tuo_mutate",
+    description:
+      "Measure the specs rather than the program: make one-token edits to each function body a spec reaches (< to <=, + to -, == to !=, && to ||, a dropped !, a flipped Bool, an integer +/-1, a negated if/while/guard condition), rerun the specs that reach it, and report which edits no spec noticed, each with its edited line, plus the functions no spec reaches. A survivor is a gap in the specs OR an edit that changes nothing: read each one, and add a spec only where the behavior matters. Call after tuo_verify passes; refuses a program whose specs already fail.",
+    inputSchema: { type: "object", properties: { target: { type: "string", description: "Optional function name: mutate only its body." } } },
+    method: "mutate",
+    params: (a) => (a.target ? { target: a.target } : {}),
+  },
+  {
     name: "tuo_apply_safe_fix",
     description: "Apply the compiler-authored, machine-applicable fixes to a document (for example qualifying a bare builtin name with its one owning module). Only fixes the compiler vouches for; never an invented edit.",
     inputSchema: byUri,

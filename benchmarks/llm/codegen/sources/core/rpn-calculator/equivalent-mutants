@@ -1,0 +1,1 @@
+None => 1,  [0 -> 1] # the instruction guarantees well-formed input, so the stack is never empty when popped

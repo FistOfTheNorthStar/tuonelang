@@ -1,0 +1,2 @@
+if value <= low {  [< -> <=] # at value == low both branches return low
+} else if value >= high {  [> -> >=] # at value == high both branches return high
