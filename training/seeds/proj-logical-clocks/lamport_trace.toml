@@ -1,0 +1,20 @@
+task = """
+Replay a trace with Lamport clocks. An event is `LEvent { process: Int, \
+kind: Int, stamp: Int }` where kind 0 is local, 1 is send, 2 is receive; a \
+receive event carries the sender's clock at send time in `stamp`, all \
+other events carry 0. Write `lamport_clocks(in events: Array[LEvent], \
+take n: Int) -> Array[Int]`, which replays the trace over `n` processes \
+and returns each event's resulting Lamport clock, in trace order: a local \
+or send event on process p is clocks[p] + 1; a receive on p is \
+max(clocks[p], stamp) + 1. A send or local event's stamp field is \
+ignored. `main` exits with the clock of the third event of the trace \
+[p0 local, p1 receive stamp 5, p0 local], which is 2: the receive moved p1, \
+not p0, so p0's second local is 2."""
+notes = """
+The replay mutates a clocks array of size n; the returned array collects \
+each event's own resulting clock. The receive rule is the only place the \
+stamp is read, which is why sends may carry 0 there."""
+run_exit = 2
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

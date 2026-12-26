@@ -1,0 +1,21 @@
+task = """
+A cut of a trace picks a subset of events; the cut is consistent when it \
+is closed under happened-before: whenever a kept event has a predecessor \
+in the trace, that predecessor is kept too. Over three processes, a trace \
+of k events is held flat as `stamps: Array[Int]` of length 3k (event i's \
+vector stamp at 3i..3i+3), plus `kept: Array[Bool]` of length k. Write \
+`stamp_less(in stamps: Array[Int], take i: Int, take j: Int) -> Bool`, \
+whether event i's stamp happened before event j's: entrywise at most, at \
+least one strictly below. Write `cut_is_consistent(in stamps: Array[Int], \
+in kept: Array[Bool]) -> Bool`, true when for every kept event, every \
+event whose stamp happened before it is also kept. `main` exits with 1 \
+when, over the stamps [[2, 1, 0], [1, 0, 0], [0, 2, 1]], keeping events 0 \
+and 1 is consistent but keeping only event 0 is not, and 0 otherwise."""
+notes = """
+Flat storage sidesteps v0's element-type limit (ADR-0012). `stamp_less` \
+reads three entries per side; `cut_is_consistent` walks all ordered pairs \
+(i kept, j before i) and requires kept[j] — quadratic, fine for a checker."""
+run_exit = 1
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

@@ -1,0 +1,18 @@
+task = """
+Two events with the same Lamport timestamp still need an order, so the \
+process id breaks the tie. Write `event_key(take clock: Int, take process: \
+Int, take n: Int) -> Int`, which packs a Lamport timestamp and a process id \
+into one comparable key: `clock * n + process`, valid while every process id \
+is 0..n-1. Also write `key_less(take a_clock: Int, a_process: Int, \
+b_clock: Int, b_process: Int, take n: Int) -> Bool`, true when the event \
+(a_clock, a_process) comes before (b_clock, b_process) in the total order: \
+smaller timestamp first, equal timestamps ordered by process id. `main` \
+exits with the key of clock 5 on process 1 of 4 processes, which is 21."""
+notes = """
+The packing is a mixed-radix number: timestamp times the number of \
+processes, plus the id. Comparing packed keys is then one `<`, which is \
+why `key_less` never branches."""
+run_exit = 21
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

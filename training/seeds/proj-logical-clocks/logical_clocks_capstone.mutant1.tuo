@@ -1,0 +1,195 @@
+module app;
+
+/// The entrywise maximum of two equal-length clocks: what a receive
+/// merges into its own clock before ticking.
+fn merge(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(a) {
+        std::array::push(out, std::core::max(std::array::get(a, i), std::array::get(b, i)));
+        i = i + 1;
+    }
+    out
+}
+
+/// The clock of `p` after a tick: p's own entry incremented, every
+/// other entry copied.
+fn tick(in v: Array[Int], take p: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(v) {
+        if i == p {
+            std::array::push(out, std::array::get(v, i) + 1);
+        } else {
+            std::array::push(out, std::array::get(v, i));
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// Whether clock `a` happened before clock `b`: entrywise at most with
+/// at least one strictly below. Equal clocks are one event, not a pair.
+fn before(in a: Array[Int], in b: Array[Int]) -> Bool {
+    var all_le = true;
+    var any_lt = false;
+    var i = 0;
+    while i < std::array::len(a) {
+        let x = std::array::get(a, i);
+        let y = std::array::get(b, i);
+        if x > y {
+            all_le = false;
+        }
+        if x < y {
+            any_lt = true;
+        }
+        i = i + 1;
+    }
+    all_le && any_lt
+}
+
+/// Whether two clocks are concurrent: neither dominates the other.
+fn concurrent(in a: Array[Int], in b: Array[Int]) -> Bool {
+    var a_wins = false;
+    var b_wins = false;
+    var i = 0;
+    while i < std::array::len(a) {
+        let x = std::array::get(a, i);
+        let y = std::array::get(b, i);
+        if x > y {
+            a_wins = true;
+        }
+        if x < y {
+            b_wins = true;
+        }
+        i = i + 1;
+    }
+    a_wins && b_wins
+}
+
+/// Replay the flat history over `n` processes from all-zero clocks and
+/// return the final clocks flattened: process p's clock is entries
+/// p * n..p * n + n of the result. A step is four entries of `hist`:
+/// process, kind, and the first two stamp entries (the third stamp
+/// entry is zero in this history). A local or send ticks the process's
+/// own entry; a receive merges the stamp entrywise and then ticks.
+fn replay_final(in hist: Array[Int], take n: Int) -> Array[Int] {
+    var flat: Array[Int] = std::array::filled(n * n, 0);
+    var s = 0;
+    while s * 4 + 3 < std::array::len(hist) {
+        let p = std::array::get(hist, s * 4);
+        let kind = std::array::get(hist, s * 4 + 1);
+        var own: Array[Int] = [];
+        var i = 0;
+        while i < n {
+            std::array::push(own, std::array::get(flat, p * n + i));
+            i = i + 1;
+        }
+        var stamp: Array[Int] = [];
+        if kind == 2 {
+            var j = 0;
+            while j < n {
+                if j < 2 {
+                    std::array::push(stamp, std::array::get(hist, s * 4 + 2 + j));
+                } else {
+                    std::array::push(stamp, 0);
+                }
+                j = j + 1;
+            }
+        }
+        var next: Array[Int] = [];
+        if kind == 2 {
+            next = merge(own, stamp);
+        } else {
+            next = tick(own, p);
+        }
+        var k = 0;
+        while k < n {
+            std::array::set(flat, p * n + k, std::array::get(next, k));
+            k = k + 1;
+        }
+        s = s + 1;
+    }
+    flat
+}
+
+/// How many unordered pairs of processes ended concurrent: their final
+/// clocks neither order (one happened before the other) nor match.
+fn concurrent_pairs(in hist: Array[Int], take n: Int) -> Int {
+    let flat = replay_final(hist, n);
+    var count = 0;
+    var p = 0;
+    while p < n {
+        var q = p + 1;
+        while q < n {
+            var a: Array[Int] = [];
+            var b: Array[Int] = [];
+            var i = 0;
+            while i < n {
+                std::array::push(a, std::array::get(flat, p * n + i));
+                std::array::push(b, std::array::get(flat, q * n + i));
+                i = i + 1;
+            }
+            if concurrent(a, b) {
+                count = count + 1;
+            }
+            q = q + 1;
+        }
+        p = p + 1;
+    }
+    count
+}
+
+spec merge {
+    then std::array::get(merge([1, 0, 2], [0, 3, 2]), 0) == 1;
+    then std::array::get(merge([1, 0, 2], [0, 3, 2]), 1) == 3;
+    then std::array::get(merge([1, 0, 2], [0, 3, 2]), 2) == 2;
+}
+
+spec tick {
+    then std::array::get(tick([1, 0, 2], 1), 0) == 1;
+    then std::array::get(tick([1, 0, 2], 1), 1) == 1;
+    then std::array::get(tick([1, 0, 2], 1), 2) == 2;
+}
+
+spec before {
+    then before([2, 0, 0], [2, 1, 0]) == true;
+    then before([2, 1, 0], [2, 0, 0]) == false;
+    then before([1, 1], [1, 1]) == false;
+}
+
+spec concurrent {
+    then concurrent([1, 1, 0], [0, 0, 2]) == true;
+    then concurrent([2, 0, 0], [2, 1, 0]) == false;
+    then concurrent([1, 1], [1, 1]) == false;
+}
+
+spec replay_final {
+    // [p0 local, p1 local, p2 local, p0 send, p1 receive [1,0,0], p2 send,
+    //  p0 receive [0,1,1]]
+    let hist: Array[Int] = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 2, 1, 0, 2, 1, 0, 0, 0, 2, 0, 1];
+    let flat = replay_final(hist, 3);
+    then std::array::get(flat, 0) == 3;
+    then std::array::get(flat, 1) == 1;
+    then std::array::get(flat, 2) == 0;
+    then std::array::get(flat, 3) == 1;
+    then std::array::get(flat, 4) == 2;
+    then std::array::get(flat, 5) == 0;
+    then std::array::get(flat, 6) == 0;
+    then std::array::get(flat, 7) == 0;
+    then std::array::get(flat, 8) == 2;
+}
+
+spec concurrent_pairs {
+    let hist: Array[Int] = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 2, 1, 0, 2, 1, 0, 0, 0, 2, 0, 1];
+    then concurrent_pairs(hist, 3) == 3;
+    then concurrent_pairs([], 3) == 0;
+}
+
+/// The task's example replayed over three processes: p0 ends at
+/// [3, 1, 0], p1 at [1, 2, 0] and p2 at [0, 0, 2]; all three pairs are
+/// concurrent, so main exits 3.
+fn main() -> Int {
+    let hist: Array[Int] = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 2, 1, 0, 2, 1, 0, 0, 0, 2, 0, 1];
+    concurrent_pairs(hist, 3)
+}

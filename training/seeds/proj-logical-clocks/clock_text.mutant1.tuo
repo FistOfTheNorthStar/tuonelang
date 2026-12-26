@@ -1,0 +1,119 @@
+module app;
+
+/// The decimal digits of a non-negative number as a String, built least
+/// significant digit first and then reversed. Zero renders as "0".
+fn digits(take n: Int) -> String {
+    if n == 0 {
+        std::string::from_str("0")
+    } else {
+        var rest = n;
+        var out = std::string::empty();
+        while rest > 0 {
+            let d = rest % 10;
+            std::string::push_byte(out, 48 + d);
+            rest = rest / 10;
+        }
+        // the digits came out backwards; reverse by reading bytes from the end
+        var flipped = std::string::empty();
+        var i = std::string::len(out) - 1;
+        while i >= 0 {
+            std::string::push_byte(flipped, std::string::byte_at(out, i));
+            i = i - 1;
+        }
+        flipped
+    }
+}
+
+/// A vector clock as `[a, b, c]`: a bracket, the entries in index order
+/// separated by `, `, and a closing bracket. An empty clock is `[]`.
+fn render_clock(in v: Array[Int]) -> String {
+    var out = std::string::from_str("[");
+    var i = 0;
+    while i < std::array::len(v) {
+        if i > 0 {
+            std::string::append(out, ",");
+        }
+        std::string::append(out, std::string::as_str(digits(std::array::get(v, i))));
+        i = i + 1;
+    }
+    std::string::append(out, "]");
+    out
+}
+
+/// `render_clock(a)` + " vs " + `render_clock(b)` in one string, the
+/// shape a trace report prints next to a compared pair.
+fn render_pair(in a: Array[Int], in b: Array[Int]) -> String {
+    var out = render_clock(a);
+    std::string::append(out, " vs ");
+    std::string::append(out, std::string::as_str(render_clock(b)));
+    out
+}
+
+/// "ordered" when one clock happened before the other, "concurrent"
+/// when neither dominates, and "same" when the two clocks are equal.
+fn dominance_note(in a: Array[Int], in b: Array[Int]) -> String {
+    var all_le_ab = true;
+    var any_lt_ab = false;
+    var any_gt_ab = false;
+    var i = 0;
+    while i < std::array::len(a) {
+        let x = std::array::get(a, i);
+        let y = std::array::get(b, i);
+        if x > y {
+            all_le_ab = false;
+            any_gt_ab = true;
+        }
+        if x < y {
+            any_lt_ab = true;
+        }
+        i = i + 1;
+    }
+    if !any_lt_ab && !any_gt_ab {
+        std::string::from_str("same")
+    } else {
+        if all_le_ab || (any_gt_ab && any_lt_ab == false) {
+            std::string::from_str("ordered")
+        } else {
+            if any_lt_ab && any_gt_ab {
+                std::string::from_str("concurrent")
+            } else {
+                std::string::from_str("ordered")
+            }
+        }
+    }
+}
+
+spec digits {
+    then std::string::as_str(digits(0)) == "0";
+    then std::string::as_str(digits(7)) == "7";
+    then std::string::as_str(digits(12)) == "12";
+    then std::string::as_str(digits(305)) == "305";
+}
+
+spec render_clock {
+    then std::string::as_str(render_clock([])) == "[]";
+    then std::string::as_str(render_clock([5])) == "[5]";
+    then std::string::as_str(render_clock([1, 2, 3])) == "[1, 2, 3]";
+    then std::string::as_str(render_clock([12, 3])) == "[12, 3]";
+    then std::string::as_str(render_clock([0, 40])) == "[0, 40]";
+}
+
+spec render_pair {
+    then std::string::as_str(render_pair([], [])) == "[] vs []";
+    then std::string::as_str(render_pair([1, 2, 3], [4, 5, 6])) == "[1, 2, 3] vs [4, 5, 6]";
+    then std::string::len(render_pair([12, 3], [4, 56])) == 18;
+}
+
+spec dominance_note {
+    then std::string::as_str(dominance_note([1, 0], [1, 1])) == "ordered";
+    then std::string::as_str(dominance_note([1, 1], [1, 0])) == "ordered";
+    then std::string::as_str(dominance_note([1, 1, 0], [0, 0, 2])) == "concurrent";
+    then std::string::as_str(dominance_note([2, 1], [2, 1])) == "same";
+    then std::string::as_str(dominance_note([0, 0], [0, 0])) == "same";
+}
+
+/// The task's example: "[12, 3]" (7 bytes) + " vs " (4) + "[4, 56]"
+/// (7) is 18 bytes long.
+fn main() -> Int {
+    std::string::len(render_pair([12, 3], [4, 56]))
+}
