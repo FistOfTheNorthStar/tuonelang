@@ -1,0 +1,21 @@
+task = """
+Renderer variant: turn a vector clock into text a person can read. Write \
+`render_clock(in v: Array[Int]) -> String`, the clock as `[a, b, c]` with \
+one space after each comma and the entries in index order, decimal, no \
+padding. An empty clock renders as `[]`. Write `render_pair(in a: \
+Array[Int], in b: Array[Int]) -> String`, `render_clock(a)` + \" vs \" + \
+`render_clock(b)` in one string. Write `dominance_note(in a: Array[Int], \
+in b: Array[Int]) -> String`: `\"ordered\"` when one of the two clocks \
+happened before the other, `\"concurrent\"` when they are concurrent, and \
+`\"same\"` when they are equal. `main` exits with the byte length of \
+`render_pair([12, 3], [4, 56])`, which is 18."""
+notes = """
+Numbers are rendered by repeated division: the digits come off least \
+significant first and are appended in reverse, so a two-digit entry needs \
+the reversal loop. `render_pair` is pure string assembly over \
+`render_clock`; the task's example [12, 3] vs [4, 56] is 6 + 4 + 6 = 16 \
+bytes: \"[12, 3]\" is 6, \" vs \" is 4, \"[4, 56]\" is 6."""
+run_exit = 18
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core"]

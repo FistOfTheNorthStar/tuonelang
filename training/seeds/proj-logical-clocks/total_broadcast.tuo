@@ -1,0 +1,94 @@
+module app;
+
+/// One broadcast message: which process sent it, the Lamport clock it
+/// carried at send time, and an opaque body. Total order compares the
+/// clock first and the sender second, so every process that buffers the
+/// same messages inserts them at the same place.
+struct Msg {
+    sender: Int,
+    clock: Int,
+    body: Int,
+}
+
+/// Whether message `a` orders before message `b` in the total broadcast
+/// order: smaller clock first, equal clocks broken by smaller sender id.
+/// A message never orders before itself.
+fn msg_less(in a: Msg, in b: Msg) -> Bool {
+    if a.clock != b.clock {
+        a.clock < b.clock
+    } else {
+        a.sender < b.sender
+    }
+}
+
+/// The buffer `msgs` with message `m` inserted where the total order
+/// puts it: after every message that orders before `m`, and before the
+/// first message that does not. The scan is from the front, so a buffer
+/// that was sorted stays sorted.
+fn insert_in_order(in msgs: Array[Msg], take m: Msg) -> Array[Msg] {
+    var out: Array[Msg] = [];
+    var placed = false;
+    var i = 0;
+    while i < std::array::len(msgs) {
+        let cur = std::array::get(msgs, i);
+        if !placed && msg_less(m, cur) {
+            std::array::push(out, m);
+            placed = true;
+        }
+        std::array::push(out, cur);
+        i = i + 1;
+    }
+    if !placed {
+        std::array::push(out, m);
+    }
+    out
+}
+
+/// The position message `m` occupies once inserted into `msgs`: the
+/// count of messages that order before it. That is exactly the index
+/// `insert_in_order` inserts at.
+fn delivery_index(in msgs: Array[Msg], take m: Msg) -> Int {
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(msgs) {
+        if msg_less(std::array::get(msgs, i), m) {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec msg_less {
+    then msg_less(Msg { sender: 1, clock: 2, body: 0 }, Msg { sender: 0, clock: 3, body: 0 }) == true;
+    then msg_less(Msg { sender: 0, clock: 3, body: 0 }, Msg { sender: 1, clock: 2, body: 0 }) == false;
+    then msg_less(Msg { sender: 0, clock: 3, body: 0 }, Msg { sender: 2, clock: 3, body: 0 }) == true;
+    then msg_less(Msg { sender: 2, clock: 3, body: 0 }, Msg { sender: 0, clock: 3, body: 0 }) == false;
+    then msg_less(Msg { sender: 1, clock: 2, body: 0 }, Msg { sender: 1, clock: 2, body: 0 }) == false;
+}
+
+spec delivery_index {
+    let buf: Array[Msg] = [Msg { sender: 0, clock: 3, body: 10 }, Msg { sender: 1, clock: 2, body: 20 }, Msg { sender: 1, clock: 4, body: 30 }];
+    then delivery_index(buf, Msg { sender: 2, clock: 3, body: 40 }) == 2;
+    then delivery_index(buf, Msg { sender: 0, clock: 1, body: 50 }) == 0;
+    then delivery_index(buf, Msg { sender: 1, clock: 9, body: 60 }) == 3;
+}
+
+spec "insertion keeps the buffer sorted in total order" {
+    let buf: Array[Msg] = [Msg { sender: 1, clock: 2, body: 20 }, Msg { sender: 0, clock: 3, body: 10 }];
+    let out = insert_in_order(buf, Msg { sender: 2, clock: 3, body: 40 });
+    then std::array::len(out) == 3;
+    then std::array::get(out, 0).sender == 1;
+    then std::array::get(out, 1).sender == 0;
+    then std::array::get(out, 2).sender == 2;
+    then msg_less(std::array::get(out, 0), std::array::get(out, 1)) == true;
+    then msg_less(std::array::get(out, 1), std::array::get(out, 2)) == true;
+}
+
+/// The task's example: sender 2's clock-3 message slots after sender 0's
+/// clock-3 (id 2 > 0) and after sender 1's clock-2, but before sender 1's
+/// clock-4, so its delivery index is 2.
+fn main() -> Int {
+    let buf: Array[Msg] = [Msg { sender: 0, clock: 3, body: 10 }, Msg { sender: 1, clock: 2, body: 20 }, Msg { sender: 1, clock: 4, body: 30 }];
+    delivery_index(buf, Msg { sender: 2, clock: 3, body: 40 })
+}

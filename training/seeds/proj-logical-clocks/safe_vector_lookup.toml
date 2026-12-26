@@ -1,0 +1,20 @@
+task = """
+Hardened variant: a malformed clock must come back as a value, never as a \
+trap. An entry index outside a vector clock would trap at the array read. \
+Write `entry_or(in v: Array[Int], take index: Int, take fallback: Int) -> \
+Int`, the entry at `index`, or `fallback` when the index is negative or at \
+least the clock's length. Write `entry(in v: Array[Int], take index: Int) \
+-> Option[Int]`, the entry wrapped as `Some { value }` when the index is in \
+range and `None` when it is not, without ever reading out of range. Write \
+`with_default(in v: Array[Int], take index: Int) -> Int`, `entry_or(v, \
+index, 0)` by way of `entry`: the Option is matched, so a bad index \
+travels as a value the whole way. `main` exits with \
+`with_default([7, 9], 5) + entry_or([7, 9], 1, 0)`, which is 9."""
+notes = """
+The range test is `index >= 0 && index < len(v)`; the `&&` short-circuits, \
+so a negative index never reaches the array read. Every function returns a \
+plain value: nothing here can trap on bad input."""
+run_exit = 9
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

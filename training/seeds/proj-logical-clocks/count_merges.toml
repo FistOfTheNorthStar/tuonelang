@@ -1,0 +1,21 @@
+task = """
+Instrumented variant: count the project's basic operation. Causal delivery \
+repeatedly merges the delivered clock with a delivered message's stamp, \
+taking the entrywise max. Over three processes, the buffer of k messages \
+is held flat as `buffer: Array[Int]` of length 3k. Write \
+`count_merged_entries(in buffer: Array[Int], in clock: Array[Int]) -> \
+Int`, which replays the delivery of every ready message in arrival order \
+— merging its stamp into the running clock — and returns how many entries \
+of the running clock strictly grew across all those merges. A message is \
+ready when no entry of its stamp is above the running clock; a not-ready \
+message is skipped and does not count. `main` exits with the number of \
+entries that grow when [2, 0, 0] then [0, 1, 0] then [3, 1, 0] are \
+delivered into [1, 0, 0], which is 3."""
+notes = """
+Flat storage sidesteps v0's element-type limit (ADR-0012). Each delivery \
+compares entry by entry, counts the strict grows, and writes the max in. \
+The count is the spec-pinned observable."""
+run_exit = 3
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

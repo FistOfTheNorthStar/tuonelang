@@ -1,0 +1,89 @@
+module app;
+
+/// How far the delivered clock `clock` sits behind the FIRST message's
+/// stamp in the flat buffer, entry by entry, listing only the entries
+/// that are behind. A message is causally ready exactly when this list
+/// is empty: the receiver has already delivered everything the sender
+/// had seen when it sent. The buffer holds one three-entry stamp after
+/// another, so the first stamp is entries 0..3.
+fn missing_predecessors(in buffer: Array[Int], in clock: Array[Int]) -> Array[Int] {
+    var gaps: Array[Int] = [];
+    var i = 0;
+    while i < 3 {
+        let need = std::array::get(buffer, i);
+        let have = std::array::get(clock, i);
+        if have < need {
+            std::array::push(gaps, need - have);
+        }
+        i = i + 1;
+    }
+    gaps
+}
+
+/// Whether the first buffered message may be delivered at a receiver
+/// whose delivered clock is `clock`: no entry of its stamp is ahead of
+/// what the receiver has already delivered.
+fn head_ready(in buffer: Array[Int], in clock: Array[Int]) -> Bool {
+    std::array::len(missing_predecessors(buffer, clock)) == 0
+}
+
+/// The position of the first ready message in the flat buffer, counting
+/// messages from 0, or -1 when the buffer is empty or every message is
+/// still waiting on predecessors. The scan walks stamp by stamp, so the
+/// answer is an index of a message, not of an entry.
+fn deliverable_at(in buffer: Array[Int], in clock: Array[Int]) -> Int {
+    var m = 0;
+    while m * 3 < std::array::len(buffer) {
+        var ready = true;
+        var i = 0;
+        while i < 3 {
+            let need = std::array::get(buffer, m * 3 + i);
+            let have = std::array::get(clock, i);
+            if have <= need {
+                ready = false;
+            }
+            i = i + 1;
+        }
+        if ready {
+            return m;
+        }
+        m = m + 1;
+    }
+    -1
+}
+
+spec missing_predecessors {
+    then std::array::len(missing_predecessors([1, 1, 0, 2, 0, 0, 0, 2, 1], [1, 0, 0])) == 1;
+    then std::array::get(missing_predecessors([1, 1, 0, 2, 0, 0, 0, 2, 1], [1, 0, 0]), 0) == 1;
+    then std::array::len(missing_predecessors([2, 0, 0], [1, 0, 0])) == 1;
+    then std::array::get(missing_predecessors([2, 0, 0], [1, 0, 0]), 0) == 1;
+    then std::array::len(missing_predecessors([1, 0, 0], [1, 0, 0])) == 0;
+    then std::array::len(missing_predecessors([0, 2, 1], [1, 0, 0])) == 2;
+    then std::array::get(missing_predecessors([0, 2, 1], [1, 0, 0]), 0) == 2;
+    then std::array::get(missing_predecessors([0, 2, 1], [1, 0, 0]), 1) == 1;
+}
+
+spec head_ready {
+    then head_ready([1, 0, 0], [1, 0, 0]) == true;
+    then head_ready([1, 1, 0], [1, 0, 0]) == false;
+    then head_ready([2, 0, 0], [1, 0, 0]) == false;
+    then head_ready([0, 2, 1], [1, 0, 0]) == false;
+    then head_ready([0, 0, 0], [0, 0, 0]) == true;
+}
+
+spec deliverable_at {
+    then deliverable_at([], [1, 0, 0]) == -1;
+    then deliverable_at([2, 1, 0, 1, 0, 0, 0, 2, 1], [1, 0, 0]) == 1;
+    then deliverable_at([1, 1, 0, 0, 2, 1], [1, 0, 0]) == -1;
+    then deliverable_at([1, 0, 0, 1, 1, 0], [1, 0, 0]) == 0;
+    then deliverable_at([0, 2, 1], [1, 2, 1]) == 0;
+}
+
+/// The task's example: a receiver at [1, 0, 0] holding stamps [2, 1, 0],
+/// [1, 0, 0], [0, 2, 1] in one flat buffer can deliver the second
+/// message, at position 1: the first still waits on two predecessors,
+/// the second is fully covered.
+fn main() -> Int {
+    let buffer: Array[Int] = [2, 1, 0, 1, 0, 0, 0, 2, 1];
+    deliverable_at(buffer, [1, 0, 0])
+}

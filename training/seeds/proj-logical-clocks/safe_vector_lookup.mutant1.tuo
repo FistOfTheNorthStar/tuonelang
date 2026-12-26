@@ -1,0 +1,68 @@
+module app;
+
+/// The entry of a vector clock at `index`, or `fallback` when the index
+/// names no entry: negative, or at least the clock's length. The range
+/// test runs before the read, so a malformed index is answered as a
+/// value instead of trapping.
+fn entry_or(in v: Array[Int], take index: Int, take fallback: Int) -> Int {
+    if index >= 0 && index <= std::array::len(v) {
+        std::array::get(v, index)
+    } else {
+        fallback
+    }
+}
+
+/// The entry at `index` as an Option: `Some { value }` in range, `None`
+/// out of range. The None arm carries no read, so the function is total.
+fn entry(in v: Array[Int], take index: Int) -> Option[Int] {
+    if index >= 0 && index < std::array::len(v) {
+        Some { value: std::array::get(v, index) }
+    } else {
+        None
+    }
+}
+
+/// The entry at `index`, or 0, computed by matching on `entry` so the
+/// fallback travels as a value the whole way rather than a trap.
+fn with_default(in v: Array[Int], take index: Int) -> Int {
+    match entry(v, index) {
+        Some { value } => value,
+        None => 0,
+    }
+}
+
+spec entry_or {
+    then entry_or([7, 9, 11], 0, 5) == 7;
+    then entry_or([7, 9, 11], 1, 5) == 9;
+    then entry_or([7, 9, 11], 2, 5) == 11;
+    then entry_or([7, 9, 11], 3, 5) == 5;
+    then entry_or([7, 9, 11], -1, 5) == 5;
+    then entry_or([], 0, 5) == 5;
+}
+
+spec entry {
+    then std::core::is_some(entry([7, 9], 0)) == true;
+    then std::core::is_none(entry([7, 9], 2)) == true;
+    then std::core::is_none(entry([7, 9], -3)) == true;
+    then std::core::is_none(entry([], 0)) == true;
+    then std::core::is_some(entry([7, 9], 1)) == true;
+}
+
+spec "the Some arm carries the entry itself" {
+    then with_default([7, 9], 0) == 7;
+    then with_default([7, 9], 1) == 9;
+    then with_default([7, 9], 2) == 0;
+}
+
+spec with_default {
+    then with_default([7, 9], 0) == 7;
+    then with_default([7, 9], 1) == 9;
+    then with_default([7, 9], 5) == 0;
+    then with_default([7, 9], -1) == 0;
+}
+
+/// The task's example: the out-of-range read of [7, 9] comes back 0 and
+/// the in-range read at 1 comes back 9, so main exits 9.
+fn main() -> Int {
+    with_default([7, 9], 5) + entry_or([7, 9], 1, 0)
+}
