@@ -1,0 +1,20 @@
+task = """
+Vector clocks order events without a global clock: event A happened before \
+event B when A's clock is entrywise <= B's and the two clocks differ. Write \
+`happened_before(in a: Array[Int], in b: Array[Int]) -> Bool`, true when a \
+is entrywise at most b and at least one entry is strictly smaller. Equal \
+clocks are the same event, not a before pair. Write `concurrent(in a: \
+Array[Int], in b: Array[Int]) -> Bool`, true when neither clock dominates \
+the other: some entry of a beats b and some entry of b beats a. Two \
+distinct events are ordered or concurrent, never both. `main` exits with 1 \
+when [2, 0, 0] happened before [2, 1, 0] and [1, 1, 0] is concurrent with \
+[0, 0, 2], and 0 otherwise."""
+notes = """
+Both functions are two-flag loops: `<=` everywhere with one strict entry \
+means before; a strict win on both sides means concurrent. The specs pin \
+the trichotomy: for the pairs tested, before and concurrent are never both \
+true and never both false."""
+run_exit = 1
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

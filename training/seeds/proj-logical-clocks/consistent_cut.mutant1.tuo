@@ -1,0 +1,84 @@
+module app;
+
+/// Whether event `i`'s vector stamp happened before event `j`'s, both
+/// read from the flat trace: event i's stamp is entries 3i..3i+3. The
+/// test is entrywise at most with at least one strictly below; equal
+/// stamps are one event and not a before pair.
+fn stamp_less(in stamps: Array[Int], take i: Int, take j: Int) -> Bool {
+    var all_le = true;
+    var any_lt = false;
+    var k = 0;
+    while k < 3 {
+        let x = std::array::get(stamps, i * 3 + k);
+        let y = std::array::get(stamps, j * 3 + k);
+        if x > y {
+            all_le = false;
+        }
+        if x < y {
+            any_lt = true;
+        }
+        k = k + 1;
+    }
+    all_le && any_lt
+}
+
+/// Whether the subset `kept` of the flat trace is a consistent cut: for
+/// every kept event, every event that happened before it is kept as
+/// well. Each ordered pair (kept event, its predecessor) is checked, so
+/// the loop is quadratic in the event count and that is fine for a
+/// checker.
+fn cut_is_consistent(in stamps: Array[Int], in kept: Array[Bool]) -> Bool {
+    var ok = true;
+    var i = 0;
+    while i * 3 < std::array::len(stamps) {
+        if std::array::get(kept, i) {
+            var j = 0;
+            while j * 3 < std::array::len(stamps) {
+                if stamp_less(stamps, j, i) {
+                    ok = false;
+                }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    ok
+}
+
+spec stamp_less {
+    then stamp_less([2, 1, 0, 1, 0, 0, 0, 2, 1], 1, 0) == true;
+    then stamp_less([2, 1, 0, 1, 0, 0, 0, 2, 1], 0, 1) == false;
+    then stamp_less([2, 1, 0, 1, 0, 0, 0, 2, 1], 2, 0) == false;
+    then stamp_less([2, 1, 0, 1, 0, 0, 0, 2, 1], 0, 2) == false;
+    then stamp_less([2, 1, 0, 1, 0, 0, 0, 2, 1], 1, 2) == false;
+    then stamp_less([2, 1, 0, 1, 0, 0, 0, 2, 1], 2, 1) == false;
+}
+
+spec cut_is_consistent {
+    let stamps: Array[Int] = [2, 1, 0, 1, 0, 0, 0, 2, 1];
+    then cut_is_consistent(stamps, [true, true, false]) == true;
+    then cut_is_consistent(stamps, [true, false, false]) == false;
+    then cut_is_consistent(stamps, [false, false, false]) == true;
+    then cut_is_consistent(stamps, [true, true, true]) == true;
+    then cut_is_consistent(stamps, [false, true, true]) == true;
+}
+
+spec "a kept event with an unkept predecessor is inconsistent" {
+    let stamps: Array[Int] = [1, 0, 0, 2, 0, 0];
+    then cut_is_consistent(stamps, [false, true]) == false;
+    then cut_is_consistent(stamps, [true, true]) == true;
+    then cut_is_consistent(stamps, [true, false]) == true;
+}
+
+/// The task's claim over the stamps [[2, 1, 0], [1, 0, 0], [0, 2, 1]]:
+/// keeping events 0 and 1 is consistent (event 1 happened before event
+/// 0 and is kept), while keeping only event 0 is not, because its
+/// predecessor event 1 is dropped.
+fn main() -> Int {
+    let stamps: Array[Int] = [2, 1, 0, 1, 0, 0, 0, 2, 1];
+    if cut_is_consistent(stamps, [true, true, false]) && !cut_is_consistent(stamps, [true, false, false]) {
+        1
+    } else {
+        0
+    }
+}

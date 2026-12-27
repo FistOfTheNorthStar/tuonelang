@@ -1,0 +1,16 @@
+task = """
+A distributed-systems trace is a flat list of events. Each event names its \
+process and its kind: local, send or receive. Write `event_counts(in events: \
+Array[Event]) -> Array[Int]`, which returns a three-element array holding how \
+many local, send and receive events the trace has, in that order. `Event` is \
+the struct `Event { process: Int, kind: Int }`, where `kind` is 0 for local, \
+1 for send and 2 for receive. An empty trace counts three zeros. `main` exits \
+with the local count of the trace `p0 local, p1 send, p1 receive, p0 local, \
+p1 local`, which is 3."""
+notes = """
+The counter array is grown with three pushes or written with indexed \
+assignments; both spellings compile, and the spec only fixes the result."""
+run_exit = 3
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

@@ -1,0 +1,21 @@
+task = """
+Totally ordered broadcast delivers the same messages in the same order \
+everywhere, by timestamp and then sender id. A message is `Msg { sender: \
+Int, clock: Int, body: Int }`. Write `msg_less(in a: Msg, in b: Msg) -> \
+Bool`, whether `a` orders before `b`: smaller Lamport clock first, equal \
+clocks broken by smaller sender id, equal sender and clock never (same \
+message). Write `insert_in_order(in msgs: Array[Msg], take m: Msg) -> \
+Array[Msg]`, the buffer with `m` inserted at the position its order \
+demands: before the first message it orders before, after messages that \
+order before it. Write `delivery_index(in msgs: Array[Msg], take m: Msg) \
+-> Int`, the position `m` occupies once inserted. `main` exits with the \
+delivery position of sender 2's clock-3 message in the buffer [sender 0 \
+clock 3, sender 1 clock 2, sender 1 clock 4], which is 2."""
+notes = """
+`insert_in_order` scans for the first message that does NOT order before \
+`m`; inserting there keeps the buffer sorted under `msg_less`, which the \
+spec checks with explicit orderings after each insertion."""
+run_exit = 2
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

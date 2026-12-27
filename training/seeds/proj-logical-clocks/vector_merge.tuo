@@ -1,0 +1,69 @@
+module app;
+
+/// A vector clock after one local event by `process`: the same vector with
+/// the process's own entry incremented. The input is shared, so a copy is
+/// built entry by entry and the caller's vector is left alone.
+fn vector_tick(in v: Array[Int], take process: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(v) {
+        if i == process {
+            std::array::push(out, std::array::get(v, i) + 1);
+        } else {
+            std::array::push(out, std::array::get(v, i));
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// The entrywise maximum of two equal-length vector clocks: each entry of
+/// the result is at least both inputs' entries, and equal to the larger of
+/// the two.
+fn vector_merge(in v: Array[Int], in w: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(v) {
+        std::array::push(out, std::core::max(std::array::get(v, i), std::array::get(w, i)));
+        i = i + 1;
+    }
+    out
+}
+
+/// The clock of `process` after receiving a message stamped `sent`: merge
+/// the sender's knowledge in, then tick the own entry. The result knows
+/// everything both clocks knew, and its own entry has moved past both.
+fn vector_receive(in v: Array[Int], in sent: Array[Int], take process: Int) -> Array[Int] {
+    vector_tick(vector_merge(v, sent), process)
+}
+
+spec vector_tick {
+    then std::array::get(vector_tick([0, 0, 0], 1), 0) == 0;
+    then std::array::get(vector_tick([0, 0, 0], 1), 1) == 1;
+    then std::array::get(vector_tick([0, 0, 0], 1), 2) == 0;
+    then std::array::get(vector_tick([2, 5, 7], 0), 0) == 3;
+    then std::array::len(vector_tick([1, 1], 1)) == 2;
+}
+
+spec vector_merge {
+    then std::array::get(vector_merge([1, 0, 2], [0, 3, 2]), 0) == 1;
+    then std::array::get(vector_merge([1, 0, 2], [0, 3, 2]), 1) == 3;
+    then std::array::get(vector_merge([1, 0, 2], [0, 3, 2]), 2) == 2;
+    then std::array::get(vector_merge([0, 0], [0, 0]), 0) == 0;
+    then std::array::len(vector_merge([1, 2, 3], [3, 2, 1])) == 3;
+}
+
+spec "a receive dominates both inputs and grows the own entry" {
+    let r = vector_receive([1, 0, 2], [0, 3, 2], 1);
+    then std::array::get(r, 1) == 4;
+    then std::array::get(r, 0) >= 1;
+    then std::array::get(r, 2) >= 2;
+    then std::array::get(vector_receive([1, 3], [4, 0], 1), 1) == 4;
+    then std::array::get(vector_receive([1, 3], [4, 0], 1), 0) == 4;
+}
+
+/// The task's example: process 1 merges [0, 3, 2] into [1, 0, 2] and
+/// ticks, so entry 1 is max(0, 3) + 1 = 4.
+fn main() -> Int {
+    std::array::get(vector_receive([1, 0, 2], [0, 3, 2], 1), 1)
+}

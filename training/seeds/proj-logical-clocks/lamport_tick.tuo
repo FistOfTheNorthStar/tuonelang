@@ -1,0 +1,40 @@
+module app;
+
+/// The Lamport clock of a process after a local event or a send. Every
+/// event ticks the process's own counter by one, whatever other processes
+/// are doing.
+fn lamport_local(take clock: Int) -> Int {
+    clock + 1
+}
+
+/// The Lamport clock after receiving a message the sender stamped with
+/// `sender_clock`. The receiver first takes the larger of its own clock and
+/// the sender's, then ticks, so the result is strictly greater than both.
+fn lamport_receive(take clock: Int, take sender_clock: Int) -> Int {
+    std::core::max(clock, sender_clock) + 1
+}
+
+spec lamport_local {
+    then lamport_local(0) == 1;
+    then lamport_local(5) == 6;
+    then lamport_local(41) == 42;
+}
+
+spec lamport_receive {
+    then lamport_receive(4, 7) == 8;
+    then lamport_receive(9, 2) == 10;
+    then lamport_receive(3, 3) == 4;
+    then lamport_receive(0, 0) == 1;
+}
+
+spec "a receive lands strictly after the sender and the receiver" {
+    then lamport_receive(4, 7) > 7;
+    then lamport_receive(4, 7) > 4;
+    then lamport_receive(9, 2) > 9;
+}
+
+/// The task's example: a process at clock 4 receives a message sent at
+/// clock 7, and exits with the resulting clock, 8.
+fn main() -> Int {
+    lamport_receive(4, 7)
+}

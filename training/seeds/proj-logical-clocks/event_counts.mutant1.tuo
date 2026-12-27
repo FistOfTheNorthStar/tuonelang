@@ -1,0 +1,48 @@
+module app;
+
+/// One entry of a distributed-systems trace: which process it happened on,
+/// and which kind of event it was. `kind` is 0 for a local step, 1 for a
+/// send and 2 for a receive, the same encoding every part of this project
+/// uses, so a trace can be walked without re-decoding it.
+struct Event {
+    process: Int,
+    kind: Int,
+}
+
+/// How many local, send and receive events a trace holds, as a
+/// three-element array in that order. One pass counts into the slot each
+/// event's kind names, so the time is O(n) in the trace length.
+fn event_counts(in events: Array[Event]) -> Array[Int] {
+    var counts: Array[Int] = [0, 0, 0];
+    var i = 0;
+    while i < std::array::len(events) {
+        let e = std::array::get(events, i);
+        if e.kind == 0 {
+            counts[0] = counts[0] + 1;
+        }
+        if e.kind == 1 {
+            counts[1] = counts[1] + 1;
+        }
+        if e.kind == 2 {
+            counts[1] = counts[1] + 1;
+        }
+        i = i + 1;
+    }
+    counts
+}
+
+spec event_counts {
+    then std::array::get(event_counts([]), 0) == 0;
+    then std::array::get(event_counts([]), 1) == 0;
+    then std::array::get(event_counts([]), 2) == 0;
+    then std::array::get(event_counts([Event { process: 0, kind: 0 }, Event { process: 1, kind: 1 }, Event { process: 1, kind: 2 }, Event { process: 0, kind: 0 }, Event { process: 1, kind: 0 }]), 0) == 3;
+    then std::array::get(event_counts([Event { process: 0, kind: 1 }, Event { process: 0, kind: 2 }]), 1) == 1;
+    then std::array::get(event_counts([Event { process: 0, kind: 1 }, Event { process: 0, kind: 2 }]), 2) == 1;
+}
+
+/// Counts the trace named in the task: three local events, one send and
+/// one receive, and exits with the local count, 3.
+fn main() -> Int {
+    let trace: Array[Event] = [Event { process: 0, kind: 0 }, Event { process: 1, kind: 1 }, Event { process: 1, kind: 2 }, Event { process: 0, kind: 0 }, Event { process: 1, kind: 0 }];
+    std::array::get(event_counts(trace), 0)
+}

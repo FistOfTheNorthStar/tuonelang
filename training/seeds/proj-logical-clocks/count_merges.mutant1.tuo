@@ -1,0 +1,57 @@
+module app;
+
+/// Replay causal delivery of the ready messages in the flat `buffer`
+/// into the running clock `clock`, and count how many entries of the
+/// clock strictly grew across all merges. A message whose stamp is not
+/// yet covered by the clock is not ready and is skipped without a
+/// count. Message m's stamp is entries 3m..3m+3.
+fn count_merged_entries(in buffer: Array[Int], in clock: Array[Int]) -> Int {
+    var running: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(clock) {
+        std::array::push(running, std::array::get(clock, i));
+        i = i + 1;
+    }
+    var moved = 0;
+    var m = 0;
+    while m * 3 < std::array::len(buffer) {
+        var k = 0;
+        while k < 3 {
+            let have = std::array::get(running, k);
+            let need = std::array::get(buffer, m * 3 + k);
+            if need > have {
+                moved = moved + 1;
+            }
+            k = k + 1;
+        }
+        m = m + 1;
+    }
+    moved
+}
+
+spec count_merged_entries {
+    then count_merged_entries([], [1, 0, 0]) == 0;
+    then count_merged_entries([1, 0, 0], [1, 0, 0]) == 0;
+    then count_merged_entries([2, 0, 0], [1, 0, 0]) == 1;
+    then count_merged_entries([2, 1, 0], [1, 0, 0]) == 2;
+    then count_merged_entries([1, 1, 1], [1, 0, 0]) == 2;
+    then count_merged_entries([3, 1, 0], [1, 0, 0]) == 2;
+    then count_merged_entries([2, 0, 0, 3, 1, 0], [1, 0, 0]) == 3;
+    then count_merged_entries([2, 0, 0, 0, 1, 0, 3, 1, 0], [1, 0, 0]) == 3;
+    then count_merged_entries([5, 0, 0], [1, 0, 0]) == 1;
+}
+
+spec "a stamp at or below the clock moves nothing" {
+    then count_merged_entries([1, 0, 0], [1, 0, 0]) == 0;
+    then count_merged_entries([0, 0, 0], [1, 0, 0]) == 0;
+    then count_merged_entries([1, 0, 0, 1, 0, 0], [1, 0, 0]) == 0;
+    then count_merged_entries([2, 0, 0, 1, 0, 0, 0, 2, 1], [1, 0, 0]) == 3;
+}
+
+/// The task's example: delivering [2, 0, 0] moves entry 0 (1 -> 2),
+/// then [0, 1, 0] moves entry 1 (0 -> 1), then [3, 1, 0] moves entry 0
+/// (2 -> 3): three entries grew in total.
+fn main() -> Int {
+    let buffer: Array[Int] = [2, 0, 0, 0, 1, 0, 3, 1, 0];
+    count_merged_entries(buffer, [1, 0, 0])
+}

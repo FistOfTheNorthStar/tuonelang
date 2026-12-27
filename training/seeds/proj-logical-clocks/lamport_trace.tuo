@@ -1,0 +1,55 @@
+module app;
+
+/// One event of a Lamport replay: the process it happened on, its kind
+/// (0 local, 1 send, 2 receive), and the sender's clock at send time,
+/// which only a receive reads.
+struct LEvent {
+    process: Int,
+    kind: Int,
+    stamp: Int,
+}
+
+/// Replay `events` over `n` processes and report, in trace order, the
+/// Lamport clock each event's process held right after the event. A
+/// local or send event ticks the process's own clock; a receive first
+/// takes the larger of the own clock and the stamped sender clock, then
+/// ticks, so the receiver lands strictly after the sender.
+fn lamport_clocks(in events: Array[LEvent], take n: Int) -> Array[Int] {
+    var clocks: Array[Int] = std::array::filled(n, 0);
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(events) {
+        let e = std::array::get(events, i);
+        let p = e.process;
+        if e.kind == 2 {
+            let merged = std::core::max(std::array::get(clocks, p), e.stamp);
+            std::array::set(clocks, p, merged + 1);
+        } else {
+            std::array::set(clocks, p, std::array::get(clocks, p) + 1);
+        }
+        std::array::push(out, std::array::get(clocks, p));
+        i = i + 1;
+    }
+    out
+}
+
+spec lamport_clocks {
+    then std::array::len(lamport_clocks([], 3)) == 0;
+    then std::array::get(lamport_clocks([LEvent { process: 0, kind: 0, stamp: 0 }], 3), 0) == 1;
+    then std::array::get(lamport_clocks([LEvent { process: 0, kind: 0, stamp: 0 }, LEvent { process: 0, kind: 0, stamp: 0 }], 3), 1) == 2;
+    then std::array::get(lamport_clocks([LEvent { process: 0, kind: 0, stamp: 0 }, LEvent { process: 0, kind: 2, stamp: 5 }], 3), 1) == 6;
+    then std::array::get(lamport_clocks([LEvent { process: 0, kind: 0, stamp: 0 }, LEvent { process: 0, kind: 2, stamp: 5 }], 3), 0) == 1;
+}
+
+spec "a receive never lets the clock fall behind the sender" {
+    then std::array::get(lamport_clocks([LEvent { process: 1, kind: 2, stamp: 4 }, LEvent { process: 1, kind: 0, stamp: 0 }], 3), 1) == 6;
+    then std::array::get(lamport_clocks([LEvent { process: 1, kind: 0, stamp: 0 }, LEvent { process: 1, kind: 0, stamp: 0 }, LEvent { process: 1, kind: 0, stamp: 0 }, LEvent { process: 1, kind: 2, stamp: 2 }], 3), 3) == 4;
+}
+
+/// The task's example: p0's first local brings p0 to clock 1; p1's
+/// receive of a clock-5 message jumps p1 to 6 and leaves p0 alone; p0's
+/// second local then reads 2, which is the third event's clock.
+fn main() -> Int {
+    let trace: Array[LEvent] = [LEvent { process: 0, kind: 0, stamp: 0 }, LEvent { process: 1, kind: 2, stamp: 5 }, LEvent { process: 0, kind: 0, stamp: 0 }];
+    std::array::get(lamport_clocks(trace, 2), 2)
+}

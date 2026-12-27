@@ -1,0 +1,17 @@
+task = """
+A Lamport clock is a per-process counter that ticks on every event and jumps \
+on a receive. Write `lamport_local(take clock: Int) -> Int`, the clock after \
+one local or send event: the old value plus one. Also write \
+`lamport_receive(take clock: Int, take sender_clock: Int) -> Int`, the clock \
+after receiving a message whose sender sent it at `sender_clock`: one more \
+than the larger of the two, so the receiver lands strictly after the sender. \
+`main` exits with the receive of a message sent at clock 7 by a process at \
+clock 4, which is 8."""
+notes = """
+`std::core::max` names the larger side and the `+ 1` is written outside it, \
+mirroring the definition: a receive is a tick taken after the clocks are \
+compared."""
+run_exit = 8
+tier = "executable"
+difficulty = 1
+stdlib_deps = ["core"]

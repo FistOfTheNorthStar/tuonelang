@@ -1,0 +1,25 @@
+task = """
+Causal broadcast holds a message back until every message that happened \
+before it has been delivered. A message carries its sender's vector clock \
+at send time; a buffer of messages over three processes is held flat: one \
+`Array[Int]` of length 3k holding k messages' stamps one after another. \
+Write `missing_predecessors(in buffer: Array[Int], in clock: Array[Int]) \
+-> Array[Int]`, the entries where the delivered clock `clock` is still \
+behind the buffer's FIRST message's stamp: for each such index, how far \
+behind (stamp minus clock). An empty result means the first message is \
+ready. Write `head_ready(in buffer: Array[Int], in clock: Array[Int]) -> \
+Bool`, true exactly when that list is empty. Write `deliverable_at(in \
+buffer: Array[Int], in clock: Array[Int]) -> Int`, the position of the \
+first message in the buffer that is ready, counting messages from 0, or \
+-1 when the buffer is empty or no message is ready. `main` exits with \
+the position of the first ready message when a receiver at [1, 0, 0] \
+buffers the stamps [1, 1, 0], [2, 0, 0], [0, 2, 1] (in that order), which \
+is 1."""
+notes = """
+Flat storage sidesteps v0's element-type limit (ADR-0012): a buffer is \
+one growable array of ints, and message i's stamp lives at 3i..3i+3. The \
+scan walks the buffer three entries at a time."""
+run_exit = 1
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

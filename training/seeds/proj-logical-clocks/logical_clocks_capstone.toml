@@ -1,0 +1,27 @@
+task = """
+The whole project in one program. A scripted history drives three \
+processes. The history is flat: `hist: Array[Int]` of length 4k holds k \
+steps, each step four entries — process, kind (0 local, 1 send, 2 \
+receive), and the first two entries of the sender's vector clock at send \
+time (a receive over three processes carries stamp entries 0 and 1 there, \
+entry 2 is always 0 at send time in this history; local and send steps \
+carry zeros). Write `replay_final(in hist: Array[Int], take n: Int) -> \
+Array[Int]`, which replays over `n` processes from all-zero clocks — a \
+local or send on p ticks p's own entry, a receive on p merges the stamp \
+entrywise and ticks — and returns the final clocks flattened: process \
+p's clock is entries p*n..p*n+n. Write `concurrent_pairs(in hist: \
+Array[Int], take n: Int) -> Int`, the number of unordered pairs of \
+processes whose final clocks are concurrent (neither happened before \
+the other, and not equal). `main` replays the history [p0 local, p1 \
+local, p2 local, p0 send, p1 receive stamp [1, 0, 0], p2 send, p0 \
+receive stamp [0, 1, 1]] over three processes and exits with the number \
+of concurrent final pairs, which is 3."""
+notes = """
+Flat storage keeps every array a scalar array (ADR-0012). Final clocks, \
+verified by hand: p0 [3, 1, 1], p1 [1, 2, 0], p2 [0, 0, 2] — all three \
+pairs concurrent. The stamp field is fixed-width two entries because this \
+history's senders never tick their own third entry before sending."""
+run_exit = 3
+tier = "executable"
+difficulty = 5
+stdlib_deps = ["core"]

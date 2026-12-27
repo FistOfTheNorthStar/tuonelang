@@ -1,0 +1,20 @@
+task = """
+A vector clock is one counter per process. On a local event a process \
+increments its own entry; on a receive it increments its own entry and takes \
+the entrywise maximum with the sender's clock. Write `vector_tick(in v: \
+Array[Int], take process: Int) -> Array[Int]`, which returns `v` with \
+position `process` incremented. Write `vector_merge(in v: Array[Int], in w: \
+Array[Int]) -> Array[Int]`, the entrywise maximum of two equal-length \
+clocks. Write `vector_receive(in v: Array[Int], in sent: Array[Int], take \
+process: Int) -> Array[Int]`, the clock after `process` receives a message \
+stamped `sent`: the tick of the merge, so every entry is at least both \
+inputs and the own entry has grown. `main` exits with entry 1 of [1, 0, 2] \
+after process 1 merges [0, 3, 2] into it, which is 4."""
+notes = """
+`vector_receive` is the composition `vector_tick(vector_merge(v, sent), \
+process)`, and its merge contract makes the receive total: own entry ends \
+strictly above both inputs, every other entry at least both."""
+run_exit = 4
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]
