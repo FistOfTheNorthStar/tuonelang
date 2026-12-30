@@ -1,7 +1,7 @@
 # ADR-0052: Bulk reads — `std::rt::read_into`
 
-- **Status:** proposed (implemented with this ADR; the lab workload below is
-  open)
+- **Status:** accepted (2026-12-30 — landed with this ADR; the `file-read` lab
+  workload is open)
 - **Date:** 2026-12-30
 
 ## Context
@@ -81,8 +81,8 @@ has to: it cannot give back what it reads past the newline.
 ## Benchmark plan
 
 The lab's `file-io` workload reads back byte by byte on purpose; it measures
-the cost of crossing the effect boundary, and stays as it is. Accepting this
-ADR should add a **`file-read`** workload beside it: write a file of several
+the cost of crossing the effect boundary, and stays as it is. Still to
+come is a **`file-read`** workload beside it: write a file of several
 megabytes, read it back with `std::fs::read`, and fold its bytes into the exit
 status, against a C peer using `read(2)` with the same chunk size and a Go peer
 using `os.ReadFile`. It is not written yet.
