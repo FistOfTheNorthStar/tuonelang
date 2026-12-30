@@ -1,0 +1,26 @@
+task = """
+Keep any number of stacks in one shared pool of cells, an index arena: \
+`struct Pool { value: Array[Int], below: Array[Int], free: Int }`. A stack \
+is just the index of its top cell, or `EMPTY` (-1); `below[c]` is the cell \
+under `c`; and the unused cells form one more such chain that starts at \
+`free`. Write `pool(take cells: Int) -> Pool` (no cells for a negative \
+count), `push(mut p: Pool, mut top: Int, take value: Int) -> Bool`, which \
+returns false and changes nothing when no cell is free, `pop(mut p: Pool, \
+mut top: Int) -> Option[Int]`, which returns `None` on an empty stack and \
+otherwise gives the cell back to the pool, and `depth(in p: Pool, take top: \
+Int) -> Int`. Also write the invariant checker `intact(in p: Pool, in tops: \
+Array[Int]) -> Bool`: every cell lies on exactly one of the chains in `tops` \
+or the free chain. It uses `mark(in p: Pool, take top: Int, mut seen: \
+Array[Int]) -> Bool`, which adds one to `seen` for each cell of a chain and \
+returns false on meeting a cell already seen. `main` deals 1 to 12 round \
+three stacks sharing twelve cells, empties the second into the first, checks \
+the pool, and exits with the first stack's depth and its top as two digits, \
+82."""
+notes = """
+A `Box` cannot be an array element, so linked cells in an array refer to \
+each other by `Int` index instead. The price is that nothing but the \
+program's own invariant stops two chains sharing a cell, which is why \
+`intact` exists."""
+run_exit = 82
+tier = "executable"
+difficulty = 4

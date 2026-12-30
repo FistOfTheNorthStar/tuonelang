@@ -1,0 +1,146 @@
+module app;
+
+/// A stack that knows its smallest value. Invariant: `minima` holds, oldest
+/// first, every value that was at most everything under it when pushed, so
+/// it never increases upwards and its last element is the minimum.
+struct MinStack {
+    values: Array[Int],
+    minima: Array[Int],
+}
+
+/// An empty stack.
+fn min_stack() -> MinStack {
+    MinStack { values: [], minima: [] }
+}
+
+/// The last element of `xs`, or `None` when it has none.
+fn last_of(in xs: Array[Int]) -> Option[Int] {
+    let n = std::array::len(xs);
+    if n == 0 {
+        None
+    } else {
+        Some { value: xs[n - 1] }
+    }
+}
+
+/// The smallest value in `s`, or `None` when `s` is empty. Time O(1): it is
+/// the top of `minima`, which the invariant keeps up to date.
+fn minimum(in s: MinStack) -> Option[Int] {
+    last_of(s.minima)
+}
+
+/// Puts `value` on top of `s`, and on `minima` too when no smaller value is
+/// in the stack. A value equal to the minimum is recorded again, because
+/// each copy is popped on its own. Time O(1) amortized.
+fn push(mut s: MinStack, take value: Int) -> () {
+    std::array::push(s.values, value);
+    if value <= std::core::unwrap_or(minimum(s), value) {
+        std::array::push(s.minima, value);
+    }
+}
+
+/// Removes and returns the top of `s`, or `None` when it is empty. When the
+/// value leaving is the current minimum, its record leaves with it. Time
+/// O(1).
+fn pop(mut s: MinStack) -> Option[Int] {
+    match std::array::pop(s.values) {
+        Some { value } => Some { value: value },
+        None => None,
+    }
+}
+
+/// How many values `s` holds.
+fn size(in s: MinStack) -> Int {
+    std::array::len(s.values)
+}
+
+spec minimum {
+    when var s = min_stack();
+    when push(s, 5);
+    when push(s, 8);
+    then std::core::unwrap_or(minimum(s), 0) == 5;
+    when push(s, 2);
+    then std::core::unwrap_or(minimum(s), 0) == 2;
+    when let two = pop(s);
+    then std::core::unwrap_or(minimum(s), 0) == 5;
+    when let eight = pop(s);
+    then std::core::unwrap_or(minimum(s), 0) == 5;
+    then std::core::unwrap_or(eight, 0) == 8;
+}
+
+spec "minimum with equal values and with none" {
+    when var s = min_stack();
+    then std::core::is_none(minimum(s));
+    when push(s, 3);
+    when push(s, 3);
+    when let a = pop(s);
+    then std::core::unwrap_or(minimum(s), 0) == 3;
+    when let b = pop(s);
+    then std::core::is_none(minimum(s));
+    when push(s, 9);
+    then std::core::unwrap_or(minimum(s), 0) == 9;
+}
+
+spec pop {
+    when var s = min_stack();
+    when let nothing = pop(s);
+    then std::core::is_none(nothing);
+    when push(s, 4);
+    when push(s, -1);
+    when push(s, 6);
+    when let a = pop(s);
+    when let b = pop(s);
+    when let c = pop(s);
+    when let d = pop(s);
+    then std::core::unwrap_or(a, 0) == 6;
+    then std::core::unwrap_or(b, 0) == -1;
+    then std::core::unwrap_or(c, 0) == 4;
+    then std::core::is_none(d);
+}
+
+spec push {
+    when var s = min_stack();
+    when push(s, 7);
+    when push(s, 9);
+    when push(s, 7);
+    then std::array::len(s.values) == 3;
+    then std::array::len(s.minima) == 2;
+}
+
+spec size {
+    when var s = min_stack();
+    when push(s, 1);
+    when push(s, 2);
+    when let a = pop(s);
+    when push(s, 0);
+    when push(s, 5);
+    then size(s) == 3;
+    when let b = pop(s);
+    then size(s) == 2;
+}
+
+spec last_of {
+    then std::core::is_none(last_of([]));
+    then std::core::unwrap_or(last_of([4, 1, 6]), 0) == 6;
+}
+
+spec min_stack {
+    then size(min_stack()) == 0;
+}
+
+/// Pushes eight temperatures, then empties the stack and exits with the sum
+/// of the minimum standing before each pop:
+/// 16 + 16 + 16 + 19 + 19 + 25 + 25 + 27 = 163.
+fn main() -> Int {
+    let temperatures: Array[Int] = [27, 25, 31, 19, 22, 16, 24, 16];
+    var s = min_stack();
+    for t in temperatures {
+        push(s, t);
+    }
+    var sum = 0;
+    while size(s) > 0 {
+        sum = sum + std::core::unwrap_or(minimum(s), 0);
+        let gone = pop(s);
+    }
+    sum
+}

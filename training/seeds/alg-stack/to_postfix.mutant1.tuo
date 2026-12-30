@@ -1,0 +1,216 @@
+module app;
+
+const SPACE: Int = 32;
+const OPEN: Int = 40;
+const CLOSE: Int = 41;
+const TIMES: Int = 42;
+const PLUS: Int = 43;
+const MINUS: Int = 45;
+const DIVIDE: Int = 47;
+const POWER: Int = 94;
+
+/// How tightly the operator `op` binds, from 1 to 3, or 0 for any other
+/// byte.
+fn strength(take op: Int) -> Int {
+    if op == PLUS || op == MINUS {
+        1
+    } else if op == TIMES || op == DIVIDE {
+        2
+    } else if op == POWER {
+        3
+    } else {
+        0
+    }
+}
+
+/// Whether the held operator `held` must be written before `op` is held: it
+/// binds tighter, or as tightly and the two group to the left. Never true
+/// for a held parenthesis.
+fn goes_first(take held: Int, take op: Int) -> Bool {
+    strength(held) > strength(op) || strength(held) == strength(op)
+}
+
+/// Puts the byte `op` on top of the held operators.
+fn hold(mut ops: Array[Int], take op: Int) -> () {
+    std::array::push(ops, op);
+}
+
+/// Removes and returns the operator held last, or `None` when none is held.
+fn release(mut ops: Array[Int]) -> Option[Int] {
+    std::array::pop(ops)
+}
+
+/// Appends the one-byte item `byte` to `out`, after a space unless it is the
+/// first item.
+fn emit(mut out: String, take byte: Int) -> () {
+    if std::string::len(out) > 0 {
+        std::string::push_byte(out, SPACE);
+    }
+    std::string::push_byte(out, byte);
+}
+
+/// Translates the infix formula `text` to postfix, or names what is wrong
+/// with it. Time O(n): each operator is held and released once. Loop
+/// invariant: `out` followed by the held operators, released from the top,
+/// is the postfix form of the text read so far; between two parentheses the
+/// held operators bind ever tighter towards the top, `^` upon `^` excepted;
+/// and `wants` says whether an operand must come next.
+fn to_postfix(in text: Str) -> Result[String, Str] {
+    let n = std::str::len(text);
+    var out = std::string::empty();
+    var ops: Array[Int] = [];
+    var wants = true;
+    var i = 0;
+    while i < n {
+        let b = std::str::byte_at(text, i);
+        i = i + 1;
+        if std::str::is_digit(b) {
+            if !wants {
+                return Err { error: "operator" };
+            }
+            emit(out, b);
+            while i < n && std::str::is_digit(std::str::byte_at(text, i)) {
+                std::string::push_byte(out, std::str::byte_at(text, i));
+                i = i + 1;
+            }
+            wants = false;
+        } else if b == OPEN {
+            if !wants {
+                return Err { error: "operator" };
+            }
+            hold(ops, b);
+        } else if b == CLOSE {
+            if wants {
+                return Err { error: "operand" };
+            }
+            loop {
+                match release(ops) {
+                    Some { value } => {
+                        if value == OPEN {
+                            break;
+                        }
+                        emit(out, value);
+                    },
+                    None => return Err { error: "parenthesis" },
+                }
+            }
+        } else if strength(b) > 0 {
+            if wants {
+                return Err { error: "operand" };
+            }
+            while std::array::len(ops) > 0 && goes_first(ops[std::array::len(ops) - 1], b) {
+                emit(out, std::core::unwrap_or(release(ops), 0));
+            }
+            hold(ops, b);
+            wants = true;
+        } else if b != SPACE {
+            return Err { error: "byte" };
+        }
+    }
+    if wants {
+        return Err { error: "operand" };
+    }
+    loop {
+        match release(ops) {
+            Some { value } => {
+                if value == OPEN {
+                    return Err { error: "parenthesis" };
+                }
+                emit(out, value);
+            },
+            None => break,
+        }
+    }
+    Ok { value: out }
+}
+
+/// The postfix form of `text`, or the word "error" and what is wrong.
+fn shown(in text: Str) -> String {
+    match to_postfix(text) {
+        Ok { value } => value,
+        Err { error } => std::string::concat("error ", error),
+    }
+}
+
+spec to_postfix {
+    then std::string::as_str(shown("1 + 2 * 3")) == "1 2 3 * +";
+    then std::string::as_str(shown("(1 + 2) * 3")) == "1 2 + 3 *";
+    then std::string::as_str(shown("8 - 3 - 2")) == "8 3 - 2 -";
+    then std::string::as_str(shown("2 ^ 3 ^ 2")) == "2 3 2 ^ ^";
+    then std::string::as_str(shown("100/(20-15)*7")) == "100 20 15 - / 7 *";
+    then std::string::as_str(shown("2 * 3 ^ 2 + 1")) == "2 3 2 ^ * 1 +";
+}
+
+spec "to_postfix on the smallest formulas and on malformed ones" {
+    then std::string::as_str(shown("42")) == "42";
+    then std::string::as_str(shown("((7))")) == "7";
+    then std::string::as_str(shown("")) == "error operand";
+    then std::string::as_str(shown("  ")) == "error operand";
+    then std::string::as_str(shown("()")) == "error operand";
+    then std::string::as_str(shown("1 +")) == "error operand";
+    then std::string::as_str(shown("* 2")) == "error operand";
+    then std::string::as_str(shown("1 2")) == "error operator";
+    then std::string::as_str(shown("2 (3)")) == "error operator";
+    then std::string::as_str(shown("(1 + 2")) == "error parenthesis";
+    then std::string::as_str(shown("1 + 2)")) == "error parenthesis";
+    then std::string::as_str(shown("1 + x")) == "error byte";
+}
+
+spec shown {
+    then std::string::as_str(shown("5 - 4")) == "5 4 -";
+    then std::string::as_str(shown("5 -")) == "error operand";
+}
+
+spec release {
+    when var ops: Array[Int] = [];
+    when let nothing = release(ops);
+    then std::core::is_none(nothing);
+    when hold(ops, PLUS);
+    when hold(ops, TIMES);
+    when let times = release(ops);
+    when hold(ops, POWER);
+    then std::array::len(ops) == 2;
+    when let power = release(ops);
+    when let plus = release(ops);
+    then std::core::unwrap_or(times, 0) == TIMES;
+    then std::core::unwrap_or(power, 0) == POWER;
+    then std::core::unwrap_or(plus, 0) == PLUS;
+}
+
+spec hold {
+    when var ops: Array[Int] = [OPEN];
+    when hold(ops, MINUS);
+    then ops[1] == MINUS;
+}
+
+spec goes_first {
+    then goes_first(TIMES, PLUS);
+    then !goes_first(PLUS, TIMES);
+    then goes_first(MINUS, PLUS);
+    then goes_first(DIVIDE, TIMES);
+    then !goes_first(POWER, POWER);
+    then !goes_first(OPEN, PLUS);
+}
+
+spec strength {
+    then strength(MINUS) == 1;
+    then strength(DIVIDE) == 2;
+    then strength(POWER) == 3;
+    then strength(OPEN) == 0;
+}
+
+spec emit {
+    when var out = std::string::empty();
+    when emit(out, PLUS);
+    when emit(out, TIMES);
+    then std::string::as_str(out) == "+ *";
+}
+
+/// Translates one formula that uses every rule and exits with the length of
+/// "3 4 2 1 - 2 3 ^ ^ * +", 21 bytes, or 255 when it is refused.
+fn main() -> Int {
+    match to_postfix("3 + 4 * (2 - 1) ^ 2 ^ 3") {
+        Ok { value } => std::string::len(value),
+        Err { error } => 255,
+    }
+}

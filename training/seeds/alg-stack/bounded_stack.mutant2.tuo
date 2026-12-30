@@ -1,0 +1,160 @@
+module app;
+
+/// How many values fit.
+const SLOTS: Int = 8;
+
+/// A stack in a fixed block. Invariant: `0 <= top <= SLOTS`, the values
+/// held are `slots[0..top]`, oldest first, and `top` is the next free slot.
+struct Bounded {
+    slots: [Int; 8],
+    top: Int,
+}
+
+/// An empty bounded stack.
+fn bounded() -> Bounded {
+    Bounded { slots: [0; 8], top: 0 }
+}
+
+/// Puts `value` on top of `b` and returns the new size, or returns
+/// `Err("overflow")` and changes nothing when every slot is taken. Time
+/// O(1).
+fn push(mut b: Bounded, take value: Int) -> Result[Int, Str] {
+    if b.top > SLOTS {
+        return Err { error: "overflow" };
+    }
+    b.slots[b.top] = value;
+    b.top = b.top + 1;
+    Ok { value: b.top }
+}
+
+/// Removes and returns the top of `b`, or `None` when it is empty. The
+/// slot keeps its old value, which nothing reads again. Time O(1).
+fn pop(mut b: Bounded) -> Option[Int] {
+    if b.top == 0 {
+        return None;
+    }
+    b.top = b.top - 1;
+    Some { value: b.slots[b.top] }
+}
+
+/// The top of `b`, left in place, or `None` when it is empty.
+fn peek(in b: Bounded) -> Option[Int] {
+    if b.top == 0 {
+        None
+    } else {
+        Some { value: b.slots[b.top - 1] }
+    }
+}
+
+/// Whether `r` is the overflow error.
+fn overflowed(in r: Result[Int, Str]) -> Bool {
+    match r {
+        Ok { value } => false,
+        Err { error } => error == "overflow",
+    }
+}
+
+spec push {
+    when var b = bounded();
+    when let one = push(b, 40);
+    when let two = push(b, 50);
+    then std::core::ok_or(one, 0) == 1;
+    then std::core::ok_or(two, 0) == 2;
+    then b.slots[0] == 40;
+    then b.slots[1] == 50;
+}
+
+spec "the ninth push overflows and leaves the stack unchanged" {
+    when var b = bounded();
+    when let r1 = push(b, 1);
+    when let r2 = push(b, 2);
+    when let r3 = push(b, 3);
+    when let r4 = push(b, 4);
+    when let r5 = push(b, 5);
+    when let r6 = push(b, 6);
+    when let r7 = push(b, 7);
+    when let r8 = push(b, 8);
+    then std::core::ok_or(r8, 0) == 8;
+    when let r9 = push(b, 9);
+    then overflowed(r9);
+    then b.top == 8;
+    then std::core::unwrap_or(peek(b), 0) == 8;
+    when let gone = pop(b);
+    then std::core::unwrap_or(gone, 0) == 8;
+    when let retry = push(b, 9);
+    then std::core::ok_or(retry, 0) == 8;
+    then std::core::unwrap_or(peek(b), 0) == 9;
+}
+
+spec pop {
+    when var b = bounded();
+    when let r1 = push(b, 6);
+    when let r2 = push(b, 7);
+    when let r3 = push(b, 8);
+    when let x = pop(b);
+    when let y = pop(b);
+    when let z = pop(b);
+    then std::core::unwrap_or(x, 0) == 8;
+    then std::core::unwrap_or(y, 0) == 7;
+    then std::core::unwrap_or(z, 0) == 6;
+}
+
+spec "an empty bounded stack pops None and still takes a push" {
+    when var b = bounded();
+    when let nothing = pop(b);
+    then std::core::is_none(nothing);
+    then b.top == 0;
+    when let r = push(b, 3);
+    then std::core::ok_or(r, 0) == 1;
+    when let three = pop(b);
+    then std::core::unwrap_or(three, 0) == 3;
+}
+
+spec "top counts a mixed sequence" {
+    when var b = bounded();
+    when let r1 = push(b, 1);
+    when let r2 = push(b, 2);
+    when let x = pop(b);
+    when let r3 = push(b, 3);
+    when let r4 = push(b, 4);
+    when let y = pop(b);
+    then b.top == 2;
+    then std::core::ok_or(r4, 0) == 3;
+    then std::core::unwrap_or(peek(b), 0) == 3;
+}
+
+spec peek {
+    then std::core::is_none(peek(bounded()));
+    then std::core::unwrap_or(peek(Bounded { slots: [5, 6, 7, 0, 0, 0, 0, 0], top: 2 }), 0) == 6;
+}
+
+spec overflowed {
+    then overflowed(Err { error: "overflow" });
+    then !overflowed(Err { error: "other" });
+    then !overflowed(Ok { value: 8 });
+}
+
+spec bounded {
+    then bounded().top == 0;
+}
+
+/// Offers the squares of 1 to 10, of which the last two overflow, and exits
+/// with the three squares on top plus the refusals: 64 + 49 + 36 + 2 = 151.
+fn main() -> Int {
+    var b = bounded();
+    var refused = 0;
+    var k = 1;
+    while k <= 10 {
+        if overflowed(push(b, k * k)) {
+            refused = refused + 1;
+        }
+        k = k + 1;
+    }
+    var sum = refused;
+    k = 0;
+    while k < 3 {
+        sum = sum + std::core::unwrap_or(pop(b), 0);
+        k = k + 1;
+    }
+    sum
+}

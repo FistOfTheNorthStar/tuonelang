@@ -1,0 +1,132 @@
+module app;
+
+/// One cell of the stack, owning every cell under it.
+struct Node {
+    value: Int,
+    below: Option[Box[Node]],
+}
+
+/// What `pop` gives back: the value taken off, and the stack without it.
+struct Popped {
+    value: Option[Int],
+    rest: Option[Box[Node]],
+}
+
+/// The stack `s` with `value` on top. Time O(1): `s` moves into the new
+/// cell whole. Invariant: the outermost cell holds the newest value, and
+/// each cell was pushed after the one it owns.
+fn push(take s: Option[Box[Node]], take value: Int) -> Option[Box[Node]] {
+    Some { value: std::boxed::new(Node { value: value, below: None }) }
+}
+
+/// Takes the top cell off `s`. The value is `None`, and the rest empty,
+/// when `s` is empty. Time O(1).
+fn pop(take s: Option[Box[Node]]) -> Popped {
+    match s {
+        Some { value } => {
+            let cell = std::boxed::into(value);
+            Popped { value: Some { value: cell.value }, rest: cell.below }
+        },
+        None => Popped { value: None, rest: None },
+    }
+}
+
+/// The value in the cell `n`.
+fn value_of(in n: Node) -> Int {
+    n.value
+}
+
+/// The value on top of `s`, or `None` when it is empty. Time O(1): the top
+/// cell is lent to `value_of`, not copied with everything under it.
+fn peek(in s: Option[Box[Node]]) -> Option[Int] {
+    match s {
+        Some { value } => Some { value: value_of(std::boxed::get(value)) },
+        None => None,
+    }
+}
+
+/// The number of cells from `n` down to the bottom, `n` included.
+fn size_from(in n: Node) -> Int {
+    match n.below {
+        Some { value } => 1 + size_from(std::boxed::get(value)),
+        None => 1,
+    }
+}
+
+/// The number of values in `s`, counted by walking it. Time O(n).
+fn size(in s: Option[Box[Node]]) -> Int {
+    match s {
+        Some { value } => size_from(std::boxed::get(value)),
+        None => 0,
+    }
+}
+
+spec pop {
+    when let s = push(push(push(None, 4), 5), 6);
+    when let a = pop(s);
+    then std::core::unwrap_or(a.value, 0) == 6;
+    when let b = pop(a.rest);
+    then std::core::unwrap_or(b.value, 0) == 5;
+    when let c = pop(b.rest);
+    then std::core::unwrap_or(c.value, 0) == 4;
+    then size(c.rest) == 0;
+}
+
+spec "popping the empty linked stack gives None and a usable stack" {
+    when let nothing = pop(None);
+    then std::core::is_none(nothing.value);
+    then size(nothing.rest) == 0;
+    when let s = push(nothing.rest, 12);
+    then size(s) == 1;
+    when let twelve = pop(s);
+    then std::core::unwrap_or(twelve.value, 0) == 12;
+    then std::core::is_none(peek(twelve.rest));
+}
+
+spec push {
+    when var s = push(None, 1);
+    then std::core::unwrap_or(peek(s), 0) == 1;
+    when s = push(s, 2);
+    then std::core::unwrap_or(peek(s), 0) == 2;
+    then size(s) == 2;
+}
+
+spec size {
+    then size(None) == 0;
+    when let first = pop(push(push(None, 1), 2));
+    when let second = pop(push(push(first.rest, 3), 4));
+    then size(second.rest) == 2;
+    then std::core::unwrap_or(peek(second.rest), 0) == 3;
+    then size(push(second.rest, 5)) == 3;
+}
+
+spec value_of {
+    then value_of(Node { value: 9, below: None }) == 9;
+}
+
+spec size_from {
+    then size_from(Node { value: 9, below: None }) == 1;
+    then size_from(Node { value: 9, below: push(push(None, 1), 2) }) == 3;
+}
+
+spec peek {
+    then std::core::is_none(peek(None));
+    when let s = push(push(None, 3), 8);
+    then std::core::unwrap_or(peek(s), 0) == 8;
+    then size(s) == 2;
+}
+
+/// Stacks 1 to 6, takes two values off, and exits with them as two decimal
+/// digits plus the size left: 65 + 4 = 69.
+fn main() -> Int {
+    var s: Option[Box[Node]] = None;
+    var v = 1;
+    while v <= 6 {
+        s = push(s, v);
+        v = v + 1;
+    }
+    let first = pop(s);
+    let second = pop(first.rest);
+    let digits = 10 * std::core::unwrap_or(first.value, 0) + std::core::unwrap_or(second.value, 0);
+    digits + size(second.rest)
+}

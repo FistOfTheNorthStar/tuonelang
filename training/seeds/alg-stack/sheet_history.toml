@@ -1,0 +1,23 @@
+task = """
+Give a tiny four-cell spreadsheet undo and redo, using two stacks of \
+edits. With `struct Edit { cell: Int, before: Int, after: Int }` and \
+`struct Sheet { cells: [Int; 4], done: Array[Edit], undone: Array[Edit] \
+}`, write `blank_sheet() -> Sheet` (all zeros), `set_cell(mut s: Sheet, \
+take cell: Int, take value: Int) -> Bool`, which records the edit and \
+forgets everything undone, or returns false and changes nothing for a \
+cell outside 0 to 3, `take_back(mut s: Sheet) -> Option[Int]`, which \
+undoes the latest edit and returns its cell, `put_back(mut s: Sheet) -> \
+Option[Int]`, which redoes the latest edit taken back and returns its \
+cell, both `None` and without effect when there is nothing to do, \
+`steps(in s: Sheet) -> Int`, how many edits can be taken back, and \
+`total(in s: Sheet) -> Int`, the sum of the cells. `main` edits four \
+times, takes back three, puts back one, edits once more, and exits with \
+the total plus ten times the steps, 88."""
+notes = """
+An `Edit` is a struct of three `Int`s, so it is copied like a number: \
+`take_back` can write `edit.before` into the sheet and then push the same \
+edit onto the other stack. Assigning `[]` to `s.undone` drops the old \
+array and everything in it."""
+run_exit = 88
+tier = "executable"
+difficulty = 3

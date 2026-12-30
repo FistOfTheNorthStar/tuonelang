@@ -1,0 +1,20 @@
+task = """
+Implement a bounded stack in a fixed block of eight slots, \
+`struct Bounded { slots: [Int; 8], top: Int }`, where `top` is the index \
+of the next free slot and therefore also the number of values held. \
+Write `bounded() -> Bounded`; `push(mut b: Bounded, take value: Int) -> \
+Result[Int, Str]`, which returns the new size, or `Err("overflow")` \
+leaving the stack exactly as it was when all eight slots are taken; \
+`pop(mut b: Bounded) -> Option[Int]` and `peek(in b: Bounded) -> \
+Option[Int]`, both `None` when empty; and `overflowed(in r: Result[Int, \
+Str]) -> Bool`. `main` offers the squares of 1 to 10, counts the \
+refusals, and exits with the top three squares kept plus that count, \
+151."""
+notes = """
+A `[Int; 8]` lives inside the struct and can never grow, so running out \
+of room is an ordinary outcome that `push` reports as an `Err` value. \
+Without the check, `b.slots[8] = value` would not corrupt memory: the \
+index check would trap and end the program."""
+run_exit = 151
+tier = "executable"
+difficulty = 2

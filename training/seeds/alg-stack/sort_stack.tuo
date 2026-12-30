@@ -1,0 +1,191 @@
+module app;
+
+/// A stack of card faces, the top one last.
+struct Cards {
+    faces: Array[Int],
+}
+
+/// Lays `face` on top of `c`.
+fn lay(mut c: Cards, take face: Int) -> () {
+    std::array::push(c.faces, face);
+}
+
+/// Draws the top card of `c`, or returns `None` when there is none.
+fn draw(mut c: Cards) -> Option[Int] {
+    std::array::pop(c.faces)
+}
+
+/// How many cards `c` holds.
+fn count(in c: Cards) -> Int {
+    std::array::len(c.faces)
+}
+
+/// Whether the top card of `c` is larger than `face`. False when `c` is
+/// empty.
+fn top_exceeds(in c: Cards, take face: Int) -> Bool {
+    let n = count(c);
+    n > 0 && c.faces[n - 1] > face
+}
+
+/// Moves the top card of `from` onto `to` and returns true, or returns false
+/// when `from` is empty.
+fn move_top(mut from: Cards, mut to: Cards) -> Bool {
+    match draw(from) {
+        Some { value } => {
+            lay(to, value);
+            true
+        },
+        None => false,
+    }
+}
+
+/// Sorts `c` so that the smallest card is on top, with one other stack as
+/// the only working space, and returns how many times a card was laid down.
+/// Each card drawn is inserted into the other stack after the larger cards
+/// there move back onto `c`. Time O(n^2) at worst, O(n) when the top is
+/// already the smallest and the cards grow downwards. Loop invariant: the
+/// cards on `sorted` never decrease from bottom to top, and `c` holds all
+/// the others.
+fn sort_stack(mut c: Cards) -> Int {
+    var sorted = Cards { faces: [] };
+    var laid = 0;
+    loop {
+        match draw(c) {
+            Some { value } => {
+                while top_exceeds(sorted, value) {
+                    let back = move_top(sorted, c);
+                    laid = laid + 1;
+                }
+                lay(sorted, value);
+                laid = laid + 1;
+            },
+            None => break,
+        }
+    }
+    while move_top(sorted, c) {
+        laid = laid + 1;
+    }
+    laid
+}
+
+/// Draws every card of `c`, leaving it empty, and reports whether none was
+/// smaller than the one before it.
+fn drains_upwards(mut c: Cards) -> Bool {
+    var last = std::core::unwrap_or(draw(c), 0);
+    var upwards = true;
+    loop {
+        match draw(c) {
+            Some { value } => {
+                upwards = upwards && last <= value;
+                last = value;
+            },
+            None => break,
+        }
+    }
+    upwards
+}
+
+spec sort_stack {
+    when var c = Cards { faces: [3, 1, 4, 1, 5, 9, 2, 6] };
+    when let laid = sort_stack(c);
+    then count(c) == 8;
+    then c.faces[7] == 1;
+    then c.faces[6] == 1;
+    then c.faces[5] == 2;
+    then c.faces[4] == 3;
+    then c.faces[1] == 6;
+    then c.faces[0] == 9;
+    then laid > 16;
+    when let upwards = drains_upwards(c);
+    then upwards;
+}
+
+spec "sort_stack on empty, single, sorted and reversed stacks" {
+    when var none = Cards { faces: [] };
+    when let no_moves = sort_stack(none);
+    then no_moves == 0;
+    then count(none) == 0;
+    when var one = Cards { faces: [5] };
+    when let two_moves = sort_stack(one);
+    then two_moves == 2;
+    then one.faces[0] == 5;
+    when var ready = Cards { faces: [4, 3, 2, 1] };
+    when let best = sort_stack(ready);
+    then best == 8;
+    then ready.faces[3] == 1;
+    then ready.faces[0] == 4;
+    when var reversed = Cards { faces: [1, 2, 3, 4] };
+    when let worst = sort_stack(reversed);
+    then worst == 20;
+    then reversed.faces[3] == 1;
+    then reversed.faces[0] == 4;
+}
+
+spec move_top {
+    when var a = Cards { faces: [1, 2] };
+    when var b = Cards { faces: [] };
+    when let first = move_top(a, b);
+    when let second = move_top(a, b);
+    when let third = move_top(a, b);
+    then first && second;
+    then !third;
+    then b.faces[0] == 2;
+    then b.faces[1] == 1;
+}
+
+spec draw {
+    when var c = Cards { faces: [] };
+    when let nothing = draw(c);
+    then std::core::is_none(nothing);
+    when lay(c, 7);
+    when lay(c, 8);
+    when let eight = draw(c);
+    when let seven = draw(c);
+    then std::core::unwrap_or(eight, 0) == 8;
+    then std::core::unwrap_or(seven, 0) == 7;
+}
+
+spec count {
+    when var c = Cards { faces: [2, 2] };
+    when lay(c, 3);
+    when let three = draw(c);
+    when lay(c, 4);
+    when lay(c, 5);
+    then count(c) == 4;
+}
+
+spec lay {
+    when var c = Cards { faces: [1] };
+    when lay(c, 6);
+    then c.faces[1] == 6;
+}
+
+spec top_exceeds {
+    then top_exceeds(Cards { faces: [1, 5] }, 4);
+    then !top_exceeds(Cards { faces: [9, 5] }, 5);
+    then !top_exceeds(Cards { faces: [] }, 0);
+}
+
+spec drains_upwards {
+    when var falling = Cards { faces: [3, 2, 2] };
+    when let good = drains_upwards(falling);
+    then good;
+    then count(falling) == 0;
+    when var rising = Cards { faces: [2, 3] };
+    when let bad = drains_upwards(rising);
+    then !bad;
+    when var none = Cards { faces: [] };
+    when let empty = drains_upwards(none);
+    then empty;
+}
+
+/// Sorts nine cards and exits with how many were laid down on the way, or
+/// with 255 when the sorted stack is short or out of order.
+fn main() -> Int {
+    var c = Cards { faces: [7, 2, 9, 4, 4, 1, 8, 3, 6] };
+    let laid = sort_stack(c);
+    if count(c) != 9 || !drains_upwards(c) {
+        return 255;
+    }
+    laid
+}

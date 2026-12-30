@@ -1,0 +1,21 @@
+task = """
+Add a bulk operation to an array stack and measure what a whole sequence of \
+operations costs. With `struct Tray { items: Array[Int] }` and `add_item(mut \
+s: Tray, take value: Int) -> ()`, write `multipop(mut s: Tray, take k: Int) \
+-> Int`, which pops up to `k` values and returns how many were popped: all \
+of them when `k` exceeds the size, and 0 when `k` is zero or negative or the \
+stack is empty. Also write `take_item(mut s: Tray) -> Option[Int]` (`None` \
+when empty), `held(in s: Tray) -> Int`, and `run_script(in script: \
+Array[Int]) -> Int`, which starts from an empty stack, treats each entry `v \
+> 0` as a push of `v` and each `v <= 0` as `multipop` of `-v`, and returns \
+the total number of values pushed and popped. That total is at most twice \
+`pushes(in script: Array[Int]) -> Int`, the number of positive entries, \
+however large the pops are. `main` runs a script of ten operations with six \
+pushes and exits with its total, 11."""
+notes = """
+`multipop` returns its count as an ordinary `Int` instead of writing it \
+through a second `mut` parameter: a `mut` parameter is for the value the \
+caller wants changed, here the stack, and a result is returned."""
+run_exit = 11
+tier = "executable"
+difficulty = 2

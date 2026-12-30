@@ -1,0 +1,21 @@
+task = """
+Sort a stack using exactly one other stack as working space, no array \
+indexing and no other collection. The stack is `struct Cards { faces: \
+Array[Int] }` with `lay(mut c: Cards, take face: Int) -> ()`, `draw(mut c: \
+Cards) -> Option[Int]` (`None` when empty) and `count(in c: Cards) -> Int`. \
+Write `sort_stack(mut c: Cards) -> Int`, after which the smallest value is \
+on top and the largest at the bottom, equal values all kept; it returns how \
+many values were laid down in all, 0 for an empty stack. Use the helpers \
+`move_top(mut from: Cards, mut to: Cards) -> Bool`, which is false when \
+`from` is empty, and `top_exceeds(in c: Cards, take face: Int) -> Bool`, \
+false on an empty stack. `drains_upwards(mut c: Cards) -> Bool` draws every \
+card and tells whether none was smaller than the one before (true for an \
+empty stack). `main` sorts nine cards, checks them with it, and exits with \
+the number laid down, 50."""
+notes = """
+`move_top` borrows two stacks as `mut` at once, which the ownership \
+checker allows because they are two different variables; \
+`move_top(c, c)` would lend one stack exclusively twice and is refused."""
+run_exit = 50
+tier = "executable"
+difficulty = 3

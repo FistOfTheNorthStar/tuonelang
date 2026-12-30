@@ -1,0 +1,139 @@
+module app;
+
+/// A stack of numbered plates, the top one last.
+struct Heap {
+    plates: Array[Int],
+}
+
+/// Puts `plate` on top of `h`.
+fn stack_up(mut h: Heap, take plate: Int) -> () {
+    std::array::push(h.plates, plate);
+}
+
+/// Takes the top plate off `h`, or returns `None` when there is none.
+fn lift_off(mut h: Heap) -> Option[Int] {
+    std::array::pop(h.plates)
+}
+
+/// How many plates are in `h`.
+fn plates_in(in h: Heap) -> Int {
+    std::array::len(h.plates)
+}
+
+/// Puts `plate` at the bottom of `h`, keeping the others in order above it.
+/// Every other plate is lifted off by one call and put back when that call
+/// resumes. Time and recursion depth O(n).
+fn sink(mut h: Heap, take plate: Int) -> () {
+    match lift_off(h) {
+        Some { value } => {
+            sink(h, plate);
+            stack_up(h, value);
+        },
+        None => stack_up(h, plate),
+    }
+}
+
+/// Reverses the order of the plates in `h`. Lifts the top off, flips the
+/// rest, and sinks the plate that was on top to the bottom. Time O(n^2),
+/// recursion depth O(n). Invariant: when a call returns, the plates it found
+/// are all in `h` again, in reverse order, and no others have moved.
+fn flip(mut h: Heap) -> () {
+    match lift_off(h) {
+        Some { value } => {
+            flip(h);
+            stack_up(h, value);
+        },
+        None => {},
+    }
+}
+
+/// Empties `h` and reads its plates, each one digit, from the top down as a
+/// decimal number. An empty stack reads 0.
+fn read_down(mut h: Heap) -> Int {
+    var number = 0;
+    loop {
+        match lift_off(h) {
+            Some { value } => number = 10 * number + value,
+            None => break,
+        }
+    }
+    number
+}
+
+spec flip {
+    when var h = Heap { plates: [1, 2, 3, 4, 5] };
+    when flip(h);
+    then plates_in(h) == 5;
+    when let reading = read_down(h);
+    then reading == 12345;
+}
+
+spec "flip on empty and single stacks, and twice" {
+    when var none = Heap { plates: [] };
+    when flip(none);
+    then plates_in(none) == 0;
+    when var one = Heap { plates: [6] };
+    when flip(one);
+    then one.plates[0] == 6;
+    when var h = Heap { plates: [7, 8, 9] };
+    when flip(h);
+    when flip(h);
+    when let reading = read_down(h);
+    then reading == 987;
+}
+
+spec sink {
+    when var h = Heap { plates: [2, 3] };
+    when sink(h, 1);
+    then h.plates[0] == 1;
+    then h.plates[1] == 2;
+    then h.plates[2] == 3;
+    when var none = Heap { plates: [] };
+    when sink(none, 4);
+    then none.plates[0] == 4;
+}
+
+spec lift_off {
+    when var h = Heap { plates: [] };
+    when let nothing = lift_off(h);
+    then std::core::is_none(nothing);
+    when stack_up(h, 1);
+    when stack_up(h, 2);
+    when let two = lift_off(h);
+    when let one = lift_off(h);
+    then std::core::unwrap_or(two, 0) == 2;
+    then std::core::unwrap_or(one, 0) == 1;
+}
+
+spec plates_in {
+    when var h = Heap { plates: [] };
+    when stack_up(h, 1);
+    when stack_up(h, 2);
+    when let two = lift_off(h);
+    when sink(h, 0);
+    when stack_up(h, 3);
+    then plates_in(h) == 3;
+}
+
+spec stack_up {
+    when var h = Heap { plates: [5] };
+    when stack_up(h, 6);
+    then h.plates[1] == 6;
+}
+
+spec read_down {
+    when var h = Heap { plates: [1, 2, 3] };
+    when let reading = read_down(h);
+    then reading == 321;
+    then plates_in(h) == 0;
+    when let nothing = read_down(h);
+    then nothing == 0;
+}
+
+/// Flips the stack 1, 2, 3 and exits with what it then reads from the top,
+/// 123.
+fn main() -> Int {
+    var h = Heap { plates: [1, 2, 3] };
+    flip(h);
+    read_down(h)
+}

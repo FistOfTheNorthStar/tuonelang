@@ -1,0 +1,141 @@
+module app;
+
+/// A day that has not yet seen a warmer one.
+struct Waiting {
+    day: Int,
+    temp: Float,
+}
+
+/// Puts `day`, with its temperature, on top of the waiting days.
+fn wait(mut stack: Array[Waiting], take day: Int, take temp: Float) -> () {
+    std::array::push(stack, Waiting { day: day, temp: temp });
+}
+
+/// Removes the newest waiting day and returns its number when it was colder
+/// than `temp`. Returns `None` and removes nothing when it was not, or when
+/// no day is waiting.
+fn resolve(mut stack: Array[Waiting], take temp: Float) -> Option[Int] {
+    let n = std::array::len(stack);
+    if n == 0 || stack[n - 1].temp >= temp {
+        return None;
+    }
+    match std::array::pop(stack) {
+        Some { value } => Some { value: value.day },
+        None => None,
+    }
+}
+
+/// For each day, the number of days until a strictly warmer one, or 0 when
+/// none follows. Time O(n): each day is pushed once and popped at most once.
+/// Loop invariant: the stack holds exactly the days before `day` with no
+/// warmer day so far, and their temperatures never increase from bottom to
+/// top, so the coldest is on top.
+fn days_until_warmer(in temps: Array[Float]) -> Array[Int] {
+    var waits = std::array::filled(std::array::len(temps), 0);
+    var stack: Array[Waiting] = [];
+    var day = 0;
+    for temp in temps {
+        loop {
+            match resolve(stack, temp) {
+                Some { value } => waits[value] = day - value,
+                None => break,
+            }
+        }
+        wait(stack, day, temp);
+        day = day + 1;
+    }
+    waits
+}
+
+/// The same answer found by looking ahead from each day, in O(n^2): the
+/// oracle the specs compare against.
+fn wait_by_scanning(in temps: Array[Float], take day: Int) -> Int {
+    var later = day + 1;
+    while later < std::array::len(temps) {
+        if temps[later] > temps[day] {
+            return later - day;
+        }
+        later = later + 1;
+    }
+    0
+}
+
+/// Whether `days_until_warmer` agrees with the scan on every day of `temps`.
+fn agrees(in temps: Array[Float]) -> Bool {
+    let waits = days_until_warmer(temps);
+    var day = 0;
+    for w in waits {
+        if w != wait_by_scanning(temps, day) {
+            return false;
+        }
+        day = day + 1;
+    }
+    day == std::array::len(temps)
+}
+
+spec days_until_warmer {
+    when let waits = days_until_warmer([12.5, 13.0, 9.5, 8.0, 10.5, 13.5]);
+    then waits[0] == 1;
+    then waits[1] == 4;
+    then waits[2] == 2;
+    then waits[3] == 1;
+    then waits[4] == 1;
+    then waits[5] == 0;
+}
+
+spec "days_until_warmer on empty, single, equal and falling logs" {
+    then std::array::len(days_until_warmer([])) == 0;
+    then days_until_warmer([4.0])[0] == 0;
+    when let equal = days_until_warmer([7.0, 7.0, 7.5]);
+    then equal[0] == 2;
+    then equal[1] == 1;
+    then equal[2] == 0;
+    when let falling = days_until_warmer([3.0, 2.0, 1.0]);
+    then std::collections::sum(falling) == 0;
+}
+
+spec resolve {
+    when var stack: Array[Waiting] = [];
+    when let nothing = resolve(stack, 50.0);
+    then std::core::is_none(nothing);
+    when wait(stack, 4, 9.0);
+    when wait(stack, 5, 6.0);
+    when let too_cold = resolve(stack, 6.0);
+    then std::core::is_none(too_cold);
+    then std::array::len(stack) == 2;
+    when let newest = resolve(stack, 9.5);
+    when let oldest = resolve(stack, 9.5);
+    when let none_left = resolve(stack, 9.5);
+    then std::core::unwrap_or(newest, 0) == 5;
+    then std::core::unwrap_or(oldest, 0) == 4;
+    then std::core::is_none(none_left);
+}
+
+spec wait {
+    when var stack: Array[Waiting] = [];
+    when wait(stack, 0, 5.0);
+    when wait(stack, 1, 4.0);
+    when let one = resolve(stack, 4.5);
+    when wait(stack, 2, 4.5);
+    then std::array::len(stack) == 2;
+    then stack[0].day == 0;
+    then stack[1].day == 2;
+}
+
+spec wait_by_scanning {
+    then wait_by_scanning([1.0, 0.5, 2.0], 0) == 2;
+    then wait_by_scanning([1.0, 0.5, 2.0], 2) == 0;
+}
+
+spec agrees {
+    then agrees([3.5, 1.5, 4.0, 1.0, 5.5, 9.0, 2.5, 6.5, 5.0]);
+    then agrees([2.0, 2.0, 1.0, 1.0, 2.0, 2.0, 3.0]);
+    then agrees([]);
+}
+
+/// Runs ten days of temperatures and exits with the sum of the waits,
+/// 2 + 1 + 5 + 1 + 3 + 2 + 1 + 2 + 1 + 0 = 18.
+fn main() -> Int {
+    let temps: Array[Float] = [14.5, 13.0, 16.5, 11.0, 12.5, 12.0, 12.0, 17.0, 15.5, 18.0];
+    std::collections::sum(days_until_warmer(temps))
+}

@@ -1,0 +1,23 @@
+task = """
+For each day of a temperature log, find how many days pass until a strictly \
+warmer one, in linear time. Use a monotonic stack of the days still waiting \
+for an answer. Write `days_until_warmer(in temps: Array[Float]) -> \
+Array[Int]`, whose entry for a day is the distance to the next warmer day, \
+or 0 when none follows; an empty log gives an empty array. The stack is an \
+`Array[Waiting]` with `struct Waiting { day: Int, temp: Float }` and the \
+helpers `wait(mut stack: Array[Waiting], take day: Int, take temp: Float) -> \
+()` and `resolve(mut stack: Array[Waiting], take temp: Float) -> \
+Option[Int]`, which removes the newest waiting day and returns its number \
+when that day was colder than `temp`, and otherwise returns `None` and \
+removes nothing (always `None` on an empty stack). Compare the result with a \
+plain look ahead, `wait_by_scanning(in temps: Array[Float], take day: Int) \
+-> Int`, for every day in `agrees(in temps: Array[Float]) -> Bool`. `main` \
+runs a ten-day log and exits with the sum of the waits, 18."""
+notes = """
+The test for popping and the pop are one function returning \
+`Option[Int]`, so the caller never looks at the top of a stack that might \
+be empty. `stack[n - 1].temp` reads one field in place, without copying \
+the record out of the array."""
+run_exit = 18
+tier = "executable"
+difficulty = 3

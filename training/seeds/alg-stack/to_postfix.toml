@@ -1,0 +1,25 @@
+task = """
+Translate arithmetic from infix to postfix notation with Dijkstra's \
+shunting-yard algorithm and a stack of operator bytes. Write `to_postfix(in \
+text: Str) -> Result[String, Str]`. The text holds non-negative whole \
+numbers, the operators `+ - * / ^`, parentheses and spaces; `^` binds \
+tightest and groups to the right, then `*` and `/`, then `+` and `-`, all \
+four grouping to the left. The result separates its numbers and operators by \
+one space. Return `Err("operand")` when an operand is missing (also for a \
+blank text or `()`), `Err("operator")` when two operands meet, \
+`Err("parenthesis")` when parentheses do not pair up, and `Err("byte")` for \
+any other character, whichever comes first from the left. Helpers: \
+`strength(take op: Int) -> Int` (0 for anything but an operator), \
+`goes_first(take held: Int, take op: Int) -> Bool`, `hold(mut ops: \
+Array[Int], take op: Int) -> ()`, `release(mut ops: Array[Int]) -> \
+Option[Int]` (`None` when empty), and `emit(mut out: String, take byte: Int) \
+-> ()`. `shown(in text: Str) -> String` gives the translation, or "error " \
+and the error text. `main` translates one formula and exits with the length \
+of its postfix form, 21."""
+notes = """
+`Result[String, Str]` pairs an owned success with a borrowed error: the \
+translation is built at run time and must be owned, while every error is \
+a literal. An early `return Err { ... }` drops the unfinished `String`."""
+run_exit = 21
+tier = "executable"
+difficulty = 4

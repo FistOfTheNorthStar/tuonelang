@@ -1,0 +1,225 @@
+module app;
+
+/// The top of a stack that holds nothing, and what lies below a bottom cell.
+const EMPTY: Int = -1;
+
+/// Cells shared by several stacks. Invariant: following `below` from the
+/// top of each stack, and from `free`, reaches every cell exactly once.
+struct Pool {
+    value: Array[Int],
+    below: Array[Int],
+    free: Int,
+}
+
+/// A pool of `cells` unused cells, none for a negative count, chained from
+/// the last to the first.
+fn pool(take cells: Int) -> Pool {
+    let n = std::core::max(cells, 0);
+    var below = std::array::filled(n, EMPTY);
+    var c = 1;
+    while c < n {
+        below[c] = c - 1;
+        c = c + 1;
+    }
+    Pool { value: std::array::filled(n, 0), below: below, free: n - 1 }
+}
+
+/// Puts `value` on the stack whose top cell is `top`, moving `top` to the
+/// cell it now uses, and returns true. Returns false and changes nothing
+/// when the pool has no free cell. Time O(1): one cell changes chains.
+fn push(mut p: Pool, mut top: Int, take value: Int) -> Bool {
+    let cell = p.free;
+    if cell == EMPTY {
+        return false;
+    }
+    p.free = p.below[cell];
+    p.value[cell] = value;
+    p.below[cell] = top;
+    top = cell;
+    true
+}
+
+/// Removes and returns the value on the stack whose top cell is `top`, and
+/// frees the cell for any stack to use. Returns `None` when the stack is
+/// empty. Time O(1).
+fn pop(mut p: Pool, mut top: Int) -> Option[Int] {
+    if top == EMPTY {
+        return None;
+    }
+    let cell = top;
+    top = p.below[cell];
+    p.below[cell] = p.free;
+    p.free = cell;
+    Some { value: p.value[cell] }
+}
+
+/// How many cells the chain starting at `top` has. Time O(depth).
+fn depth(in p: Pool, take top: Int) -> Int {
+    var cells = 0;
+    var c = top;
+    while c != EMPTY {
+        cells = cells + 1;
+        c = p.below[c];
+    }
+    cells
+}
+
+/// Adds one to `seen` for each cell on the chain from `top`, and returns
+/// false as soon as it reaches a cell seen before or one that is not there.
+fn mark(in p: Pool, take top: Int, mut seen: Array[Int]) -> Bool {
+    var c = top;
+    while c != EMPTY {
+        if c < 0 || c >= std::array::len(seen) || seen[c] > 0 {
+            return false;
+        }
+        seen[c] = seen[c] + 1;
+        c = p.below[c];
+    }
+    true
+}
+
+/// Whether every cell of `p` lies on exactly one chain: one of the stacks
+/// whose top cells are `tops`, or the free cells.
+fn intact(in p: Pool, in tops: Array[Int]) -> Bool {
+    var seen = std::array::filled(std::array::len(p.value), 0);
+    let unused = p.free;
+    if !mark(p, unused, seen) {
+        return false;
+    }
+    for top in tops {
+        if !mark(p, top, seen) {
+            return false;
+        }
+    }
+    !std::collections::contains(seen, 0)
+}
+
+spec push {
+    when var p = pool(4);
+    when var a = EMPTY;
+    when var b = EMPTY;
+    when let r1 = push(p, a, 10);
+    when let r2 = push(p, b, 20);
+    when let r3 = push(p, a, 11);
+    then r1 && r2 && r3;
+    then depth(p, a) == 2;
+    then depth(p, b) == 1;
+    then p.value[a] == 11;
+    then p.value[b] == 20;
+    then intact(p, [a, b]);
+}
+
+spec "push on a pool with no free cell changes nothing" {
+    when var p = pool(1);
+    when var a = EMPTY;
+    when var b = EMPTY;
+    when let fits = push(p, a, 1);
+    when let over = push(p, b, 2);
+    then fits;
+    then !over;
+    then b == EMPTY;
+    then depth(p, a) == 1;
+    when let one = pop(p, a);
+    when let reuse = push(p, b, 3);
+    then std::core::unwrap_or(one, 0) == 1;
+    then reuse;
+    then intact(p, [a, b]);
+    when var none = pool(0);
+    when var t = EMPTY;
+    when let refused = push(none, t, 1);
+    then !refused;
+    then intact(none, [t]);
+}
+
+spec pop {
+    when var p = pool(3);
+    when var a = EMPTY;
+    when let nothing = pop(p, a);
+    then std::core::is_none(nothing);
+    when let r1 = push(p, a, 7);
+    when let r2 = push(p, a, 8);
+    when let r3 = push(p, a, 9);
+    when let nine = pop(p, a);
+    when let eight = pop(p, a);
+    when let unused = p.free;
+    then depth(p, a) == 1;
+    then depth(p, unused) == 2;
+    when let seven = pop(p, a);
+    when let end = pop(p, a);
+    then std::core::unwrap_or(nine, 0) == 9;
+    then std::core::unwrap_or(eight, 0) == 8;
+    then std::core::unwrap_or(seven, 0) == 7;
+    then std::core::is_none(end);
+    then intact(p, [a]);
+}
+
+spec depth {
+    when let p = Pool { value: [1, 2, 3], below: [-1, 0, 1], free: -1 };
+    then depth(p, 2) == 3;
+    then depth(p, 0) == 1;
+    then depth(p, EMPTY) == 0;
+}
+
+spec mark {
+    when let p = Pool { value: [1, 2, 3], below: [-1, 0, -1], free: 2 };
+    when var seen: Array[Int] = [0, 0, 0];
+    when let fresh = mark(p, 1, seen);
+    then fresh;
+    then seen[0] == 1;
+    then seen[1] == 1;
+    then seen[2] == 0;
+    when let twice = mark(p, 0, seen);
+    then !twice;
+}
+
+spec intact {
+    then intact(Pool { value: [1, 2, 3], below: [-1, 0, -1], free: 2 }, [1]);
+    then !intact(Pool { value: [1, 2, 3], below: [-1, 0, -1], free: -1 }, [1]);
+    then !intact(Pool { value: [1, 2, 3], below: [-1, 0, 0], free: 2 }, [1]);
+    then !intact(Pool { value: [1, 2], below: [1, 0], free: -1 }, [0]);
+    then !intact(Pool { value: [1], below: [5], free: 0 }, []);
+}
+
+spec pool {
+    when let p = pool(5);
+    when let unused = p.free;
+    then depth(p, unused) == 5;
+    then intact(p, []);
+    then pool(-3).free == EMPTY;
+}
+
+/// Deals 1 to 12 round three stacks that fill the pool, moves the second
+/// stack onto the first, and exits with ten times the first stack's depth
+/// plus its top: 10 * 8 + 2 = 82, or 255 when the pool is damaged.
+fn main() -> Int {
+    var p = pool(12);
+    var first = EMPTY;
+    var second = EMPTY;
+    var third = EMPTY;
+    var v = 1;
+    while v <= 12 {
+        let dealt = if v % 3 == 1 {
+            push(p, first, v)
+        } else if v % 3 == 2 {
+            push(p, second, v)
+        } else {
+            push(p, third, v)
+        };
+        if !dealt {
+            return 255;
+        }
+        v = v + 1;
+    }
+    loop {
+        match pop(p, second) {
+            Some { value } => {
+                let moved = push(p, first, value);
+            },
+            None => break,
+        }
+    }
+    if !intact(p, [first, second, third]) || depth(p, third) != 4 {
+        return 255;
+    }
+    10 * depth(p, first) + std::core::unwrap_or(pop(p, first), 0)
+}

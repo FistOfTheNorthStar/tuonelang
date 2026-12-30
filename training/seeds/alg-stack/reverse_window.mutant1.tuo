@@ -1,0 +1,190 @@
+module app;
+
+/// A stack that never outgrows the slots it starts with. Invariant:
+/// `slots[0..height]` are the values held, oldest first.
+struct Pile {
+    slots: Array[Int],
+    height: Int,
+}
+
+/// An empty pile with `room` slots, none when `room` is negative.
+fn pile(take room: Int) -> Pile {
+    Pile { slots: std::array::filled(std::core::max(room, 0), 0), height: 0 }
+}
+
+/// Puts `value` on top of `p` and returns true, or returns false and changes
+/// nothing when every slot is in use.
+fn put(mut p: Pile, take value: Int) -> Bool {
+    if p.height == std::array::len(p.slots) {
+        return false;
+    }
+    p.slots[p.height] = value;
+    p.height = p.height + 1;
+    true
+}
+
+/// Takes the top value off `p`, or returns `None` when it is empty.
+fn lift(mut p: Pile) -> Option[Int] {
+    if p.height == 0 {
+        return None;
+    }
+    p.height = p.height - 1;
+    Some { value: p.slots[p.height] }
+}
+
+/// Reverses `xs[lo..hi]` in place and returns true, or returns false and
+/// changes nothing when `lo` and `hi` do not bound a window of `xs`. Time
+/// and extra space O(hi - lo). Invariant of the second loop: `xs[lo..i]`
+/// holds the last `i - lo` values of the window, newest first, and the pile
+/// holds the rest.
+fn reverse_window(mut xs: Array[Int], take lo: Int, take hi: Int) -> Bool {
+    if lo < 0 || hi < lo || hi > std::array::len(xs) {
+        return false;
+    }
+    var p = pile(hi - lo);
+    var i = lo;
+    while i < hi - 1 {
+        let fits = put(p, xs[i]);
+        i = i + 1;
+    }
+    i = lo;
+    loop {
+        match lift(p) {
+            Some { value } => {
+                xs[i] = value;
+                i = i + 1;
+            },
+            None => break,
+        }
+    }
+    true
+}
+
+/// Reverses the whole of `xs` in place. Time O(n).
+fn reverse_all(mut xs: Array[Int]) -> () {
+    let whole = reverse_window(xs, 0, std::array::len(xs));
+}
+
+/// Moves the first `k` values of `xs` to its end, keeping their order, by
+/// reversing each part and then the whole. Returns false and changes
+/// nothing when `k` is negative or larger than `xs`. Time O(n).
+fn rotate_left(mut xs: Array[Int], take k: Int) -> Bool {
+    if !reverse_window(xs, 0, k) {
+        return false;
+    }
+    let tail = reverse_window(xs, k, std::array::len(xs));
+    reverse_all(xs);
+    true
+}
+
+/// Whether `xs` and `ys` hold the same values in the same order.
+fn same(in xs: Array[Int], in ys: Array[Int]) -> Bool {
+    if std::array::len(xs) != std::array::len(ys) {
+        return false;
+    }
+    var i = 0;
+    for x in xs {
+        if x != ys[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec reverse_window {
+    when var xs: Array[Int] = [1, 2, 3, 4, 5, 6];
+    when let ok = reverse_window(xs, 1, 5);
+    then ok;
+    then same(xs, [1, 5, 4, 3, 2, 6]);
+    when let back = reverse_window(xs, 1, 5);
+    then same(xs, [1, 2, 3, 4, 5, 6]);
+}
+
+spec "reverse_window on empty, single and invalid windows" {
+    when var xs: Array[Int] = [7, 8, 9];
+    when let empty = reverse_window(xs, 3, 3);
+    when let single = reverse_window(xs, 1, 2);
+    then empty && single;
+    when let below = reverse_window(xs, -1, 2);
+    when let beyond = reverse_window(xs, 0, 4);
+    when let crossed = reverse_window(xs, 2, 1);
+    then !below && !beyond && !crossed;
+    then same(xs, [7, 8, 9]);
+    when var none: Array[Int] = [];
+    when let nothing = reverse_window(none, 0, 0);
+    then nothing;
+}
+
+spec reverse_all {
+    when var xs: Array[Int] = [4, 9, 2, 7, 7, 1, 0];
+    when let expected = std::collections::reversed(xs);
+    when reverse_all(xs);
+    then same(xs, expected);
+    when var none: Array[Int] = [];
+    when reverse_all(none);
+    then std::array::len(none) == 0;
+}
+
+spec rotate_left {
+    when var xs: Array[Int] = [1, 2, 3, 4, 5];
+    when let ok = rotate_left(xs, 2);
+    then ok;
+    then same(xs, [3, 4, 5, 1, 2]);
+    when let whole = rotate_left(xs, 5);
+    then whole;
+    then same(xs, [3, 4, 5, 1, 2]);
+    when let bad = rotate_left(xs, 6);
+    then !bad;
+    then same(xs, [3, 4, 5, 1, 2]);
+}
+
+spec lift {
+    when var p = pile(3);
+    when let nothing = lift(p);
+    then std::core::is_none(nothing);
+    when let a = put(p, 1);
+    when let b = put(p, 2);
+    when let two = lift(p);
+    when let c = put(p, 3);
+    then p.height == 2;
+    when let three = lift(p);
+    when let one = lift(p);
+    then std::core::unwrap_or(two, 0) == 2;
+    then std::core::unwrap_or(three, 0) == 3;
+    then std::core::unwrap_or(one, 0) == 1;
+    then p.height == 0;
+}
+
+spec put {
+    when var p = pile(1);
+    when let fits = put(p, 5);
+    when let over = put(p, 6);
+    then fits;
+    then !over;
+    then p.slots[0] == 5;
+    then p.height == 1;
+}
+
+spec pile {
+    then std::array::len(pile(4).slots) == 4;
+    then pile(4).height == 0;
+    then std::array::len(pile(-2).slots) == 0;
+}
+
+spec same {
+    then same([1, 2], [1, 2]);
+    then !same([1, 2], [2, 1]);
+    then !same([1, 2], [1, 2, 3]);
+    then same([], []);
+}
+
+/// Rotates 1 to 7 left by 3, giving 4 5 6 7 1 2 3, and exits with its first
+/// two values as decimal digits, 45, or 255 when the rotation is refused.
+fn main() -> Int {
+    var xs: Array[Int] = [1, 2, 3, 4, 5, 6, 7];
+    if !rotate_left(xs, 3) {
+        return 255;
+    }
+    10 * xs[0] + xs[1]
+}

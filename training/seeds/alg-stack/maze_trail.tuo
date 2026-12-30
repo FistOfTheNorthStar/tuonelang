@@ -1,0 +1,447 @@
+module app;
+
+/// How many directions there are: 0 east, 1 south, 2 west, 3 north.
+const WAYS: Int = 4;
+
+/// What `beside` returns when there is no cell in that direction.
+const OUTSIDE: Int = -1;
+
+/// A grid of `wide * high` cells numbered row by row. `east[c]` tells
+/// whether a door joins cell `c` to the one on its right, and `south[c]`
+/// whether one joins it to the cell below.
+struct Maze {
+    wide: Int,
+    high: Int,
+    east: Array[Bool],
+    south: Array[Bool],
+}
+
+/// The cells from a starting point to the present one, a stack whose top is
+/// where the walker stands.
+struct Trail {
+    cells: Array[Int],
+}
+
+/// Walks on to `cell`, which becomes the end of the trail.
+fn step_on(mut t: Trail, take cell: Int) -> () {
+    std::array::push(t.cells, cell);
+}
+
+/// Leaves the present cell for the one before it and returns the cell left,
+/// or returns `None` when the trail is empty.
+fn step_back(mut t: Trail) -> Option[Int] {
+    std::array::pop(t.cells)
+}
+
+/// How many cells the trail has.
+fn length(in t: Trail) -> Int {
+    std::array::len(t.cells)
+}
+
+/// The cell at the end of the trail, or `None` when it is empty.
+fn standing(in t: Trail) -> Option[Int] {
+    let n = length(t);
+    if n == 0 {
+        None
+    } else {
+        Some { value: t.cells[n - 1] }
+    }
+}
+
+/// Advances the generator `state`, which must be from 1 to 2147483646, and
+/// returns its new value modulo `sides`.
+fn roll(mut state: Int, take sides: Int) -> Int {
+    state = state * 48271 % 2147483647;
+    state % sides
+}
+
+/// A maze of the given size with every door shut, or one without cells when
+/// a side is below 1.
+fn walled(take wide: Int, take high: Int) -> Maze {
+    let cells = if wide < 1 || high < 1 {
+        0
+    } else {
+        wide * high
+    };
+    Maze { wide: wide, high: high, east: std::array::filled(cells, false), south: std::array::filled(cells, false) }
+}
+
+/// The cell next to `cell` in direction `way`, or `OUTSIDE` beyond the edge.
+fn beside(in m: Maze, take cell: Int, take way: Int) -> Int {
+    let column = cell % m.wide;
+    let row = cell / m.wide;
+    if way == 0 && column + 1 < m.wide {
+        cell + 1
+    } else if way == 1 && row + 1 < m.high {
+        cell + m.wide
+    } else if way == 2 && column > 0 {
+        cell - 1
+    } else if way == 3 && row > 0 {
+        cell - m.wide
+    } else {
+        OUTSIDE
+    }
+}
+
+/// Whether a door leads from `cell` in direction `way`.
+fn has_door(in m: Maze, take cell: Int, take way: Int) -> Bool {
+    let other = beside(m, cell, way);
+    if other == OUTSIDE {
+        false
+    } else if way == 0 {
+        m.east[cell]
+    } else if way == 1 {
+        m.south[cell]
+    } else if way == 2 {
+        m.east[other]
+    } else {
+        m.south[other]
+    }
+}
+
+/// Opens the door from `cell` in direction `way`. Does nothing at the edge.
+fn open_door(mut m: Maze, take cell: Int, take way: Int) -> () {
+    let other = beside(m, cell, way);
+    if other == OUTSIDE {
+        return;
+    }
+    if way == 0 {
+        m.east[cell] = true;
+    } else if way == 1 {
+        m.south[cell] = true;
+    } else if way == 2 {
+        m.east[other] = true;
+    } else {
+        m.south[other] = true;
+    }
+}
+
+/// Carves a maze in which exactly one path joins any two cells. From the end
+/// of the trail it opens a door to a random unvisited neighbour and walks
+/// on, or steps back when every neighbour has been visited. Time O(cells):
+/// each cell joins and leaves the trail once. Loop invariant: the visited
+/// cells are joined by doors without a cycle, and every visited cell with an
+/// unvisited neighbour is on the trail.
+fn carve(take wide: Int, take high: Int, take seed: Int) -> Maze {
+    var m = walled(wide, high);
+    var visited = std::array::filled(std::array::len(m.east), false);
+    var trail = Trail { cells: [] };
+    var state = seed;
+    if std::array::len(visited) > 0 {
+        visited[0] = true;
+        step_on(trail, 0);
+    }
+    loop {
+        let cell = match standing(trail) {
+            Some { value } => value,
+            None => break,
+        };
+        var choices: Array[Int] = [];
+        for way in [0, 1, 2, 3] {
+            let next = beside(m, cell, way);
+            if next != OUTSIDE && !visited[next] {
+                std::array::push(choices, way);
+            }
+        }
+        if std::array::len(choices) == 0 {
+            let left = step_back(trail);
+        } else {
+            let way = choices[roll(state, std::array::len(choices))];
+            let next = beside(m, cell, way);
+            open_door(m, cell, way);
+            visited[next] = true;
+            step_on(trail, next);
+        }
+    }
+    m
+}
+
+/// The cells of a path through doors from `from` to `to`, both included, or
+/// an empty array when there is none. Time O(cells). Loop invariant: the
+/// trail is a path of doors from `from` without a repeated cell, and every
+/// cell stepped back from leads nowhere new.
+fn find_way(in m: Maze, take from: Int, take to: Int) -> Array[Int] {
+    var seen = std::array::filled(std::array::len(m.east), false);
+    var trail = Trail { cells: [] };
+    seen[from] = true;
+    step_on(trail, from);
+    loop {
+        let cell = match standing(trail) {
+            Some { value } => value,
+            None => break,
+        };
+        if cell == to {
+            break;
+        }
+        var way = 0;
+        while way < WAYS && (!has_door(m, cell, way) || seen[beside(m, cell, way)]) {
+            way = way + 1;
+        }
+        if way == WAYS {
+            let left = step_back(trail);
+        } else {
+            let next = beside(m, cell, way);
+            seen[next] = true;
+            step_on(trail, next);
+        }
+    }
+    trail.cells
+}
+
+/// How many doors `m` has.
+fn doors(in m: Maze) -> Int {
+    var count = 0;
+    for open in m.east {
+        if open {
+            count = count + 1;
+        }
+    }
+    for open in m.south {
+        if open {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+/// Whether some door leads straight from `cell` to `next`.
+fn adjoins(in m: Maze, take cell: Int, take next: Int) -> Bool {
+    for way in [0, 1, 2, 3] {
+        if has_door(m, cell, way) && beside(m, cell, way) == next {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether `way` leads from `from` to `to` through doors, one cell at a
+/// time.
+fn is_walk(in m: Maze, in way: Array[Int], take from: Int, take to: Int) -> Bool {
+    let n = std::array::len(way);
+    if n == 0 || way[0] != from || way[n - 1] != to {
+        return false;
+    }
+    var i = 1;
+    while i < n {
+        if !adjoins(m, way[i - 1], way[i]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The fewest doors between `from` and `to`, or -1 when no path joins them,
+/// found without a stack by growing the set of reached cells one step at a
+/// time. Time O(cells * distance).
+fn steps_between(in m: Maze, take from: Int, take to: Int) -> Int {
+    let cells = std::array::len(m.east);
+    var distance = std::array::filled(cells, -1);
+    distance[from] = 0;
+    var steps = 0;
+    var grew = true;
+    while grew && distance[to] < 0 {
+        grew = false;
+        var cell = 0;
+        while cell < cells {
+            if distance[cell] == steps {
+                for way in [0, 1, 2, 3] {
+                    if has_door(m, cell, way) && distance[beside(m, cell, way)] < 0 {
+                        distance[beside(m, cell, way)] = steps + 1;
+                        grew = true;
+                    }
+                }
+            }
+            cell = cell + 1;
+        }
+        steps = steps + 1;
+    }
+    distance[to]
+}
+
+/// Carves a maze, finds the path from its first cell to its last, and
+/// returns how many cells the path has. Returns -1 when a side is below 1,
+/// when the maze does not have one door fewer than cells, or when the path
+/// is not a walk of the shortest length.
+fn explore(take wide: Int, take high: Int, take seed: Int) -> Int {
+    if wide < 1 || high < 1 {
+        return -1;
+    }
+    let m = carve(wide, high, seed);
+    let last = wide * high - 1;
+    let path = find_way(m, 0, last);
+    let cells = std::array::len(path);
+    if doors(m) != last || !is_walk(m, path, 0, last) || steps_between(m, 0, last) != cells - 1 {
+        return -1;
+    }
+    cells
+}
+
+/// A 3 by 2 maze for the specs: 0-1-2 along the top, 2 down to 5, 5-4 along
+/// the bottom, and cell 3 shut off.
+fn sample() -> Maze {
+    var m = walled(3, 2);
+    open_door(m, 0, 0);
+    open_door(m, 1, 0);
+    open_door(m, 2, 1);
+    open_door(m, 5, 2);
+    m
+}
+
+spec explore {
+    then explore(6, 5, 11) == 22;
+    then explore(7, 3, 5) == 9;
+    then explore(4, 6, 77) == 15;
+}
+
+spec "explore on the smallest mazes and on impossible sizes" {
+    then explore(1, 1, 9) == 1;
+    then explore(5, 1, 9) == 5;
+    then explore(1, 4, 9) == 4;
+    then explore(0, 3, 9) == -1;
+    then explore(3, -2, 9) == -1;
+}
+
+spec carve {
+    when let m = carve(5, 4, 3);
+    then doors(m) == 19;
+    then steps_between(m, 0, 19) >= 7;
+    then steps_between(m, 7, 12) >= 1;
+    then std::array::len(carve(0, 4, 3).east) == 0;
+}
+
+spec find_way {
+    when let m = sample();
+    when let path = find_way(m, 0, 4);
+    then std::array::len(path) == 5;
+    then path[0] == 0;
+    then path[2] == 2;
+    then path[4] == 4;
+    then std::array::len(find_way(m, 0, 3)) == 0;
+    then std::array::len(find_way(m, 5, 5)) == 1;
+}
+
+spec step_back {
+    when var t = Trail { cells: [] };
+    when let nothing = step_back(t);
+    then std::core::is_none(nothing);
+    when step_on(t, 4);
+    when step_on(t, 5);
+    when let five = step_back(t);
+    when let four = step_back(t);
+    then std::core::unwrap_or(five, 0) == 5;
+    then std::core::unwrap_or(four, 0) == 4;
+}
+
+spec length {
+    when var t = Trail { cells: [] };
+    when step_on(t, 1);
+    when step_on(t, 2);
+    when let two = step_back(t);
+    when step_on(t, 3);
+    when step_on(t, 4);
+    then length(t) == 3;
+}
+
+spec step_on {
+    when var t = Trail { cells: [6] };
+    when step_on(t, 7);
+    then t.cells[1] == 7;
+}
+
+spec standing {
+    then std::core::is_none(standing(Trail { cells: [] }));
+    when let t = Trail { cells: [3, 8] };
+    then std::core::unwrap_or(standing(t), 0) == 8;
+    then length(t) == 2;
+}
+
+spec roll {
+    when var state = 1;
+    when let first = roll(state, 10);
+    then state == 48271;
+    then first == 1;
+    when let second = roll(state, 100);
+    then state == 182605794;
+    then second == 94;
+}
+
+spec beside {
+    when let m = walled(3, 2);
+    then beside(m, 0, 0) == 1;
+    then beside(m, 0, 1) == 3;
+    then beside(m, 0, 2) == OUTSIDE;
+    then beside(m, 0, 3) == OUTSIDE;
+    then beside(m, 5, 0) == OUTSIDE;
+    then beside(m, 5, 1) == OUTSIDE;
+    then beside(m, 5, 2) == 4;
+    then beside(m, 5, 3) == 2;
+}
+
+spec has_door {
+    when let m = sample();
+    then has_door(m, 0, 0);
+    then has_door(m, 1, 2);
+    then has_door(m, 5, 3);
+    then !has_door(m, 0, 1);
+    then !has_door(m, 0, 2);
+}
+
+spec open_door {
+    when var m = walled(2, 2);
+    when open_door(m, 3, 3);
+    when open_door(m, 3, 2);
+    when open_door(m, 0, 3);
+    then m.south[1];
+    then m.east[2];
+    then doors(m) == 2;
+}
+
+spec doors {
+    then doors(walled(4, 4)) == 0;
+    then doors(sample()) == 4;
+}
+
+spec walled {
+    then std::array::len(walled(3, 2).south) == 6;
+    then std::array::len(walled(-3, -2).east) == 0;
+}
+
+spec adjoins {
+    when let m = sample();
+    then adjoins(m, 2, 5);
+    then adjoins(m, 5, 2);
+    then !adjoins(m, 1, 4);
+}
+
+spec is_walk {
+    when let m = sample();
+    then is_walk(m, [0, 1, 2, 5], 0, 5);
+    then !is_walk(m, [0, 1, 4, 5], 0, 5);
+    then !is_walk(m, [0, 1, 2], 0, 5);
+    then !is_walk(m, [], 0, 0);
+}
+
+spec steps_between {
+    when let m = sample();
+    then steps_between(m, 0, 4) == 4;
+    then steps_between(m, 0, 0) == 0;
+    then steps_between(m, 0, 3) == -1;
+}
+
+spec sample {
+    then sample().east[0];
+    then sample().south[2];
+    then !sample().south[0];
+}
+
+/// Explores a 12 by 9 maze carved from seed 2026 and exits with the number
+/// of cells on the path from corner to corner, 52, or with 255 when a check
+/// fails.
+fn main() -> Int {
+    let cells = explore(12, 9, 2026);
+    if cells < 0 {
+        return 255;
+    }
+    cells
+}
