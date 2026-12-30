@@ -1,0 +1,21 @@
+task = """
+Harden a stack so that no request can trap. `struct Guarded { items: \
+Array[Int], limit: Int }` holds at most `limit` values. Write `push(mut \
+g: Guarded, take value: Int) -> Result[Int, Str]` (`Err("full")` at the \
+limit, always for a limit of zero or less), `pop(mut g: Guarded) -> \
+Option[Int]` (`None` when empty), `drop_many(mut g: Guarded, take k: Int) \
+-> Result[Int, Str]`, which removes the top `k` values or none at all \
+(`Err("negative")` for `k < 0`, `Err("too few")` when fewer are held), \
+`swap_top(mut g: Guarded) -> Result[Int, Str]`, which exchanges the top \
+two values (`Err("too few")` when there are not two), and `look(in g: \
+Guarded, take depth: Int) -> Option[Int]`, the value `depth` places under \
+the top, `None` when there is none. Every `Ok` carries the size \
+afterwards, and every refusal leaves the stack unchanged. Also write \
+`refusal(in r: Result[Int, Str]) -> Str`, the error text or ""."""
+notes = """
+Each operation tests everything that could go wrong before it changes \
+anything, so an `Err` means the stack is untouched. A `Str` literal costs \
+nothing to return and compares with `==`, which makes it a convenient \
+error value in specs."""
+tier = "executable"
+difficulty = 2

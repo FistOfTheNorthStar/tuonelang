@@ -1,0 +1,195 @@
+module app;
+
+/// The number of slots the two stacks share.
+const ROOM: Int = 10;
+
+/// Two stacks in one array. Invariant: `0 <= left <= right <= ROOM`; the
+/// left stack is `slots[0..left]` with its top at `left - 1`, and the right
+/// stack is `slots[right..ROOM]` with its top at `right`.
+struct Twin {
+    slots: [Int; 10],
+    left: Int,
+    right: Int,
+}
+
+/// Two empty stacks, as far apart as they can be.
+fn twin() -> Twin {
+    Twin { slots: [0; 10], left: 0, right: ROOM }
+}
+
+/// How many slots are free between the two stacks.
+fn gap(in t: Twin) -> Int {
+    t.right - t.left
+}
+
+/// How many values the left stack holds.
+fn left_size(in t: Twin) -> Int {
+    t.left
+}
+
+/// How many values the right stack holds.
+fn right_size(in t: Twin) -> Int {
+    ROOM - t.right
+}
+
+/// Puts `value` on the left stack and returns true, or returns false and
+/// changes nothing when no slot is free. Either stack may use all ten slots
+/// as long as the other leaves them. Time O(1).
+fn push_left(mut t: Twin, take value: Int) -> Bool {
+    if t.left == ROOM {
+        return false;
+    }
+    t.slots[t.left] = value;
+    t.left = t.left + 1;
+    true
+}
+
+/// Puts `value` on the right stack and returns true, or returns false and
+/// changes nothing when no slot is free. Time O(1).
+fn push_right(mut t: Twin, take value: Int) -> Bool {
+    if gap(t) == 0 {
+        return false;
+    }
+    t.right = t.right - 1;
+    t.slots[t.right] = value;
+    true
+}
+
+/// Removes and returns the top of the left stack, or `None` when it is
+/// empty, whatever the right stack holds. Time O(1).
+fn pop_left(mut t: Twin) -> Option[Int] {
+    if t.left == 0 {
+        return None;
+    }
+    t.left = t.left - 1;
+    Some { value: t.slots[t.left] }
+}
+
+/// Removes and returns the top of the right stack, or `None` when it is
+/// empty, whatever the left stack holds. Time O(1).
+fn pop_right(mut t: Twin) -> Option[Int] {
+    if t.right == ROOM {
+        return None;
+    }
+    let value = t.slots[t.right];
+    t.right = t.right + 1;
+    Some { value: value }
+}
+
+spec push_left {
+    when var t = twin();
+    when let a = push_left(t, 5);
+    when let b = push_left(t, 6);
+    then a && b;
+    then t.slots[0] == 5;
+    then t.slots[1] == 6;
+    then left_size(t) == 2;
+    then right_size(t) == 0;
+}
+
+spec "neither stack may push once they have met" {
+    when var t = Twin { slots: [1, 2, 3, 4, 5, 6, 0, 9, 8, 7], left: 6, right: 7 };
+    when let last = push_left(t, 60);
+    then last;
+    then gap(t) == 0;
+    when let over_left = push_left(t, 70);
+    when let over_right = push_right(t, 80);
+    then !over_left;
+    then !over_right;
+    then left_size(t) == 7;
+    then right_size(t) == 3;
+    when let r = pop_right(t);
+    then std::core::unwrap_or(r, 0) == 9;
+    when let l = pop_left(t);
+    then std::core::unwrap_or(l, 0) == 60;
+}
+
+spec push_right {
+    when var t = twin();
+    when let a = push_right(t, 5);
+    when let b = push_right(t, 6);
+    then a && b;
+    then t.slots[9] == 5;
+    then t.slots[8] == 6;
+    then right_size(t) == 2;
+}
+
+spec pop_left {
+    when var t = twin();
+    when let a = push_left(t, 1);
+    when let b = push_right(t, 100);
+    when let c = push_left(t, 2);
+    when let x = pop_left(t);
+    when let y = pop_left(t);
+    when let z = pop_left(t);
+    then std::core::unwrap_or(x, 0) == 2;
+    then std::core::unwrap_or(y, 0) == 1;
+    then std::core::is_none(z);
+    then right_size(t) == 1;
+    when let d = push_left(t, 3);
+    when let w = pop_left(t);
+    then std::core::unwrap_or(w, 0) == 3;
+}
+
+spec pop_right {
+    when var t = twin();
+    when let nothing = pop_right(t);
+    then std::core::is_none(nothing);
+    when let a = push_right(t, 1);
+    when let b = push_left(t, 100);
+    when let c = push_right(t, 2);
+    when let x = pop_right(t);
+    when let y = pop_right(t);
+    when let z = pop_right(t);
+    then std::core::unwrap_or(x, 0) == 2;
+    then std::core::unwrap_or(y, 0) == 1;
+    then std::core::is_none(z);
+    then left_size(t) == 1;
+}
+
+spec gap {
+    when var t = twin();
+    then gap(t) == 10;
+    when let a = push_left(t, 1);
+    when let b = push_right(t, 2);
+    when let c = push_right(t, 3);
+    then gap(t) == 7;
+    when let d = pop_right(t);
+    then gap(t) == 8;
+}
+
+spec left_size {
+    then left_size(twin()) == 0;
+    then left_size(Twin { slots: [0; 10], left: 4, right: 9 }) == 4;
+}
+
+spec right_size {
+    then right_size(twin()) == 0;
+    then right_size(Twin { slots: [0; 10], left: 4, right: 9 }) == 1;
+}
+
+spec twin {
+    then gap(twin()) == ROOM;
+}
+
+/// Sends the even numbers from 1 to 12 left and the odd ones right. The
+/// slots run out after 10, so 11 and 12 are refused, and the exit status is
+/// ten times the left top plus the right top plus the refusals:
+/// 10 * 10 + 9 + 2 = 111.
+fn main() -> Int {
+    var t = twin();
+    var refused = 0;
+    var v = 1;
+    while v <= 12 {
+        let kept = if v % 2 == 0 {
+            push_left(t, v)
+        } else {
+            push_right(t, v)
+        };
+        if !kept {
+            refused = refused + 1;
+        }
+        v = v + 1;
+    }
+    10 * std::core::unwrap_or(pop_left(t), 0) + std::core::unwrap_or(pop_right(t), 0) + refused
+}

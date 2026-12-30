@@ -1,0 +1,21 @@
+task = """
+Find the area of the largest rectangle that fits under a histogram of bars \
+one unit wide, in linear time with a stack of open bars. Write \
+`largest_rectangle(in heights: Array[Int]) -> Int`; an empty histogram gives \
+0, and a negative height counts as 0. Each stack entry is a `struct Open { \
+start: Int, height: Int }`: a rectangle of `height` that could begin at bar \
+`start` and is still growing to the right. Use `struct Skyline { open: \
+Array[Open] }` with `raise(mut s: Skyline, take start: Int, take height: \
+Int) -> ()`, `close_top(mut s: Skyline) -> Option[Open]` (`None` when \
+nothing is open), `open_count(in s: Skyline) -> Int` and `top_height(in s: \
+Skyline) -> Int` (-1 when nothing is open). `height_of(take o: Option[Open]) \
+-> Option[Int]` keeps only the height. Check the result against \
+`largest_by_scanning(in heights: Array[Int]) -> Int`, which tries every pair \
+of ends."""
+notes = """
+`close_top` moves a whole record out of the array as an `Option[Open]`, \
+and the pattern `Open { start, height }` takes it apart in one step. \
+Specs compare scalars, so they read `.height` from a record instead of \
+comparing two records."""
+tier = "executable"
+difficulty = 4

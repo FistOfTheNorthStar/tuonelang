@@ -1,0 +1,24 @@
+task = """
+Build the growing array under a stack yourself and count what it costs. \
+`struct Grown { slots: Array[Int], used: Int, copied: Int }` uses the first \
+`used` of its fixed-length `slots`, and `copied` totals the values moved \
+between arrays. Write `grown() -> Grown` with no slots at all; `resize(mut \
+g: Grown, take room: Int) -> ()`, which moves the values in use to a new \
+array of `room` slots and adds their number to `copied`, but does nothing \
+when `room` is less than `used`; `push(mut g: Grown, take value: Int) -> \
+()`, which first doubles a full array (from 0 slots to 1); and `pop(mut g: \
+Grown) -> Option[Int]`, which returns `None` when empty and halves the array \
+once only a quarter of it is in use. Then n pushes copy fewer than 2n values \
+and any sequence of n operations copies at most 3n. `filled_to(take n: Int) \
+-> Grown` pushes 1 to n onto a new stack, and `counts_down(mut g: Grown, \
+take n: Int) -> Bool` empties one and tells whether it gave n down to 1. \
+`main` pushes 100 values and pops 100, checks their order and both bounds, \
+and exits with the number copied, 190."""
+notes = """
+`std::array::filled` makes the new block and assigning it to `g.slots` \
+frees the old one, so there is no explicit free to forget. Do not use \
+`std::array::push` here: it already grows geometrically, which would hide \
+the cost being measured."""
+run_exit = 190
+tier = "executable"
+difficulty = 3

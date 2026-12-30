@@ -1,0 +1,21 @@
+task = """
+Keep two stacks in one fixed array of ten slots, growing toward each \
+other: the left one from slot 0 up, the right one from slot 9 down. Use \
+`struct Twin { slots: [Int; 10], left: Int, right: Int }`, where the left \
+stack is `slots[0..left]` and the right one `slots[right..10]`. Write \
+`twin() -> Twin`, `push_left(mut t: Twin, take value: Int) -> Bool` and \
+`push_right(mut t: Twin, take value: Int) -> Bool`, which return false \
+and change nothing when the two stacks have met, `pop_left(mut t: Twin) \
+-> Option[Int]` and `pop_right(mut t: Twin) -> Option[Int]`, which return \
+`None` when their own stack is empty, and `left_size(in t: Twin) -> Int`, \
+`right_size(in t: Twin) -> Int` and `gap(in t: Twin) -> Int`, the free \
+slots between them. `main` sends the even numbers from 1 to 12 left and \
+the odd ones right, counts the refusals, and exits with \
+`10 * left top + right top + refusals`, 111."""
+notes = """
+One `[Int; 10]` is a single value, so there are no two slices to hand \
+out: both stacks share the array through one `mut` borrow of the struct, \
+and two `Int` fields say which part belongs to which."""
+run_exit = 111
+tier = "executable"
+difficulty = 2

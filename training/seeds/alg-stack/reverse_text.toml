@@ -1,0 +1,20 @@
+task = """
+Reverse a `Str` into a new `String` with a stack of characters, keeping \
+multi-byte UTF-8 characters whole. Write `reverse_text(in text: Str) -> \
+String`: walk the text once, push each character onto an `Array[Str]` stack \
+as a slice of the text, then pop them all and append each to the result. The \
+empty text gives the empty string. The helpers are `char_width(take lead: \
+Int) -> Int`, the number of bytes (1 to 4) of the character whose first byte \
+is `lead`, `push_chars(mut stack: Array[Str], in text: Str) -> Int`, which \
+pushes every character of `text` and returns how many there were, and \
+`pop_char(mut stack: Array[Str]) -> Option[Str]`, `None` when the stack is \
+empty. For the specs, `char_or(in c: Option[Str], in fallback: Str) -> Str` \
+unwraps a popped character. For the specs, `char_or(in c: Option[Str], in \
+fallback: Str) -> Str` unwraps a popped character."""
+notes = """
+A `Str` is a borrowed view that is copied freely, so the stack can hold \
+slices of the text without copying a byte; only the result, which must \
+outlive the call, is an owned `String`. `std::str` counts in bytes, so \
+the character boundaries come from the lead byte."""
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,22 @@
+task = """
+Implement a stack as a singly linked list on the heap. A stack is an \
+`Option[Box[Node]]`, `None` being the empty one, with \
+`struct Node { value: Int, below: Option[Box[Node]] }`. Write \
+`push(take s: Option[Box[Node]], take value: Int) -> Option[Box[Node]]`, \
+which returns the taller stack, and `pop(take s: Option[Box[Node]]) -> \
+Popped` with `struct Popped { value: Option[Int], rest: \
+Option[Box[Node]] }`: popping the empty stack gives a `None` value and an \
+empty rest. Also write `value_of(in n: Node) -> Int`, \
+`peek(in s: Option[Box[Node]]) -> Option[Int]` (`None` when empty), \
+`size(in s: Option[Box[Node]]) -> Int`, and its \
+helper `size_from(in n: Node) -> Int`, the number of nodes from `n` down. \
+`main` stacks 1 to 6, takes two off, and exits with their values as two \
+digits, 65, plus the size left, 69."""
+notes = """
+A `Box` cannot be moved out of a struct or variable reached through a \
+`mut` parameter (O0003), so `push` and `pop` take the whole stack by \
+value and return what is left of it; the caller writes `s = push(s, 4);`, \
+and `std::boxed::into` opens the top cell without copying the rest."""
+run_exit = 69
+tier = "executable"
+difficulty = 3

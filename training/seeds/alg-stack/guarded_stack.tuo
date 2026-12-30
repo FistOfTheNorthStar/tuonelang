@@ -1,0 +1,167 @@
+module app;
+
+/// A stack that holds at most `limit` values. Invariant: its size never
+/// exceeds `limit`, unless `limit` is negative, when it stays empty.
+struct Guarded {
+    items: Array[Int],
+    limit: Int,
+}
+
+/// The error text inside `r`, or "" when it is `Ok`.
+fn refusal(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Puts `value` on top of `g` and returns the new size, or returns
+/// `Err("full")` and changes nothing at the limit. Time O(1) amortized.
+fn push(mut g: Guarded, take value: Int) -> Result[Int, Str] {
+    if std::array::len(g.items) >= g.limit {
+        return Err { error: "full" };
+    }
+    std::array::push(g.items, value);
+    Ok { value: std::array::len(g.items) }
+}
+
+/// Removes and returns the top of `g`, or `None` when it is empty.
+fn pop(mut g: Guarded) -> Option[Int] {
+    std::array::pop(g.items)
+}
+
+/// Removes the top `k` values together and returns the new size. Returns an
+/// error and removes nothing when `k` is negative or more than `g` holds.
+/// Time O(k). Loop invariant: `k - dropped` values are still to go, and `g`
+/// holds at least that many.
+fn drop_many(mut g: Guarded, take k: Int) -> Result[Int, Str] {
+    if k < 0 {
+        return Err { error: "negative" };
+    }
+    if k > std::array::len(g.items) {
+        return Err { error: "too few" };
+    }
+    var dropped = 0;
+    while dropped < k {
+        let gone = pop(g);
+        dropped = dropped + 1;
+    }
+    Ok { value: std::array::len(g.items) }
+}
+
+/// Exchanges the top two values and returns the size, which is unchanged, or
+/// `Err("too few")` when `g` does not hold two.
+fn swap_top(mut g: Guarded) -> Result[Int, Str] {
+    let n = std::array::len(g.items);
+    if n < 2 {
+        return Err { error: "too few" };
+    }
+    let top = g.items[n - 1];
+    g.items[n - 1] = g.items[n - 2];
+    g.items[n - 2] = top;
+    Ok { value: n }
+}
+
+/// The value `depth` places under the top of `g`, the top itself being at
+/// depth 0, or `None` when `depth` is negative or reaches below the bottom.
+fn look(in g: Guarded, take depth: Int) -> Option[Int] {
+    let n = std::array::len(g.items);
+    if depth < 0 || depth >= n {
+        None
+    } else {
+        Some { value: g.items[n - 1 - depth] }
+    }
+}
+
+spec push {
+    when var g = Guarded { items: [], limit: 2 };
+    when let a = push(g, 5);
+    when let b = push(g, 6);
+    then std::core::ok_or(a, 0) == 1;
+    then std::core::ok_or(b, 0) == 2;
+    then std::core::unwrap_or(look(g, 0), 0) == 6;
+}
+
+spec "push at the limit is refused and changes nothing" {
+    when var g = Guarded { items: [5, 6], limit: 2 };
+    when let over = push(g, 7);
+    then refusal(over) == "full";
+    then std::array::len(g.items) == 2;
+    then std::core::unwrap_or(look(g, 0), 0) == 6;
+    when let six = pop(g);
+    when let again = push(g, 8);
+    then std::core::ok_or(again, 0) == 2;
+    when var none = Guarded { items: [], limit: 0 };
+    when let refused = push(none, 1);
+    then refusal(refused) == "full";
+    when var negative = Guarded { items: [], limit: -5 };
+    when let also = push(negative, 1);
+    then refusal(also) == "full";
+}
+
+spec pop {
+    when var g = Guarded { items: [], limit: 9 };
+    when let nothing = pop(g);
+    then std::core::is_none(nothing);
+    when let a = push(g, 1);
+    when let b = push(g, 2);
+    when let c = push(g, 3);
+    when let three = pop(g);
+    when let d = push(g, 4);
+    then std::array::len(g.items) == 3;
+    when let four = pop(g);
+    when let two = pop(g);
+    when let one = pop(g);
+    when let end = pop(g);
+    then std::core::unwrap_or(three, 0) == 3;
+    then std::core::unwrap_or(four, 0) == 4;
+    then std::core::unwrap_or(two, 0) == 2;
+    then std::core::unwrap_or(one, 0) == 1;
+    then std::core::is_none(end);
+}
+
+spec drop_many {
+    when var g = Guarded { items: [1, 2, 3, 4, 5], limit: 5 };
+    when let left = drop_many(g, 3);
+    then std::core::ok_or(left, 0) == 2;
+    then std::core::unwrap_or(look(g, 0), 0) == 2;
+    when let same = drop_many(g, 0);
+    then std::core::ok_or(same, 0) == 2;
+    when let beyond = drop_many(g, 3);
+    then refusal(beyond) == "too few";
+    when let below = drop_many(g, -1);
+    then refusal(below) == "negative";
+    then std::array::len(g.items) == 2;
+    when let all = drop_many(g, 2);
+    then std::core::ok_or(all, 9) == 0;
+}
+
+spec swap_top {
+    when var g = Guarded { items: [1, 2, 3], limit: 3 };
+    when let size = swap_top(g);
+    then std::core::ok_or(size, 0) == 3;
+    then g.items[0] == 1;
+    then g.items[1] == 3;
+    then g.items[2] == 2;
+    when var pair = Guarded { items: [8, 9], limit: 3 };
+    when let swapped = swap_top(pair);
+    then std::core::ok_or(swapped, 0) == 2;
+    then pair.items[0] == 9;
+    when var single = Guarded { items: [4], limit: 3 };
+    when let refused = swap_top(single);
+    then refusal(refused) == "too few";
+    then single.items[0] == 4;
+}
+
+spec look {
+    when let g = Guarded { items: [10, 20, 30], limit: 3 };
+    then std::core::unwrap_or(look(g, 0), 0) == 30;
+    then std::core::unwrap_or(look(g, 2), 0) == 10;
+    then std::core::is_none(look(g, 3));
+    then std::core::is_none(look(g, -1));
+}
+
+spec refusal {
+    then refusal(Err { error: "full" }) == "full";
+    then refusal(Ok { value: 1 }) == "";
+}

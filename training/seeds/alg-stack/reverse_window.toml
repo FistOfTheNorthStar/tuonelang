@@ -1,0 +1,24 @@
+task = """
+Reverse part of an array in place with a stack: push the values of the \
+window, then pop them back over it from the front. Write `reverse_window(mut \
+xs: Array[Int], take lo: Int, take hi: Int) -> Bool`, which reverses \
+`xs[lo..hi]` and returns true, or returns false and leaves `xs` alone unless \
+`0 <= lo <= hi <= len`. An empty window is valid. The stack is `struct Pile \
+{ slots: Array[Int], height: Int }`, allocated once at its full size: \
+`pile(take room: Int) -> Pile`, `put(mut p: Pile, take value: Int) -> Bool` \
+(false when no slot is left) and `lift(mut p: Pile) -> Option[Int]` (`None` \
+when empty). Then `reverse_all(mut xs: Array[Int]) -> ()` and \
+`rotate_left(mut xs: Array[Int], take k: Int) -> Bool`, which moves the \
+first `k` values to the end by three reversals and returns false for a `k` \
+outside `0..=len`. `same(in xs: Array[Int], in ys: Array[Int]) -> Bool` \
+compares two arrays for the specs. `same(in xs: Array[Int], in ys: \
+Array[Int]) -> Bool` compares two arrays for the specs. `main` rotates 1 to \
+7 left by 3 and exits with the first two values as decimal digits, 45."""
+notes = """
+The stack will hold exactly `hi - lo` values, a number known before the \
+first push, so one `std::array::filled` allocates it once and `height` \
+says how much is in use. A stack grown with `std::array::push` would \
+reallocate several times on the way up."""
+run_exit = 45
+tier = "executable"
+difficulty = 2

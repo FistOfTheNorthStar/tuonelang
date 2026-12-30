@@ -1,0 +1,21 @@
+task = """
+Turn a stack upside down recursively, using no second stack, array or \
+queue: the pending calls hold the values. With `struct Heap { plates: \
+Array[Int] }`, `stack_up(mut h: Heap, take plate: Int) -> ()`, \
+`lift_off(mut h: Heap) -> Option[Int]` (`None` when empty) and \
+`plates_in(in h: Heap) -> Int`, write `sink(mut h: Heap, take plate: Int) \
+-> ()`, which puts a plate under all the others, and `flip(mut h: Heap) \
+-> ()`, which reverses the order of the whole stack. Neither does \
+anything special on an empty stack: `sink` leaves one plate and `flip` \
+none. Add `read_down(mut h: Heap) -> Int`, which empties the stack and \
+reads its one-digit plates from the top as a decimal number (0 when \
+empty). `main` flips the stack 1, 2, 3 (3 on top) and exits with its \
+reading, 123."""
+notes = """
+Each recursive call borrows the same stack again through its own `mut` \
+parameter, and the caller cannot touch it until that call returns. The \
+popped value is a local of the call that popped it, so the call stack is \
+the second stack."""
+run_exit = 123
+tier = "executable"
+difficulty = 3

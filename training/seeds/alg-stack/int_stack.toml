@@ -1,0 +1,19 @@
+task = """
+Implement a stack (last in, first out) of integers on a growable array: \
+`struct Stack { items: Array[Int] }`, whose top is the last item. Write \
+`new_stack() -> Stack`, `push(mut s: Stack, take value: Int) -> ()`, \
+`pop(mut s: Stack) -> Option[Int]`, `peek(in s: Stack) -> Option[Int]`, \
+`is_empty(in s: Stack) -> Bool` and `size(in s: Stack) -> Int`. `pop` \
+removes and returns the newest value and `peek` only reads it; both \
+return `None` on an empty stack, which stays usable. `push` and `pop` \
+must be O(1). `main` pushes 3, 14 and 15, pops one value, pushes 92 and \
+6, pops one more, and exits with the two popped values plus the top plus \
+the size left, 116."""
+notes = """
+The parameter mode says what each operation may do: `push` and `pop` \
+borrow the stack as `mut`, while `peek`, `is_empty` and `size` borrow it \
+as `in`, so the compiler refuses a `peek` that would remove the value \
+through its `in` parameter."""
+run_exit = 116
+tier = "executable"
+difficulty = 1

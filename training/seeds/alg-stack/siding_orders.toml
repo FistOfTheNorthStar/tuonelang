@@ -1,0 +1,27 @@
+task = """
+Railway cars numbered 1 to n arrive in that order at a dead-end siding. Each \
+is shunted in, and at any moment the car nearest the open end may leave. \
+Decide which departure orders are possible by simulating the siding as a \
+stack. Write `moves_for(in order: Array[Int]) -> Option[String]`, where n is \
+the length of `order`: the text of moves that produces the order, `I` for a \
+car shunted in and `O` for one leaving, bringing cars in only when needed, \
+or `None` when the order is impossible, repeats a car, or names one outside \
+1 to n. The empty order needs no moves (""). Then `can_leave_in(in order: \
+Array[Int]) -> Bool`, and the checker `replay(in moves: Str) -> Array[Int]`, \
+which carries out such a text and returns the cars in the order they left, \
+or an empty array when it takes a car from an empty siding or holds any \
+other letter. The siding is `struct Siding { cars: Array[Int] }` with \
+`shunt_in(mut s: Siding, take car: Int) -> ()`, `let_out(mut s: Siding) -> \
+Option[Int]` (`None` when empty), `is_next(in s: Siding, take car: Int) -> \
+Bool` and `parked(in s: Siding) -> Int`. `moves_text(in order: Array[Int]) \
+-> String` gives the moves or "impossible", and `count_orders_of_four() -> \
+Int` tries all 256 sequences of four numbers from 1 to 4, replays the \
+possible ones, and returns how many there are, or -1 when a replay \
+disagrees. `main` exits with that count, 14."""
+notes = """
+`moves_for` returns early with `None` from inside a `while` loop, and the \
+half-built `String` and the siding are freed on that path without any \
+clean-up code: a value is dropped wherever its owner goes out of scope."""
+run_exit = 14
+tier = "executable"
+difficulty = 3

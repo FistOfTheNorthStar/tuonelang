@@ -1,0 +1,131 @@
+module app;
+
+/// A last-in, first-out stack of integers. Invariant: `items` holds the
+/// values pushed and not yet popped, oldest first, so the top is the last.
+struct Stack {
+    items: Array[Int],
+}
+
+/// A stack holding nothing.
+fn new_stack() -> Stack {
+    Stack { items: [] }
+}
+
+/// Puts `value` on top of `s`. Time O(1), amortized over the pushes that
+/// make the array grow. The values already in `items` do not move, which
+/// keeps them oldest first.
+fn push(mut s: Stack, take value: Int) -> () {
+    std::array::push(s.items, value);
+}
+
+/// Removes the top of `s` and returns it, or returns `None` and changes
+/// nothing when `s` is empty. Time O(1).
+fn pop(mut s: Stack) -> Option[Int] {
+    std::array::pop(s.items)
+}
+
+/// Whether `s` holds nothing.
+fn is_empty(in s: Stack) -> Bool {
+    std::array::len(s.items) == 0
+}
+
+/// How many values `s` holds.
+fn size(in s: Stack) -> Int {
+    std::array::len(s.items)
+}
+
+/// The top of `s`, left in place, or `None` when `s` is empty. Time O(1).
+fn peek(in s: Stack) -> Option[Int] {
+    if is_empty(s) {
+        return None;
+    }
+    Some { value: s.items[size(s) - 1] }
+}
+
+spec pop {
+    when var s = new_stack();
+    when push(s, 10);
+    when push(s, 20);
+    when push(s, 30);
+    when let a = pop(s);
+    when let b = pop(s);
+    when let c = pop(s);
+    then std::core::unwrap_or(a, 0) == 30;
+    then std::core::unwrap_or(b, 0) == 20;
+    then std::core::unwrap_or(c, 0) == 10;
+}
+
+spec "pop on an empty stack is None and the stack stays usable" {
+    when var s = new_stack();
+    when let nothing = pop(s);
+    then std::core::is_none(nothing);
+    then size(s) == 0;
+    when push(s, 5);
+    then size(s) == 1;
+    when let five = pop(s);
+    then std::core::unwrap_or(five, 0) == 5;
+    when let again = pop(s);
+    then std::core::is_none(again);
+}
+
+spec size {
+    when var s = new_stack();
+    then size(s) == 0;
+    when push(s, 1);
+    when push(s, 2);
+    when let a = pop(s);
+    when push(s, 3);
+    when push(s, 4);
+    then size(s) == 3;
+    when let b = pop(s);
+    then std::core::unwrap_or(b, 0) == 4;
+    then size(s) == 2;
+}
+
+spec push {
+    when var s = new_stack();
+    when push(s, 8);
+    when push(s, 9);
+    then s.items[0] == 8;
+    then s.items[1] == 9;
+}
+
+spec peek {
+    when var s = new_stack();
+    when let nothing = peek(s);
+    then std::core::is_none(nothing);
+    when push(s, 7);
+    when push(s, 11);
+    when let top = peek(s);
+    when let same = peek(s);
+    then std::core::unwrap_or(top, 0) == 11;
+    then std::core::unwrap_or(same, 0) == 11;
+    then size(s) == 2;
+}
+
+spec is_empty {
+    when var s = new_stack();
+    then is_empty(s);
+    when push(s, 0);
+    then !is_empty(s);
+    when let gone = pop(s);
+    then is_empty(s);
+}
+
+spec new_stack {
+    then size(new_stack()) == 0;
+}
+
+/// Runs a short mixed sequence and exits with the two popped values, the
+/// top and the size left: 15 + 6 + 92 + 3 = 116.
+fn main() -> Int {
+    var s = new_stack();
+    push(s, 3);
+    push(s, 14);
+    push(s, 15);
+    let first = std::core::unwrap_or(pop(s), 0);
+    push(s, 92);
+    push(s, 6);
+    let second = std::core::unwrap_or(pop(s), 0);
+    first + second + std::core::unwrap_or(peek(s), 0) + size(s)
+}

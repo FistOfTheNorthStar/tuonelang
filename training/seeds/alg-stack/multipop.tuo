@@ -1,0 +1,155 @@
+module app;
+
+/// A stack of integers whose top is the last item.
+struct Tray {
+    items: Array[Int],
+}
+
+/// Puts `value` on top of `s`.
+fn add_item(mut s: Tray, take value: Int) -> () {
+    std::array::push(s.items, value);
+}
+
+/// Removes and returns the top of `s`, or `None` when it is empty.
+fn take_item(mut s: Tray) -> Option[Int] {
+    std::array::pop(s.items)
+}
+
+/// How many values `s` holds.
+fn held(in s: Tray) -> Int {
+    std::array::len(s.items)
+}
+
+/// Pops the top `k` values of `s`, or all of them when it holds fewer, and
+/// returns how many were popped (0 when `k` is not positive). Time
+/// O(min(k, n)). Loop invariant: exactly `popped` values have been removed,
+/// all from the top, and `popped <= k`.
+fn multipop(mut s: Tray, take k: Int) -> Int {
+    var popped = 0;
+    while popped < k {
+        match take_item(s) {
+            Some { value } => popped = popped + 1,
+            None => break,
+        }
+    }
+    popped
+}
+
+/// Runs `script` on an empty stack, where a positive entry is pushed and any
+/// other entry `v` pops up to `-v` values, and returns how many values were
+/// pushed and popped in all. A value is popped at most once for its one
+/// push, so the total is at most twice the pushes and each operation costs
+/// O(1) amortized.
+fn run_script(in script: Array[Int]) -> Int {
+    var s = Tray { items: [] };
+    var moved = 0;
+    for v in script {
+        if v > 0 {
+            add_item(s, v);
+            moved = moved + 1;
+        } else {
+            moved = moved + multipop(s, 0 - v);
+        }
+    }
+    moved
+}
+
+/// The number of pushes in `script`, its positive entries.
+fn pushes(in script: Array[Int]) -> Int {
+    var count = 0;
+    for v in script {
+        if v > 0 {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+spec multipop {
+    when var s = Tray { items: [1, 2, 3, 4, 5] };
+    when let two = multipop(s, 2);
+    then two == 2;
+    then held(s) == 3;
+    when let next = take_item(s);
+    then std::core::unwrap_or(next, 0) == 3;
+    when let one = multipop(s, 1);
+    then one == 1;
+    then held(s) == 1;
+}
+
+spec "multipop past the bottom, of nothing, and on an empty stack" {
+    when var s = Tray { items: [1, 2, 3] };
+    when let zero = multipop(s, 0);
+    when let negative = multipop(s, -4);
+    then zero == 0;
+    then negative == 0;
+    then held(s) == 3;
+    when let all = multipop(s, 10);
+    then all == 3;
+    then held(s) == 0;
+    when let empty = multipop(s, 10);
+    then empty == 0;
+    when add_item(s, 8);
+    when let again = multipop(s, 1);
+    then again == 1;
+}
+
+spec take_item {
+    when var s = Tray { items: [] };
+    when let nothing = take_item(s);
+    then std::core::is_none(nothing);
+    when add_item(s, 6);
+    when add_item(s, 7);
+    when let seven = take_item(s);
+    when let six = take_item(s);
+    then std::core::unwrap_or(seven, 0) == 7;
+    then std::core::unwrap_or(six, 0) == 6;
+}
+
+spec held {
+    when var s = Tray { items: [] };
+    when add_item(s, 1);
+    when add_item(s, 2);
+    when add_item(s, 3);
+    when let two = multipop(s, 2);
+    when add_item(s, 4);
+    then held(s) == 2;
+}
+
+spec add_item {
+    when var s = Tray { items: [5] };
+    when add_item(s, 6);
+    then s.items[1] == 6;
+}
+
+spec run_script {
+    then run_script([4, 5, 6, -2, 7, -9]) == 8;
+    then run_script([4, 5, -9, -9, -9]) == 4;
+    then run_script([-3, 0, 1]) == 1;
+    then run_script([]) == 0;
+}
+
+spec "the total never exceeds twice the pushes" {
+    when let greedy: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, -100, 9, -100, -100];
+    then run_script(greedy) == 2 * pushes(greedy);
+    when let steady: Array[Int] = [1, -1, 2, -1, 3, -1, 4, 5, 6];
+    then run_script(steady) == 9;
+    then run_script(steady) <= 2 * pushes(steady);
+}
+
+spec pushes {
+    then pushes([4, -1, 5, 0]) == 2;
+    then pushes([]) == 0;
+}
+
+/// Runs six pushes and four bulk pops, one of them larger than the stack, and
+/// exits with the values moved, 6 pushed + 5 popped = 11, or 255 when that
+/// breaks the bound of twice the pushes.
+fn main() -> Int {
+    let script: Array[Int] = [3, 1, -1, 4, 1, 5, -2, 0, -20, 9];
+    let moved = run_script(script);
+    if moved > 2 * pushes(script) {
+        return 255;
+    }
+    moved
+}

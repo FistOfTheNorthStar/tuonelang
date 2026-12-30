@@ -1,0 +1,39 @@
+task = """
+Write a complete program that carves a maze by depth-first backtracking, \
+solves it the same way, and checks both, with one kind of stack: the trail \
+of cells from the start to where you stand. A `struct Maze { wide: Int, \
+high: Int, east: Array[Bool], south: Array[Bool] }` numbers its cells row by \
+row and records which have a door to the right and which downwards. The \
+trail is `struct Trail { cells: Array[Int] }` with `step_on(mut t: Trail, \
+take cell: Int) -> ()`, `step_back(mut t: Trail) -> Option[Int]` (`None` \
+when empty), `standing(in t: Trail) -> Option[Int]` and `length(in t: Trail) \
+-> Int`. Directions are 0 east, 1 south, 2 west, 3 north: `beside(in m: \
+Maze, take cell: Int, take way: Int) -> Int` is the neighbouring cell or -1 \
+outside, `has_door(in m: Maze, take cell: Int, take way: Int) -> Bool` and \
+`open_door(mut m: Maze, take cell: Int, take way: Int) -> ()`. `roll(mut \
+state: Int, take sides: Int) -> Int` advances `state = state * 48271 mod \
+2147483647` and returns it mod `sides`. `walled(take wide: Int, take high: \
+Int) -> Maze` has every door shut. `carve(take wide: Int, take high: Int, \
+take seed: Int) -> Maze` starts in cell 0 and always goes on to a rolled \
+choice among the unvisited neighbours in direction order, or steps back when \
+there are none; a side below 1 gives a maze without cells. `find_way(in m: \
+Maze, take from: Int, take to: Int) -> Array[Int]` is the trail that reaches \
+`to`, empty when nothing does. `doors(in m: Maze) -> Int` counts doors, \
+`is_walk(in m: Maze, in way: Array[Int], take from: Int, take to: Int) -> \
+Bool` checks a path with `adjoins(in m: Maze, take cell: Int, take next: \
+Int) -> Bool`, `steps_between(in m: Maze, take from: Int, take to: Int) -> \
+Int` finds the shortest distance without a stack (-1 if none), and \
+`explore(take wide: Int, take high: Int, take seed: Int) -> Int` runs it all \
+from the first cell to the last and returns the number of cells on the path, \
+or -1 when a side is below 1 or a check fails. For the specs, `sample() -> \
+Maze` is a 3 by 2 maze with doors 0-1, 1-2, 2-5 and 5-4 only. `main` \
+explores a 12 by 9 maze from seed 2026 and exits with that number, 52 (255 \
+if it is -1)."""
+notes = """
+Recursion would keep the trail in the call stack, where the program \
+cannot read it. Held in an `Array[Int]`, the trail is itself the answer: \
+when `find_way` reaches its goal it returns `trail.cells`, moving the \
+array out of the struct without copying it."""
+run_exit = 52
+tier = "executable"
+difficulty = 5

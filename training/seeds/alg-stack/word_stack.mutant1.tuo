@@ -1,0 +1,135 @@
+module app;
+
+/// A stack of owned strings, oldest first, so the top is the last word.
+struct WordStack {
+    words: Array[String],
+}
+
+/// Moves `word` onto the top of `s`, which owns it from here on. Time O(1)
+/// amortized, whatever the length of the word: its bytes stay where they
+/// are.
+fn push_word(mut s: WordStack, take word: String) -> () {
+    std::array::push(s.words, word);
+}
+
+/// Moves the top word out of `s` to the caller, who then owns it, or returns
+/// `None` when `s` is empty. Time O(1).
+fn pop_word(mut s: WordStack) -> Option[String] {
+    std::array::pop(s.words)
+}
+
+/// How many words `s` holds.
+fn depth(in s: WordStack) -> Int {
+    std::array::len(s.words)
+}
+
+/// Whether the word on top of `s` reads `text`. False when `s` is empty.
+fn top_is(in s: WordStack, in text: Str) -> Bool {
+    let n = depth(s);
+    if n == 0 {
+        return false;
+    }
+    let top = std::array::get(s.words, n - 1);
+    std::string::as_str(top) == text
+}
+
+/// The word inside `word`, or a new copy of `fallback` for `None`.
+fn word_or(take word: Option[String], in fallback: Str) -> String {
+    match word {
+        Some { value } => value,
+        None => std::string::from_str(fallback),
+    }
+}
+
+/// Empties `s` and returns its words joined newest first, with `separator`
+/// between neighbours. Time O(total length). Loop invariant: `out` is the
+/// join of the words popped so far, and `s` holds the others untouched.
+fn unwind(mut s: WordStack, in separator: Str) -> String {
+    var out = std::string::empty();
+    while depth(s) > 0 {
+        let word = word_or(pop_word(s), "");
+        std::string::append(out, std::string::as_str(word));
+        std::string::append(out, separator);
+    }
+    out
+}
+
+spec unwind {
+    when var s = WordStack { words: [] };
+    when push_word(s, std::string::from_str("inbox"));
+    when push_word(s, std::string::from_str("draft"));
+    when push_word(s, std::string::from_str("attachment"));
+    when let path = unwind(s, " < ");
+    then std::string::as_str(path) == "attachment < draft < inbox";
+    then depth(s) == 0;
+}
+
+spec "unwind with no word and with one" {
+    when var s = WordStack { words: [] };
+    when let nothing = unwind(s, ", ");
+    then std::string::as_str(nothing) == "";
+    when push_word(s, std::string::from_str("alone"));
+    when let single = unwind(s, ", ");
+    then std::string::as_str(single) == "alone";
+    then depth(s) == 0;
+}
+
+spec pop_word {
+    when var s = WordStack { words: [] };
+    when let nothing = word_or(pop_word(s), "none");
+    then std::string::as_str(nothing) == "none";
+    when push_word(s, std::string::from_str("one"));
+    when push_word(s, std::string::from_str("two"));
+    when let newest = word_or(pop_word(s), "none");
+    when let oldest = word_or(pop_word(s), "none");
+    then std::string::as_str(newest) == "two";
+    then std::string::as_str(oldest) == "one";
+    then depth(s) == 0;
+}
+
+spec depth {
+    when var s = WordStack { words: [] };
+    when push_word(s, std::string::from_str("a"));
+    when push_word(s, std::string::from_str("b"));
+    when let b = pop_word(s);
+    when push_word(s, std::string::from_str("c"));
+    when push_word(s, std::string::from_str("d"));
+    then depth(s) == 3;
+    then top_is(s, "d");
+}
+
+spec push_word {
+    when var s = WordStack { words: [] };
+    when push_word(s, std::string::concat("up", "on"));
+    then depth(s) == 1;
+    then top_is(s, "upon");
+}
+
+spec top_is {
+    when var s = WordStack { words: [] };
+    then !top_is(s, "");
+    when push_word(s, std::string::from_str("low"));
+    when push_word(s, std::string::from_str("high"));
+    then top_is(s, "high");
+    then !top_is(s, "low");
+    then depth(s) == 2;
+}
+
+spec word_or {
+    then std::string::as_str(word_or(None, "gone")) == "gone";
+    then std::string::as_str(word_or(Some { value: std::string::from_str("here") }, "gone")) == "here";
+}
+
+/// Opens three windows, closes the newest, and exits with the length of the
+/// other two joined newest first: "settings < main" has 15 bytes.
+fn main() -> Int {
+    var open = WordStack { words: [] };
+    push_word(open, std::string::from_str("main"));
+    push_word(open, std::string::from_str("settings"));
+    push_word(open, std::string::from_str("colours"));
+    let closed = word_or(pop_word(open), "");
+    if std::string::as_str(closed) != "colours" {
+        return 255;
+    }
+    std::string::len(unwind(open, " < "))
+}

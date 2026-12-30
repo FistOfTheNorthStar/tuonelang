@@ -1,0 +1,119 @@
+module app;
+
+/// The number of bytes in the UTF-8 character that starts with the byte
+/// `lead`.
+fn char_width(take lead: Int) -> Int {
+    if lead < 128 {
+        1
+    } else if lead < 224 {
+        2
+    } else if lead < 240 {
+        3
+    } else {
+        4
+    }
+}
+
+/// Pushes each character of `text` onto `stack`, first to last, and returns
+/// how many it pushed. Time O(n) in the bytes of `text`.
+fn push_chars(mut stack: Array[Str], in text: Str) -> Int {
+    var pushed = 0;
+    var at = 0;
+    while at < std::str::len(text) {
+        let next = at + char_width(std::str::byte_at(text, at));
+        std::array::push(stack, std::str::slice(text, at, next));
+        pushed = pushed + 1;
+        at = next;
+    }
+    pushed
+}
+
+/// Removes and returns the character on top of `stack`, or `None` when the
+/// stack is empty.
+fn pop_char(mut stack: Array[Str]) -> Option[Str] {
+    std::array::pop(stack)
+}
+
+/// The characters of `text` in reverse order. Time O(n) in its bytes. Loop
+/// invariant: `out` followed by the stack read from the top down is the
+/// whole reversed text.
+fn reverse_text(in text: Str) -> String {
+    var stack: Array[Str] = [];
+    let count = push_chars(stack, text);
+    var out = std::string::empty();
+    loop {
+        match pop_char(stack) {
+            Some { value } => std::string::append(out, value),
+            None => break,
+        }
+    }
+    out
+}
+
+/// The text inside `c`, or `fallback` for `None`.
+fn char_or(in c: Option[Str], in fallback: Str) -> Str {
+    match c {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+spec reverse_text {
+    then std::string::as_str(reverse_text("stack")) == "kcats";
+    then std::string::as_str(reverse_text("a b, c")) == "c ,b a";
+    then std::string::as_str(reverse_text("yö, älä")) == "älä ,öy";
+    then std::string::as_str(reverse_text("5€ → ok")) == "ko → €5";
+}
+
+spec "reverse_text on empty, single and symmetric texts" {
+    then std::string::as_str(reverse_text("")) == "";
+    then std::string::as_str(reverse_text("x")) == "x";
+    then std::string::as_str(reverse_text("é")) == "é";
+    then std::string::as_str(reverse_text("level")) == "level";
+    when let once = reverse_text("tuonelan joutsen");
+    then std::string::as_str(reverse_text(std::string::as_str(once))) == "tuonelan joutsen";
+}
+
+spec pop_char {
+    when var stack: Array[Str] = [];
+    when let nothing = pop_char(stack);
+    then char_or(nothing, "none") == "none";
+    when let two = push_chars(stack, "äb");
+    when let b = pop_char(stack);
+    when let one = push_chars(stack, "c");
+    then std::array::len(stack) == 2;
+    when let c = pop_char(stack);
+    when let a = pop_char(stack);
+    when let end = pop_char(stack);
+    then char_or(b, "none") == "b";
+    then char_or(c, "none") == "c";
+    then char_or(a, "none") == "ä";
+    then char_or(end, "none") == "none";
+}
+
+spec push_chars {
+    when var stack: Array[Str] = [];
+    when let three = push_chars(stack, "aé€");
+    then three == 3;
+    then stack[0] == "a";
+    then stack[1] == "é";
+    then stack[2] == "€";
+    when let zero = push_chars(stack, "");
+    then zero == 0;
+    then std::array::len(stack) == 3;
+}
+
+spec char_width {
+    then char_width(97) == 1;
+    then char_width(127) == 1;
+    then char_width(194) == 2;
+    then char_width(223) == 2;
+    then char_width(224) == 3;
+    then char_width(239) == 3;
+    then char_width(240) == 4;
+}
+
+spec char_or {
+    then char_or(Some { value: "a" }, "b") == "a";
+    then char_or(None, "b") == "b";
+}

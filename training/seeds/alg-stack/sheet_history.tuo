@@ -1,0 +1,195 @@
+module app;
+
+/// How many cells a sheet has.
+const CELLS: Int = 4;
+
+/// One change to one cell, with enough to make it or reverse it.
+struct Edit {
+    cell: Int,
+    before: Int,
+    after: Int,
+}
+
+/// A sheet with its history. Invariant: reversing the edits in `done`, last
+/// first, leads back to a blank sheet, and making the edits in `undone`,
+/// last first, leads forward again to the latest state taken back.
+struct Sheet {
+    cells: [Int; 4],
+    done: Array[Edit],
+    undone: Array[Edit],
+}
+
+/// A sheet of zeros with no history.
+fn blank_sheet() -> Sheet {
+    Sheet { cells: [0; 4], done: [], undone: [] }
+}
+
+/// Writes `value` into `cell` and returns true. The edits taken back before
+/// this one no longer follow from the sheet, so they are forgotten. Returns
+/// false and changes nothing when there is no such cell. Time O(1)
+/// amortized.
+fn set_cell(mut s: Sheet, take cell: Int, take value: Int) -> Bool {
+    if cell < 0 || cell >= CELLS {
+        return false;
+    }
+    std::array::push(s.done, Edit { cell: cell, before: s.cells[cell], after: value });
+    s.cells[cell] = value;
+    s.undone = [];
+    true
+}
+
+/// Reverses the latest edit and returns its cell, or returns `None` when no
+/// edit is left to reverse. Edits come back in the opposite order to the one
+/// they were made in, so each finds the sheet as it left it. Time O(1).
+fn take_back(mut s: Sheet) -> Option[Int] {
+    match std::array::pop(s.done) {
+        Some { value } => {
+            s.cells[value.cell] = value.before;
+            std::array::push(s.undone, value);
+            Some { value: value.cell }
+        },
+        None => None,
+    }
+}
+
+/// Makes the edit taken back latest once more and returns its cell, or
+/// returns `None` when there is none. Time O(1).
+fn put_back(mut s: Sheet) -> Option[Int] {
+    match std::array::pop(s.undone) {
+        Some { value } => {
+            s.cells[value.cell] = value.after;
+            std::array::push(s.done, value);
+            Some { value: value.cell }
+        },
+        None => None,
+    }
+}
+
+/// How many edits can be taken back.
+fn steps(in s: Sheet) -> Int {
+    std::array::len(s.done)
+}
+
+/// The sum of the cells of `s`.
+fn total(in s: Sheet) -> Int {
+    var sum = 0;
+    for value in s.cells {
+        sum = sum + value;
+    }
+    sum
+}
+
+spec take_back {
+    when var s = blank_sheet();
+    when let a = set_cell(s, 0, 5);
+    when let b = set_cell(s, 1, 7);
+    when let c = set_cell(s, 0, 9);
+    when let first = take_back(s);
+    then std::core::unwrap_or(first, -1) == 0;
+    then s.cells[0] == 5;
+    when let second = take_back(s);
+    then std::core::unwrap_or(second, -1) == 1;
+    then s.cells[1] == 0;
+    when let third = take_back(s);
+    then std::core::unwrap_or(third, -1) == 0;
+    then total(s) == 0;
+}
+
+spec "nothing to take back or put back" {
+    when var s = blank_sheet();
+    when let back = take_back(s);
+    when let forth = put_back(s);
+    then std::core::is_none(back);
+    then std::core::is_none(forth);
+    then steps(s) == 0;
+    when let edited = set_cell(s, 3, 2);
+    then edited;
+    when let cell = take_back(s);
+    then std::core::unwrap_or(cell, -1) == 3;
+    when let end = take_back(s);
+    then std::core::is_none(end);
+}
+
+spec put_back {
+    when var s = blank_sheet();
+    when let a = set_cell(s, 2, 4);
+    when let b = set_cell(s, 2, 6);
+    when let x = take_back(s);
+    when let y = take_back(s);
+    when let redone = put_back(s);
+    then std::core::unwrap_or(redone, -1) == 2;
+    then s.cells[2] == 4;
+    when let again = put_back(s);
+    then s.cells[2] == 6;
+    when let end = put_back(s);
+    then std::core::is_none(end);
+}
+
+spec "a new edit forgets what was taken back" {
+    when var s = blank_sheet();
+    when let a = set_cell(s, 0, 1);
+    when let b = set_cell(s, 0, 2);
+    when let x = take_back(s);
+    when let c = set_cell(s, 1, 3);
+    when let forgotten = put_back(s);
+    then std::core::is_none(forgotten);
+    then s.cells[0] == 1;
+    then s.cells[1] == 3;
+}
+
+spec steps {
+    when var s = blank_sheet();
+    when let a = set_cell(s, 0, 1);
+    when let b = set_cell(s, 1, 1);
+    when let x = take_back(s);
+    when let c = set_cell(s, 2, 1);
+    when let d = set_cell(s, 3, 1);
+    then steps(s) == 3;
+    when let y = take_back(s);
+    then steps(s) == 2;
+    when let z = put_back(s);
+    then steps(s) == 3;
+}
+
+spec set_cell {
+    when var s = blank_sheet();
+    when let good = set_cell(s, 3, 8);
+    when let past = set_cell(s, 4, 8);
+    when let negative = set_cell(s, -1, 8);
+    then good;
+    then !past && !negative;
+    then s.cells[3] == 8;
+    then steps(s) == 1;
+}
+
+spec total {
+    then total(Sheet { cells: [1, 2, 3, 4], done: [], undone: [] }) == 10;
+}
+
+spec blank_sheet {
+    then total(blank_sheet()) == 0;
+    then steps(blank_sheet()) == 0;
+}
+
+/// Edits four times, takes three edits back, puts one back, and edits once
+/// more. Cells 0, 1 and 2 then hold 10, 20 and 28 after three edits, so the
+/// exit status is 58 + 10 * 3 = 88, or 255 when an old edit can still be put
+/// back.
+fn main() -> Int {
+    var s = blank_sheet();
+    let values: [Int; 4] = [10, 20, 30, 40];
+    var cell = 0;
+    for v in values {
+        let kept = set_cell(s, cell, v);
+        cell = cell + 1;
+    }
+    let third = take_back(s);
+    let second = take_back(s);
+    let first = take_back(s);
+    let redone = put_back(s);
+    let edited = set_cell(s, 2, 28);
+    if std::core::is_some(put_back(s)) {
+        return 255;
+    }
+    total(s) + 10 * steps(s)
+}

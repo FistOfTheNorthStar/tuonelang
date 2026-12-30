@@ -1,0 +1,22 @@
+task = """
+Implement a stack that owns text: `struct WordStack { words: \
+Array[String] }`, top last. Write `push_word(mut s: WordStack, take word: \
+String) -> ()`, `pop_word(mut s: WordStack) -> Option[String]` (`None` \
+when empty), `top_is(in s: WordStack, in text: Str) -> Bool`, which \
+compares the top without removing it and is false on an empty stack, and \
+`depth(in s: WordStack) -> Int`. On top of them write \
+`word_or(take word: Option[String], in fallback: Str) -> String`, and \
+`unwind(mut s: WordStack, in separator: Str) -> String`, which empties \
+the stack and joins the words newest first with `separator` between them \
+(the empty string for an empty stack). `main` stacks \
+the names of three open windows, closes one, unwinds the rest, and exits \
+with the length of the joined text, 15."""
+notes = """
+Ownership of a `String` follows it through the stack. `push_word` takes \
+the word by value, so the stack owns it from then on and the caller can \
+no longer use it; `pop_word` moves it out again, and the caller owns what \
+it gets without a copy being made. `top_is` only borrows the stack, and \
+`std::array::get` hands it a copy of the word to compare."""
+run_exit = 15
+tier = "executable"
+difficulty = 2

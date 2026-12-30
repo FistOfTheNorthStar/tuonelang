@@ -1,0 +1,206 @@
+module app;
+
+/// A stack that manages its own room. Invariant: `slots[0..used]` are the
+/// values held, oldest first, and unless the stack is empty, more than a
+/// quarter of the slots are in use.
+struct Grown {
+    slots: Array[Int],
+    used: Int,
+    copied: Int,
+}
+
+/// An empty stack with no slots.
+fn grown() -> Grown {
+    Grown { slots: [], used: 0, copied: 0 }
+}
+
+/// Moves the values in use to a new block of `room` slots, counting each in
+/// `copied`. Does nothing when they would not fit. Time O(room).
+fn resize(mut g: Grown, take room: Int) -> () {
+    if room < g.used {
+        return;
+    }
+    var bigger = std::array::filled(room, 0);
+    var i = 0;
+    while i < g.used {
+        bigger[i] = g.slots[i];
+        i = i + 1;
+    }
+    g.slots = bigger;
+    g.copied = g.copied + g.used;
+}
+
+/// Puts `value` on top of `g`, doubling the room first when it is full. Time
+/// O(1) amortized: a block of n slots is filled by at least n/2 pushes
+/// before it is copied, which pay for the copy.
+fn push(mut g: Grown, take value: Int) -> () {
+    let room = std::array::len(g.slots);
+    if g.used == room {
+        resize(g, std::core::max(1, 2 * room));
+    }
+    g.slots[g.used] = value;
+    g.used = g.used + 1;
+}
+
+/// Removes and returns the top of `g`, or `None` when it is empty. Halves
+/// the room when only a quarter is still in use, which leaves the smaller
+/// block half empty, so the next resize is again far off. Time O(1)
+/// amortized.
+fn pop(mut g: Grown) -> Option[Int] {
+    if g.used == 0 {
+        return None;
+    }
+    g.used = g.used - 1;
+    let value = g.slots[g.used];
+    let room = std::array::len(g.slots);
+    if g.used > 0 && 4 * g.used <= room {
+        resize(g, room / 2);
+    }
+    Some { value: value }
+}
+
+/// Pushes 1 to `n` onto a new stack.
+fn filled_to(take n: Int) -> Grown {
+    var g = grown();
+    var v = 1;
+    while v <= n {
+        push(g, v);
+        v = v + 1;
+    }
+    g
+}
+
+/// Pops everything from `g` and reports whether the values counted down from
+/// `n` to 1.
+fn counts_down(mut g: Grown, take n: Int) -> Bool {
+    var expected = n;
+    loop {
+        match pop(g) {
+            Some { value } => {
+                if value != expected {
+                    return false;
+                }
+                expected = expected - 1;
+            },
+            None => break,
+        }
+    }
+    expected == 0
+}
+
+spec push {
+    when let g = filled_to(100);
+    then g.used == 100;
+    then std::array::len(g.slots) == 128;
+    then g.copied == 127;
+    then g.copied < 2 * 100;
+    then g.slots[0] == 1;
+    then g.slots[99] == 100;
+}
+
+spec "push at the doubling points" {
+    then std::array::len(filled_to(1).slots) == 1;
+    then filled_to(1).copied == 0;
+    then std::array::len(filled_to(8).slots) == 8;
+    then filled_to(8).copied == 7;
+    then std::array::len(filled_to(9).slots) == 16;
+    then filled_to(9).copied == 15;
+}
+
+spec pop {
+    when var g = grown();
+    when let nothing = pop(g);
+    then std::core::is_none(nothing);
+    when push(g, 4);
+    when push(g, 5);
+    when let five = pop(g);
+    when push(g, 6);
+    when push(g, 7);
+    then g.used == 3;
+    when let seven = pop(g);
+    when let six = pop(g);
+    when let four = pop(g);
+    when let end = pop(g);
+    then std::core::unwrap_or(five, 0) == 5;
+    then std::core::unwrap_or(seven, 0) == 7;
+    then std::core::unwrap_or(six, 0) == 6;
+    then std::core::unwrap_or(four, 0) == 4;
+    then std::core::is_none(end);
+}
+
+spec "pop halves the room once a quarter is in use" {
+    when var g = filled_to(9);
+    when let a = pop(g);
+    when let b = pop(g);
+    when let c = pop(g);
+    when let d = pop(g);
+    then g.used == 5;
+    then std::array::len(g.slots) == 16;
+    then g.copied == 15;
+    when let e = pop(g);
+    then g.used == 4;
+    then std::array::len(g.slots) == 8;
+    then g.copied == 19;
+    when var small = filled_to(2);
+    when resize(small, 4);
+    when let two = pop(small);
+    then std::array::len(small.slots) == 2;
+    when let one = pop(small);
+    then std::core::unwrap_or(one, 0) == 1;
+    then std::array::len(small.slots) == 2;
+}
+
+spec "a pop and a push at a full array do not resize it back and forth" {
+    when var g = filled_to(9);
+    when let before = g.copied;
+    when let a = pop(g);
+    when push(g, 9);
+    when let b = pop(g);
+    when push(g, 9);
+    then g.copied == before;
+    then std::array::len(g.slots) == 16;
+}
+
+spec resize {
+    when var g = filled_to(3);
+    when let before = g.copied;
+    when resize(g, 10);
+    then std::array::len(g.slots) == 10;
+    then g.copied == before + 3;
+    then g.slots[2] == 3;
+    when resize(g, 2);
+    then std::array::len(g.slots) == 10;
+    then g.copied == before + 3;
+}
+
+spec counts_down {
+    when var g = filled_to(40);
+    when let ordered = counts_down(g, 40);
+    then ordered;
+    then g.used == 0;
+    then g.copied <= 3 * 80;
+    when var wrong = Grown { slots: [2, 1], used: 2, copied: 0 };
+    when let unordered = counts_down(wrong, 2);
+    then !unordered;
+}
+
+spec filled_to {
+    then filled_to(5).used == 5;
+    then filled_to(0).used == 0;
+}
+
+spec grown {
+    then grown().used == 0;
+    then std::array::len(grown().slots) == 0;
+}
+
+/// Pushes 1 to 100, pops them all, and exits with the values copied, 127 on
+/// the way up and 63 on the way down, 190 in all, or with 255 when the order
+/// or a bound is broken.
+fn main() -> Int {
+    var g = filled_to(100);
+    if g.copied >= 200 || !counts_down(g, 100) || g.copied > 600 {
+        return 255;
+    }
+    g.copied
+}

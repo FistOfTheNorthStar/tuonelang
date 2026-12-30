@@ -1,0 +1,21 @@
+task = """
+Implement a stack that also answers "what is the smallest value in it?" \
+in O(1), by keeping a second stack of minima beside the values: \
+`struct MinStack { values: Array[Int], minima: Array[Int] }`. A pushed \
+value also goes onto `minima` when it is at most the current minimum, \
+and popping a value equal to the top of `minima` pops that too. Write \
+`min_stack() -> MinStack`, `push(mut s: MinStack, take value: Int) -> ()`, \
+`pop(mut s: MinStack) -> Option[Int]`, `minimum(in s: MinStack) -> \
+Option[Int]`, `size(in s: MinStack) -> Int` and \
+`last_of(in xs: Array[Int]) -> Option[Int]`, the last element. `pop`, \
+`minimum` and `last_of` return `None` when there is nothing to return. \
+`main` pushes eight temperatures, pops them all, and exits with the sum \
+of the minimum seen before each pop, 163."""
+notes = """
+`minimum` returns an `Option[Int]` copied out of the array, not a \
+reference into it. Nothing borrowed from the stack outlives the call, so \
+`pop` can ask for the minimum and then change the very array the answer \
+came from."""
+run_exit = 163
+tier = "executable"
+difficulty = 2
