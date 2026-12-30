@@ -13,10 +13,9 @@
 //! Each `then` / `assert` clause becomes one synthetic **condition function**
 //! that replays the spec's setup (every clause up to and including the
 //! assertion) and returns the assertion's `Bool` value. When the assertion is
-//! a `lhs == rhs` comparison, two more synthetic functions are emitted — one
-//! returning `lhs` (the *actual* value) and one returning `rhs` (the
-//! *expected* value) — so a failing assertion can report concrete operands,
-//! not just "expected true, got false". Everything is a normal function call
+//! a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`), two more synthetic
+//! functions are emitted — one returning each operand — so a failing
+//! assertion can report concrete values, not just "expected true, got false". Everything is a normal function call
 //! and a normal return; there is no new instruction.
 
 use tuo_resolve::SymbolId;
@@ -67,21 +66,23 @@ pub struct SpecAssertion {
     /// The name of the synthetic function that returns this assertion's
     /// `Bool` value. Run it: `true` passes, `false` fails.
     pub condition: String,
-    /// When the assertion is `lhs == rhs`, the names of the two synthetic
-    /// functions returning the *actual* (`lhs`) and *expected* (`rhs`)
-    /// operands, for richer failure reporting. `None` for any other
-    /// assertion shape.
+    /// When the assertion is a comparison, the two synthetic functions
+    /// returning its operands, for richer failure reporting. `None` for any
+    /// other assertion shape.
     pub comparison: Option<Comparison>,
 }
 
 /// The names of the two synthetic functions that evaluate the sides of a
-/// `lhs == rhs` assertion.
+/// comparison assertion.
 #[derive(Clone, Debug)]
 pub struct Comparison {
-    /// The function returning the left-hand side (the *actual* value).
-    pub actual: String,
-    /// The function returning the right-hand side (the *expected* value).
-    pub expected: String,
+    /// The function returning the left-hand side.
+    pub left: String,
+    /// The function returning the right-hand side.
+    pub right: String,
+    /// Whether the operator is `==`, the one comparison whose sides are an
+    /// *actual* (left) and an *expected* (right) value.
+    pub equality: bool,
 }
 
 /// Whether a clause was written `then` or `assert` (they execute

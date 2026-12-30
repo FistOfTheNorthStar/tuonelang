@@ -603,6 +603,8 @@ fn assertion_payload(assertion: &AssertionResult, map: &SourceMap) -> Value {
             json!({
                 "expected": failure.expected,
                 "actual": failure.actual,
+                "left": failure.left,
+                "right": failure.right,
             }),
         ),
         Outcome::Errored(trap) => ("errored", trap_payload(trap, map)),
@@ -686,6 +688,9 @@ fn present_run(out: &mut String, run: &SpecRun, map: &SourceMap) {
                 if let (Some(expected), Some(actual)) = (&failure.expected, &failure.actual) {
                     out.push_str(&format!("    expected: {expected}\n"));
                     out.push_str(&format!("    actual:   {actual}\n"));
+                } else if let (Some(left), Some(right)) = (&failure.left, &failure.right) {
+                    out.push_str(&format!("    left:  {left}\n"));
+                    out.push_str(&format!("    right: {right}\n"));
                 }
             }
             Outcome::Errored(trap) => {

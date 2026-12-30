@@ -1008,7 +1008,12 @@ fn assertion_json(assertion: &tuo_spec::AssertionResult, map: &SourceMap) -> Val
         tuo_spec::Outcome::Passed => ("passed", Value::Null),
         tuo_spec::Outcome::Failed(failure) => (
             "failed",
-            json!({ "expected": failure.expected, "actual": failure.actual }),
+            json!({
+                "expected": failure.expected,
+                "actual": failure.actual,
+                "left": failure.left,
+                "right": failure.right,
+            }),
         ),
         tuo_spec::Outcome::Errored(trap) => (
             "errored",

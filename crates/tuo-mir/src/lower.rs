@@ -266,9 +266,7 @@ pub fn lower_specs(
     resolution: &Resolution,
     types: &TypeckResult,
 ) -> crate::spec::SpecProgram {
-    use crate::spec::{
-        AssertionKind, Comparison, SkippedSpec, SpecAssertion, SpecMir, SpecProgram,
-    };
+    use crate::spec::{AssertionKind, SkippedSpec, SpecAssertion, SpecMir, SpecProgram};
 
     let mut program = lower(hir, resolution, types);
     // The synthetic assertion functions call the specs' dependency
@@ -329,8 +327,7 @@ pub fn lower_specs(
                             kind,
                             span: expr.span,
                             condition,
-                            comparison: comparison
-                                .map(|(actual, expected)| Comparison { actual, expected }),
+                            comparison,
                         }),
                         Err(reason) => {
                             skip = Some(reason);
@@ -381,9 +378,9 @@ fn given_stmt(binding: &tuo_hir::GivenBinding) -> Stmt {
 }
 
 /// Lower one assertion clause: a synthetic function returning its `Bool`
-/// value, plus — when it is `lhs == rhs` — two more returning the operands.
-/// Returns the condition function's name and, for a comparison, the
-/// `(actual, expected)` function names. Emits the functions into `program`.
+/// value, plus — when it is a comparison — two more returning the operands.
+/// Returns the condition function's name and the comparison's functions, and
+/// emits them all into `program`.
 fn lower_assertion(
     cx: &Cx<'_>,
     spec: SymbolId,
@@ -391,21 +388,27 @@ fn lower_assertion(
     assertion: &Expr,
     fresh_symbol: &mut impl FnMut() -> SymbolId,
     program: &mut Program,
-) -> Result<(String, Option<(String, String)>), Skip> {
+) -> Result<(String, Option<crate::Comparison>), Skip> {
     // The whole assertion, as a Bool-returning function.
     let condition = emit_spec_fn(cx, spec, "cond", setup, assertion, fresh_symbol, program)?;
-    // If it is an equality comparison, also expose each side so a failure
-    // can report the actual and expected operands.
+    // If it is a comparison, also expose each side so a failure can report
+    // the operands' values.
     let comparison = match &assertion.kind {
         ExprKind::Binary {
-            op: tuo_hir::BinOp::Eq,
+            op:
+                op @ (tuo_hir::BinOp::Eq
+                | tuo_hir::BinOp::Ne
+                | tuo_hir::BinOp::Lt
+                | tuo_hir::BinOp::Le
+                | tuo_hir::BinOp::Gt
+                | tuo_hir::BinOp::Ge),
             lhs,
             rhs,
-        } => {
-            let actual = emit_spec_fn(cx, spec, "actual", setup, lhs, fresh_symbol, program)?;
-            let expected = emit_spec_fn(cx, spec, "expected", setup, rhs, fresh_symbol, program)?;
-            Some((actual, expected))
-        }
+        } => Some(crate::Comparison {
+            left: emit_spec_fn(cx, spec, "left", setup, lhs, fresh_symbol, program)?,
+            right: emit_spec_fn(cx, spec, "right", setup, rhs, fresh_symbol, program)?,
+            equality: matches!(op, tuo_hir::BinOp::Eq),
+        }),
         _ => None,
     };
     Ok((condition, comparison))

@@ -109,7 +109,7 @@
       "source": "the clause's source text",
       "range": "a source-range object",
       "outcome": "\"passed\", \"failed\", or \"errored\"",
-      "detail": "null when passed; {expected, actual} when failed; a trap object when errored"
+      "detail": "null when passed; {expected, actual, left, right} when failed (left/right: the operands of any comparison; expected/actual: the same two for `==`; null otherwise); a trap object when errored"
     }
   },
 

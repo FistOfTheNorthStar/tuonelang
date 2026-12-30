@@ -64,15 +64,47 @@ fn a_false_equality_reports_actual_and_expected() {
 }
 
 #[test]
-fn a_non_equality_false_assertion_has_no_operands() {
-    // `!(1 == 1)` is `false` but is not an `==` at the top level, so there is
-    // no actual/expected pair to report — just a plain failure.
+fn every_other_comparison_reports_both_operands() {
+    for op in ["!=", "<", ">"] {
+        let report = run(&format!(
+            "fn double(take x: Int) -> Int {{ x * 2 }}\nspec double {{ then double(10) {op} 20; }}\n"
+        ));
+        match &report.runs[0].assertions[0].outcome {
+            Outcome::Failed(failure) => {
+                assert_eq!(failure.left.as_deref(), Some("20I64"), "{op}");
+                assert_eq!(failure.right.as_deref(), Some("20I64"), "{op}");
+                // A bound is not an expected value.
+                assert!(failure.expected.is_none(), "{op}");
+                assert!(failure.actual.is_none(), "{op}");
+            }
+            other => panic!("expected a failure, got {other:?}"),
+        }
+    }
+    for (op, bound) in [("<=", 19), (">=", 21)] {
+        let report = run(&format!(
+            "fn double(take x: Int) -> Int {{ x * 2 }}\nspec double {{ then double(10) {op} {bound}; }}\n"
+        ));
+        match &report.runs[0].assertions[0].outcome {
+            Outcome::Failed(failure) => {
+                assert_eq!(failure.left.as_deref(), Some("20I64"), "{op}");
+                assert_eq!(failure.right, Some(format!("{bound}I64")), "{op}");
+            }
+            other => panic!("expected a failure, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_false_assertion_that_is_no_comparison_has_no_operands() {
+    // `!(1 == 1)` is `false` but its top level is not a comparison, so there
+    // are no operands to report — just a plain failure.
     let report = run("spec \"plain\" { assert !(1 == 1); }\n");
     assert!(!report.passed());
     match &report.runs[0].assertions[0].outcome {
         Outcome::Failed(failure) => {
             assert!(failure.actual.is_none());
             assert!(failure.expected.is_none());
+            assert!(failure.left.is_none() && failure.right.is_none());
         }
         other => panic!("expected a plain failure, got {other:?}"),
     }

@@ -307,27 +307,33 @@ pub(crate) fn run_assertion(
     }
 }
 
-/// Build the failure detail for a `false` assertion: for an `==` comparison,
-/// evaluate both operands to report actual and expected; otherwise leave them
-/// unset (the assertion is simply `false`).
+/// Build the failure detail for a `false` assertion: for a comparison,
+/// evaluate both operands to report their values; otherwise leave them unset
+/// (the assertion is simply `false`).
 fn explain(interpreter: &Interpreter<'_>, assertion: &SpecAssertion) -> Failure {
     let Some(comparison) = &assertion.comparison else {
-        return Failure {
-            expected: None,
-            actual: None,
-        };
+        return Failure::default();
     };
     // Operand evaluation can itself trap; a trap there means we cannot render
     // that side, so we leave it unset rather than inventing a value.
-    let actual = interpreter
-        .run(&comparison.actual, Vec::new())
-        .ok()
-        .map(|value| value.render());
-    let expected = interpreter
-        .run(&comparison.expected, Vec::new())
-        .ok()
-        .map(|value| value.render());
-    Failure { expected, actual }
+    let render = |function: &str| {
+        interpreter
+            .run(function, Vec::new())
+            .ok()
+            .map(|value| value.render())
+    };
+    let (left, right) = (render(&comparison.left), render(&comparison.right));
+    let (actual, expected) = if comparison.equality {
+        (left.clone(), right.clone())
+    } else {
+        (None, None)
+    };
+    Failure {
+        expected,
+        actual,
+        left,
+        right,
+    }
 }
 
 /// Translate an interpreter abort into a reportable trap. The spans travel
