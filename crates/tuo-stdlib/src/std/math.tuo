@@ -258,6 +258,201 @@ pub fn sqrt(take x: Float) -> Float {
 }
 
 // ----------------------------------------------------------------------------
+// Trigonometry, in radians.
+//
+// The reductions and polynomials are fdlibm's (Sun Microsystems, 1993), which
+// most C libraries descend from. They use only `+ - * /`, each correctly
+// rounded, so every engine and every machine computes the same bits; a C
+// library's own `sin` differs between platforms in the last place.
+// ----------------------------------------------------------------------------
+
+// An angle less the multiple of pi/2 nearest it: which multiple, mod 4, and
+// what is left, in -pi/4..pi/4, as a value and the part that did not fit in it.
+struct Reduced {
+    quarter: Int,
+    value: Float,
+    tail: Float,
+}
+
+// `x`, no larger than 2^20 quarter turns, reduced. Pi/2 is held as 33-bit
+// pieces, so a multiple of a piece is exact; the later pieces matter when `x`
+// is so close to a multiple of pi/2 that the first ones cancel.
+fn reduced(take x: Float) -> Reduced {
+    if fabs(x) <= 0.7853981633974483 {
+        return Reduced { quarter: 0, value: x, tail: 0.0 };
+    }
+    let n = round(x * 6.36619772367581382433e-01);
+    let first = x - n * 1.57079632673412561417e+00;
+    let step = n * 6.07710050630396597660e-11;
+    let rest = first - step;
+    let error = n * 2.02226624879595063154e-21 - ((first - rest) - step);
+    let value = rest - error;
+    let quarter = modulo(n as Int, 4);
+    if fabs(value) > fabs(x) * 1.7763568394002505e-15 {
+        return Reduced { quarter: quarter, value: value, tail: (rest - value) - error };
+    }
+    let last_step = n * 2.02226624871116645580e-21;
+    let last = rest - last_step;
+    let last_error = n * 8.47842766036889956997e-32 - ((rest - last) - last_step);
+    let last_value = last - last_error;
+    Reduced { quarter: quarter, value: last_value, tail: (last - last_value) - last_error }
+}
+
+// Sine of `x + tail`, for `x` in -pi/4..pi/4.
+fn sin_near_zero(take x: Float, take tail: Float) -> Float {
+    let z = x * x;
+    let high = 2.75573137070700676789e-06
+        + z * (0.0 - 2.50507602534068634195e-08 + z * 1.58969099521155010221e-10);
+    let r = 8.33333333332248946124e-03 + z * (0.0 - 1.98412698298579493134e-04 + z * high);
+    let v = z * x;
+    x - ((z * (0.5 * tail - v * r) - tail) + v * 1.66666666666666324348e-01)
+}
+
+// Cosine of `x + tail`, for `x` in -pi/4..pi/4.
+fn cos_near_zero(take x: Float, take tail: Float) -> Float {
+    let z = x * x;
+    let high = 0.0 - 2.75573143513906633035e-07
+        + z * (2.08757232129817482790e-09 - z * 1.13596475577881948265e-11);
+    let middle = 2.48015872894767294178e-05 + z * high;
+    let r = z
+        * (4.16666666666666019037e-02 + z * (0.0 - 1.38888888888741095749e-03 + z * middle));
+    let half = 0.5 * z;
+    let whole = 1.0 - half;
+    whole + (((1.0 - whole) - half) + (z * r - x * tail))
+}
+
+/// The sine of `x` radians, within one unit in the last place.
+///
+/// `x` must be within 2^20 quarter turns of zero, about 1.6 million radians;
+/// past that (and for an infinity or a NaN) the result is a NaN, because the
+/// reduction to one turn would lose the digits the answer depends on. Reduce a
+/// larger angle by what the program knows of its period first.
+///
+/// # Example
+/// ```tuo
+/// let y = std::math::sin(0.5); // 0.479425538604203
+/// ```
+pub fn sin(take x: Float) -> Float {
+    if !(fabs(x) <= 1647099.0) {
+        return 0.0 / 0.0;
+    }
+    let r = reduced(x);
+    if r.quarter == 0 {
+        sin_near_zero(r.value, r.tail)
+    } else if r.quarter == 1 {
+        cos_near_zero(r.value, r.tail)
+    } else if r.quarter == 2 {
+        0.0 - sin_near_zero(r.value, r.tail)
+    } else {
+        0.0 - cos_near_zero(r.value, r.tail)
+    }
+}
+
+/// The cosine of `x` radians, within one unit in the last place.
+///
+/// The same domain as `sin`: a NaN past about 1.6 million radians.
+///
+/// # Example
+/// ```tuo
+/// let y = std::math::cos(0.5); // 0.8775825618903728
+/// ```
+pub fn cos(take x: Float) -> Float {
+    if !(fabs(x) <= 1647099.0) {
+        return 0.0 / 0.0;
+    }
+    let r = reduced(x);
+    if r.quarter == 0 {
+        cos_near_zero(r.value, r.tail)
+    } else if r.quarter == 1 {
+        0.0 - sin_near_zero(r.value, r.tail)
+    } else if r.quarter == 2 {
+        0.0 - cos_near_zero(r.value, r.tail)
+    } else {
+        sin_near_zero(r.value, r.tail)
+    }
+}
+
+// How far the arc tangent of `t` falls short of `t`, for `t` within 7/16 of 0.
+fn arc_shortfall(take t: Float) -> Float {
+    let z = t * t;
+    let w = z * z;
+    let a = 4.97687799461593236017e-02 + w * 1.62858201153657823623e-02;
+    let b = 6.66107313738753120669e-02 + w * a;
+    let c = 9.09088713343650656196e-02 + w * b;
+    let d = 1.42857142725034663711e-01 + w * c;
+    let odd = z * (3.33333333333329318027e-01 + w * d);
+    let e = 0.0 - 5.83357013379057348645e-02 - w * 3.65315727442169155270e-02;
+    let f = 0.0 - 7.69187620504482999495e-02 + w * e;
+    let g = 0.0 - 1.11111104054623557880e-01 + w * f;
+    let even = w * (0.0 - 1.99999999998764832476e-01 + w * g);
+    t * (odd + even)
+}
+
+// The arc tangent of a ratio that is not negative (an infinity included).
+fn arc(take ratio: Float) -> Float {
+    if ratio < 0.4375 {
+        return ratio - arc_shortfall(ratio);
+    }
+    // Rotate the ratio to near zero about 1/2, 1, 3/2, or infinity, whose own
+    // arc tangents are held as a value and the part that did not fit in it.
+    if ratio < 0.6875 {
+        let t = (2.0 * ratio - 1.0) / (2.0 + ratio);
+        return 4.63647609000806093515e-01
+            - ((arc_shortfall(t) - 2.26987774529616870924e-17) - t);
+    }
+    if ratio < 1.1875 {
+        let t = (ratio - 1.0) / (ratio + 1.0);
+        return 7.85398163397448278999e-01
+            - ((arc_shortfall(t) - 3.06161699786838301793e-17) - t);
+    }
+    if ratio < 2.4375 {
+        let t = (ratio - 1.5) / (1.0 + 1.5 * ratio);
+        return 9.82793723247329054082e-01
+            - ((arc_shortfall(t) - 1.39033110312309984516e-17) - t);
+    }
+    let t = 0.0 - 1.0 / ratio;
+    1.57079632679489655800e+00 - ((arc_shortfall(t) - 6.12323399573676603587e-17) - t)
+}
+
+// Is the sign bit set? A zero has one too, and `atan2` must honour it.
+fn has_minus_sign(take x: Float) -> Bool {
+    x < 0.0 || (x == 0.0 && 1.0 / x < 0.0)
+}
+
+/// The angle of the point `(x, y)` from the positive x axis, in `-pi..=pi`
+/// radians, within two units in the last place. Note the order: `y` first.
+///
+/// This is the arc tangent of `y / x` in the quadrant the signs name, so
+/// `atan2(y, 1.0)` is the plain arc tangent of `y`. The edges are IEEE 754's:
+/// `atan2(0.0, 0.0)` is `0.0`, a zero `y` with a negative `x` is pi with
+/// `y`'s sign, infinities are the limits, and a NaN in is a NaN out.
+///
+/// # Example
+/// ```tuo
+/// let a = std::math::atan2(1.0, 0.0 - 1.0); // 2.356194490192345
+/// ```
+pub fn atan2(take y: Float, take x: Float) -> Float {
+    if x != x || y != y {
+        return 0.0 / 0.0;
+    }
+    let up = fabs(y);
+    let along = fabs(x);
+    let slope = if up == along {
+        // Two zeros or two infinities, whose ratio is a NaN, among others.
+        if up == 0.0 { 0.0 } else { 1.0 }
+    } else {
+        up / along
+    };
+    let angle = arc(slope);
+    let turned = if has_minus_sign(x) {
+        3.1415926535897931160e+00 - (angle - 1.2246467991473531772e-16)
+    } else {
+        angle
+    };
+    if has_minus_sign(y) { 0.0 - turned } else { turned }
+}
+
+// ----------------------------------------------------------------------------
 // Specs — every function above runs through the reference interpreter.
 //
 // Float specs assert an exact value where the computation is exact (fabs,
@@ -370,4 +565,58 @@ spec sqrt {
     then sqrt(1e-310) == 9.999999999999986e-156;
     // A negative input yields 0.0 (no real root, no NaN).
     then sqrt(0.0 - 4.0) == 0.0;
+}
+
+spec sin {
+    // The digits are the exact values', rounded; the bounds are one unit in
+    // the last place of each.
+    then sin(0.0) == 0.0;
+    then fabs(sin(0.5) - 0.479425538604203) <= 1e-16;
+    then fabs(sin(1.0) - 0.8414709848078965) <= 2e-16;
+    then fabs(sin(3.0) - 0.1411200080598672) <= 1e-16;
+    then sin(0.0 - 3.0) == 0.0 - sin(3.0);
+    // The nearest binary64 to pi is not pi; its sine is the difference, and
+    // only a reduction that kept every digit finds it.
+    then fabs(sin(3.141592653589793) - 1.2246467991473532e-16) <= 1e-31;
+    // Many turns away.
+    then fabs(sin(1000000.0) - (0.0 - 0.3499935021712930)) <= 1e-16;
+}
+
+spec cos {
+    then cos(0.0) == 1.0;
+    then fabs(cos(0.5) - 0.8775825618903728) <= 2e-16;
+    then fabs(cos(2.0) - (0.0 - 0.4161468365471424)) <= 1e-16;
+    then cos(0.0 - 2.0) == cos(2.0);
+    then fabs(cos(1.5707963267948966) - 6.123233995736766e-17) <= 1e-32;
+    then fabs(cos(1000000.0) - 0.9367521275331447) <= 2e-16;
+}
+
+spec "sin and cos refuse an angle they cannot reduce" {
+    then sin(1e7) != sin(1e7); // a NaN, the only value unequal to itself
+    then cos(0.0 - 1e300) != cos(0.0 - 1e300);
+    then sin(1.0 / 0.0) != sin(1.0 / 0.0);
+}
+
+spec atan2 {
+    // One angle in each quadrant, and along each axis.
+    then atan2(1.0, 1.0) == 0.7853981633974483;
+    then atan2(1.0, 0.0 - 1.0) == 2.356194490192345;
+    then atan2(0.0 - 1.0, 0.0 - 1.0) == 0.0 - 2.356194490192345;
+    then atan2(0.0 - 1.0, 1.0) == 0.0 - 0.7853981633974483;
+    then atan2(2.0, 0.0) == 1.5707963267948966;
+    then atan2(0.0, 0.0 - 2.0) == 3.141592653589793;
+    // One value in each range the arc tangent is computed over.
+    then fabs(atan2(0.25, 1.0) - 0.24497866312686414) <= 1e-16;
+    then fabs(atan2(0.5, 1.0) - 0.4636476090008061) <= 1e-16;
+    then fabs(atan2(2.0, 1.0) - 1.1071487177940904) <= 3e-16;
+    then fabs(atan2(10.0, 1.0) - 1.4711276743037347) <= 3e-16;
+}
+
+spec "atan2 at zeros and infinities" {
+    then atan2(0.0, 0.0) == 0.0;
+    then atan2(0.0, 0.0 * (0.0 - 1.0)) == 3.141592653589793;
+    then atan2(0.0 * (0.0 - 1.0), 0.0 - 1.0) == 0.0 - 3.141592653589793;
+    then atan2(1.0 / 0.0, 1.0 / 0.0) == 0.7853981633974483;
+    then atan2(1.0, 1.0 / 0.0) == 0.0;
+    then atan2(1e300, 1e-300) == 1.5707963267948966;
 }

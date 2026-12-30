@@ -100,6 +100,7 @@ the replacement, preserving the decision history.
 | [ADR-0049](ADR-0049-the-unsafe-boundary-and-ffi.md) | The `unsafe` boundary — what it unlocks, and the FFI surface | proposed |
 | [ADR-0050](ADR-0050-deferred-type-system-features.md) | Deferred type-system features — tuple structs, range and `ref` patterns, const generics, higher-kinded types, and the rest of user generics (Q-0010) | proposed |
 | [ADR-0051](ADR-0051-user-written-destructors.md) | User-written destructors — what dropping does today, and a compiler-known `Drop` | proposed |
+| [ADR-0052](ADR-0052-bulk-reads.md) | Bulk reads — `std::rt::read_into`, and a `std::fs::read` that is not a system call per byte | proposed |
 
 (`ADR-parser-strategy.md` carries number 0001 without it in the filename;
 new ADRs should follow the `ADR-NNNN-…` naming above. ADR-0005 is intentionally
@@ -376,3 +377,10 @@ glue, makes its type non-`Copy` and forbids partial moves of it, counts an
 effectful destructor as an effect for `R0007`, and keeps values with
 destructors from crossing `par_map`, staged behind a fix to temporaries' drop
 point.
+
+**ADR-0052** (bulk reads) is the buffered read ADR-0013 left for "when its need
+is demonstrated by dogfooding". `examples/moon-render` could not load its maps:
+`std::fs::read` made a system call per byte, about six seconds for 10 MB. It
+adds `std::rt::read_into`, one host read appended to a `mut` `String`, on which
+`std::fs::read` takes about 3 ms for the same file. It is implemented; the
+`file-read` lab workload its benchmark plan names is still open.

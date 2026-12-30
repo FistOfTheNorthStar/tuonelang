@@ -1113,6 +1113,114 @@ fn main() -> Int {
     }
 }
 
+/// `std::fs::read` returns a file longer than any one read, holding every byte
+/// value, exactly (ADR-0052): the program copies it to standard output, which
+/// must equal the file. Both backends.
+#[test]
+fn stdlib_fs_read_returns_a_large_binary_file_exactly() {
+    let caller = "\
+module caller;
+
+import std::fs;
+
+fn main() -> Int {
+    match std::fs::read(\"large.bin\") {
+        Ok { value } => if std::rt::write_string(1, value) == 300007 { 0 } else { 1 },
+        Err { error } => 2,
+    }
+}
+";
+    let bytes: Vec<u8> = (0..300_007_u32)
+        .map(|i| u8::try_from((i ^ (i >> 8)) & 0xff).expect("masked to a byte"))
+        .collect();
+    for release in [false, true] {
+        let which = backend_name(release);
+        let dir = native_workspace(&format!("fs_read_large_{which}"));
+        std::fs::write(dir.join("large.bin"), &bytes).expect("the file is writable");
+        let exe = build_with_module(&dir, tuo_stdlib::FS, caller, release);
+        let output = Command::new(&exe)
+            .current_dir(&dir)
+            .output()
+            .expect("the exe runs");
+        assert_eq!(output.status.code(), Some(0), "{which}");
+        assert!(output.stdout == bytes, "{which}: the bytes differ");
+    }
+}
+
+/// `std::math`'s trigonometry computes the same bits natively as in the
+/// interpreter, whose specs pin the values: each result here is compared
+/// exactly, on both backends. A fused multiply-add or a host libm would show.
+#[test]
+fn stdlib_trigonometry_is_bit_identical_natively() {
+    let inputs = [
+        (0.1, 2.0),
+        (-0.7, 0.3),
+        (1.234_567, -5.0),
+        (std::f64::consts::PI, -0.01),
+        (-22.0, -3.7),
+        (355.0, 1e-9),
+        (1_000_000.0, 812.5),
+        (-1_647_098.75, 1e6),
+    ];
+    let exprs: Vec<String> = inputs
+        .iter()
+        .flat_map(|(a, b)| {
+            [
+                format!("std::math::sin(0.0 + ({a:?}))"),
+                format!("std::math::cos(0.0 + ({a:?}))"),
+                format!("std::math::atan2(0.0 + ({a:?}), 0.0 + ({b:?}))"),
+            ]
+        })
+        .collect();
+    // Scaling by 2^60 keeps every bit of a result down to about 2^-8.
+    let folds: Vec<String> = exprs
+        .iter()
+        .map(|expr| format!("    h = mix(h, {expr});\n"))
+        .collect();
+    let program = |tail: &str| {
+        format!(
+            "module caller;\n\nfn mix(take h: Int, take x: Float) -> Int {{\n    \
+             let bits = (x * 1152921504606846976.0) as Int;\n    \
+             std::int::rotate_left(std::int::wrapping_mul(h ^ bits, 1099511628211), 23)\n}}\n\n\
+             fn digest() -> Int {{\n    var h = 17;\n{}    h\n}}\n\n{tail}",
+            folds.concat()
+        )
+    };
+    let print = program(
+        "fn main() -> Int {\n    \
+         std::rt::write_string(1, std::str::to_string(digest()));\n    0\n}\n",
+    );
+    let mut digests = Vec::new();
+    for release in [false, true] {
+        let which = backend_name(release);
+        let dir = native_workspace(&format!("trig_{which}"));
+        let exe = build_with_module(&dir, tuo_stdlib::MATH, &print, release);
+        let output = Command::new(&exe).output().expect("the exe runs");
+        assert_eq!(output.status.code(), Some(0), "{which}");
+        digests.push(String::from_utf8(output.stdout).expect("digits"));
+    }
+    assert_eq!(digests[0], digests[1], "the backends agree");
+    // The interpreter checks the native digest as a spec.
+    let digest = digests[0]
+        .strip_prefix('-')
+        .map_or_else(|| digests[0].clone(), |d| format!("0 - {d}"));
+    let spec = program(&format!("spec digest {{ then digest() == {digest}; }}\n"));
+    let dir = native_workspace("trig_spec");
+    let path = dir.join("caller.tuo");
+    std::fs::write(&path, spec).expect("the spec is writable");
+    let output = Command::new(env!("CARGO_BIN_EXE_tuo"))
+        .arg("spec")
+        .arg(&path)
+        .output()
+        .expect("the tuo binary runs");
+    assert!(
+        output.status.success(),
+        "the interpreter disagrees with the native digest:\n{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 /// The whole `std::net` socket tier really touches the network (ADR-0014):
 /// one process listens on an ephemeral loopback port, connects to itself
 /// (TCP's backlog completes the handshake before `accept` runs), accepts,

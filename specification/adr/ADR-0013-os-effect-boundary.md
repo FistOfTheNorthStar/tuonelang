@@ -78,7 +78,7 @@
   - *Trade-off:* byte-at-a-time argv (`arg_byte`) and file reads
     (`read_byte`) are slow but keep the seam scalar and auditable; a buffered
     read primitive is a later, additive optimization if the file-io benchmark
-    shows it matters.
+    shows it matters. *(It did, in `examples/moon-render`: ADR-0052.)*
 
 - **Benchmark consideration:** ADR-0006's acceptance recorded that the
   **effect-crossing cost benchmark is deferred to the ADR that lands the first

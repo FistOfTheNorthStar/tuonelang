@@ -33,6 +33,19 @@ pub const WRITE_SYMBOL: &str = "tuo_rt_write";
 /// The name of the C-ABI symbol generated code calls for `std::rt::read_byte`.
 pub const READ_BYTE_SYMBOL: &str = "tuo_rt_read_byte";
 
+/// The name of the C-ABI symbol generated code calls for
+/// `std::rt::read_into` (ADR-0052): `long long tuo_rt_read_into(long long fd,
+/// long long *hdr, long long max)` — one `read(2)` of at most `max` bytes
+/// (and at most [`READ_INTO_LIMIT`]), appended to the `String` whose
+/// `{ptr, len, cap}` header `hdr` points at, growing it through the
+/// allocation seam first if it lacks the room.
+pub const READ_INTO_SYMBOL: &str = "tuo_rt_read_into";
+
+/// The most bytes one `tuo_rt_read_into` asks the host for, whatever `max`
+/// says. The buffer is grown to fit the request before the host says how much
+/// there is, so an unbounded `max` would be an unbounded allocation.
+pub const READ_INTO_LIMIT: i64 = 1 << 20;
+
 /// The name of the C-ABI symbol generated code calls for `std::rt::exit`.
 /// Unlike the other two it **never returns**.
 pub const EXIT_SYMBOL: &str = "tuo_rt_exit";
@@ -354,6 +367,10 @@ pub const fn exit_status_of(code: i64) -> i32 {
 /// - `tuo_rt_read_byte(fd)` reads one byte from `fd`, retrying `EINTR`;
 ///   it returns the byte (`0..=255`), [`READ_EOF`] at end of input, or
 ///   [`READ_ERROR`] on any other host error. It never traps.
+/// - `tuo_rt_read_into(fd, hdr, max)` appends the bytes of one host read to
+///   the `String` at `hdr`, retrying `EINTR`; it returns how many arrived
+///   (`0` only when `max < 1`), or `tuo_rt_read_byte`'s [`READ_EOF`] or
+///   [`READ_ERROR`]. A result that is not positive leaves the contents alone.
 /// - `tuo_rt_exit(code)` terminates the process with `code & 0xff` as the
 ///   exit status ([`exit_status_of`]) via `_exit` — a **noreturn** function
 ///   (declared `_Noreturn`), a *normal* exit path (no stderr message, no
@@ -362,6 +379,7 @@ pub const fn exit_status_of(code: i64) -> i32 {
 pub fn effect_runtime_c_source() -> String {
     format!(
         "#include <errno.h>\n\
+         #include <string.h>\n\
          #include <unistd.h>\n\
          \n\
          long long {WRITE_SYMBOL}(long long fd, const unsigned char *ptr,\n\
@@ -383,6 +401,40 @@ pub fn effect_runtime_c_source() -> String {
          \x20   for (;;) {{\n\
          \x20       ssize_t n = read((int)fd, &byte, 1);\n\
          \x20       if (n == 1) return (long long)byte;\n\
+         \x20       if (n == 0) return {READ_EOF};\n\
+         \x20       if (errno == EINTR) continue;\n\
+         \x20       return {READ_ERROR};\n\
+         \x20   }}\n\
+         }}\n\
+         \n\
+         /* ADR-0052: the growth is the backends' own (a push's doubling, from\n\
+         \x20  the same floor), so a buffer may pass between the two. */\n\
+         extern void *tuo_rt_alloc(unsigned long long size, unsigned long long align);\n\
+         extern void tuo_rt_dealloc(void *ptr, unsigned long long size,\n\
+         \x20                          unsigned long long align);\n\
+         \n\
+         long long {READ_INTO_SYMBOL}(long long fd, long long *hdr, long long max) {{\n\
+         \x20   if (max < 1) return 0;\n\
+         \x20   if (max > {READ_INTO_LIMIT}) max = {READ_INTO_LIMIT};\n\
+         \x20   unsigned long long len = (unsigned long long)hdr[1];\n\
+         \x20   unsigned long long cap = (unsigned long long)hdr[2];\n\
+         \x20   unsigned long long need = len + (unsigned long long)max;\n\
+         \x20   if (need > cap) {{\n\
+         \x20       unsigned long long grown = cap * 2;\n\
+         \x20       if (grown < need) grown = need;\n\
+         \x20       if (grown < {min_capacity}) grown = {min_capacity};\n\
+         \x20       void *data = tuo_rt_alloc(grown, 1);\n\
+         \x20       if (len) memcpy(data, (void *)hdr[0], len);\n\
+         \x20       if (cap) tuo_rt_dealloc((void *)hdr[0], cap, 1);\n\
+         \x20       hdr[0] = (long long)data;\n\
+         \x20       hdr[2] = (long long)grown;\n\
+         \x20   }}\n\
+         \x20   for (;;) {{\n\
+         \x20       ssize_t n = read((int)fd, (char *)hdr[0] + len, (size_t)max);\n\
+         \x20       if (n > 0) {{\n\
+         \x20           hdr[1] = (long long)(len + (unsigned long long)n);\n\
+         \x20           return (long long)n;\n\
+         \x20       }}\n\
          \x20       if (n == 0) return {READ_EOF};\n\
          \x20       if (errno == EINTR) continue;\n\
          \x20       return {READ_ERROR};\n\
@@ -1110,6 +1162,7 @@ pub fn effect_runtime_c_source() -> String {
          \x20   return pthread_mutex_unlock(mu) == 0 ? 0 : {SYNC_ERROR};\n\
          }}\n",
         sentinel = crate::alloc::ZERO_SIZE_SENTINEL,
+        min_capacity = crate::alloc::min_growth_capacity(1),
     )
 }
 
@@ -1120,8 +1173,9 @@ mod tests {
         CHAN_CLOSE_SYMBOL, CHAN_NEW_SYMBOL, CHAN_RECV_SYMBOL, CHAN_SEND_SYMBOL, CLOSE_SYMBOL,
         CONNECT_SYMBOL, EXIT_SYMBOL, FILE_ERROR, FILE_NOT_FOUND, LISTEN_SYMBOL, MUTEX_LOCK_SYMBOL,
         MUTEX_NEW_SYMBOL, MUTEX_UNLOCK_SYMBOL, NET_ERROR, NOW_NANOS_SYMBOL, OPEN_SYMBOL,
-        READ_BYTE_SYMBOL, READ_EOF, READ_ERROR, REMOVE_FILE_SYMBOL, SYNC_ERROR, SYNC_REGISTRY_CAP,
-        UDP_BIND_SYMBOL, WRITE_ERROR, WRITE_SYMBOL, effect_runtime_c_source, exit_status_of,
+        READ_BYTE_SYMBOL, READ_EOF, READ_ERROR, READ_INTO_LIMIT, READ_INTO_SYMBOL,
+        REMOVE_FILE_SYMBOL, SYNC_ERROR, SYNC_REGISTRY_CAP, UDP_BIND_SYMBOL, WRITE_ERROR,
+        WRITE_SYMBOL, effect_runtime_c_source, exit_status_of,
     };
 
     #[test]
@@ -1163,6 +1217,29 @@ mod tests {
         // Exit truncates exactly as `exit_status_of` does, via `_exit`.
         assert!(source.contains("_exit((int)(code & 0xff));"));
         assert_eq!(exit_status_of(0x1_07), 7);
+    }
+
+    #[test]
+    fn the_c_source_defines_the_bulk_read_and_matches_the_policy() {
+        let source = effect_runtime_c_source();
+        let body = source
+            .split_once(&format!(
+                "long long {READ_INTO_SYMBOL}(long long fd, long long *hdr, long long max)"
+            ))
+            .expect("the bulk read is defined")
+            .1;
+        let body = body.split_once("\n}").map_or(body, |(body, _)| body);
+        // One read is bounded whatever `max` says, so the growth before it is.
+        assert!(body.contains(&format!(
+            "if (max > {READ_INTO_LIMIT}) max = {READ_INTO_LIMIT};"
+        )));
+        // The end of input and an error are `read_byte`'s codes.
+        assert!(body.contains(&format!("if (n == 0) return {READ_EOF};")));
+        assert!(body.contains("if (errno == EINTR) continue;"));
+        assert!(body.contains(&format!("return {READ_ERROR};")));
+        // The buffer comes from, and goes back to, the allocation seam.
+        assert!(body.contains("tuo_rt_alloc(grown, 1)"));
+        assert!(body.contains("tuo_rt_dealloc((void *)hdr[0], cap, 1)"));
     }
 
     #[test]

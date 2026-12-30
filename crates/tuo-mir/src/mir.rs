@@ -265,7 +265,8 @@ pub enum Statement {
         /// an effect can *borrow* a non-`Copy` value:
         /// [`EffectOp::WriteString`]'s `String` is an [`Arg::Borrow`]
         /// place, lent read-only for the statement exactly as an `in` call
-        /// argument is; every other effect argument is an [`Arg::Value`]
+        /// argument is; [`EffectOp::ReadInto`]'s is an [`Arg::BorrowMut`]
+        /// place (ADR-0052); every other effect argument is an [`Arg::Value`]
         /// operand. The per-op argument kinds are fixed and verified
         /// (`M0011`).
         args: Vec<Arg>,
@@ -345,6 +346,14 @@ pub enum EffectOp {
     /// statement, consumed by nothing. Never traps. (ADR-0009 Stage A;
     /// native lowering is Stage B.)
     WriteString,
+    /// `read_into(fd: I64, max: I64, into: borrow mut String) -> I64` —
+    /// append the bytes of one host read, at most `max`, to the `String`;
+    /// the result is how many arrived (`0` only when `max < 1`), `-1` at end
+    /// of input, or another negative value on host error. The `String` is an
+    /// [`Arg::BorrowMut`] place, after the two by-value operands: it must be
+    /// initialized before and stays initialized after, and is unchanged
+    /// unless the result is positive. Never traps. (ADR-0052.)
+    ReadInto,
     /// `par_map(f: fn(take I64) -> I64, workers: I64, tasks: borrow
     /// Array[I64]) -> Array[I64]` — apply the function value to every task
     /// on `workers` OS threads (round-robin: task `i` on thread
@@ -485,6 +494,7 @@ impl EffectOp {
             Self::ReadByte => "read_byte",
             Self::Exit => "exit",
             Self::WriteString => "write_string",
+            Self::ReadInto => "read_into",
             Self::ParMap => "par_map",
             Self::NowNanos => "now_nanos",
             Self::RandomByte => "random_byte",
@@ -549,7 +559,7 @@ impl EffectOp {
             | Self::ReadByteTimeout
             | Self::UdpRecv
             | Self::UdpByteAt => 2,
-            Self::ParMap | Self::ConnectTimeout => 3,
+            Self::ParMap | Self::ReadInto | Self::ConnectTimeout => 3,
             Self::UdpSend => 4,
         }
     }

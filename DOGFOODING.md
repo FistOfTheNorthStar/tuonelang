@@ -631,6 +631,27 @@ against an independent implementation. SCRAM stays the primary path: it is the
 default on every current server, and MD5 auth is disabled outright on several
 managed providers.
 
+### ADR-0052 — bulk reads, from `moon-render`
+
+`examples/moon-render` ray traces a film of the Moon from NASA's elevation and
+colour maps: floating-point work over large read-only data on every core, which
+no earlier example does. It found three gaps.
+
+**`std::fs::read` made a system call per byte.** About six seconds for 10 MB.
+ADR-0052 adds `std::rt::read_into`, and the same read takes about 3 ms.
+
+**`std::math` had no trigonometry.** The renderer carried its own `sin`, `cos`,
+and `atan2`. They are now `std::math`'s: fdlibm's algorithms in `+ - * /`
+alone, so every engine computes the same bits. Checked on 6,000 inputs against
+70-digit arithmetic, `sin` and `cos` were within 0.76 of a unit in the last
+place and `atan2` within 1.21. A library addition, needing no ADR.
+
+**Threads cannot share data that was loaded.** This one is still open. ADR-0034
+D2 already proposes the answer, and now records this program as evidence for
+it. Until then the maps are `Str` literals in the executable; the compiler
+takes 200 MB of generated source in about two seconds, which was a pleasant
+surprise.
+
 ## A finding that produced no ADR — `gguf-reader`
 
 Every dogfooding round above ends in an ADR, which risks reading as though

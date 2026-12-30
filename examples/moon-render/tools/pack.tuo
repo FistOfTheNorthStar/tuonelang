@@ -1,0 +1,85 @@
+// Turns the raw rasters `fetch-maps.sh` unpacks into tuonelang source, so the
+// renderer has its maps as `Str` literals.
+//
+// Why source: the only things `std::rt::par_map` hands a worker are `Int`s,
+// so ten render threads cannot share a map one of them loaded, and a copy in
+// each would be 2 GB. A `Str` literal is read-only static data in the
+// executable: every thread sees it, and nothing is loaded.
+//
+// Each 16-bit little-endian sample becomes three characters of base 56, from
+// `$` (36) to `[` (91): printable, and clear of `"` and `\`.
+module pack;
+
+/// Character `place` (0 is the most significant) of a sample's three.
+fn digit(take sample: Int, take place: Int) -> Int {
+    let shifted = if place == 0 {
+        sample / 3136
+    } else if place == 1 {
+        sample / 56
+    } else {
+        sample
+    };
+    36 + shifted % 56
+}
+
+spec digit {
+    then digit(0, 0) == 36;
+    then digit(65535, 0) == 36 + 20;
+    then digit(65535, 1) == 36 + 50;
+    then digit(65535, 2) == 36 + 15;
+    then (20 * 56 + 50) * 56 + 15 == 65535;
+}
+
+/// Pack the raster at `source` into module `name` at `target`; the number of
+/// samples written, or -1 when a file cannot be opened.
+fn pack(in name: Str, in source: Str, in target: Str) -> Int {
+    let input = std::rt::open(source, 0);
+    let output = std::rt::open(target, 1);
+    if input < 0 || output < 0 {
+        return 0 - 1;
+    }
+    std::rt::write(output, "module ");
+    std::rt::write(output, name);
+    std::rt::write(output, ";\n\npub fn data() -> Str {\n    \"");
+    var samples = 0;
+    var chunk = std::string::empty();
+    var low = std::rt::read_byte(input);
+    while low >= 0 {
+        let sample = low + 256 * std::rt::read_byte(input);
+        std::string::push_byte(chunk, digit(sample, 0));
+        std::string::push_byte(chunk, digit(sample, 1));
+        std::string::push_byte(chunk, digit(sample, 2));
+        samples = samples + 1;
+        if samples % 65536 == 0 {
+            std::rt::write_string(output, chunk);
+            chunk = std::string::empty();
+        }
+        low = std::rt::read_byte(input);
+    }
+    std::rt::write_string(output, chunk);
+    std::rt::write(output, "\"\n}\n");
+    std::rt::close(input);
+    std::rt::close(output);
+    samples
+}
+
+fn job(take which: Int) -> Int {
+    if which == 0 {
+        pack("height_map", "data/height.le16", "data/height_map.tuo")
+    } else if which == 1 {
+        pack("albedo_map", "data/albedo.le16", "data/albedo_map.tuo")
+    } else {
+        pack("tint_map", "data/tint.le16", "data/tint_map.tuo")
+    }
+}
+
+fn main() -> Int {
+    let jobs: Array[Int] = [0, 1, 2];
+    let samples = std::sync::par_map(job, jobs, 3);
+    let complete = samples[0] == 33554432 && samples[1] == 33554432 && samples[2] == 1572864;
+    if complete {
+        0
+    } else {
+        1
+    }
+}

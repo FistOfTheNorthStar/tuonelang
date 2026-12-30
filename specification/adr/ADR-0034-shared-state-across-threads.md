@@ -48,6 +48,13 @@ reason ADR-0007 states: the caller is blocked inside the call and `in` rules
 out mutation. The same reason covers any `in` borrow, not just a scalar
 buffer.
 
+*Added 2026-12-30.* `examples/moon-render` is a second and sharper case. Its
+ten render threads all read the same 200 MB of maps, which are never written.
+Rebuilding them per thread would take 2 GB, so the maps are compiled into the
+executable as `Str` literals: static data is the one thing every thread can
+already see. That works only because the data is known before the program is
+built. D2's `par_map_with` would let it load the maps once and lend them.
+
 ### Finding 2 — a shared counter is written as a channel round-trip
 
 There's no shared mutable memory, so a contended counter has to be a channel
