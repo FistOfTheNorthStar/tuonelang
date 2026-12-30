@@ -21,4 +21,5 @@ live and what each category is responsible for.
 | `mir/` | MIR construction and its verified invariants. |
 | `specs/` | Colocated executable specifications run via the MIR interpreter. |
 | `codegen/` | Native code generation (Cranelift and LLVM backends). |
+| `wycheproof/` | C2SP's Wycheproof vectors, run against the crypto modules on both backends. |
 | `differential/` | Cross-backend differential tests: interpreter vs. native backends must agree. |

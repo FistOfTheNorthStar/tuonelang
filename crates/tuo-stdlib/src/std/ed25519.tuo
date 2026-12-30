@@ -408,6 +408,13 @@ pub fn decode_point(in bytes: Array[Int]) -> Point {
     if std::array::len(bytes) != 32 {
         return identity();
     }
+    let y = encoded_y(bytes);
+    let x = recover_x(y, encoded_sign(bytes));
+    Point { x: x, y: y }
+}
+
+/// The y an encoding names: its low 255 bits, not reduced modulo p.
+fn encoded_y(in bytes: Array[Int]) -> Array[Int] {
     var le = std::array::empty();
     var i = 0;
     while i < 32 {
@@ -419,17 +426,23 @@ pub fn decode_point(in bytes: Array[Int]) -> Point {
         std::array::push(le, b);
         i = i + 1;
     }
-    let y = std::x25519::le_to_num(le);
-    let sign = (std::array::get(bytes, 31) >> 7) & 1;
-    let x = recover_x(y, sign);
-    Point { x: x, y: y }
+    std::x25519::le_to_num(le)
 }
 
-/// Whether `bytes` encodes a point that is actually on the curve.
+/// The sign bit of a 32-byte encoding: the parity of x.
+fn encoded_sign(in bytes: Array[Int]) -> Int {
+    (std::array::get(bytes, 31) >> 7) & 1
+}
+
+/// Whether `bytes` is the encoding of a point on the curve.
 ///
 /// A verifier MUST check this before using a decoded key: a point off the
 /// curve breaks the group law, and accepting one can make invalid signatures
 /// verify.
+///
+/// Every point has exactly one encoding, so the two ways of writing a second
+/// one are refused as RFC 8032 §5.1.3 requires: a y of p or more, and a sign
+/// bit on a point whose x is 0, since 0 has no odd root to name.
 ///
 /// # Example
 ///
@@ -439,6 +452,21 @@ pub fn decode_point(in bytes: Array[Int]) -> Point {
 pub fn decode_ok(in bytes: Array[Int]) -> Bool {
     if std::array::len(bytes) != 32 {
         return false;
+    }
+    let y = encoded_y(bytes);
+    if std::bignum::compare(y, prime()) >= 0 {
+        return false;
+    }
+    // x is 0 exactly when y^2 = 1, so when y is 1 or p - 1. Asking that of y
+    // costs no square root.
+    if encoded_sign(bytes) == 1 {
+        let one = std::bignum::from_int(1);
+        if std::bignum::compare(y, one) == 0 {
+            return false;
+        }
+        if std::bignum::compare(y, std::bignum::sub(prime(), one)) == 0 {
+            return false;
+        }
     }
     let point = decode_point(bytes);
     on_curve(point)
@@ -745,6 +773,13 @@ spec decode_ok {
     // Hostile input answers rather than trapping — signatures arrive from
     // the network before anything is authenticated.
     then !decode_ok(std::array::empty());
+    then !decode_ok(zero_bytes(31));
+    // y = 1 and y = p - 1 have x = 0, so neither may carry a sign bit.
+    then !decode_ok(filled_encoding(1, 0, 128));
+    then !decode_ok(filled_encoding(236, 255, 255));
+    // y = p and y = p + 1 are second spellings of 0 and 1.
+    then !decode_ok(filled_encoding(237, 255, 127));
+    then !decode_ok(filled_encoding(238, 255, 127));
 }
 
 spec reduce_scalar {
@@ -774,6 +809,19 @@ spec verify {
     then !verify(zero_bytes(31), std::array::empty(), zero_bytes(64));
     // The RFC 8032 vectors, and the all-zero rejection that needs real point
     // decoding, are pinned natively by `ed25519_matches_rfc_8032`.
+}
+
+/// A 32-byte encoding: its first byte, thirty equal ones, and its last.
+fn filled_encoding(take first: Int, take middle: Int, take last: Int) -> Array[Int] {
+    var out = std::array::empty();
+    std::array::push(out, first);
+    var i = 0;
+    while i < 30 {
+        std::array::push(out, middle);
+        i = i + 1;
+    }
+    std::array::push(out, last);
+    out
 }
 
 /// `count` zero bytes, for the negative specs above.
