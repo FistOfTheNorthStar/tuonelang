@@ -1,0 +1,190 @@
+module app;
+
+/// One line of the departure board: a minute of the day and the platform
+/// the train leaves from.
+struct Departure {
+    minute: Int,
+    platform: Int,
+}
+
+/// The first index in `minutes[lo..hi]` whose train leaves at `now` or
+/// later, or `hi` when they have all left.
+fn first_not_gone(in minutes: Array[Int], take lo: Int, take hi: Int, take now: Int) -> Int {
+    var low = lo;
+    var high = hi;
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if minutes[mid] < now {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    low
+}
+
+/// Whether `a` stands above `b` on the board: it leaves earlier, or in the
+/// same minute from a lower platform.
+fn stands_above(in a: Departure, in b: Departure) -> Bool {
+    a.minute < b.minute || (a.minute == b.minute && a.platform < b.platform)
+}
+
+/// Makes the part of the queue from slot `i` down a heap again after slot
+/// `i` changed.
+fn reorder(mut queue: Array[Departure], take i: Int) -> () {
+    var slot = i;
+    while slot < std::array::len(queue) {
+        var top = slot;
+        var c = 2 * slot + 1;
+        while c < std::array::len(queue) && c <= 2 * slot + 2 {
+            if stands_above(queue[c], queue[top]) {
+                top = c;
+            }
+            c = c + 1;
+        }
+        if top == slot {
+            break;
+        }
+        let moved = queue[slot];
+        queue[slot] = queue[top];
+        queue[top] = moved;
+        slot = top;
+    }
+}
+
+/// The next `count` trains to leave the station at minute `now` or later,
+/// in the order the board shows them; fewer when the day runs out, none
+/// when `count` is below 1. Platform `p` has its own ascending timetable,
+/// `minutes[firsts[p]..firsts[p + 1]]`, the last one up to the end.
+///
+/// This merges the k timetables through a min-heap, but starts each one at
+/// `now` and stops after `count` trains. Running time: O(k log n) to find
+/// the starting points plus O(count * log k) for the board. Loop
+/// invariant: `board` is in order, and `queue` holds the next train of
+/// every platform that still has one.
+fn next_departures(in minutes: Array[Int], in firsts: Array[Int], take now: Int, take count: Int) -> Array[Departure] {
+    var ends: Array[Int] = [];
+    var upcoming: Array[Int] = [];
+    var queue: Array[Departure] = [];
+    var platform = 0;
+    while platform < std::array::len(firsts) {
+        let end = if platform + 1 == std::array::len(firsts) {
+            std::array::len(minutes)
+        } else {
+            firsts[platform + 1]
+        };
+        let at = first_not_gone(minutes, firsts[platform], end, now);
+        std::array::push(ends, end);
+        std::array::push(upcoming, at);
+        if at < end {
+            std::array::push(queue, Departure { minute: minutes[at], platform });
+        }
+        platform = platform + 1;
+    }
+    var slot = std::array::len(queue) / 2 - 1;
+    while slot >= 0 {
+        reorder(queue, slot);
+        slot = slot - 1;
+    }
+    var board: Array[Departure] = [];
+    while std::array::len(board) < count && std::array::len(queue) > 0 {
+        let train = queue[0];
+        let p = train.platform;
+        std::array::push(board, train);
+        upcoming[p] = upcoming[p] + 1;
+        if upcoming[p] < ends[p] {
+            queue[0] = Departure { minute: minutes[upcoming[p]], platform: p };
+        } else {
+            let final = std::array::len(queue) - 1;
+            queue[0] = queue[final];
+            let gone = std::array::pop(queue);
+        }
+        reorder(queue, 0);
+    }
+    board
+}
+
+/// The platforms of the board from top to bottom as decimal digits, each
+/// one plus 1, so platforms 0, 2, 0 read 131.
+fn platforms_shown(in board: Array[Departure]) -> Int {
+    var number = 0;
+    for train in board {
+        number = number * 10 + train.platform + 1;
+    }
+    number
+}
+
+/// The minute of line `line` of the board, or -1 below its last line.
+fn minute_at(in board: Array[Departure], take line: Int) -> Int {
+    if line < std::array::len(board) {
+        board[line].minute
+    } else {
+        -1
+    }
+}
+
+spec next_departures {
+    when let minutes: Array[Int] = [400, 430, 460, 490, 415, 430, 445, 430, 700];
+    when let firsts: Array[Int] = [0, 4, 7];
+    when let board = next_departures(minutes, firsts, 410, 6);
+    then std::array::len(board) == 6;
+    then minute_at(board, 0) == 415;
+    then minute_at(board, 1) == 430;
+    then minute_at(board, 4) == 445;
+    then minute_at(board, 5) == 460;
+    then platforms_shown(board) == 212321;
+    then platforms_shown(next_departures(minutes, firsts, 0, 9)) == 121232113;
+}
+
+spec "next_departures on boundary inputs" {
+    when let minutes: Array[Int] = [10, 20, 30, 15];
+    then std::array::len(next_departures([], [], 0, 5)) == 0;
+    then std::array::len(next_departures(minutes, [0, 3], 0, 0)) == 0;
+    then std::array::len(next_departures(minutes, [0, 3], 0, -2)) == 0;
+    then std::array::len(next_departures(minutes, [0, 3], 31, 5)) == 0;
+    then std::array::len(next_departures(minutes, [0, 3], 0, 50)) == 4;
+    then platforms_shown(next_departures(minutes, [0, 3], 20, 5)) == 11;
+    then platforms_shown(next_departures(minutes, [0, 0, 3, 3], 15, 3)) == 422;
+    then platforms_shown(next_departures([5, 6, 6], [0], 6, 5)) == 11;
+    then platforms_shown(next_departures([7, 6, 5, 4, 3, 2, 1], [0, 1, 2, 3, 4, 5, 6], 0, 7)) == 7654321;
+}
+
+spec first_not_gone {
+    then first_not_gone([10, 20, 20, 30], 0, 4, 20) == 1;
+    then first_not_gone([10, 20, 20, 30], 0, 4, 31) == 4;
+    then first_not_gone([10, 20, 20, 30], 2, 4, 0) == 2;
+    then first_not_gone([], 0, 0, 5) == 0;
+}
+
+spec stands_above {
+    then stands_above(Departure { minute: 5, platform: 3 }, Departure { minute: 6, platform: 0 });
+    then stands_above(Departure { minute: 5, platform: 1 }, Departure { minute: 5, platform: 3 });
+    then !stands_above(Departure { minute: 5, platform: 3 }, Departure { minute: 5, platform: 1 });
+}
+
+spec reorder {
+    when var queue: Array[Departure] = [Departure { minute: 9, platform: 0 }, Departure { minute: 4, platform: 1 }, Departure { minute: 4, platform: 2 }, Departure { minute: 7, platform: 3 }];
+    when reorder(queue, 0);
+    then platforms_shown(queue) == 2431;
+}
+
+spec platforms_shown {
+    then platforms_shown([Departure { minute: 1, platform: 0 }, Departure { minute: 2, platform: 2 }]) == 13;
+    then platforms_shown([]) == 0;
+}
+
+spec minute_at {
+    then minute_at([Departure { minute: 8, platform: 0 }], 0) == 8;
+    then minute_at([Departure { minute: 8, platform: 0 }], 1) == -1;
+}
+
+/// Asks at minute 60 for the next three trains from three platforms and
+/// exits with the minute of the third one, 85.
+fn main() -> Int {
+    let board = next_departures([30, 62, 95, 50, 85, 59, 70], [0, 3, 5], 60, 3);
+    minute_at(board, 2)
+}
+
+spec main {
+    then main() == 85;
+}

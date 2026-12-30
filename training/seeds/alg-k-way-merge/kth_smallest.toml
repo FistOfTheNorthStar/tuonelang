@@ -1,0 +1,26 @@
+task = """
+Select by rank from several sorted logs without merging them completely. \
+`kth_smallest(in data: Array[Int], in starts: Array[Int], take rank: Int) -> Option[Int]` \
+returns the value of rank `rank`, counted from 1 with repeats, over all \
+ascending runs in `data`; `starts` gives where each run begins, the first at \
+0, and is assumed valid. A rank below 1 or above the number of values is \
+`None`. Drive it with a min-heap of run numbers that is advanced `rank - 1` \
+times, and build no merged array. \
+`reads_before(in data: Array[Int], in next: Array[Int], take a: Int, take b: Int) -> Bool` \
+orders runs `a` and `b` by the values at their `next` indices, the lower run \
+first on a tie; \
+`sift(mut heap: Array[Int], in data: Array[Int], in next: Array[Int], take i: Int) -> ()` \
+moves slot `i` down recursively; and \
+`skip_smallest(mut heap: Array[Int], in data: Array[Int], mut next: Array[Int], in ends: Array[Int]) -> ()` \
+steps past the smallest value, dropping a run that reaches its end. \
+`or_absent(in found: Option[Int]) -> Int` gives -999 for `None`. `main` \
+returns the median of the logs 12 38 95, 20 41 60 77 and 15 33, which is \
+38."""
+notes = """
+The heap stores run numbers, not values, so it is a plain `Array[Int]` with \
+`Copy` elements and swaps are indexed assignments. The keys live in `data` \
+and `next`, which every helper borrows: `in` where it only compares and \
+`mut` in the one function that advances a run."""
+run_exit = 38
+tier = "executable"
+difficulty = 3

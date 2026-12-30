@@ -1,0 +1,176 @@
+module app;
+
+/// One trade as reported by a venue: the second it happened and its
+/// ticket number. Trades are ordered by `second` alone.
+struct Trade {
+    second: Int,
+    ticket: Int,
+}
+
+/// Whether the next trade of venue `a` goes out before that of venue `b`:
+/// the earlier second, or the lower venue in the same second.
+fn sooner(in trades: Array[Trade], in next: Array[Int], take a: Int, take b: Int) -> Bool {
+    let x = trades[next[a]].second;
+    let y = trades[next[b]].second;
+    if x < y {
+        return true;
+    }
+    x == y && a < b
+}
+
+/// Puts `venue` into the waiting line. The line is ordered from last to
+/// go out to first, so a binary search finds the slot after every venue
+/// that goes out later, and the sooner ones move up by one.
+fn stand_in_line(mut line: Array[Int], in trades: Array[Trade], in next: Array[Int], take venue: Int) -> () {
+    var lo = 0;
+    var hi = std::array::len(line);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if sooner(trades, next, venue, line[mid]) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    std::array::push(line, venue);
+    var i = std::array::len(line) - 1;
+    while i > lo {
+        line[i] = line[i - 1];
+        i = i - 1;
+    }
+    line[lo] = venue;
+}
+
+/// Merges the trades of several venues into one list by time. Venue `v`
+/// reported `trades[starts[v]..starts[v + 1]]`, the last venue up to the
+/// end, each in time order. Trades of the same second come out in venue
+/// order, and those of one venue in the order it reported them.
+///
+/// The heads are kept in a sorted line instead of a heap. Running time for
+/// n trades from k venues: O(n log k) comparisons, and O(n * k) moves in
+/// the worst case, which are cheap for a handful of venues. Loop
+/// invariant: `out` is in order, and `line` holds every venue with trades
+/// left, the one that goes out next at the end.
+fn merge_trades(in trades: Array[Trade], in starts: Array[Int]) -> Array[Trade] {
+    let venues = std::array::len(starts);
+    var next = std::array::filled(venues, 0);
+    var stop = std::array::filled(venues, std::array::len(trades));
+    var line: Array[Int] = [];
+    var v = 0;
+    while v < venues {
+        next[v] = starts[v];
+        if v + 1 < venues {
+            stop[v] = starts[v + 1];
+        }
+        if next[v] < stop[v] {
+            stand_in_line(line, trades, next, v);
+        }
+        v = v + 1;
+    }
+    var out: Array[Trade] = [];
+    loop {
+        match std::array::pop(line) {
+            None => return out,
+            Some { value: venue } => {
+                std::array::push(out, trades[next[venue]]);
+                next[venue] = next[venue] + 1;
+                if next[venue] < stop[venue] {
+                    stand_in_line(line, trades, next, venue);
+                }
+            },
+        }
+    }
+}
+
+/// Pairs up seconds and ticket numbers into trades.
+fn trades_of(in seconds: Array[Int], in tickets: Array[Int]) -> Array[Trade] {
+    var out: Array[Trade] = [];
+    var i = 0;
+    while i < std::array::len(seconds) {
+        std::array::push(out, Trade { second: seconds[i], ticket: tickets[i] });
+        i = i + 1;
+    }
+    out
+}
+
+/// The single-digit ticket numbers in order, read as one decimal number.
+fn ticket_digits(in trades: Array[Trade]) -> Int {
+    var number = 0;
+    for t in trades {
+        number = number * 10 + t.ticket;
+    }
+    number
+}
+
+/// Whether no trade is earlier than the one before it.
+fn in_time_order(in trades: Array[Trade]) -> Bool {
+    var last = 0;
+    var first = true;
+    for t in trades {
+        if !first && t.second < last {
+            return false;
+        }
+        last = t.second;
+        first = false;
+    }
+    true
+}
+
+spec merge_trades {
+    when let trades = trades_of([10, 20, 30, 5, 20, 20, 31, 20], [1, 2, 3, 4, 5, 6, 7, 8]);
+    when let out = merge_trades(trades, [0, 3, 7]);
+    then std::array::len(out) == 8;
+    then in_time_order(out);
+    then ticket_digits(out) == 41256837;
+}
+
+spec "merge_trades keeps venue order within one second" {
+    when let trades = trades_of([9, 9, 9, 9, 9, 9], [6, 5, 4, 3, 2, 1]);
+    then ticket_digits(merge_trades(trades, [0, 2, 3])) == 654321;
+    then ticket_digits(merge_trades(trades, [0, 1, 2, 3, 4, 5])) == 654321;
+}
+
+spec "merge_trades on boundary inputs" {
+    then std::array::len(merge_trades([], [])) == 0;
+    then std::array::len(merge_trades([], [0, 0])) == 0;
+    when let trades = trades_of([1, 8, 3, 4], [1, 2, 3, 4]);
+    then ticket_digits(merge_trades(trades, [0, 0, 2, 2])) == 1342;
+    when let single = trades_of([2, 2, 7], [5, 3, 9]);
+    then ticket_digits(merge_trades(single, [0])) == 539;
+}
+
+spec stand_in_line {
+    when let trades = trades_of([5, 3, 5, 9], [0, 0, 0, 0]);
+    when let next: Array[Int] = [0, 1, 2, 3];
+    when var line: Array[Int] = [];
+    when stand_in_line(line, trades, next, 2);
+    when stand_in_line(line, trades, next, 1);
+    when stand_in_line(line, trades, next, 3);
+    when stand_in_line(line, trades, next, 0);
+    then line[0] == 3;
+    then line[1] == 2;
+    then line[2] == 0;
+    then line[3] == 1;
+}
+
+spec sooner {
+    when let trades = trades_of([5, 3, 5], [0, 0, 0]);
+    then sooner(trades, [0, 1, 2], 1, 0);
+    then sooner(trades, [0, 1, 2], 0, 2);
+    then !sooner(trades, [0, 1, 2], 2, 0);
+}
+
+spec trades_of {
+    then trades_of([4, 6], [8, 9])[1].second == 6;
+    then trades_of([4, 6], [8, 9])[1].ticket == 9;
+}
+
+spec ticket_digits {
+    then ticket_digits(trades_of([0, 0], [4, 2])) == 42;
+}
+
+spec in_time_order {
+    then in_time_order(trades_of([1, 1, 2], [0, 0, 0]));
+    then !in_time_order(trades_of([1, 0], [0, 0]));
+    then in_time_order([]);
+}

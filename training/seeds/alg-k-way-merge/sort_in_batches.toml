@@ -1,0 +1,30 @@
+task = """
+A table of account numbers is larger than memory. Simulate how a database \
+sorts it on disk: \
+`sort_in_batches(in input: Array[Int], take batch: Int) -> Option[Array[Int]]` \
+first writes sorted runs of `batch` values each, the last possibly shorter, \
+then combines every run in a single k-way pass. A batch size below 1 is \
+`None`; an empty input gives an empty array. \
+`write_runs(in input: Array[Int], take batch: Int) -> Array[Int]` inserts \
+each arriving value into the run at the end of the file. \
+`merge_pass(in file: Array[Int], take batch: Int) -> Array[Int]` keeps a \
+min-heap of cursors, each simply a position in the file, using \
+`read_first(in file: Array[Int], take p: Int, take q: Int) -> Bool` (smaller \
+value, then lower position), \
+`sink_root(mut heap: Array[Int], in file: Array[Int]) -> ()` and \
+`at_run_end(in file: Array[Int], take batch: Int, take at: Int) -> Bool`, \
+which tells whether a run or the file stops just before `at`. Test data comes \
+from `accounts(take n: Int) -> Array[Int]`: start from x = 7, repeat \
+`x = (x * 31 + 11) % 101`, and store `x % 40`. \
+`errors_in(in result: Option[Array[Int]], in input: Array[Int]) -> Int` \
+counts positions that differ from the library's sort, plus one for a wrong \
+length, or gives -1 for `None`. `main` sorts 90 accounts in batches of 8 and \
+returns 90, or 200 if the result is wrong."""
+notes = """
+Because every run but the last has the same length, a cursor needs no struct \
+and no table of ends: `at % batch == 0` says that a run is over. That keeps \
+the heap an `Array[Int]` of positions, and the mutant shows what happens when \
+only the end of the file is tested."""
+run_exit = 90
+tier = "executable"
+difficulty = 4

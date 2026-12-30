@@ -1,0 +1,266 @@
+module app;
+
+/// One cell of a singly linked list kept in an arena. `next` is the arena
+/// index of the following cell, or -1 at the end of the list.
+struct Cell {
+    value: Int,
+    next: Int,
+}
+
+/// The front cell of one list, waiting in the heap.
+struct Waiting {
+    cell: Int,
+    list: Int,
+}
+
+/// Adds a list with the given values to the arena and returns the index of
+/// its first cell, or -1 for no values.
+fn add_list(mut arena: Array[Cell], in values: Array[Int]) -> Int {
+    let first = std::array::len(arena);
+    let n = std::array::len(values);
+    var i = 0;
+    while i < n {
+        let next = if i + 1 < n {
+            first + i + 1
+        } else {
+            -1
+        };
+        std::array::push(arena, Cell { value: values[i], next });
+        i = i + 1;
+    }
+    if n == 0 {
+        -1
+    } else {
+        first
+    }
+}
+
+/// Whether `a` is spliced in before `b`: the smaller cell value first, the
+/// earlier list on a tie.
+fn ahead(in arena: Array[Cell], in a: Waiting, in b: Waiting) -> Bool {
+    let x = arena[a.cell].value;
+    let y = arena[b.cell].value;
+    if x == y {
+        a.cell < b.cell
+    } else {
+        x < y
+    }
+}
+
+/// Puts `entry` into the heap: parents that it is ahead of move down one
+/// level, and `entry` fills the slot left open.
+fn enter(mut heap: Array[Waiting], in arena: Array[Cell], take entry: Waiting) -> () {
+    var open = std::array::len(heap);
+    std::array::push(heap, entry);
+    while open > 0 && ahead(arena, entry, heap[(open - 1) / 2]) {
+        heap[open] = heap[(open - 1) / 2];
+        open = (open - 1) / 2;
+    }
+    heap[open] = entry;
+}
+
+/// Takes the entry at the root of a non-empty heap. The open slot walks
+/// down to a leaf along the children that are ahead, and the last entry
+/// then rises from that leaf.
+fn leave(mut heap: Array[Waiting], in arena: Array[Cell]) -> Waiting {
+    let root = heap[0];
+    let n = std::array::len(heap);
+    var open = 0;
+    while 2 * open + 1 < n {
+        var child = 2 * open + 1;
+        if child + 1 < n && ahead(arena, heap[child + 1], heap[child]) {
+            child = child + 1;
+        }
+        heap[open] = heap[child];
+        open = child;
+    }
+    let last = heap[n - 1];
+    while open > 0 && ahead(arena, last, heap[(open - 1) / 2]) {
+        heap[open] = heap[(open - 1) / 2];
+        open = (open - 1) / 2;
+    }
+    heap[open] = last;
+    let dropped = std::array::pop(heap);
+    root
+}
+
+/// Merges the ascending lists whose first cells are `heads` (-1 for an
+/// empty list) into one ascending list and returns its first cell, or -1
+/// when every list is empty. No cell is created or copied: only the `next`
+/// links change, so the old lists are gone afterwards. The lists must not
+/// share cells.
+///
+/// Running time: O(n log k) for n cells in k lists, with O(k) extra space.
+/// Loop invariant: the cells from `first` to `tail` are linked in ascending
+/// order, and the heap holds the front cell of what is left of each list.
+fn splice_lists(mut arena: Array[Cell], in heads: Array[Int]) -> Int {
+    var heap: Array[Waiting] = [];
+    var list = 0;
+    for head in heads {
+        if head >= 0 {
+            enter(heap, arena, Waiting { cell: head, list });
+        }
+        list = list + 1;
+    }
+    var first = -1;
+    var tail = -1;
+    while std::array::len(heap) > 0 {
+        let Waiting { cell, list: from } = leave(heap, arena);
+        let rest = arena[cell].next;
+        if rest >= 0 {
+            enter(heap, arena, Waiting { cell: rest, list: from });
+        }
+        if tail < 0 {
+            first = cell;
+        } else {
+            let value = arena[tail].value;
+            arena[tail] = Cell { value, next: cell };
+        }
+        tail = cell;
+    }
+    first
+}
+
+/// The number of cells in the list that starts at `head`.
+fn list_length(in arena: Array[Cell], take head: Int) -> Int {
+    var at = head;
+    var count = 0;
+    while at >= 0 {
+        count = count + 1;
+        at = arena[at].next;
+    }
+    count
+}
+
+/// The arena index of the cell `steps` links after `head`, or -1 when the
+/// list ends earlier.
+fn cell_after(in arena: Array[Cell], take head: Int, take steps: Int) -> Int {
+    var at = head;
+    var left = steps;
+    while at >= 0 && left > 0 {
+        at = arena[at].next;
+        left = left - 1;
+    }
+    at
+}
+
+/// Whether the values of the list that starts at `head` never decrease.
+fn list_ascending(in arena: Array[Cell], take head: Int) -> Bool {
+    var at = head;
+    while at >= 0 {
+        let Cell { value, next } = arena[at];
+        if next >= 0 && arena[next].value < value {
+            return false;
+        }
+        at = next;
+    }
+    true
+}
+
+spec splice_lists {
+    when var arena: Array[Cell] = [];
+    when let a = add_list(arena, [1, 5, 9]);
+    when let b = add_list(arena, [2, 5]);
+    when let c = add_list(arena, [0, 3, 4, 5, 12]);
+    when let merged = splice_lists(arena, [a, b, c]);
+    then list_length(arena, merged) == 10;
+    then list_ascending(arena, merged);
+    then merged == 5;
+    then cell_after(arena, merged, 1) == 0;
+    then cell_after(arena, merged, 2) == 3;
+    then cell_after(arena, merged, 9) == 9;
+}
+
+spec "splice_lists links equal values in list order" {
+    when var arena: Array[Cell] = [];
+    when let late = add_list(arena, [7, 7]);
+    when let early = add_list(arena, [7, 8]);
+    when let merged = splice_lists(arena, [early, late]);
+    then merged == 2;
+    then cell_after(arena, merged, 1) == 0;
+    then cell_after(arena, merged, 2) == 1;
+    then cell_after(arena, merged, 3) == 3;
+}
+
+spec "splice_lists on boundary inputs" {
+    when var arena: Array[Cell] = [];
+    then splice_lists(arena, []) == -1;
+    then splice_lists(arena, [-1, -1]) == -1;
+    when let only = add_list(arena, [4, 6]);
+    when let merged = splice_lists(arena, [-1, only, -1]);
+    then merged == only;
+    then list_length(arena, merged) == 2;
+}
+
+spec add_list {
+    when var arena: Array[Cell] = [];
+    when let empty = add_list(arena, []);
+    then empty == -1;
+    when let first = add_list(arena, [8]);
+    when let second = add_list(arena, [3, 4]);
+    then first == 0;
+    then second == 1;
+    then arena[0].next == -1;
+    then arena[1].next == 2;
+    then arena[2].value == 4;
+}
+
+spec ahead {
+    when let arena: Array[Cell] = [Cell { value: 6, next: -1 }, Cell { value: 2, next: -1 }, Cell { value: 6, next: -1 }];
+    then ahead(arena, Waiting { cell: 1, list: 9 }, Waiting { cell: 0, list: 0 });
+    then ahead(arena, Waiting { cell: 2, list: 0 }, Waiting { cell: 0, list: 1 });
+    then !ahead(arena, Waiting { cell: 0, list: 1 }, Waiting { cell: 2, list: 0 });
+}
+
+spec enter {
+    when let arena: Array[Cell] = [Cell { value: 6, next: -1 }, Cell { value: 2, next: -1 }];
+    when var heap: Array[Waiting] = [];
+    when enter(heap, arena, Waiting { cell: 0, list: 0 });
+    when enter(heap, arena, Waiting { cell: 1, list: 1 });
+    then heap[0].cell == 1;
+    then heap[1].cell == 0;
+}
+
+spec leave {
+    when let arena: Array[Cell] = [Cell { value: 1, next: -1 }, Cell { value: 9, next: -1 }, Cell { value: 3, next: -1 }, Cell { value: 9, next: -1 }];
+    when var heap: Array[Waiting] = [Waiting { cell: 0, list: 0 }, Waiting { cell: 1, list: 1 }, Waiting { cell: 2, list: 2 }, Waiting { cell: 3, list: 3 }];
+    when let one = leave(heap, arena);
+    when let two = leave(heap, arena);
+    when let three = leave(heap, arena);
+    then one.cell == 0;
+    then two.cell == 2;
+    then three.cell == 1;
+    then std::array::len(heap) == 1;
+}
+
+spec list_length {
+    then list_length([Cell { value: 1, next: 1 }, Cell { value: 2, next: -1 }], 0) == 2;
+    then list_length([], -1) == 0;
+}
+
+spec cell_after {
+    then cell_after([Cell { value: 1, next: 1 }, Cell { value: 2, next: -1 }], 0, 1) == 1;
+    then cell_after([Cell { value: 1, next: 1 }, Cell { value: 2, next: -1 }], 0, 5) == -1;
+}
+
+spec list_ascending {
+    then list_ascending([Cell { value: 1, next: 1 }, Cell { value: 1, next: -1 }], 0);
+    then !list_ascending([Cell { value: 3, next: 1 }, Cell { value: 1, next: -1 }], 0);
+    then list_ascending([], -1);
+}
+
+/// Splices the lists 3 8, 1 4 9 and 2 7 together and exits with the value
+/// of the fourth cell times ten plus the length, 47.
+fn main() -> Int {
+    var arena: Array[Cell] = [];
+    let a = add_list(arena, [3, 8]);
+    let b = add_list(arena, [1, 4, 9]);
+    let c = add_list(arena, [2, 7]);
+    let merged = splice_lists(arena, [a, b, c]);
+    let fourth = cell_after(arena, merged, 3);
+    arena[fourth].value * 10 + list_length(arena, merged)
+}
+
+spec main {
+    then main() == 47;
+}

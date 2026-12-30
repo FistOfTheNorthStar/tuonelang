@@ -1,0 +1,28 @@
+task = """
+A station has several platforms, each with its own timetable in ascending \
+minutes of the day. Write the program behind the departure board. \
+`next_departures(in minutes: Array[Int], in firsts: Array[Int], take now: Int, take count: Int) -> Array[Departure]` \
+lists the first `count` trains leaving at `now` or later over all platforms, \
+as `struct Departure { minute: Int, platform: Int }`, earliest first and the \
+lower platform first in the same minute. Platform `p` owns the minutes from \
+index `firsts[p]` to the next entry of `firsts` or the end (trusted input). \
+Fewer trains are returned when the day runs out, and none for a `count` \
+below 1. Do it as a k-way merge that stops early: \
+`first_not_gone(in minutes: Array[Int], take lo: Int, take hi: Int, take now: Int) -> Int` \
+finds each platform's first train by binary search in `minutes[lo..hi]` \
+(`hi` when all have left), and a min-heap ordered by \
+`stands_above(in a: Departure, in b: Departure) -> Bool` picks the lines, \
+kept by `reorder(mut queue: Array[Departure], take i: Int) -> ()`. The specs \
+read a board with `platforms_shown(in board: Array[Departure]) -> Int`, the \
+platforms plus 1 as decimal digits, and \
+`minute_at(in board: Array[Departure], take line: Int) -> Int`, -1 below the \
+last line. `main` asks at minute 60 for three trains from the timetables 30 \
+62 95, 50 85 and 59 70 and returns the minute of the third, 85."""
+notes = """
+The answer is an `Array[Departure]`, not pairs of parallel arrays, because a \
+struct with two `Int` fields is a fine array element. Asking for more trains \
+than exist is not an error here: the loop condition checks the queue as well \
+as the count, so the board is just shorter."""
+run_exit = 85
+tier = "executable"
+difficulty = 4

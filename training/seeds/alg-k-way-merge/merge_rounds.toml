@@ -1,0 +1,26 @@
+task = """
+Implement tournament-style merging of sorted runs, without a heap: in each \
+round run 0 is merged with run 1, run 2 with run 3 and so forth, an odd last \
+run carries over, and rounds repeat until a single run remains. \
+`merge_rounds(in data: Array[Int], in starts: Array[Int]) -> Array[Int]` \
+accepts any number of ascending runs of any lengths, run `r` beginning at \
+`starts[r]` (non-decreasing, at most the data length) and stopping at the \
+next start or the end; it returns an empty array when there are no runs. \
+One round is `play_round(in data: Array[Int], in starts: Array[Int]) -> Runs`, \
+where `struct Runs { data: Array[Int], starts: Array[Int] }` holds the new \
+runs. It relies on \
+`append_match(mut out: Array[Int], in data: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> ()`, \
+which appends the merge of `data[lo..mid]` and `data[mid..hi]` with the left \
+side first on ties, and on \
+`begin_of(in starts: Array[Int], take total: Int, take r: Int) -> Int`, \
+which is `total` for a run past the last. Specs use \
+`is_merge_of(in out: Array[Int], in data: Array[Int]) -> Bool`, a comparison \
+with the library's sort. No `main` is needed."""
+notes = """
+`runs = play_round(runs.data, runs.starts)` is legal because the parameters \
+are `in`: the old struct is only borrowed for the call, and the assignment \
+then drops it and moves the new one in. At the end a `let Runs { data: \
+merged, starts: remaining } = runs;` pattern moves the array out of the \
+struct without copying it."""
+tier = "executable"
+difficulty = 3

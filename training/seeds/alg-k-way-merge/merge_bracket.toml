@@ -1,0 +1,20 @@
+task = """
+Merge exactly four sorted runs without touching the heap allocator. \
+`merge_bracket(in data: [Int; 12], in bounds: [Int; 5]) -> [Int; 12]` \
+receives run `r` as `data[bounds[r]..bounds[r + 1]]`; `bounds` is trusted to \
+begin with 0, end with 12 and never fall, and any run may be empty. Select \
+each output value with a winner tree: two semi-finals and a final, replaying \
+only the semi-final of the run that just moved. \
+`match_winner(in data: [Int; 12], in bounds: [Int; 5], in next: [Int; 4], take a: Int, take b: Int) -> Int` \
+returns whichever of the runs `a < b` goes first, given the next index of \
+each: a finished run loses to any other, the smaller value wins, and a tie \
+goes to `a`. Verify results with \
+`is_sorted_copy(in out: [Int; 12], in data: [Int; 12]) -> Bool`, true when \
+`out` ascends and has each value as often as `data`. No `main` is needed."""
+notes = """
+A `[Int; 12]` is a value of known size: it is built with `[0; 12]`, written \
+by index, returned without allocation, and its length is part of the type. \
+That fits a merge whose shape is fixed, and it is why the function takes \
+exactly four runs."""
+tier = "executable"
+difficulty = 3

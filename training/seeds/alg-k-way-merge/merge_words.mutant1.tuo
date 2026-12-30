@@ -1,0 +1,227 @@
+module app;
+
+/// A merge in progress: the next unread index and the end of each sorted
+/// word list, and a min-heap of the lists that still have words.
+struct WordMerge {
+    next: Array[Int],
+    end: Array[Int],
+    heap: Array[Int],
+}
+
+/// Compares two words byte by byte from position `i` on: -1 when `a` comes
+/// first, 1 when `b` does, 0 when they are the same. A prefix comes first.
+fn compare_from(in a: Str, in b: Str, take i: Int) -> Int {
+    let a_over = i >= std::str::len(a);
+    let b_over = i >= std::str::len(b);
+    if a_over || b_over {
+        return 0;
+    }
+    let order = std::core::signum(std::str::byte_at(a, i) - std::str::byte_at(b, i));
+    if order != 0 {
+        order
+    } else {
+        compare_from(a, b, i + 1)
+    }
+}
+
+/// Whether list `a` hands out its next word before list `b`: the word that
+/// comes first, or the same word from the earlier list.
+fn hands_out_first(in words: Array[Str], in m: WordMerge, take a: Int, take b: Int) -> Bool {
+    let order = compare_from(words[m.next[a]], words[m.next[b]], 0);
+    order < 0 || (order == 0 && a < b)
+}
+
+/// Lets the list at slot `i` of the heap rise while it hands out first.
+fn rise(in words: Array[Str], mut m: WordMerge, take i: Int) -> () {
+    let parent = (i - 1) / 2;
+    if i > 0 && hands_out_first(words, m, m.heap[i], m.heap[parent]) {
+        let list = m.heap[i];
+        m.heap[i] = m.heap[parent];
+        m.heap[parent] = list;
+        rise(words, m, parent);
+    }
+}
+
+/// Lets the list at slot `i` of the heap fall below every child that hands
+/// out first.
+fn fall(in words: Array[Str], mut m: WordMerge, take i: Int) -> () {
+    let n = std::array::len(m.heap);
+    let left = 2 * i + 1;
+    if left >= n {
+        return;
+    }
+    let child = if left + 1 < n && hands_out_first(words, m, m.heap[left + 1], m.heap[left]) {
+        left + 1
+    } else {
+        left
+    };
+    if hands_out_first(words, m, m.heap[child], m.heap[i]) {
+        let list = m.heap[i];
+        m.heap[i] = m.heap[child];
+        m.heap[child] = list;
+        fall(words, m, child);
+    }
+}
+
+/// Starts a merge of the sorted word lists of `words` that begin at
+/// `starts`. Nothing is merged yet.
+fn open_merge(in words: Array[Str], in starts: Array[Int]) -> WordMerge {
+    var m = WordMerge { next: [], end: [], heap: [] };
+    var list = 0;
+    while list < std::array::len(starts) {
+        let end = if list + 1 < std::array::len(starts) {
+            starts[list + 1]
+        } else {
+            std::array::len(words)
+        };
+        std::array::push(m.next, starts[list]);
+        std::array::push(m.end, end);
+        if starts[list] < end {
+            std::array::push(m.heap, list);
+            rise(words, m, std::array::len(m.heap) - 1);
+        }
+        list = list + 1;
+    }
+    m
+}
+
+/// Hands out the next word of the merge, or `None` when every list is
+/// used up. Each call costs O(log k) word comparisons, so a caller that
+/// stops early never pays for the rest.
+fn next_word(in words: Array[Str], mut m: WordMerge) -> Option[Str] {
+    if std::array::len(m.heap) == 0 {
+        return None;
+    }
+    let list = m.heap[0];
+    let word = words[m.next[list]];
+    m.next[list] = m.next[list] + 1;
+    if m.next[list] == m.end[list] {
+        let last = std::array::len(m.heap) - 1;
+        m.heap[0] = m.heap[last];
+        let gone = std::array::pop(m.heap);
+    }
+    fall(words, m, 0);
+    Some { value: word }
+}
+
+/// All words of the sorted lists in one sorted array, repeats included.
+/// Words are ordered by their bytes.
+///
+/// Running time: O(n log k) word comparisons for n words in k lists. Loop
+/// invariant: `out` is sorted, and `m` stands just after the words already
+/// handed out.
+fn merge_words(in words: Array[Str], in starts: Array[Int]) -> Array[Str] {
+    var m = open_merge(words, starts);
+    var out: Array[Str] = [];
+    loop {
+        match next_word(words, m) {
+            Some { value } => std::array::push(out, value),
+            None => return out,
+        }
+    }
+}
+
+spec merge_words {
+    when let words: Array[Str] = ["ash", "fir", "oak", "elm", "fir", "fire", "yew", "beech"];
+    when let out = merge_words(words, [0, 3, 7]);
+    then std::array::len(out) == 8;
+    then out[0] == "ash";
+    then out[1] == "beech";
+    then out[2] == "elm";
+    then out[3] == "fir";
+    then out[4] == "fir";
+    then out[5] == "fire";
+    then out[6] == "oak";
+    then out[7] == "yew";
+}
+
+spec "merge_words on boundary inputs" {
+    then std::array::len(merge_words([], [])) == 0;
+    then std::array::len(merge_words([], [0, 0])) == 0;
+    when let single = merge_words(["", "a", "aa"], [0]);
+    then std::array::len(single) == 3;
+    then single[0] == "";
+    then single[2] == "aa";
+    when let falling = merge_words(["h", "g", "f", "e", "d", "c", "b", "a"], [0, 1, 2, 3, 4, 5, 6, 7]);
+    when let joined = std::str::join(falling, "");
+    then std::string::as_str(joined) == "abcdefgh";
+    when let gaps = merge_words(["d", "a", "c"], [0, 0, 1, 1]);
+    then std::array::len(gaps) == 3;
+    then gaps[0] == "a";
+    then gaps[1] == "c";
+    then gaps[2] == "d";
+}
+
+spec next_word {
+    when let words: Array[Str] = ["b", "a"];
+    when var m = open_merge(words, [0, 1]);
+    when let first = next_word(words, m);
+    when let second = next_word(words, m);
+    when let third = next_word(words, m);
+    then match first {
+        Some { value } => value == "a",
+        None => false,
+    };
+    then match second {
+        Some { value } => value == "b",
+        None => false,
+    };
+    then match third {
+        Some { value } => false,
+        None => true,
+    };
+}
+
+spec open_merge {
+    when let m = open_merge(["m", "k", "k", "z"], [0, 1, 2, 2]);
+    then std::array::len(m.heap) == 3;
+    then m.heap[0] == 1;
+    then m.end[1] == 2;
+    then m.end[3] == 4;
+}
+
+spec rise {
+    when var m = WordMerge { next: [0, 1, 2], end: [1, 2, 3], heap: [1, 0, 2] };
+    when rise(["q", "r", "p"], m, 2);
+    then m.heap[0] == 2;
+    then m.heap[2] == 1;
+}
+
+spec fall {
+    when var m = WordMerge { next: [0, 1, 2], end: [1, 2, 3], heap: [0, 1, 2] };
+    when fall(["s", "r", "p"], m, 0);
+    then m.heap[0] == 2;
+    then m.heap[1] == 1;
+    then m.heap[2] == 0;
+}
+
+spec hands_out_first {
+    when let m = WordMerge { next: [0, 1], end: [1, 2], heap: [0, 1] };
+    then hands_out_first(["x", "x"], m, 0, 1);
+    then !hands_out_first(["x", "x"], m, 1, 0);
+    then hands_out_first(["x", "w"], m, 1, 0);
+}
+
+spec compare_from {
+    then compare_from("fir", "fire", 0) == -1;
+    then compare_from("fire", "fir", 0) == 1;
+    then compare_from("oak", "oak", 0) == 0;
+    then compare_from("oat", "oak", 0) == 1;
+    then compare_from("xa", "ya", 1) == 0;
+}
+
+/// Reads only the first two words of a merge of three lists and exits with
+/// the length of the second one, 6 for "banana".
+fn main() -> Int {
+    let words: Array[Str] = ["cherry", "plum", "apple", "fig", "banana"];
+    var m = open_merge(words, [0, 2, 4]);
+    let skipped = next_word(words, m);
+    match next_word(words, m) {
+        Some { value } => std::str::len(value),
+        None => 0,
+    }
+}
+
+spec main {
+    then main() == 6;
+}

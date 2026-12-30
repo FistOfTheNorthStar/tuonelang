@@ -1,0 +1,181 @@
+module app;
+
+/// The child links of a skew heap whose nodes are positions in the data;
+/// -1 means no child. Slot `p` of both arrays belongs to position `p`.
+struct Links {
+    left: Array[Int],
+    right: Array[Int],
+}
+
+/// Melds two min-heaps given by their roots and returns the new root. The
+/// smaller value becomes the root, the lower position on a tie; the other
+/// heap goes into its right child, and then its children trade places,
+/// which keeps the heap from growing long on one side.
+fn meld(in data: Array[Int], mut links: Links, take a: Int, take b: Int) -> Int {
+    if a < 0 {
+        return b;
+    }
+    if b < 0 {
+        return a;
+    }
+    let root = if data[a] < data[b] {
+        a
+    } else {
+        b
+    };
+    let other = a + b - root;
+    let old_right = links.right[root];
+    let melded = meld(data, links, old_right, other);
+    links.right[root] = links.left[root];
+    links.left[root] = melded;
+    root
+}
+
+/// The run that position `p` belongs to: the last run that begins at or
+/// before `p`, found by binary search. An empty run never owns a position.
+fn owner(in starts: Array[Int], take p: Int) -> Int {
+    var lo = 0;
+    var hi = std::array::len(starts);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if starts[mid] <= p {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo - 1
+}
+
+/// The order in which a stable k-way merge reads the ascending runs of
+/// `data`: `data[order[0]], data[order[1]], ...` is ascending. The runs
+/// begin at `starts`, the first one at 0. No value is moved.
+///
+/// Running time: O(n log k) amortized for n values in k runs, plus a
+/// binary search per value to find where its run ends. Loop invariant:
+/// `order` lists the positions already read in merge order, and the skew
+/// heap at `root` holds the next position of every unfinished run.
+fn merge_order(in data: Array[Int], in starts: Array[Int]) -> Array[Int] {
+    let n = std::array::len(data);
+    var links = Links { left: std::array::filled(n, -1), right: std::array::filled(n, -1) };
+    var root = -1;
+    var r = 0;
+    for start in starts {
+        if start < n && owner(starts, start) == r {
+            root = meld(data, links, root, start);
+        }
+        r = r + 1;
+    }
+    var order: Array[Int] = [];
+    while root >= 0 {
+        let p = root;
+        std::array::push(order, p);
+        root = meld(data, links, links.left[p], links.right[p]);
+        if p + 1 < n && owner(starts, p + 1) == owner(starts, p) {
+            root = meld(data, links, root, p + 1);
+        }
+    }
+    order
+}
+
+/// Checks the postcondition of a stable merge without trusting how `order`
+/// was made. Returns 0 when it holds, 1 when `order` does not name every
+/// position of `data` exactly once, 2 when the values fall somewhere, and 3
+/// when equal values are out of position order, so a later run went first.
+/// Takes O(n) time.
+fn merge_fault(in data: Array[Int], in order: Array[Int]) -> Int {
+    let n = std::array::len(data);
+    if std::array::len(order) != n {
+        return 1;
+    }
+    var seen = std::array::filled(n, false);
+    for p in order {
+        if p < 0 || p >= n || seen[p] {
+            return 1;
+        }
+        seen[p] = true;
+    }
+    var fault = 0;
+    var i = 1;
+    while i < n {
+        let before = order[i - 1];
+        let after = order[i];
+        if data[before] > data[after] {
+            return 2;
+        }
+        if data[before] == data[after] && before > after {
+            fault = 3;
+        }
+        i = i + 1;
+    }
+    fault
+}
+
+spec merge_order {
+    when let data: Array[Int] = [2, 5, 9, 1, 5, 5, 6, 10, 3];
+    when let starts: Array[Int] = [0, 3, 8];
+    when let order = merge_order(data, starts);
+    then merge_fault(data, order) == 0;
+    then order[0] == 3;
+    then order[1] == 0;
+    then order[2] == 8;
+    then order[3] == 1;
+    then order[4] == 4;
+    then order[5] == 5;
+    then order[8] == 7;
+    then merge_fault([4, 4, 4, 4, 4], merge_order([4, 4, 4, 4, 4], [0, 2, 3])) == 0;
+}
+
+spec "merge_order on boundary inputs" {
+    then std::array::len(merge_order([], [])) == 0;
+    then std::array::len(merge_order([], [0, 0])) == 0;
+    then merge_fault([1, 3, 3], merge_order([1, 3, 3], [0])) == 0;
+    then merge_fault([6, 8, 2, 7], merge_order([6, 8, 2, 7], [0, 0, 2, 2, 4])) == 0;
+    then merge_order([6, 8, 2, 7], [0, 0, 2, 2, 4])[0] == 2;
+    then merge_fault([5, 4, 3, 2, 1], merge_order([5, 4, 3, 2, 1], [0, 1, 2, 3, 4])) == 0;
+}
+
+spec merge_fault {
+    then merge_fault([7, 7, 3], [2, 0, 1]) == 0;
+    then merge_fault([7, 7, 3], [2, 0]) == 1;
+    then merge_fault([7, 7, 3], [2, 0, 0]) == 1;
+    then merge_fault([7, 7, 3], [2, 0, 3]) == 1;
+    then merge_fault([7, 7, 3], [0, 1, 2]) == 2;
+    then merge_fault([7, 7, 3], [2, 1, 0]) == 3;
+    then merge_fault([], []) == 0;
+}
+
+spec meld {
+    when var links = Links { left: [-1, -1, -1], right: [-1, -1, -1] };
+    when let data: Array[Int] = [6, 4, 4];
+    when let pair = meld(data, links, 0, 2);
+    then pair == 2;
+    then links.left[2] == 0;
+    when let all = meld(data, links, pair, 1);
+    then all == 1;
+    then links.left[1] == 2;
+    then meld(data, links, -1, 0) == 0;
+}
+
+spec owner {
+    then owner([0, 3, 3, 5], 0) == 0;
+    then owner([0, 3, 3, 5], 2) == 0;
+    then owner([0, 3, 3, 5], 3) == 2;
+    then owner([0, 3, 3, 5], 9) == 3;
+}
+
+/// Merges four runs by position, checks the result, and exits with 40 plus
+/// the position read last, 46, or with the fault code of a bad merge.
+fn main() -> Int {
+    let data: Array[Int] = [3, 8, 1, 8, 2, 4, 9, 6];
+    let order = merge_order(data, [0, 2, 4, 7]);
+    let fault = merge_fault(data, order);
+    if fault != 0 {
+        return fault;
+    }
+    40 + order[7]
+}
+
+spec main {
+    then main() == 46;
+}

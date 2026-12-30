@@ -1,0 +1,107 @@
+module app;
+
+/// Merges two ascending arrays into a new one, taking from `left` first on
+/// equal values.
+fn join(in left: Array[Int], in right: Array[Int]) -> Array[Int] {
+    let n = std::array::len(left) + std::array::len(right);
+    var out = std::array::filled(n, 0);
+    var i = std::array::len(left);
+    var j = std::array::len(right);
+    var k = n;
+    while k > 0 {
+        k = k - 1;
+        if j == 0 || (i > 0 && left[i - 1] > right[j - 1]) {
+            i = i - 1;
+            out[k] = left[i];
+        } else {
+            j = j - 1;
+            out[k] = right[j];
+        }
+    }
+    out
+}
+
+/// The merge of runs `lo..hi` only. No run gives an empty array, one run is
+/// copied out, and more are split in the middle of the run numbers, not of
+/// the values.
+fn merge_span(in data: Array[Int], in starts: Array[Int], take lo: Int, take hi: Int) -> Array[Int] {
+    if hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        return join(merge_span(data, starts, lo, mid), merge_span(data, starts, mid, hi));
+    }
+    var copy: Array[Int] = [];
+    if lo < hi {
+        let end = if hi < std::array::len(starts) {
+            starts[hi]
+        } else {
+            std::array::len(data)
+        };
+        for i in starts[lo] .. end {
+            std::array::push(copy, data[i]);
+        }
+    }
+    copy
+}
+
+/// Merges the ascending runs of `data` that begin at `starts` by divide and
+/// conquer on the runs: merge the first half of them, merge the second
+/// half, and join the two results.
+///
+/// Running time: O(n log k) for n values in k runs, since the recursion is
+/// ceil(log2(k)) levels deep and each level copies every value once.
+/// Invariant of the recursion: `merge_span(lo, hi)` returns exactly the
+/// values of runs `lo..hi` in ascending order.
+fn merge_halves(in data: Array[Int], in starts: Array[Int]) -> Array[Int] {
+    merge_span(data, starts, 0, std::array::len(starts))
+}
+
+/// A number that depends on every value and its position, for comparing
+/// two arrays in one step; the empty array gives 1.
+fn fingerprint(in xs: Array[Int]) -> Int {
+    var h = 1;
+    for x in xs {
+        h = std::math::modulo(h * 131 + x, 1000003);
+    }
+    h
+}
+
+spec merge_halves {
+    when let out = merge_halves([2, 11, 13, 3, 5, 7, 17, 1], [0, 3, 7]);
+    then std::array::len(out) == 8;
+    then out[0] == 1;
+    then out[1] == 2;
+    then out[2] == 3;
+    then out[5] == 11;
+    then out[7] == 17;
+    when let data: Array[Int] = [8, 9, -6, 8, 8, 0, 4, 25, -1, 3, 3, 3, 10];
+    then fingerprint(merge_halves(data, [0, 2, 5, 8, 9])) == fingerprint(std::collections::sorted_ascending(data));
+}
+
+spec "merge_halves on boundary inputs" {
+    then std::array::len(merge_halves([], [])) == 0;
+    then std::array::len(merge_halves([], [0, 0, 0])) == 0;
+    then fingerprint(merge_halves([1, 4, 4], [0])) == fingerprint([1, 4, 4]);
+    then fingerprint(merge_halves([5, 6, 2, 9], [0, 0, 2, 4])) == fingerprint([2, 5, 6, 9]);
+    then fingerprint(merge_halves([3, 2, 1], [0, 1, 2])) == fingerprint([1, 2, 3]);
+}
+
+spec merge_span {
+    when let data: Array[Int] = [7, 8, 1, 9, 0, 5];
+    then fingerprint(merge_span(data, [0, 2, 4], 1, 2)) == fingerprint([1, 9]);
+    then fingerprint(merge_span(data, [0, 2, 4], 1, 3)) == fingerprint([0, 1, 5, 9]);
+    then std::array::len(merge_span(data, [0, 2, 4], 2, 2)) == 0;
+}
+
+spec join {
+    then fingerprint(join([1, 3, 5], [2, 3])) == fingerprint([1, 2, 3, 3, 5]);
+    then fingerprint(join([], [4])) == fingerprint([4]);
+    then fingerprint(join([4], [])) == fingerprint([4]);
+    then std::array::len(join([], [])) == 0;
+}
+
+spec fingerprint {
+    then fingerprint([]) == 1;
+    then fingerprint([2]) == 133;
+    then fingerprint([1, 2]) == 17294;
+    then fingerprint([1, 2]) != fingerprint([2, 1]);
+}

@@ -1,0 +1,160 @@
+module app;
+
+/// Ascending runs laid end to end: run `r` begins at `starts[r]` and stops
+/// where the next one begins, or at the end of `data`.
+struct Runs {
+    data: Array[Int],
+    starts: Array[Int],
+}
+
+/// Where run `r` begins, with every run past the last one beginning at the
+/// end of the data, so a missing partner looks like an empty run.
+fn begin_of(in starts: Array[Int], take total: Int, take r: Int) -> Int {
+    if r < std::array::len(starts) {
+        starts[r]
+    } else {
+        total
+    }
+}
+
+/// Appends to `out` the two-way merge of the neighbours `data[lo..mid]` and
+/// `data[mid..hi]`, the left one first on equal values.
+fn append_match(mut out: Array[Int], in data: Array[Int], take lo: Int, take mid: Int, take hi: Int) -> () {
+    var left = lo;
+    var right = mid;
+    while left < mid && right < hi {
+        if data[right] < data[left] {
+            std::array::push(out, data[right]);
+            right = right + 1;
+        } else {
+            std::array::push(out, data[left]);
+            left = left + 1;
+        }
+    }
+    while left < mid {
+        std::array::push(out, data[left]);
+        left = left + 1;
+    }
+    while right < hi {
+        std::array::push(out, data[right]);
+        right = right + 1;
+    }
+}
+
+/// Plays one round: runs 0 and 1 become one run, runs 2 and 3 the next, and
+/// so on. An odd last run has no opponent and carries over unchanged.
+fn play_round(in data: Array[Int], in starts: Array[Int]) -> Runs {
+    let total = std::array::len(data);
+    var next = Runs { data: [], starts: [] };
+    var r = 0;
+    while r + 1 < std::array::len(starts) {
+        std::array::push(next.starts, std::array::len(next.data));
+        append_match(next.data, data, starts[r], begin_of(starts, total, r + 1), begin_of(starts, total, r + 2));
+        r = r + 2;
+    }
+    next
+}
+
+/// Merges all runs by a knockout tournament without eliminations: every
+/// round merges neighbouring runs pairwise, until one run is left. The runs
+/// may have any lengths and any count.
+///
+/// Running time: O(n log k) for n values in k runs, because each of the
+/// ceil(log2(k)) rounds copies every value once. Loop invariant: `runs`
+/// holds all n values in ascending runs, and each round halves the number
+/// of runs, rounding up.
+fn merge_rounds(in data: Array[Int], in starts: Array[Int]) -> Array[Int] {
+    var runs = play_round(data, starts);
+    while std::array::len(runs.starts) > 1 {
+        runs = play_round(runs.data, runs.starts);
+    }
+    let Runs { data: merged, starts: remaining } = runs;
+    merged
+}
+
+/// Whether `out` is ascending and lists exactly the values of `data`, by
+/// comparing it with the library's sort.
+fn is_merge_of(in out: Array[Int], in data: Array[Int]) -> Bool {
+    let expected = std::collections::sorted_ascending(data);
+    if std::array::len(out) != std::array::len(expected) {
+        return false;
+    }
+    var i = 0;
+    for x in out {
+        if x != expected[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec merge_rounds {
+    when let three: Array[Int] = [10, 40, 70, 20, 50, 30, 60, 80];
+    when let out = merge_rounds(three, [0, 3, 5]);
+    then std::array::len(out) == 8;
+    then out[0] == 10;
+    then out[1] == 20;
+    then out[2] == 30;
+    then out[4] == 50;
+    then out[7] == 80;
+    when let five: Array[Int] = [6, 9, 2, 3, 3, 14, 8, -1, 5, 0, 7, 21];
+    then is_merge_of(merge_rounds(five, [0, 2, 6, 7, 9]), five);
+    when let seven: Array[Int] = [5, 4, 6, 3, 2, 8, 1, 0, 9];
+    then is_merge_of(merge_rounds(seven, [0, 1, 3, 4, 6, 7, 8]), seven);
+}
+
+spec "merge_rounds on boundary inputs" {
+    then std::array::len(merge_rounds([], [])) == 0;
+    then std::array::len(merge_rounds([], [0, 0, 0])) == 0;
+    when let one: Array[Int] = [1, 1, 6];
+    then is_merge_of(merge_rounds(one, [0]), one);
+    when let gaps: Array[Int] = [5, 9, 4, 6, 7];
+    then is_merge_of(merge_rounds(gaps, [0, 0, 2, 2, 5]), gaps);
+    when let two: Array[Int] = [2, 1, 3];
+    then is_merge_of(merge_rounds(two, [0, 1]), two);
+}
+
+spec play_round {
+    when let next = play_round([4, 9, 1, 5, 2, 8, 3], [0, 2, 4, 6, 6]);
+    then std::array::len(next.starts) == 3;
+    then next.starts[0] == 0;
+    then next.starts[1] == 4;
+    then next.starts[2] == 6;
+    then next.data[0] == 1;
+    then next.data[3] == 9;
+    then next.data[4] == 2;
+    then next.data[5] == 8;
+    then next.data[6] == 3;
+}
+
+spec "play_round carries an odd last run over" {
+    when let next = play_round([5, 6, 1, 7], [0, 1, 2]);
+    then std::array::len(next.starts) == 2;
+    then next.starts[1] == 2;
+    then next.data[2] == 1;
+    then next.data[3] == 7;
+}
+
+spec append_match {
+    when var out: Array[Int] = [99];
+    when append_match(out, [3, 8, 1, 3, 4], 0, 2, 5);
+    then std::array::len(out) == 6;
+    then out[0] == 99;
+    then out[1] == 1;
+    then out[2] == 3;
+    then out[3] == 3;
+    then out[5] == 8;
+}
+
+spec begin_of {
+    then begin_of([0, 4], 9, 1) == 4;
+    then begin_of([0, 4], 9, 2) == 9;
+    then begin_of([0, 4], 9, 3) == 9;
+}
+
+spec is_merge_of {
+    then is_merge_of([1, 2, 3], [3, 1, 2]);
+    then !is_merge_of([1, 3, 2], [3, 1, 2]);
+    then !is_merge_of([1, 2], [3, 1, 2]);
+}

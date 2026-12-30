@@ -1,0 +1,239 @@
+module app;
+
+/// The fronts of the unfinished runs, as a min-heap in two parallel
+/// arrays: slot `i` holds a value and the run it belongs to.
+struct Fronts {
+    value: Array[Int],
+    run: Array[Int],
+}
+
+/// Whether slot `i` belongs above slot `j`: smaller value, then earlier
+/// run.
+fn above(in heap: Fronts, take i: Int, take j: Int) -> Bool {
+    if heap.value[i] != heap.value[j] {
+        return heap.value[i] < heap.value[j];
+    }
+    heap.run[i] < heap.run[j]
+}
+
+/// Sinks the entry at slot `start` until neither child belongs above it.
+fn sink(mut heap: Fronts, take start: Int) -> () {
+    let n = std::array::len(heap.value);
+    var i = start;
+    while 2 * i + 1 < n {
+        var c = 2 * i + 1;
+        if c + 1 < n && above(heap, c + 1, c) {
+            c = c + 1;
+        }
+        if above(heap, i, c) {
+            return;
+        }
+        let v = heap.value[i];
+        let r = heap.run[i];
+        heap.value[i] = heap.value[c];
+        heap.run[i] = heap.run[c];
+        heap.value[c] = v;
+        heap.run[c] = r;
+        i = c;
+    }
+}
+
+/// Deletes the root of a non-empty heap: the last slot replaces it.
+fn drop_root(mut heap: Fronts) -> () {
+    let last = std::array::len(heap.value) - 1;
+    heap.value[0] = heap.value[last];
+    heap.run[0] = heap.run[last];
+    let value = std::array::pop(heap.value);
+    let run = std::array::pop(heap.run);
+    sink(heap, 0);
+}
+
+/// Where run `r` stops: the start of run `r + 1`, or the end of the data.
+fn stop_of(in starts: Array[Int], take total: Int, take r: Int) -> Int {
+    if r + 1 == std::array::len(starts) {
+        return total;
+    }
+    starts[r + 1]
+}
+
+/// Merges the ascending runs of `data` that begin at `starts` through one
+/// min-heap. The heap is built bottom up, and a taken value is replaced at
+/// the root by the next one of its run, so most steps sink only once.
+///
+/// Running time: O(k + n log k) for n values in k runs. Loop invariant:
+/// `out` is ascending and no value still in a run is smaller than its
+/// last, while the heap holds the next value of every unfinished run.
+fn heap_merge(in data: Array[Int], in starts: Array[Int]) -> Array[Int] {
+    let total = std::array::len(data);
+    var next = std::collections::concat(starts, []);
+    var heap = Fronts { value: [], run: [] };
+    var r = 0;
+    while r < std::array::len(starts) {
+        if starts[r] < stop_of(starts, total, r) {
+            std::array::push(heap.value, data[starts[r]]);
+            std::array::push(heap.run, r);
+        }
+        r = r + 1;
+    }
+    var slot = std::array::len(heap.value) / 2;
+    while slot > 0 {
+        slot = slot - 1;
+        sink(heap, slot);
+    }
+    var out: Array[Int] = [];
+    while std::array::len(heap.value) > 0 {
+        let from = heap.run[0];
+        std::array::push(out, heap.value[0]);
+        next[from] = next[from] + 1;
+        if next[from] == stop_of(starts, total, from) {
+            drop_root(heap);
+        } else {
+            heap.value[0] = data[next[from]];
+            sink(heap, 0);
+        }
+    }
+    out
+}
+
+/// The two-way merge of the ascending array `acc` with `data[lo..hi]`,
+/// taking from `acc` first on equal values.
+fn merge_into(in acc: Array[Int], in data: Array[Int], take lo: Int, take hi: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var j = lo;
+    for x in acc {
+        while j < hi && data[j] < x {
+            std::array::push(out, data[j]);
+            j = j + 1;
+        }
+        std::array::push(out, x);
+    }
+    while j < hi {
+        std::array::push(out, data[j]);
+        j = j + 1;
+    }
+    out
+}
+
+/// The same merge with nothing but two-way steps: each run in turn is
+/// merged into an accumulator. It costs O(n * k), because the early values
+/// are copied once for every later run, but it is simple enough to trust,
+/// which makes it the oracle for `heap_merge`.
+fn fold_merge(in data: Array[Int], in starts: Array[Int]) -> Array[Int] {
+    var acc: Array[Int] = [];
+    var r = 0;
+    while r < std::array::len(starts) {
+        acc = merge_into(acc, data, starts[r], stop_of(starts, std::array::len(data), r));
+        r = r + 1;
+    }
+    acc
+}
+
+/// The first index at which `a` and `b` differ, the shorter length when
+/// one is a prefix of the other, or -1 when they are equal.
+fn first_difference(in a: Array[Int], in b: Array[Int]) -> Int {
+    let shared = std::core::min(std::array::len(a), std::array::len(b));
+    var i = 0;
+    while i < shared {
+        if a[i] != b[i] {
+            return i;
+        }
+        i = i + 1;
+    }
+    if std::array::len(a) == std::array::len(b) {
+        -1
+    } else {
+        shared
+    }
+}
+
+/// Where the heap merge and the fold first disagree on this input, or -1
+/// when they return the same array.
+fn fold_agrees(in data: Array[Int], in starts: Array[Int]) -> Int {
+    first_difference(heap_merge(data, starts), fold_merge(data, starts))
+}
+
+spec fold_agrees {
+    then fold_agrees([1, 4, 9, 2, 3, 11, 0, 5, 6], [0, 3, 6]) == -1;
+    then fold_agrees([8, 1, 2, 3, 4, 5, 6, 7, 9, 0, 9], [0, 1, 9]) == -1;
+    then fold_agrees([-4, -4, 7, -5, -4, 7, 7, 20, -9, 30], [0, 3, 3, 8, 9]) == -1;
+    then fold_agrees([3, 3, 3, 3, 3, 3], [0, 2, 3, 5]) == -1;
+}
+
+spec "fold_agrees on boundary inputs" {
+    then fold_agrees([], []) == -1;
+    then fold_agrees([], [0, 0]) == -1;
+    then fold_agrees([1, 2, 2, 8], [0]) == -1;
+    then fold_agrees([6, 1, 5], [0, 0, 1, 3]) == -1;
+}
+
+spec heap_merge {
+    then first_difference(heap_merge([1, 4, 9, 2, 3, 11, 0, 5, 6], [0, 3, 6]), [0, 1, 2, 3, 4, 5, 6, 9, 11]) == -1;
+    then first_difference(heap_merge([7, 8, 1, 1, 9], [0, 2, 2, 4]), [1, 1, 7, 8, 9]) == -1;
+    then std::array::len(heap_merge([], [0, 0])) == 0;
+}
+
+spec fold_merge {
+    then first_difference(fold_merge([1, 4, 9, 2, 3, 11, 0, 5, 6], [0, 3, 6]), [0, 1, 2, 3, 4, 5, 6, 9, 11]) == -1;
+    then first_difference(fold_merge([7, 8, 1, 1, 9], [0, 2, 2, 4]), [1, 1, 7, 8, 9]) == -1;
+    then std::array::len(fold_merge([], [])) == 0;
+}
+
+spec merge_into {
+    then first_difference(merge_into([2, 5], [9, 1, 5, 6, 0], 1, 4), [1, 2, 5, 5, 6]) == -1;
+    then first_difference(merge_into([], [4, 8], 0, 2), [4, 8]) == -1;
+    then first_difference(merge_into([4, 8], [1], 1, 1), [4, 8]) == -1;
+}
+
+spec above {
+    when let heap = Fronts { value: [4, 4, 1], run: [2, 0, 3] };
+    then above(heap, 2, 0);
+    then above(heap, 1, 0);
+    then !above(heap, 0, 1);
+}
+
+spec sink {
+    when var heap = Fronts { value: [9, 3, 2, 5], run: [0, 1, 2, 3] };
+    when sink(heap, 0);
+    then heap.value[0] == 2;
+    then heap.run[0] == 2;
+    then heap.value[2] == 9;
+    then heap.run[2] == 0;
+}
+
+spec drop_root {
+    when var heap = Fronts { value: [1, 6, 4], run: [2, 0, 1] };
+    when drop_root(heap);
+    then std::array::len(heap.run) == 2;
+    then heap.value[0] == 4;
+    then heap.run[0] == 1;
+}
+
+spec stop_of {
+    then stop_of([0, 2, 2], 5, 0) == 2;
+    then stop_of([0, 2, 2], 5, 1) == 2;
+    then stop_of([0, 2, 2], 5, 2) == 5;
+}
+
+spec first_difference {
+    then first_difference([1, 2], [1, 2]) == -1;
+    then first_difference([1, 2], [1, 3]) == 1;
+    then first_difference([1, 2], [1]) == 1;
+    then first_difference([], []) == -1;
+}
+
+/// Merges eleven values in five runs both ways. Exits with the length of
+/// the merge when the two agree, 11, and with 100 plus the first
+/// difference otherwise.
+fn main() -> Int {
+    let data: Array[Int] = [3, 14, 15, 2, 7, 18, 28, 1, 41, 5, 9];
+    let starts: Array[Int] = [0, 3, 7, 7, 9];
+    let at = fold_agrees(data, starts);
+    if at >= 0 {
+        return 100 + at;
+    }
+    std::array::len(heap_merge(data, starts))
+}
+
+spec main {
+    then main() == 11;
+}

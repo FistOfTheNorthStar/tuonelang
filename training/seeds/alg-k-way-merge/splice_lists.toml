@@ -1,0 +1,29 @@
+task = """
+Merge k sorted singly linked lists by changing links only. All cells live in \
+one arena, `Array[Cell]` with `struct Cell { value: Int, next: Int }`, where \
+`next` is an index and -1 ends a list. \
+`splice_lists(mut arena: Array[Cell], in heads: Array[Int]) -> Int` takes \
+the first cell of every ascending list (-1 for an empty one; lists share no \
+cells) and returns the first cell of the merged list, -1 if all are empty. \
+It allocates no cells, and equal values keep the order of `heads`. Use a \
+min-heap of `struct Waiting { cell: Int, list: Int }` compared by \
+`ahead(in arena: Array[Cell], in a: Waiting, in b: Waiting) -> Bool`, with \
+`enter(mut heap: Array[Waiting], in arena: Array[Cell], take entry: Waiting) -> ()` \
+and `leave(mut heap: Array[Waiting], in arena: Array[Cell]) -> Waiting` \
+(the heap must not be empty). \
+`add_list(mut arena: Array[Cell], in values: Array[Int]) -> Int` appends a \
+list and returns its first cell or -1; \
+`list_length(in arena: Array[Cell], take head: Int) -> Int`, \
+`cell_after(in arena: Array[Cell], take head: Int, take steps: Int) -> Int` \
+(-1 past the end) and \
+`list_ascending(in arena: Array[Cell], take head: Int) -> Bool` inspect one. \
+`main` splices 3 8, 1 4 9 and 2 7 and returns ten times the fourth value \
+plus the length, 47."""
+notes = """
+`Box` cells cannot be elements of a growable array, so a heap of boxed lists \
+is out of reach. Links that are indices into an arena are plain `Int`s: the \
+heap can hold them, several places can refer to one cell, and relinking \
+writes the cell back to its slot with a new `next`."""
+run_exit = 47
+tier = "executable"
+difficulty = 4

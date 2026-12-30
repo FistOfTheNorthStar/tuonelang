@@ -1,0 +1,189 @@
+module app;
+
+/// The closed range `lo..=hi`.
+struct Span {
+    lo: Int,
+    hi: Int,
+}
+
+/// One pointer into a run: the value it points at, its index in the data,
+/// and the index one past the run.
+struct Pointer {
+    value: Int,
+    at: Int,
+    end: Int,
+}
+
+/// Restores the min-heap order of `heap` below slot `i`, comparing values
+/// only: which of two equal values moves first does not change the answer.
+fn settle(mut heap: Array[Pointer], take i: Int) -> () {
+    let n = std::array::len(heap);
+    let moving = heap[i];
+    var hole = i;
+    while 2 * hole + 1 < n {
+        var child = 2 * hole + 1;
+        if child + 1 < n && heap[child + 1].value < heap[child].value {
+            child = child + 1;
+        }
+        if heap[child].value >= moving.value {
+            break;
+        }
+        heap[hole] = heap[child];
+        hole = child;
+    }
+    heap[hole] = moving;
+}
+
+/// A pointer to the front of every run, in heap order, or `None` when some
+/// run is empty.
+fn point_at_fronts(in data: Array[Int], in starts: Array[Int]) -> Option[Array[Pointer]] {
+    let k = std::array::len(starts);
+    var heap: Array[Pointer] = [];
+    var r = 0;
+    while r < k {
+        let end = if r + 1 < k {
+            starts[r + 1]
+        } else {
+            std::array::len(data)
+        };
+        if starts[r] >= end {
+            return None;
+        }
+        std::array::push(heap, Pointer { value: data[starts[r]], at: starts[r], end });
+        r = r + 1;
+    }
+    var slot = k / 2 - 1;
+    while slot >= 0 {
+        settle(heap, slot);
+        slot = slot - 1;
+    }
+    Some { value: heap }
+}
+
+/// The narrowest range that contains at least one value of every ascending
+/// run of `data`, the one with the smallest `lo` among equally narrow ones.
+/// `None` when there are no runs or some run is empty.
+///
+/// This is a k-way merge that never writes its output. At any moment the
+/// pointers pick one value per run, and those values span from the heap's
+/// root to the largest value pointed at. Only moving the root can make the
+/// span narrower.
+///
+/// Running time: O(n log k) for n values in k runs. Loop invariant:
+/// `largest` is the largest value pointed at, and `best` is the narrowest
+/// span the pointers have had so far, the earliest one on a tie.
+fn smallest_range(in data: Array[Int], in starts: Array[Int]) -> Option[Span] {
+    if std::array::len(starts) == 0 {
+        return None;
+    }
+    var heap = match point_at_fronts(data, starts) {
+        Some { value } => value,
+        None => return None,
+    };
+    var largest = heap[0].value;
+    for p in heap {
+        largest = std::core::max(largest, p.value);
+    }
+    var best = Span { lo: heap[0].value, hi: largest };
+    loop {
+        let Pointer { value, at, end } = heap[0];
+        if largest - value <= best.hi - best.lo {
+            best = Span { lo: value, hi: largest };
+        }
+        if at + 1 == end {
+            break;
+        }
+        largest = std::core::max(largest, data[at + 1]);
+        heap[0] = Pointer { value: data[at + 1], at: at + 1, end };
+        settle(heap, 0);
+    }
+    Some { value: best }
+}
+
+/// The low end of a found range, or -1 when there is none.
+fn low_end(in found: Option[Span]) -> Int {
+    match found {
+        Some { value } => value.lo,
+        None => -1,
+    }
+}
+
+/// The high end of a found range, or -1 when there is none.
+fn high_end(in found: Option[Span]) -> Int {
+    match found {
+        Some { value } => value.hi,
+        None => -1,
+    }
+}
+
+spec smallest_range {
+    when let found = smallest_range([4, 10, 15, 24, 26, 0, 9, 12, 20, 5, 18, 22, 30], [0, 5, 9]);
+    then low_end(found) == 20;
+    then high_end(found) == 24;
+    when let tie = smallest_range([1, 5, 3], [0, 2]);
+    then low_end(tie) == 1;
+    then high_end(tie) == 3;
+    when let shared = smallest_range([1, 7, 9, 2, 7, 7, 30], [0, 3, 5]);
+    then low_end(shared) == 7;
+    then high_end(shared) == 7;
+}
+
+spec "smallest_range on boundary inputs" {
+    then low_end(smallest_range([], [])) == -1;
+    then low_end(smallest_range([3, 4, 8, 9], [0, 2, 2])) == -1;
+    then high_end(smallest_range([3, 4], [0, 2])) == -1;
+    when let alone = smallest_range([6, 8, 11], [0]);
+    then low_end(alone) == 6;
+    then high_end(alone) == 6;
+    when let apart = smallest_range([1, 2, 3, 50, 90], [0, 3, 4]);
+    then low_end(apart) == 3;
+    then high_end(apart) == 90;
+    when let below_zero = smallest_range([-20, -8, 40, -9, 2], [0, 3]);
+    then low_end(below_zero) == -9;
+    then high_end(below_zero) == -8;
+}
+
+spec point_at_fronts {
+    when let heap = match point_at_fronts([7, 9, 2, 5, 6], [0, 2, 3]) {
+        Some { value } => value,
+        None => [],
+    };
+    then std::array::len(heap) == 3;
+    then heap[0].value == 2;
+    then heap[0].at == 2;
+    then heap[0].end == 3;
+    when let refused = match point_at_fronts([7, 9], [0, 0]) {
+        Some { value } => false,
+        None => true,
+    };
+    then refused;
+}
+
+spec settle {
+    when var heap: Array[Pointer] = [Pointer { value: 8, at: 0, end: 1 }, Pointer { value: 5, at: 1, end: 2 }, Pointer { value: 3, at: 2, end: 3 }];
+    when settle(heap, 0);
+    then heap[0].value == 3;
+    then heap[1].value == 5;
+    then heap[2].value == 8;
+}
+
+spec low_end {
+    then low_end(Some { value: Span { lo: 4, hi: 6 } }) == 4;
+    then low_end(None) == -1;
+}
+
+spec high_end {
+    then high_end(Some { value: Span { lo: 4, hi: 6 } }) == 6;
+    then high_end(None) == -1;
+}
+
+/// Finds the smallest range over the three runs 4 10 15 24 26, 0 9 12 20
+/// and 5 18 22 30, which is 20 to 24, and exits with `lo * 10 + width`, 204.
+fn main() -> Int {
+    let found = smallest_range([4, 10, 15, 24, 26, 0, 9, 12, 20, 5, 18, 22, 30], [0, 5, 9]);
+    low_end(found) * 10 + high_end(found) - low_end(found)
+}
+
+spec main {
+    then main() == 204;
+}

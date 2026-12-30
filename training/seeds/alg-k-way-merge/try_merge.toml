@@ -1,0 +1,30 @@
+task = """
+Harden the merge of k sorted runs against bad input. \
+`try_merge(in data: Array[Int], in starts: Array[Int]) -> Result[Array[Int], MergeError]` \
+never traps. Declare `enum MergeError` with the variants \
+`StartOutOfRange { run: Int }` (outside `0..=len(data)`), \
+`StartsDecrease { run: Int }` (below the previous start), \
+`Uncovered { count: Int }` (that many values lie before the first start, or \
+there are values but no runs) and `RunNotAscending { run: Int, at: Int }` \
+(`data[at]` is smaller than its predecessor in the run). \
+`starts_error(in starts: Array[Int], take total: Int) -> Option[MergeError]` \
+reports the first bad start before looking for uncovered values, and \
+`order_error(in data: Array[Int], in starts: Array[Int]) -> Option[MergeError]` \
+runs only once the starts are fine. Valid input, empty input included, gives \
+`Ok`. Merge with a flat min-heap whose pair `i` is a value at slot `2 * i` \
+and its run at `2 * i + 1`: \
+`pair_first(in heap: Array[Int], take i: Int, take j: Int) -> Bool`, \
+`swap_pairs(mut heap: Array[Int], take i: Int, take j: Int) -> ()`, \
+`push_pair(mut heap: Array[Int], take value: Int, take run: Int) -> ()` and \
+`pop_run(mut heap: Array[Int]) -> Int`, which returns the run of the root. \
+For specs, `error_number(in error: MergeError) -> Int` maps the variants to \
+`-10 - run`, `-20 - run`, `-30 - count` and `-100 * (run + 1) - at`, and \
+`summary(in result: Result[Array[Int], MergeError]) -> Int` is that code or \
+the merged single digits as one number. No `main` is needed."""
+notes = """
+An out-of-range index traps and a trap cannot be caught, so a function that \
+must survive any input checks every boundary before it reads through it. The \
+error is an `enum` with named fields: a caller matches on the reason and \
+gets the run and position, instead of parsing a message."""
+tier = "executable"
+difficulty = 4

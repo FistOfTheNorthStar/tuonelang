@@ -1,0 +1,218 @@
+module app;
+
+/// The unread part `at..end` of one sensor's readings.
+struct Lane {
+    at: Int,
+    end: Int,
+}
+
+/// Whether the reading at index `i` goes out before the one at `j`. The
+/// sensors lie one after another in the data, so on equal readings the
+/// lower index is the earlier sensor.
+fn earlier(in data: Array[Float], take i: Int, take j: Int) -> Bool {
+    data[i] < data[j] || (data[i] == data[j] && i < j)
+}
+
+/// Adds a lane to the min-heap, ordered by each lane's next reading.
+fn add_lane(mut heap: Array[Lane], in data: Array[Float], take lane: Lane) -> () {
+    var i = std::array::len(heap);
+    std::array::push(heap, lane);
+    while i > 0 && earlier(data, heap[i].at, heap[(i - 1) / 2].at) {
+        let up = heap[(i - 1) / 2];
+        heap[(i - 1) / 2] = heap[i];
+        heap[i] = up;
+        i = (i - 1) / 2;
+    }
+}
+
+/// Removes the lane whose next reading goes out first from a non-empty
+/// heap.
+fn take_lane(mut heap: Array[Lane], in data: Array[Float]) -> Lane {
+    let first = heap[0];
+    let n = std::array::len(heap) - 1;
+    heap[0] = heap[n];
+    let moved = std::array::pop(heap);
+    var i = 0;
+    var c = 1;
+    while c < n {
+        if c + 1 < n && earlier(data, heap[c + 1].at, heap[c].at) {
+            c = c + 1;
+        }
+        if earlier(data, heap[i].at, heap[c].at) {
+            break;
+        }
+        let down = heap[i];
+        heap[i] = heap[c];
+        heap[c] = down;
+        i = c;
+        c = 2 * i + 1;
+    }
+    first
+}
+
+/// The end of the block that `lane` can hand out in one go: every reading
+/// that goes out before the one at `limit`, the next of all other lanes.
+fn block_end(in data: Array[Float], in lane: Lane, take limit: Int) -> Int {
+    var stop = lane.at + 1;
+    while stop < lane.end && earlier(data, stop, limit) {
+        stop = stop + 1;
+    }
+    stop
+}
+
+/// Merges the ascending readings of several sensors into one ascending
+/// array. Sensor `s` owns `data[starts[s]..starts[s + 1]]`, the last one up
+/// to the end. No reading may be NaN, which has no place in an order.
+///
+/// A lane that is taken from the heap hands out a whole block before it
+/// goes back, so data that comes in long stretches from one sensor rarely
+/// touches the heap. Running time: O(n + b log k) for n readings in b
+/// blocks from k sensors, at worst O(n log k). Loop invariant: `out` is
+/// ascending and ends no higher than any reading still in a lane.
+fn merge_readings(in data: Array[Float], in starts: Array[Int]) -> Array[Float] {
+    var heap: Array[Lane] = [];
+    var end = std::array::len(data);
+    var s = std::array::len(starts);
+    while s > 0 {
+        s = s - 1;
+        if starts[s] < end {
+            add_lane(heap, data, Lane { at: starts[s], end });
+        }
+        end = starts[s];
+    }
+    var out: Array[Float] = [];
+    while std::array::len(heap) > 0 {
+        let lane = take_lane(heap, data);
+        let stop = if std::array::len(heap) == 0 {
+            lane.end
+        } else {
+            block_end(data, lane, heap[0].at)
+        };
+        var i = lane.at;
+        while i < stop {
+            std::array::push(out, data[i]);
+            i = i + 1;
+        }
+        if stop < lane.end {
+            add_lane(heap, data, Lane { at: lane.at + 1, end: lane.end });
+        }
+    }
+    out
+}
+
+/// Whether `xs` never falls.
+fn never_falls(in xs: Array[Float]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i] < xs[i - 1] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The sum of the readings.
+fn total(in xs: Array[Float]) -> Float {
+    var sum = 0.0;
+    for x in xs {
+        sum = sum + x;
+    }
+    sum
+}
+
+spec merge_readings {
+    when let data: Array[Float] = [0.5, 1.5, 9.25, -2.0, 1.5, 1.75, 2.0, 8.5, 0.25];
+    when let out = merge_readings(data, [0, 3, 8]);
+    then std::array::len(out) == 9;
+    then out[0] == -2.0;
+    then out[1] == 0.25;
+    then out[2] == 0.5;
+    then out[3] == 1.5;
+    then out[4] == 1.5;
+    then out[5] == 1.75;
+    then out[8] == 9.25;
+    then never_falls(out);
+    then total(out) == total(data);
+}
+
+spec "merge_readings on boundary inputs" {
+    then std::array::len(merge_readings([], [])) == 0;
+    then std::array::len(merge_readings([], [0, 0])) == 0;
+    when let single = merge_readings([1.5, 2.5, 2.5], [0]);
+    then std::array::len(single) == 3;
+    then single[0] == 1.5;
+    then single[2] == 2.5;
+    when let falling = merge_readings([4.5, 4.0, 3.5, 3.0, 2.5, 2.0, 1.5, 1.0, 0.5], [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    then std::array::len(falling) == 9;
+    then never_falls(falling);
+    then falling[0] == 0.5;
+    when let rising = merge_readings([0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5], [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    then std::array::len(rising) == 9;
+    then never_falls(rising);
+    when let gaps = merge_readings([4.0, 5.0, 1.0, 4.5], [0, 0, 2, 2, 4]);
+    then std::array::len(gaps) == 4;
+    then gaps[0] == 1.0;
+    then gaps[1] == 4.0;
+    then gaps[2] == 4.5;
+    then gaps[3] == 5.0;
+}
+
+spec block_end {
+    when let data: Array[Float] = [1.0, 2.0, 3.0, 7.0, 3.0, 9.0];
+    then block_end(data, Lane { at: 0, end: 4 }, 4) == 3;
+    then block_end(data, Lane { at: 0, end: 4 }, 5) == 4;
+    then block_end(data, Lane { at: 4, end: 6 }, 3) == 5;
+}
+
+spec add_lane {
+    when let data: Array[Float] = [3.5, 0.5, 2.5];
+    when var heap: Array[Lane] = [];
+    when add_lane(heap, data, Lane { at: 0, end: 1 });
+    when add_lane(heap, data, Lane { at: 2, end: 3 });
+    then heap[0].at == 2;
+    when add_lane(heap, data, Lane { at: 1, end: 2 });
+    then std::array::len(heap) == 3;
+    then heap[0].at == 1;
+}
+
+spec take_lane {
+    when let data: Array[Float] = [0.5, 0.5, 2.5, 3.5];
+    when var heap: Array[Lane] = [Lane { at: 0, end: 1 }, Lane { at: 2, end: 3 }, Lane { at: 1, end: 2 }, Lane { at: 3, end: 4 }];
+    when let a = take_lane(heap, data);
+    when let b = take_lane(heap, data);
+    when let c = take_lane(heap, data);
+    when let d = take_lane(heap, data);
+    then a.at == 0;
+    then b.at == 1;
+    then c.at == 2;
+    then d.at == 3;
+    then std::array::len(heap) == 0;
+}
+
+spec earlier {
+    then earlier([2.0, 1.0], 1, 0);
+    then earlier([2.0, 2.0], 0, 1);
+    then !earlier([2.0, 2.0], 1, 0);
+}
+
+spec never_falls {
+    then never_falls([1.0, 1.0, 1.5]);
+    then !never_falls([1.0, 0.5]);
+}
+
+spec total {
+    then total([0.5, 1.25]) == 1.75;
+    then total([]) == 0.0;
+}
+
+/// Merges the readings of three sensors and exits with ten times the
+/// middle one, 35 for 3.5.
+fn main() -> Int {
+    let out = merge_readings([1.0, 3.5, 6.0, 2.25, 4.75, 0.5, 8.0], [0, 3, 5]);
+    (out[3] * 10.0) as Int
+}
+
+spec main {
+    then main() == 35;
+}

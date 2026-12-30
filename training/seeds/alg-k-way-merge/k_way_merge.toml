@@ -1,0 +1,29 @@
+task = """
+Write a complete program with a k-way merge on a hand-written binary \
+min-heap. `k_way_merge(in data: Array[Int], in starts: Array[Int]) -> Array[Int]` \
+takes ascending runs stored back to back: run `r` is \
+`data[starts[r]..starts[r + 1]]`, and the last run ends at the end of \
+`data`. Equal neighbouring starts mean an empty run. The caller guarantees \
+that `starts` never decreases and stays within `0..=len(data)`; no runs, or \
+only empty ones, give an empty array. Keep one \
+`struct Head { value: Int, run: Int }` per unfinished run in an \
+`Array[Head]`, ordered by \
+`goes_first(in a: Head, in b: Head) -> Bool` (smaller value, then earlier \
+run), with `push_head(mut heap: Array[Head], take head: Head) -> ()` and \
+`pop_head(mut heap: Array[Head]) -> Option[Head]` (`None` when empty). \
+`run_end(in data: Array[Int], in starts: Array[Int], take r: Int) -> Int` \
+is one past the last index of run `r`. For the specs add \
+`digits(in xs: Array[Int]) -> Int`, the values as decimal digits of one \
+number, and `run_of(in popped: Option[Head]) -> Int`, -1 for `None`. \
+`main` merges the runs 2 6 9, 1 6 and 3 and returns their digits modulo \
+251, 177."""
+notes = """
+`Head` has only `Int` fields, so it is `Copy`: reading `heap[i]` copies the \
+entry out, `heap[i] = parent_head` writes one back, and an entry stays usable \
+after it is stored. The value and its run travel together, so no packing into \
+one integer limits either of them. The first mutant tests the cursor against \
+the end of the data, so a used-up run is pushed again and reads into its \
+neighbour."""
+run_exit = 177
+tier = "executable"
+difficulty = 3
