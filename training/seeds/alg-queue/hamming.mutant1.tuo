@@ -1,0 +1,140 @@
+module app;
+
+/// A queue of multiples in ascending order: `items[head..]` are waiting.
+struct Multiples {
+    items: Array[Int],
+    head: Int,
+}
+
+/// Queues `value` behind the others.
+fn feed(mut m: Multiples, take value: Int) -> () {
+    std::array::push(m.items, value);
+}
+
+/// The front of the queue, which is its smallest value because values are
+/// fed in ascending order; `None` when nothing is queued.
+fn lowest(in m: Multiples) -> Option[Int] {
+    if m.head >= std::array::len(m.items) {
+        None
+    } else {
+        Some { value: m.items[m.head] }
+    }
+}
+
+/// Removes and returns the front, or `None` when nothing is queued.
+fn draw(mut m: Multiples) -> Option[Int] {
+    let front = lowest(m);
+    m.head = std::core::min(m.head + 1, std::array::len(m.items));
+    front
+}
+
+/// Removes the front if it equals `value`; says whether it did.
+fn drop_match(mut m: Multiples, take value: Int) -> Bool {
+    let same = match lowest(m) {
+        Some { value: front } => front == value,
+        None => false,
+    };
+    if same {
+        draw(m);
+    }
+    same
+}
+
+/// The `n`-th number, counting from 1, whose only prime factors are 2, 3 and
+/// 5; 0 when `n` is below 1. Time O(n): each round does a constant number of
+/// queue operations. Loop invariant: `current` is the `found`-th Hamming
+/// number, and the queues hold, each in ascending order, the doubles,
+/// triples and quintuples of the numbers up to `current` that are larger
+/// than `current`, so the next number is the smallest front.
+fn hamming(take n: Int) -> Int {
+    if n < 1 {
+        return 0;
+    }
+    var twos = Multiples { items: [2], head: 0 };
+    var threes = Multiples { items: [3], head: 0 };
+    var fives = Multiples { items: [5], head: 0 };
+    var current = 1;
+    var found = 1;
+    while found < n {
+        let two = std::core::unwrap_or(lowest(twos), 0);
+        let three = std::core::unwrap_or(lowest(threes), 0);
+        let five = std::core::unwrap_or(lowest(fives), 0);
+        current = std::core::min(two, std::core::min(three, five));
+        let dropped = drop_match(twos, current) || drop_match(threes, current) || drop_match(fives, current);
+        feed(twos, 2 * current);
+        feed(threes, 3 * current);
+        feed(fives, 5 * current);
+        found = found + 1;
+    }
+    current
+}
+
+spec hamming {
+    then hamming(2) == 2;
+    then hamming(6) == 6;
+    then hamming(7) == 8;
+    then hamming(8) == 9;
+    then hamming(10) == 12;
+    then hamming(11) == 15;
+    then hamming(20) == 36;
+}
+
+spec "hamming at its boundaries" {
+    then hamming(1) == 1;
+    then hamming(0) == 0;
+    then hamming(-7) == 0;
+}
+
+spec draw {
+    when var m = Multiples { items: [], head: 0 };
+    when let nothing = draw(m);
+    then std::core::is_none(nothing);
+    when feed(m, 4);
+    when feed(m, 6);
+    when let a = draw(m);
+    when feed(m, 8);
+    when let b = draw(m);
+    when let c = draw(m);
+    when let empty = draw(m);
+    when feed(m, 10);
+    when feed(m, 12);
+    when let d = draw(m);
+    when let e = draw(m);
+    then std::core::unwrap_or(a, -1) == 4;
+    then std::core::unwrap_or(b, -1) == 6;
+    then std::core::unwrap_or(c, -1) == 8;
+    then std::core::is_none(empty);
+    then std::core::unwrap_or(d, -1) == 10;
+    then std::core::unwrap_or(e, -1) == 12;
+}
+
+spec lowest {
+    then std::core::is_none(lowest(Multiples { items: [], head: 0 }));
+    then std::core::is_none(lowest(Multiples { items: [6], head: 1 }));
+    then std::core::unwrap_or(lowest(Multiples { items: [6, 9], head: 1 }), -1) == 9;
+}
+
+spec feed {
+    when var m = Multiples { items: [], head: 0 };
+    when feed(m, 5);
+    when feed(m, 10);
+    then std::array::len(m.items) == 2;
+    then std::core::unwrap_or(lowest(m), -1) == 5;
+}
+
+spec drop_match {
+    when var m = Multiples { items: [6, 12], head: 0 };
+    when let wrong = drop_match(m, 12);
+    then wrong == false;
+    then m.head == 0;
+    when let right = drop_match(m, 6);
+    then right;
+    then std::core::unwrap_or(lowest(m), -1) == 12;
+    when var none = Multiples { items: [], head: 0 };
+    then drop_match(none, 6) == false;
+}
+
+/// Exits with the 40th Hamming number, 144 = 2^4 * 3^2.
+fn main() -> Int {
+    hamming(40)
+}

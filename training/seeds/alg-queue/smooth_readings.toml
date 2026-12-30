@@ -1,0 +1,21 @@
+task = """
+A thermometer jitters, so each reading is to be shown as the mean of itself \
+and the few readings just before it. Write `smooth_readings(in readings: \
+Array[Float], take width: Int) -> Array[Float]`: element `i` is the mean of \
+the last `width` readings up to and including number `i`, or of all of them \
+while there are fewer. An empty input or a `width` below 1 gives an empty \
+array. Do it in O(n) for any width with a sliding window: a circular FIFO \
+queue of floats that also keeps their sum, `struct Window { values: \
+Array[Float], head: Int, count: Int, total: Float }`. Its operations are \
+`new_window(take width: Int) -> Window` (no slots below 1), \
+`admit(mut w: Window, take reading: Float) -> Bool`, `false` with nothing \
+changed when the window is full, `expire(mut w: Window) -> Option[Float]`, \
+`None` when it is empty, and `mean(in w: Window) -> Float`, 0.0 when empty. \
+`float_or(in found: Option[Float], take fallback: Float) -> Float` unwraps."""
+notes = """
+Dividing a `Float` by a count needs an explicit `w.count as Float`, because \
+tuonelang never mixes `Int` and `Float` in one operation. The specs use \
+halves and quarters, which binary floats hold exactly, so `==` is safe \
+there; with other readings the running total picks up rounding error."""
+tier = "executable"
+difficulty = 3

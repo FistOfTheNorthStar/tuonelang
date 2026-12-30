@@ -1,0 +1,300 @@
+module app;
+
+/// The departure time recorded for a packet that was dropped.
+const DROPPED: Int = -1;
+
+/// The packets offered to the router: packet `i` arrives at `arrive[i]`,
+/// which never decreases, and takes `size[i]` time units to send.
+struct Traffic {
+    arrive: Array[Int],
+    size: Array[Int],
+}
+
+/// The departure times of the packets in the buffer, in a circular queue,
+/// earliest first.
+struct Line {
+    times: Array[Int],
+    head: Int,
+    count: Int,
+}
+
+/// An empty line with `slots` slots; none when `slots` is below 1.
+fn new_line(take slots: Int) -> Line {
+    Line { times: std::array::filled(std::core::max(slots, 0), 0), head: 0, count: 0 }
+}
+
+/// The earliest departure time in the line, or `None` when it is empty.
+fn line_first(in l: Line) -> Option[Int] {
+    if l.count > 0 {
+        Some { value: l.times[l.head] }
+    } else {
+        None
+    }
+}
+
+/// Adds a departure time at the end and returns `true`, or returns `false`
+/// when every slot is taken.
+fn line_add(mut l: Line, take time: Int) -> Bool {
+    let room = l.count < std::array::len(l.times);
+    if room {
+        let slot = (l.head + l.count) % std::array::len(l.times);
+        l.times[slot] = time;
+        l.count = l.count + 1;
+    }
+    room
+}
+
+/// Removes and returns the earliest departure time, or `None` when the line
+/// is empty.
+fn line_remove(mut l: Line) -> Option[Int] {
+    let first = line_first(l);
+    if std::core::is_some(first) {
+        l.head = (l.head + 1) % std::array::len(l.times);
+        l.count = l.count - 1;
+    }
+    first
+}
+
+/// The next state of the linear congruential generator, modulo 2^31.
+fn lcg_next(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// `n` generated packets: gaps of 0 to 4 between arrivals, sizes 1 to 6.
+fn make_traffic(take n: Int, take seed: Int) -> Traffic {
+    var arrive: Array[Int] = [];
+    var size: Array[Int] = [];
+    var state = seed;
+    var now = 0;
+    while std::array::len(arrive) < n {
+        state = lcg_next(state);
+        now = now + state / 65536 % 5;
+        std::array::push(arrive, now);
+        state = lcg_next(state);
+        std::array::push(size, 1 + state / 65536 % 6);
+    }
+    Traffic { arrive, size }
+}
+
+/// The departure time of every packet, or `DROPPED` for one that found
+/// `buffer` packets in the router; empty when the arrays differ in length.
+/// Time O(n): each packet joins and leaves the line at most once. Loop
+/// invariant: once the departures up to `now` are removed, the line holds
+/// the departure times of the packets still in the router, in the order they
+/// will leave, and `free_at` is when the last accepted packet is sent.
+fn route(in t: Traffic, take buffer: Int) -> Array[Int] {
+    var departs: Array[Int] = [];
+    if std::array::len(t.arrive) != std::array::len(t.size) {
+        return departs;
+    }
+    var line = new_line(buffer);
+    var free_at = 0;
+    var i = 0;
+    while i < std::array::len(t.arrive) {
+        let now = t.arrive[i];
+        while std::core::unwrap_or(line_first(line), now + 1) <= now {
+            line_remove(line);
+        }
+        let leaves = std::core::max(now, free_at) + t.size[i];
+        if line_add(line, leaves) {
+            free_at = leaves;
+            std::array::push(departs, leaves);
+        } else {
+            std::array::push(departs, DROPPED);
+        }
+        i = i + 1;
+    }
+    departs
+}
+
+/// The index of the first packet whose entry in `departs` is wrong, or -1
+/// when all are right. Each packet is judged from the entries before it: it
+/// must be dropped exactly when `buffer` or more of them leave after it
+/// arrives, and otherwise be sent as soon as the last of them has left. Time
+/// O(n^2). A missing entry is wrong too, as is an extra one, whose index is
+/// the number of packets.
+fn first_error(in t: Traffic, in departs: Array[Int], take buffer: Int) -> Int {
+    let n = std::array::len(t.arrive);
+    var i = 0;
+    while i < n {
+        if i >= std::array::len(departs) {
+            return i;
+        }
+        var inside = 0;
+        var last = 0;
+        var j = 0;
+        while j < i {
+            if departs[j] > t.arrive[i] {
+                inside = inside + 1;
+            }
+            last = std::core::max(last, departs[j]);
+            j = j + 1;
+        }
+        let expected = if inside >= buffer {
+            DROPPED
+        } else {
+            std::core::max(last, t.arrive[i]) + t.size[i]
+        };
+        if departs[i] != expected {
+            return i;
+        }
+        i = i + 1;
+    }
+    if std::array::len(departs) > n {
+        n
+    } else {
+        -1
+    }
+}
+
+/// The number of packets in `departs` that were dropped.
+fn dropped(in departs: Array[Int]) -> Int {
+    var total = 0;
+    for time in departs {
+        if time == DROPPED {
+            total = total + 1;
+        }
+    }
+    total
+}
+
+spec route {
+    when let t = Traffic { arrive: [0, 1, 2, 3, 9], size: [4, 3, 5, 1, 2] };
+    when let departs = route(t, 2);
+    then std::array::len(departs) == 5;
+    then departs[0] == 4;
+    then departs[1] == 7;
+    then departs[2] == DROPPED;
+    then departs[3] == DROPPED;
+    then departs[4] == 11;
+    when let roomy = route(t, 9);
+    then roomy[2] == 12;
+    then roomy[3] == 13;
+    then roomy[4] == 15;
+}
+
+spec "route boundary cases" {
+    then std::array::len(route(Traffic { arrive: [], size: [] }, 3)) == 0;
+    then std::array::len(route(Traffic { arrive: [1, 2], size: [1] }, 3)) == 0;
+    then dropped(route(Traffic { arrive: [0, 5, 9], size: [1, 1, 1] }, 0)) == 3;
+    then dropped(route(Traffic { arrive: [0, 5, 9], size: [1, 1, 1] }, -2)) == 3;
+    when let touching = route(Traffic { arrive: [0, 4], size: [4, 2] }, 1);
+    then touching[0] == 4;
+    then touching[1] == 6;
+}
+
+spec first_error {
+    when let t = Traffic { arrive: [0, 1, 2], size: [4, 3, 5] };
+    then first_error(t, [4, 7, -1], 2) == -1;
+    then first_error(t, [4, 7, 12], 3) == -1;
+    then first_error(t, [4, 7, 12], 2) == 2;
+    then first_error(t, [4, 8, -1], 2) == 1;
+    then first_error(t, [-1, 4, 9], 2) == 0;
+    then first_error(t, [4, 7], 2) == 2;
+    then first_error(t, [4, 7, -1, 5], 2) == 3;
+}
+
+spec "generated traffic passes the checker" {
+    when let t = make_traffic(40, 7);
+    then first_error(t, route(t, 1), 1) == -1;
+    then first_error(t, route(t, 3), 3) == -1;
+    then first_error(t, route(t, 40), 40) == -1;
+    then dropped(route(t, 40)) == 0;
+}
+
+spec line_add {
+    when var l = new_line(2);
+    when let a = line_add(l, 5);
+    when let b = line_add(l, 8);
+    when let c = line_add(l, 9);
+    then a && b;
+    then c == false;
+    then l.count == 2;
+    then std::core::unwrap_or(line_first(l), -1) == 5;
+}
+
+spec "times leave the line in order across the wraparound" {
+    when var l = new_line(3);
+    when line_add(l, 1);
+    when line_add(l, 2);
+    when line_add(l, 3);
+    when let a = line_remove(l);
+    when let b = line_remove(l);
+    when line_add(l, 4);
+    when line_add(l, 5);
+    then l.times[1] == 5;
+    when let c = line_remove(l);
+    when let d = line_remove(l);
+    when let e = line_remove(l);
+    when let f = line_remove(l);
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+    then std::core::is_none(f);
+}
+
+spec line_remove {
+    when var l = new_line(2);
+    when let none = line_remove(l);
+    then std::core::is_none(none);
+    then l.head == 0;
+    when line_add(l, 6);
+    when let six = line_remove(l);
+    then std::core::unwrap_or(six, -1) == 6;
+    then l.count == 0;
+}
+
+spec line_first {
+    then std::core::is_none(line_first(new_line(2)));
+    when let l = Line { times: [3, 1, 2], head: 1, count: 2 };
+    then std::core::unwrap_or(line_first(l), -1) == 1;
+}
+
+spec new_line {
+    then std::array::len(new_line(3).times) == 3;
+    then std::array::len(new_line(-3).times) == 0;
+    then new_line(3).count == 0;
+}
+
+spec lcg_next {
+    then lcg_next(0) == 12345;
+    then lcg_next(1) == 1103527590;
+    then lcg_next(2147483647) == 1043980748;
+}
+
+spec make_traffic {
+    when let t = make_traffic(20, 3);
+    then std::array::len(t.arrive) == 20;
+    then std::array::len(t.size) == 20;
+    then t.arrive[0] == 2;
+    then t.arrive[1] == 2;
+    then t.arrive[2] == 4;
+    then t.arrive[3] == 7;
+    then t.size[0] == 4;
+    then t.size[1] == 3;
+    then t.size[2] == 5;
+    then t.size[3] == 4;
+    then std::collections::is_sorted(t.arrive);
+    then std::core::unwrap_or(std::collections::min_of(t.size), 0) >= 1;
+    then std::core::unwrap_or(std::collections::max_of(t.size), 9) <= 6;
+    then std::array::len(make_traffic(0, 3).arrive) == 0;
+}
+
+spec dropped {
+    then dropped([]) == 0;
+    then dropped([4, -1, 7, -1]) == 2;
+}
+
+/// Routes 80 generated packets through a buffer of four and checks every
+/// departure without a queue. Exits with the number of packets dropped, or
+/// with 255 when the checker finds a wrong one.
+fn main() -> Int {
+    let t = make_traffic(80, 151);
+    let departs = route(t, 4);
+    if first_error(t, departs, 4) != -1 {
+        return 255;
+    }
+    dropped(departs)
+}

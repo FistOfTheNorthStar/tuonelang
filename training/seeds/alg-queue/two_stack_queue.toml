@@ -1,0 +1,21 @@
+task = """
+Make a queue out of two stacks. Both stacks are growable arrays that may \
+only be touched at their ends with `std::array::push` and \
+`std::array::pop`: `struct TwoStacks { inbox: Array[Int], outbox: \
+Array[Int] }`. New keys are pushed on `inbox`. Keys leave from `outbox`, \
+and only when that is empty is the whole inbox turned over into it. The \
+functions are `two_stacks() -> TwoStacks`, \
+`arrive(mut q: TwoStacks, take key: Int) -> ()`, \
+`turn_over(mut q: TwoStacks) -> ()`, which must do nothing while `outbox` \
+still holds a key, `depart(mut q: TwoStacks) -> Option[Int]`, giving `None` \
+when both stacks are empty, and `waiting(in q: TwoStacks) -> Int`. \
+Explain why a departure takes constant time on average although a single \
+one may move every key."""
+notes = """
+Amortized cost: each key is pushed at most twice (on the inbox, then on the \
+outbox) and popped at most twice, so m operations do at most 4m stack steps \
+and each costs O(1) on average, even though one `depart` can move n keys. \
+`std::array::pop` returns an `Option`, so the loop that turns the inbox \
+over ends on `None` and needs no length test."""
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,236 @@
+module app;
+
+/// The largest capacity `open` allows.
+const MAX_CAPACITY: Int = 1000;
+
+/// A bounded queue that numbers its keys. Tickets `served..issued` are
+/// waiting, and ticket `t` keeps its key in slot `t % capacity`.
+struct Tickets {
+    slots: Array[Int],
+    issued: Int,
+    served: Int,
+}
+
+/// An empty queue for `capacity` keys, or `Err("capacity")` when that is not
+/// between 1 and `MAX_CAPACITY`.
+fn open(take capacity: Int) -> Result[Tickets, Str] {
+    if capacity < 1 || capacity > MAX_CAPACITY {
+        return Err { error: "capacity" };
+    }
+    Ok { value: Tickets { slots: std::array::filled(capacity, 0), issued: 0, served: 0 } }
+}
+
+/// The error text inside `r`, or "" when it is `Ok`.
+fn error_text(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// The number of keys that can still be added.
+fn free_slots(in q: Tickets) -> Int {
+    std::array::len(q.slots) - (q.issued - q.served)
+}
+
+/// Adds `key` and returns its ticket, or `Err("full")` with nothing changed
+/// when every slot is waiting. Time O(1). Structural invariant: `served <=
+/// issued <= served + capacity`, so no two waiting tickets share a slot.
+fn offer(mut q: Tickets, take key: Int) -> Result[Int, Str] {
+    if free_slots(q) <= 0 {
+        return Err { error: "full" };
+    }
+    let ticket = q.issued;
+    q.slots[ticket % std::array::len(q.slots)] = key;
+    q.issued = ticket + 1;
+    Ok { value: ticket }
+}
+
+/// Adds every key in order and returns how many keys then wait, or
+/// `Err("no room")` with nothing changed when they do not all fit.
+fn offer_all(mut q: Tickets, in keys: Array[Int]) -> Result[Int, Str] {
+    if std::array::len(keys) > free_slots(q) {
+        return Err { error: "no room" };
+    }
+    for key in keys {
+        offer(q, key);
+    }
+    Ok { value: q.issued - q.served }
+}
+
+/// The key of `ticket` while it waits, or `None` when it has been served or
+/// was never issued.
+fn key_of(in q: Tickets, take ticket: Int) -> Option[Int] {
+    if ticket < q.served || ticket > q.issued {
+        None
+    } else {
+        Some { value: q.slots[ticket % std::array::len(q.slots)] }
+    }
+}
+
+/// Removes and returns the key with the lowest waiting ticket, or `None`
+/// when nobody waits. Time O(1).
+fn serve_next(mut q: Tickets) -> Option[Int] {
+    let ticket = q.served;
+    let key = key_of(q, ticket);
+    if std::core::is_some(key) {
+        q.served = q.served + 1;
+    }
+    key
+}
+
+spec offer {
+    when var q = Tickets { slots: [0, 0, 0], issued: 0, served: 0 };
+    when let a = offer(q, 50);
+    when let b = offer(q, 60);
+    then std::core::ok_or(a, -1) == 0;
+    then std::core::ok_or(b, -1) == 1;
+    then std::core::unwrap_or(key_of(q, 0), -1) == 50;
+    then std::core::unwrap_or(key_of(q, 1), -1) == 60;
+}
+
+spec "requests that cannot be met come back as values" {
+    when var q = Tickets { slots: [0, 0], issued: 0, served: 0 };
+    when let nobody = serve_next(q);
+    then std::core::is_none(nobody);
+    then q.served == 0;
+    when offer(q, 1);
+    when offer(q, 2);
+    then free_slots(q) == 0;
+    when let c = offer(q, 3);
+    then error_text(c) == "full";
+    then q.issued == 2;
+    then std::core::unwrap_or(key_of(q, 0), -1) == 1;
+    when var closed = Tickets { slots: [], issued: 0, served: 0 };
+    when let refused = offer(closed, 1);
+    then error_text(refused) == "full";
+    when let still = serve_next(closed);
+    then std::core::is_none(still);
+}
+
+spec "seven keys pass through three slots in order" {
+    when var q = Tickets { slots: [0, 0, 0], issued: 0, served: 0 };
+    when offer(q, 1);
+    when offer(q, 2);
+    when let a = serve_next(q);
+    when offer(q, 3);
+    when offer(q, 4);
+    then q.slots[0] == 4;
+    then free_slots(q) == 0;
+    when let b = serve_next(q);
+    when let c = serve_next(q);
+    when offer(q, 5);
+    when offer(q, 6);
+    when let d = serve_next(q);
+    when let e = serve_next(q);
+    when let last = offer(q, 7);
+    when let f = serve_next(q);
+    when let g = serve_next(q);
+    then std::core::ok_or(last, -1) == 6;
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+    then std::core::unwrap_or(f, -1) == 6;
+    then std::core::unwrap_or(g, -1) == 7;
+    then q.issued == q.served;
+}
+
+spec offer_all {
+    when var q = Tickets { slots: [0, 0, 0, 0], issued: 0, served: 0 };
+    when let three = offer_all(q, [7, 8, 9]);
+    then std::core::ok_or(three, -1) == 3;
+    when let two = offer_all(q, [10, 11]);
+    then error_text(two) == "no room";
+    then q.issued == 3;
+    then std::core::unwrap_or(key_of(q, 0), -1) == 7;
+    when let none = offer_all(q, []);
+    then std::core::ok_or(none, -1) == 3;
+    when let one = offer_all(q, [10]);
+    then std::core::ok_or(one, -1) == 4;
+    then std::core::unwrap_or(key_of(q, 3), -1) == 10;
+    when serve_next(q);
+    when serve_next(q);
+    when let refilled = offer_all(q, [11]);
+    then std::core::ok_or(refilled, -1) == 3;
+}
+
+spec serve_next {
+    when var q = Tickets { slots: [30, 10, 20], issued: 4, served: 1 };
+    when let a = serve_next(q);
+    then std::core::unwrap_or(a, -1) == 10;
+    then q.served == 2;
+    then free_slots(q) == 1;
+}
+
+spec key_of {
+    when let q = Tickets { slots: [30, 10, 20], issued: 4, served: 1 };
+    then std::core::unwrap_or(key_of(q, 3), -1) == 30;
+    then std::core::is_none(key_of(q, 0));
+    then std::core::is_none(key_of(q, 4));
+    then std::core::is_none(key_of(q, -1));
+}
+
+spec open {
+    when let good = match open(3) {
+        Ok { value } => free_slots(value),
+        Err { error } => -1,
+    };
+    then good == 3;
+    when let smallest = match open(1) {
+        Ok { value } => free_slots(value),
+        Err { error } => -1,
+    };
+    then smallest == 1;
+    when let largest = match open(1000) {
+        Ok { value } => free_slots(value),
+        Err { error } => -1,
+    };
+    then largest == 1000;
+    when let zero = match open(0) {
+        Ok { value } => "",
+        Err { error } => error,
+    };
+    then zero == "capacity";
+    when let huge = match open(1001) {
+        Ok { value } => "",
+        Err { error } => error,
+    };
+    then huge == "capacity";
+}
+
+spec free_slots {
+    then free_slots(Tickets { slots: [0, 0, 0], issued: 9, served: 7 }) == 1;
+    then free_slots(Tickets { slots: [0, 0, 0], issued: 9, served: 9 }) == 3;
+}
+
+spec error_text {
+    then error_text(Ok { value: 1 }) == "";
+    then error_text(Err { error: "full" }) == "full";
+}
+
+/// Opens a four-slot queue, offers it batches of three, three and one key,
+/// and exits with ten times the keys then waiting, 4, plus the number of
+/// refusals: the second batch and one more single key, so 42. A capacity
+/// that `open` refuses would exit with 255.
+fn main() -> Int {
+    var q = match open(4) {
+        Ok { value } => value,
+        Err { error } => return 255,
+    };
+    var refusals = 0;
+    if std::core::is_err(offer_all(q, [1, 2, 3])) {
+        refusals = refusals + 1;
+    }
+    if std::core::is_err(offer_all(q, [4, 5, 6])) {
+        refusals = refusals + 1;
+    }
+    if std::core::is_err(offer_all(q, [7])) {
+        refusals = refusals + 1;
+    }
+    if std::core::is_err(offer(q, 8)) {
+        refusals = refusals + 1;
+    }
+    10 * (q.issued - q.served) + refusals
+}

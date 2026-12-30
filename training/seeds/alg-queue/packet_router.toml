@@ -1,0 +1,30 @@
+task = """
+Write a complete program that simulates a router with a small buffer and \
+checks its own answer. Packet `i` arrives at `arrive[i]` (never decreasing) \
+and takes `size[i]` time units to send; packets go out one at a time in \
+arrival order. A packet stays in the buffer until it is fully sent, one \
+sent at time t has left by time t, and a packet that finds `buffer` packets \
+there is dropped. `route(in t: Traffic, take buffer: Int) -> Array[Int]` \
+returns each packet's departure time, or -1 if dropped, using a FIFO ring \
+of departure times; it is empty when the two arrays of `struct Traffic { \
+arrive: Array[Int], size: Array[Int] }` differ in length, and a `buffer` \
+below 1 drops everything. The ring is `struct Line { times: Array[Int], \
+head: Int, count: Int }` with `new_line(take slots: Int) -> Line`, \
+`line_first(in l: Line) -> Option[Int]`, `line_add(mut l: Line, take time: \
+Int) -> Bool` (`false` when full) and `line_remove(mut l: Line) -> \
+Option[Int]` (`None` when empty). `first_error(in t: Traffic, in departs: \
+Array[Int], take buffer: Int) -> Int` re-derives every packet's fate by \
+counting, without a queue, and returns the first packet that is wrong or \
+-1. `lcg_next(take state: Int) -> Int` is `(state * 1103515245 + 12345) mod \
+2^31`; `make_traffic(take n: Int, take seed: Int) -> Traffic` takes from \
+successive values of `state / 65536` a gap (mod 5) and then a size (1 + mod \
+6) for each packet; `dropped(in departs: Array[Int]) -> Int` counts the -1 \
+entries. `main` routes 80 packets from seed 151 through a buffer of 4 and \
+exits with the number dropped, or 255 if `first_error` finds one."""
+notes = """
+The checker shares no code with the simulation. Both only borrow the \
+traffic with `in`, so `main` can hand the same `Traffic` to `route` and then \
+to `first_error` and be sure that neither has changed what the other sees."""
+run_exit = 32
+tier = "executable"
+difficulty = 5

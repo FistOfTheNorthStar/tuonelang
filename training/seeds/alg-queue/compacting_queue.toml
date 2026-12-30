@@ -1,0 +1,19 @@
+task = """
+A queue can also slide along a plain growable array and now and then copy \
+the waiting keys back to the start. Instrument one so that a spec can check \
+what the copying costs. Use \
+`struct Sliding { items: Array[Int], head: Int, moves: Int }`, where \
+`items[head..]` is waiting and `moves` counts every key ever copied. \
+`sliding() -> Sliding` is empty; `join(mut q: Sliding, take key: Int) -> ()` \
+appends; `leave(mut q: Sliding) -> Option[Int]` removes the oldest key \
+(`None`, counting nothing, when there is none) and then calls \
+`compact(mut q: Sliding) -> ()` if at least half of the array is used-up \
+slots; `queued(in q: Sliding) -> Int` is the number waiting. The bound to \
+assert: `moves` never exceeds the number of keys that have left. Joining 1 \
+to 8 and then removing all eight must cost exactly 7 moves."""
+notes = """
+Counting inside the struct keeps the cost visible to specs, which cannot \
+time anything: `compact` adds to `q.moves` through the same `mut` borrow it \
+uses to replace the array, and a spec reads the field like any other `Int`."""
+tier = "executable"
+difficulty = 3

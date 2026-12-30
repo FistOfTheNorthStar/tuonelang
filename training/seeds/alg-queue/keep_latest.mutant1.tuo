@@ -1,0 +1,166 @@
+module app;
+
+/// The last few readings, at most five. `write` is the slot the next
+/// reading goes to, and the `held` slots before it, going backwards around
+/// the ring, hold readings from newest to oldest.
+struct Recent {
+    readings: [Int; 5],
+    write: Int,
+    held: Int,
+}
+
+/// The slot of the oldest reading: `held` slots behind `write` on the ring.
+/// It equals `write` both when the ring is full and when it is empty.
+fn oldest_slot(in r: Recent) -> Int {
+    if r.held == 5 {
+        r.write
+    } else {
+        0
+    }
+}
+
+/// Stores `reading` as the newest one. When five are already held it takes
+/// the oldest one's slot, and that reading is returned; otherwise the
+/// result is `None`. Time O(1). Structural invariant: the held readings,
+/// oldest first, are in the `held` slots that start at `oldest_slot` and end
+/// just before `write`, going around the ring.
+fn record(mut r: Recent, take reading: Int) -> Option[Int] {
+    let displaced = if r.held == 5 {
+        Some { value: r.readings[r.write] }
+    } else {
+        r.held = r.held + 1;
+        None
+    };
+    r.readings[r.write] = reading;
+    r.write = (r.write + 1) % 5;
+    displaced
+}
+
+/// The reading with `n` older ones before it, or `None` when `n` is negative
+/// or not below the number held.
+fn nth_oldest(in r: Recent, take n: Int) -> Option[Int] {
+    if n < 0 || n >= r.held {
+        return None;
+    }
+    Some { value: r.readings[(oldest_slot(r) + n) % 5] }
+}
+
+/// Removes and returns the oldest reading, or `None` when none is held.
+/// `write` stays where it is; holding one fewer moves the oldest slot on.
+fn take_oldest(mut r: Recent) -> Option[Int] {
+    let oldest = nth_oldest(r, 0);
+    if r.held > 0 {
+        r.held = r.held - 1;
+    }
+    oldest
+}
+
+spec record {
+    when var r = Recent { readings: [0; 5], write: 0, held: 0 };
+    when let a = record(r, 10);
+    when let b = record(r, 20);
+    then std::core::is_none(a);
+    then std::core::is_none(b);
+    then r.held == 2;
+    then r.write == 2;
+    then std::core::unwrap_or(nth_oldest(r, 0), -1) == 10;
+    then std::core::unwrap_or(nth_oldest(r, 1), -1) == 20;
+}
+
+spec "eight readings leave the newest five, oldest first" {
+    when var r = Recent { readings: [0; 5], write: 0, held: 0 };
+    when record(r, 1);
+    when record(r, 2);
+    when record(r, 3);
+    when record(r, 4);
+    when let fifth = record(r, 5);
+    then std::core::is_none(fifth);
+    then r.held == 5;
+    when let x = record(r, 6);
+    when let y = record(r, 7);
+    when let z = record(r, 8);
+    then std::core::unwrap_or(x, -1) == 1;
+    then std::core::unwrap_or(y, -1) == 2;
+    then std::core::unwrap_or(z, -1) == 3;
+    then r.held == 5;
+    when let a = take_oldest(r);
+    when let b = take_oldest(r);
+    when let c = take_oldest(r);
+    when let d = take_oldest(r);
+    when let e = take_oldest(r);
+    when let none = take_oldest(r);
+    then std::core::unwrap_or(a, -1) == 4;
+    then std::core::unwrap_or(b, -1) == 5;
+    then std::core::unwrap_or(c, -1) == 6;
+    then std::core::unwrap_or(d, -1) == 7;
+    then std::core::unwrap_or(e, -1) == 8;
+    then std::core::is_none(none);
+}
+
+spec "a full ring and an empty one are told apart" {
+    when let full = Recent { readings: [3, 4, 5, 1, 2], write: 3, held: 5 };
+    when let empty = Recent { readings: [3, 4, 5, 1, 2], write: 3, held: 0 };
+    then oldest_slot(full) == oldest_slot(empty);
+    then std::core::unwrap_or(nth_oldest(full, 0), -1) == 1;
+    then std::core::is_none(nth_oldest(empty, 0));
+}
+
+spec "removals between the writes make room" {
+    when var r = Recent { readings: [0; 5], write: 0, held: 0 };
+    when record(r, 1);
+    when record(r, 2);
+    when record(r, 3);
+    when record(r, 4);
+    when record(r, 5);
+    when let a = take_oldest(r);
+    when let b = take_oldest(r);
+    when let p = record(r, 6);
+    when let q = record(r, 7);
+    when let s = record(r, 8);
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::is_none(p);
+    then std::core::is_none(q);
+    then std::core::unwrap_or(s, -1) == 3;
+    then std::core::unwrap_or(nth_oldest(r, 0), -1) == 4;
+    then std::core::unwrap_or(nth_oldest(r, 4), -1) == 8;
+}
+
+spec oldest_slot {
+    then oldest_slot(Recent { readings: [0; 5], write: 3, held: 2 }) == 1;
+    then oldest_slot(Recent { readings: [0; 5], write: 1, held: 3 }) == 3;
+    then oldest_slot(Recent { readings: [0; 5], write: 4, held: 5 }) == 4;
+}
+
+spec nth_oldest {
+    when let r = Recent { readings: [70, 80, 0, 50, 60], write: 2, held: 4 };
+    then std::core::unwrap_or(nth_oldest(r, 0), -1) == 50;
+    then std::core::unwrap_or(nth_oldest(r, 1), -1) == 60;
+    then std::core::unwrap_or(nth_oldest(r, 2), -1) == 70;
+    then std::core::unwrap_or(nth_oldest(r, 3), -1) == 80;
+    then std::core::is_none(nth_oldest(r, 4));
+    then std::core::is_none(nth_oldest(r, -1));
+}
+
+spec take_oldest {
+    when var r = Recent { readings: [0; 5], write: 0, held: 0 };
+    when let none = take_oldest(r);
+    then std::core::is_none(none);
+    then r.held == 0;
+    when record(r, 9);
+    when let nine = take_oldest(r);
+    then std::core::unwrap_or(nine, -1) == 9;
+    then r.held == 0;
+}
+
+/// Records the squares of 1 to 12 and exits with the oldest reading left:
+/// the last five are the squares of 8 to 12, so 64.
+fn main() -> Int {
+    var r = Recent { readings: [0; 5], write: 0, held: 0 };
+    var i = 1;
+    while i <= 12 {
+        record(r, i * i);
+        i = i + 1;
+    }
+    std::core::unwrap_or(nth_oldest(r, 0), 0)
+}

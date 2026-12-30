@@ -1,0 +1,21 @@
+task = """
+Solve the Josephus problem by simulating the circle with a queue. People \
+numbered 1 to `n` stand in a circle; counting starts at person 1, every \
+`k`-th person counted leaves, and counting resumes with the next one. \
+`josephus(take n: Int, take k: Int) -> Int` returns the last person left, \
+and `leaving_order(take n: Int, take k: Int) -> Array[Int]` lists everyone \
+in the order they leave, the survivor last. When `n` or `k` is below 1 the \
+survivor is 0 and the order is empty. The circle is a ring with one seat \
+per person, `struct Circle { seats: Array[Int], front: Int, standing: Int \
+}`: `gather(take n: Int) -> Circle` fills it (no seats for `n` below 1), \
+`step_out(mut c: Circle) -> Option[Int]` removes the person at the front \
+(`None` when nobody stands), and `step_in(mut c: Circle, take person: Int) \
+-> Bool` puts one at the back (`false` when every seat is taken). `main` \
+exits with the survivor for 41 people and k = 3."""
+notes = """
+`%` traps when its right side is zero, so `step_in` compares `standing` \
+with the number of seats before it computes a slot: a circle with no seats \
+is always full, and the division is never reached."""
+run_exit = 31
+tier = "executable"
+difficulty = 3

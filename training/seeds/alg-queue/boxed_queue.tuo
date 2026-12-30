@@ -1,0 +1,146 @@
+module app;
+
+/// One waiting key and, behind it, the rest of the queue.
+struct Cell {
+    key: Int,
+    rest: Option[Box[Cell]],
+}
+
+/// What `serve` hands back: the oldest key, if any, and the queue without
+/// it.
+struct Served {
+    key: Option[Int],
+    rest: Option[Box[Cell]],
+}
+
+/// The queue with `key` added at its far end. Time O(n) for n waiting keys,
+/// because a boxed chain has no pointer to its last cell and the recursion
+/// walks there. Recursion invariant: every cell already passed keeps its key
+/// and its place, so the order of the older keys never changes.
+fn join_line(take line: Option[Box[Cell]], take key: Int) -> Option[Box[Cell]] {
+    match line {
+        None => Some { value: std::boxed::new(Cell { key, rest: None }) },
+        Some { value } => {
+            let Cell { key: ahead, rest } = std::boxed::into(value);
+            Some { value: std::boxed::new(Cell { key: ahead, rest: join_line(rest, key) }) }
+        },
+    }
+}
+
+/// Splits the oldest key off the queue. Both fields are `None` for an empty
+/// queue. Time O(1): only the first box is opened.
+fn serve(take line: Option[Box[Cell]]) -> Served {
+    match line {
+        None => Served { key: None, rest: None },
+        Some { value } => {
+            let Cell { key, rest } = std::boxed::into(value);
+            Served { key: Some { value: key }, rest }
+        },
+    }
+}
+
+/// The number of keys waiting. Time O(n).
+fn line_length(in line: Option[Box[Cell]]) -> Int {
+    match line {
+        None => 0,
+        Some { value } => 1 + rest_length(std::boxed::get(value)),
+    }
+}
+
+/// The number of keys waiting behind `cell`.
+fn rest_length(in cell: Cell) -> Int {
+    line_length(cell.rest)
+}
+
+spec join_line {
+    when let one = join_line(None, 10);
+    when let two = join_line(one, 20);
+    when let three = join_line(two, 30);
+    then line_length(three) == 3;
+    when let a = serve(three);
+    then std::core::unwrap_or(a.key, -1) == 10;
+    when let b = serve(a.rest);
+    then std::core::unwrap_or(b.key, -1) == 20;
+    when let c = serve(b.rest);
+    then std::core::unwrap_or(c.key, -1) == 30;
+    then line_length(c.rest) == 0;
+}
+
+spec "an empty line serves nobody and can be joined again" {
+    when let nobody = serve(None);
+    then std::core::is_none(nobody.key);
+    then line_length(nobody.rest) == 0;
+    when let single = join_line(nobody.rest, 5);
+    when let five = serve(single);
+    then std::core::unwrap_or(five.key, -1) == 5;
+    when let empty = serve(five.rest);
+    then std::core::is_none(empty.key);
+    when let again = join_line(empty.rest, 6);
+    when let six = serve(again);
+    then std::core::unwrap_or(six.key, -1) == 6;
+}
+
+spec "joins and serves interleaved keep first in, first out" {
+    when var line: Option[Box[Cell]] = None;
+    when line = join_line(line, 1);
+    when line = join_line(line, 2);
+    when let a = serve(line);
+    when line = join_line(a.rest, 3);
+    when line = join_line(line, 4);
+    when let b = serve(line);
+    when let c = serve(b.rest);
+    when line = join_line(c.rest, 5);
+    when let d = serve(line);
+    when let e = serve(d.rest);
+    when let f = serve(e.rest);
+    when line = join_line(f.rest, 6);
+    when line = join_line(line, 7);
+    when let g = serve(line);
+    when let h = serve(g.rest);
+    then std::core::unwrap_or(a.key, -1) == 1;
+    then std::core::unwrap_or(b.key, -1) == 2;
+    then std::core::unwrap_or(c.key, -1) == 3;
+    then std::core::unwrap_or(d.key, -1) == 4;
+    then std::core::unwrap_or(e.key, -1) == 5;
+    then std::core::is_none(f.key);
+    then std::core::unwrap_or(g.key, -1) == 6;
+    then std::core::unwrap_or(h.key, -1) == 7;
+    then line_length(h.rest) == 0;
+}
+
+spec serve {
+    when let tail = Some { value: std::boxed::new(Cell { key: 8, rest: None }) };
+    when let line = Some { value: std::boxed::new(Cell { key: 7, rest: tail }) };
+    when let first = serve(line);
+    then std::core::unwrap_or(first.key, -1) == 7;
+    then line_length(first.rest) == 1;
+}
+
+spec line_length {
+    then line_length(None) == 0;
+    then line_length(join_line(None, 1)) == 1;
+    then line_length(join_line(join_line(None, 1), 1)) == 2;
+}
+
+spec rest_length {
+    then rest_length(Cell { key: 1, rest: None }) == 0;
+    then rest_length(Cell { key: 1, rest: join_line(None, 2) }) == 1;
+}
+
+/// Lets 9, 1 and 2 join, serves the 9, lets 3 join, and exits with the keys
+/// still waiting read as decimal digits in the order they are served: 123.
+fn main() -> Int {
+    var line = join_line(join_line(join_line(None, 9), 1), 2);
+    let Served { key: nine, rest } = serve(line);
+    if std::core::unwrap_or(nine, 0) != 9 {
+        return 255;
+    }
+    line = join_line(rest, 3);
+    var digits = 0;
+    while line_length(line) > 0 {
+        let Served { key, rest: behind } = serve(line);
+        digits = digits * 10 + std::core::unwrap_or(key, 0);
+        line = behind;
+    }
+    digits
+}

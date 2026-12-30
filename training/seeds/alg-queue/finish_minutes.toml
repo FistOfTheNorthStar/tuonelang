@@ -1,0 +1,23 @@
+task = """
+A shared printer prints one page a minute and gives every job a fair turn: \
+it prints at most `turn` pages of the job at the front of the line, and a \
+job with pages left goes to the back. (This is round-robin scheduling over \
+a FIFO queue.) All jobs are there at minute 0, numbered from 0 in the order \
+of `pages`. Write `finish_minutes(in pages: Array[Int], take turn: Int) -> \
+Array[Int]`, giving the minute at which each job is done; a job of zero or \
+fewer pages is done when its first turn comes, and a `turn` below 1 gives \
+an empty array. The line holds records, `struct Job { number: Int, pages: \
+Int }`, in a ring `struct Tray { jobs: Array[Job], head: Int, count: Int }` \
+from `new_tray(take places: Int) -> Tray`, with `line_up(mut t: Tray, take \
+job: Job) -> Bool` (`false` when all places are taken) and `next_job(mut t: \
+Tray) -> Option[Job]` (`None` when no job waits). `number_of(in job: \
+Option[Job]) -> Int` is -1 for `None`. `main` exits with job 0's finishing \
+minute for jobs of 5, 2 and 4 pages and turns of 2."""
+notes = """
+A job leaves the ring as an owned `Job` value, so nothing in the ring still \
+refers to it. The rest of the job goes back as a new record with fewer \
+pages, `Job { number: job.number, pages: left }`, rather than as an edit \
+through a pointer into the array."""
+run_exit = 11
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,186 @@
+module app;
+
+/// A circular queue without a fixed limit. The capacity is the length of
+/// `items`; the oldest key is in `items[head]`.
+struct Growing {
+    items: Array[Int],
+    head: Int,
+    count: Int,
+}
+
+/// An empty queue with room for `slots` keys before it first grows; fewer
+/// than one slot counts as one.
+fn with_capacity(take slots: Int) -> Growing {
+    Growing { items: std::array::filled(std::core::max(slots, 1), 0), head: 0, count: 0 }
+}
+
+/// Moves the keys into an array twice as long, in queue order from index 0.
+/// Time O(n). Loop invariant: `bigger[0..i]` holds the `i` oldest keys,
+/// oldest first.
+fn grow(mut q: Growing) -> () {
+    let old = std::array::len(q.items);
+    var bigger = std::array::filled(2 * old, 0);
+    var i = 0;
+    while i < q.count {
+        bigger[i] = q.items[(q.head + i) % old];
+        i = i + 1;
+    }
+    q.items = bigger;
+    q.head = 0;
+}
+
+/// Adds `key` as the newest key, growing the array first when it is full.
+/// Time O(1) amortized: a growth that copies n keys happens only after n
+/// keys have been pushed, and the lengths double, so all the copies of m
+/// pushes together number fewer than 2m. Structural invariant: the keys are
+/// `items[(head + i) % capacity]` for `i` in `0..count`, oldest first.
+fn push_back(mut q: Growing, take key: Int) -> () {
+    if q.count == std::array::len(q.items) {
+        grow(q);
+    }
+    let slot = (q.head + q.count) % std::array::len(q.items);
+    q.items[slot] = key;
+    q.count = q.count + 1;
+}
+
+/// Removes and returns the oldest key, or `None` when the queue is empty.
+/// Time O(1); the array never shrinks.
+fn pop_front(mut q: Growing) -> Option[Int] {
+    if q.count == 0 {
+        return None;
+    }
+    let key = q.items[q.head];
+    q.head = (q.head + 1) % std::array::len(q.items);
+    q.count = q.count - 1;
+    Some { value: key }
+}
+
+spec push_back {
+    when var q = with_capacity(2);
+    when push_back(q, 5);
+    when push_back(q, 6);
+    then std::array::len(q.items) == 2;
+    when push_back(q, 7);
+    then std::array::len(q.items) == 4;
+    then q.count == 3;
+    when let a = pop_front(q);
+    when let b = pop_front(q);
+    when let c = pop_front(q);
+    then std::core::unwrap_or(a, -1) == 5;
+    then std::core::unwrap_or(b, -1) == 6;
+    then std::core::unwrap_or(c, -1) == 7;
+}
+
+spec "growing while the keys wrap keeps their order" {
+    when var q = with_capacity(4);
+    when push_back(q, 1);
+    when push_back(q, 2);
+    when push_back(q, 3);
+    when push_back(q, 4);
+    when let a = pop_front(q);
+    when let b = pop_front(q);
+    when push_back(q, 5);
+    when push_back(q, 6);
+    then q.head == 2;
+    then q.items[0] == 5;
+    then std::array::len(q.items) == 4;
+    when push_back(q, 7);
+    then std::array::len(q.items) == 8;
+    then q.head == 0;
+    when let c = pop_front(q);
+    when let d = pop_front(q);
+    when let e = pop_front(q);
+    when let f = pop_front(q);
+    when let g = pop_front(q);
+    when let h = pop_front(q);
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+    then std::core::unwrap_or(f, -1) == 6;
+    then std::core::unwrap_or(g, -1) == 7;
+    then std::core::is_none(h);
+}
+
+spec "a full queue is not an empty one" {
+    when var q = with_capacity(1);
+    when let none = pop_front(q);
+    then std::core::is_none(none);
+    when push_back(q, 9);
+    then q.count == std::array::len(q.items);
+    when let only = pop_front(q);
+    then std::core::unwrap_or(only, -1) == 9;
+    when let gone = pop_front(q);
+    then std::core::is_none(gone);
+    then std::array::len(q.items) == 1;
+}
+
+spec "the array wraps without growing when there is room" {
+    when var q = with_capacity(3);
+    when push_back(q, 1);
+    when push_back(q, 2);
+    when let a = pop_front(q);
+    when push_back(q, 3);
+    when let b = pop_front(q);
+    when push_back(q, 4);
+    when let c = pop_front(q);
+    when push_back(q, 5);
+    when let d = pop_front(q);
+    when let e = pop_front(q);
+    then std::array::len(q.items) == 3;
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+}
+
+spec grow {
+    when var q = Growing { items: [30, 40, 10, 20], head: 2, count: 4 };
+    when grow(q);
+    then std::array::len(q.items) == 8;
+    then q.head == 0;
+    then q.count == 4;
+    then q.items[0] == 10;
+    then q.items[1] == 20;
+    then q.items[2] == 30;
+    then q.items[3] == 40;
+}
+
+spec pop_front {
+    when var q = Growing { items: [8, 0, 7], head: 2, count: 2 };
+    when let a = pop_front(q);
+    then std::core::unwrap_or(a, -1) == 7;
+    then q.head == 0;
+    when let b = pop_front(q);
+    then std::core::unwrap_or(b, -1) == 8;
+    then q.count == 0;
+}
+
+spec with_capacity {
+    then std::array::len(with_capacity(6).items) == 6;
+    then with_capacity(6).count == 0;
+    then std::array::len(with_capacity(0).items) == 1;
+    then std::array::len(with_capacity(-5).items) == 1;
+}
+
+/// Pushes 1 to 40 into a two-slot queue and pops one key after every second
+/// push. The 20 keys left fill part of 32 slots, and the next one out is
+/// 21: exits with 32 + 21 = 53, or 255 when a key came out of turn.
+fn main() -> Int {
+    var q = with_capacity(2);
+    var due = 1;
+    var key = 1;
+    while key <= 40 {
+        push_back(q, key);
+        if key % 2 == 0 {
+            if std::core::unwrap_or(pop_front(q), -1) != due {
+                return 255;
+            }
+            due = due + 1;
+        }
+        key = key + 1;
+    }
+    std::array::len(q.items) + std::core::unwrap_or(pop_front(q), 0)
+}

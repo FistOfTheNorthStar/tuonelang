@@ -1,0 +1,167 @@
+module app;
+
+/// A queue sliding along a growable array. `items[..head]` are used-up
+/// slots, `items[head..]` the waiting keys, oldest first, and `moves` counts
+/// the keys copied by every compaction so far.
+struct Sliding {
+    items: Array[Int],
+    head: Int,
+    moves: Int,
+}
+
+/// An empty queue that has copied nothing.
+fn sliding() -> Sliding {
+    Sliding { items: [], head: 0, moves: 0 }
+}
+
+/// The number of keys waiting.
+fn queued(in q: Sliding) -> Int {
+    std::array::len(q.items) - q.head
+}
+
+/// Adds `key` behind the waiting keys. Copies no waiting key itself.
+fn join(mut q: Sliding, take key: Int) -> () {
+    std::array::push(q.items, key);
+}
+
+/// Copies the waiting keys to the start of a new array, counting each one,
+/// and forgets the used-up slots. Loop invariant: `kept` holds the keys of
+/// `items[head..from]` in order.
+fn compact(mut q: Sliding) -> () {
+    var kept: Array[Int] = [];
+    var from = q.head;
+    while from < std::array::len(q.items) {
+        std::array::push(kept, q.items[from]);
+        q.moves = q.moves + 1;
+        from = from + 1;
+    }
+    q.items = kept;
+    q.head = 0;
+}
+
+/// Removes and returns the oldest key, or `None` when nothing waits. Time
+/// O(1) amortized. A compaction runs only when at least half the array is
+/// used up, so it moves no more keys than have left since the one before;
+/// over any sequence, `moves` is at most the number of keys that have left.
+/// Structural invariant: after each call fewer than half the slots are used
+/// up, or the array is empty.
+fn leave(mut q: Sliding) -> Option[Int] {
+    if queued(q) == 0 {
+        return None;
+    }
+    let key = q.items[q.head];
+    q.head = q.head + 1;
+    if 2 * q.head >= std::array::len(q.items) {
+        compact(q);
+    }
+    Some { value: key }
+}
+
+spec leave {
+    when var q = sliding();
+    when join(q, 1);
+    when join(q, 2);
+    when join(q, 3);
+    when join(q, 4);
+    when join(q, 5);
+    when join(q, 6);
+    when join(q, 7);
+    when join(q, 8);
+    when let a = leave(q);
+    when let b = leave(q);
+    when let c = leave(q);
+    then q.moves == 0;
+    when let d = leave(q);
+    then q.moves == 4;
+    then std::array::len(q.items) == 4;
+    when let e = leave(q);
+    when let f = leave(q);
+    then q.moves == 6;
+    when let g = leave(q);
+    when let h = leave(q);
+    then q.moves == 7;
+    then q.moves <= 8;
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+    then std::core::unwrap_or(f, -1) == 6;
+    then std::core::unwrap_or(g, -1) == 7;
+    then std::core::unwrap_or(h, -1) == 8;
+}
+
+spec "the bound holds when joins and removals alternate" {
+    when var q = sliding();
+    when join(q, 1);
+    when join(q, 2);
+    when join(q, 3);
+    when let a = leave(q);
+    then q.moves <= 1;
+    when join(q, 4);
+    when let b = leave(q);
+    then q.moves <= 2;
+    when join(q, 5);
+    when let c = leave(q);
+    then q.moves <= 3;
+    when join(q, 6);
+    when let d = leave(q);
+    then q.moves <= 4;
+    when let e = leave(q);
+    when let f = leave(q);
+    when let g = leave(q);
+    then q.moves <= 6;
+    when join(q, 7);
+    when let h = leave(q);
+    then q.moves <= 7;
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+    then std::core::unwrap_or(f, -1) == 6;
+    then std::core::is_none(g);
+    then std::core::unwrap_or(h, -1) == 7;
+}
+
+spec "leaving an empty queue costs nothing" {
+    when var q = sliding();
+    when let none = leave(q);
+    then std::core::is_none(none);
+    then q.moves == 0;
+    then q.head == 0;
+    when join(q, 3);
+    when let three = leave(q);
+    then std::core::unwrap_or(three, -1) == 3;
+    then q.moves == 0;
+    then std::array::len(q.items) == 0;
+}
+
+spec compact {
+    when var q = Sliding { items: [9, 9, 5, 6, 7], head: 2, moves: 10 };
+    when compact(q);
+    then q.moves == 13;
+    then q.head == 0;
+    then std::array::len(q.items) == 3;
+    then q.items[0] == 5;
+    then q.items[2] == 7;
+}
+
+spec join {
+    when var q = sliding();
+    when join(q, 6);
+    when join(q, 7);
+    then queued(q) == 2;
+    then q.items[1] == 7;
+    then q.moves == 0;
+}
+
+spec queued {
+    then queued(Sliding { items: [1, 2, 3], head: 1, moves: 0 }) == 2;
+    then queued(Sliding { items: [1], head: 1, moves: 0 }) == 0;
+}
+
+spec sliding {
+    then queued(sliding()) == 0;
+    then sliding().moves == 0;
+}

@@ -1,0 +1,211 @@
+module app;
+
+/// The index that stands for "no node".
+const NIL: Int = -1;
+
+/// A linked queue in an index arena. Node `i` holds `keys[i]` and is
+/// followed by node `next[i]`. `head` and `tail` are the ends of the queue,
+/// and `free` starts the chain of nodes waiting to be used again.
+struct Linked {
+    keys: Array[Int],
+    next: Array[Int],
+    head: Int,
+    tail: Int,
+    free: Int,
+}
+
+/// A queue with no nodes at all.
+fn new_linked() -> Linked {
+    Linked { keys: [], next: [], head: NIL, tail: NIL, free: NIL }
+}
+
+/// The index of a node that holds `key` and is followed by nothing: a
+/// recycled node if there is one, otherwise a new one at the arena's end.
+fn claim_node(mut q: Linked, take key: Int) -> Int {
+    if q.free == NIL {
+        std::array::push(q.keys, key);
+        std::array::push(q.next, NIL);
+        return std::array::len(q.keys) - 1;
+    }
+    let node = q.free;
+    q.free = q.next[node];
+    q.keys[node] = key;
+    q.next[node] = NIL;
+    node
+}
+
+/// Links a node holding `key` behind the last one. Time O(1), amortized
+/// over the arena's growth. Structural invariant: following `next` from
+/// `head` visits the keys oldest first and ends at `tail`, and `head` and
+/// `tail` are both `NIL` exactly when the queue is empty.
+fn append(mut q: Linked, take key: Int) -> () {
+    let node = claim_node(q, key);
+    if q.tail == NIL {
+        q.head = node;
+    } else {
+        q.next[q.tail] = node;
+    }
+    q.tail = node;
+}
+
+/// Unlinks the first node and returns its key, or `None` when the queue is
+/// empty. The node goes on the free chain. Time O(1).
+fn detach(mut q: Linked) -> Option[Int] {
+    if q.head == NIL {
+        return None;
+    }
+    let node = q.head;
+    q.head = q.next[node];
+    if q.head == NIL {
+        q.tail = NIL;
+    }
+    q.next[node] = q.free;
+    q.free = node;
+    Some { value: q.keys[node] }
+}
+
+/// The key of the first node, or `None` when the queue is empty.
+fn first_key(in q: Linked) -> Option[Int] {
+    if q.head == NIL {
+        None
+    } else {
+        Some { value: q.keys[q.head] }
+    }
+}
+
+spec append {
+    when var q = new_linked();
+    when append(q, 11);
+    when append(q, 22);
+    when append(q, 33);
+    when let a = detach(q);
+    when let b = detach(q);
+    when let c = detach(q);
+    then std::core::unwrap_or(a, -1) == 11;
+    then std::core::unwrap_or(b, -1) == 22;
+    then std::core::unwrap_or(c, -1) == 33;
+}
+
+spec "an emptied queue starts afresh" {
+    when var q = new_linked();
+    when let none = detach(q);
+    then std::core::is_none(none);
+    when append(q, 1);
+    then q.head == q.tail;
+    when let one = detach(q);
+    then std::core::unwrap_or(one, -1) == 1;
+    then q.head == NIL;
+    then q.tail == NIL;
+    when append(q, 2);
+    then std::core::unwrap_or(first_key(q), -1) == 2;
+    when append(q, 3);
+    when let two = detach(q);
+    when let three = detach(q);
+    when let gone = detach(q);
+    then std::core::unwrap_or(two, -1) == 2;
+    then std::core::unwrap_or(three, -1) == 3;
+    then std::core::is_none(gone);
+}
+
+spec "a long interleaved sequence stays in order on three nodes" {
+    when var q = new_linked();
+    when append(q, 1);
+    when append(q, 2);
+    when append(q, 3);
+    when let a = detach(q);
+    when let b = detach(q);
+    when append(q, 4);
+    when append(q, 5);
+    when let c = detach(q);
+    when append(q, 6);
+    when let d = detach(q);
+    when let e = detach(q);
+    when let f = detach(q);
+    when let g = detach(q);
+    when append(q, 7);
+    when append(q, 8);
+    when let h = detach(q);
+    when append(q, 9);
+    when let i = detach(q);
+    when let j = detach(q);
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+    then std::core::unwrap_or(f, -1) == 6;
+    then std::core::is_none(g);
+    then std::core::unwrap_or(h, -1) == 7;
+    then std::core::unwrap_or(i, -1) == 8;
+    then std::core::unwrap_or(j, -1) == 9;
+    then std::array::len(q.keys) == 3;
+}
+
+spec detach {
+    when var q = Linked { keys: [70, 50, 60], next: [-1, 2, 0], head: 1, tail: 0, free: -1 };
+    when let a = detach(q);
+    then std::core::unwrap_or(a, -1) == 50;
+    then q.head == 2;
+    then q.tail == 0;
+    then q.free == 1;
+    when let b = detach(q);
+    then std::core::unwrap_or(b, -1) == 60;
+    then q.free == 2;
+    then q.next[2] == 1;
+}
+
+spec claim_node {
+    when var q = new_linked();
+    when let first = claim_node(q, 8);
+    then first == 0;
+    then q.keys[0] == 8;
+    when let second = claim_node(q, 9);
+    then second == 1;
+    when var used = Linked { keys: [4, 5], next: [1, -1], head: -1, tail: -1, free: 0 };
+    when let again = claim_node(used, 6);
+    then again == 0;
+    then used.free == 1;
+    then used.keys[0] == 6;
+    then used.next[0] == NIL;
+    then std::array::len(used.keys) == 2;
+}
+
+spec first_key {
+    when var q = new_linked();
+    then std::core::is_none(first_key(q));
+    when append(q, 3);
+    when append(q, 4);
+    then std::core::unwrap_or(first_key(q), -1) == 3;
+    when detach(q);
+    then std::core::unwrap_or(first_key(q), -1) == 4;
+}
+
+spec new_linked {
+    then new_linked().head == NIL;
+    then new_linked().tail == NIL;
+    then new_linked().free == NIL;
+    then std::array::len(new_linked().keys) == 0;
+}
+
+/// Passes the keys 1 to 100 through a queue that holds at most three at a
+/// time. Exits with the arena's size, 3, plus the last key out modulo 7,
+/// 100 % 7 = 2: 5 in all.
+fn main() -> Int {
+    var q = new_linked();
+    append(q, 1);
+    append(q, 2);
+    var key = 3;
+    while key <= 100 {
+        append(q, key);
+        detach(q);
+        key = key + 1;
+    }
+    var last = 0;
+    loop {
+        match detach(q) {
+            Some { value } => last = value,
+            None => break,
+        }
+    }
+    std::array::len(q.keys) + last % 7
+}

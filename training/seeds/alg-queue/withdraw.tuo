@@ -1,0 +1,172 @@
+module app;
+
+/// Orders waiting in a circular buffer, the oldest in `ring[head]`.
+struct Orders {
+    ring: Array[Int],
+    head: Int,
+    count: Int,
+}
+
+/// The slot `i` places behind the head, for `i` from 0 to the capacity of a
+/// ring that has slots.
+fn slot_of(in q: Orders, take i: Int) -> Int {
+    (q.head + i) % std::array::len(q.ring)
+}
+
+/// Adds `order` as the newest one and returns `true`, or returns `false`
+/// when there is no free slot.
+fn place(mut q: Orders, take order: Int) -> Bool {
+    if q.count == std::array::len(q.ring) {
+        return false;
+    }
+    let behind = q.count;
+    let slot = slot_of(q, behind);
+    q.ring[slot] = order;
+    q.count = behind + 1;
+    true
+}
+
+/// Removes and returns the oldest order, or `None` when none waits.
+fn fulfil(mut q: Orders) -> Option[Int] {
+    if q.count == 0 {
+        return None;
+    }
+    let order = q.ring[q.head];
+    q.head = slot_of(q, 1);
+    q.count = q.count - 1;
+    Some { value: order }
+}
+
+/// Removes every order for which `unwanted` is true and returns how many
+/// there were. The rest keep their order. Time O(n), with no second array.
+/// Loop invariant: the first `kept` places from the head hold the wanted
+/// orders among the first `i`, oldest first, and `kept <= i`, so a write
+/// never lands on an order that has not been read.
+fn withdraw(mut q: Orders, take unwanted: fn(take Int) -> Bool) -> Int {
+    var kept = 0;
+    var i = 0;
+    while i < q.count {
+        let order = q.ring[slot_of(q, i)];
+        if !unwanted(order) {
+            let slot = slot_of(q, kept);
+            q.ring[slot] = order;
+            kept = kept + 1;
+        }
+        i = i + 1;
+    }
+    let removed = q.count - kept;
+    q.count = kept;
+    removed
+}
+
+/// Whether an order number is odd.
+fn is_odd(take order: Int) -> Bool {
+    order % 2 != 0
+}
+
+/// Whether an order number is above 100.
+fn is_large(take order: Int) -> Bool {
+    order > 100
+}
+
+spec withdraw {
+    when var q = Orders { ring: [1, 2, 3, 4, 6, 0], head: 0, count: 5 };
+    when let gone = withdraw(q, is_odd);
+    then gone == 2;
+    then q.count == 3;
+    when let a = fulfil(q);
+    when let b = fulfil(q);
+    when let c = fulfil(q);
+    when let d = fulfil(q);
+    then std::core::unwrap_or(a, -1) == 2;
+    then std::core::unwrap_or(b, -1) == 4;
+    then std::core::unwrap_or(c, -1) == 6;
+    then std::core::is_none(d);
+}
+
+spec "withdraw works across the wraparound" {
+    when var q = Orders { ring: [105, 7, 300, 8, 200], head: 3, count: 5 };
+    when let gone = withdraw(q, is_large);
+    then gone == 3;
+    then q.head == 3;
+    then q.count == 2;
+    when let more = place(q, 9);
+    then more;
+    when let a = fulfil(q);
+    when let b = fulfil(q);
+    when let c = fulfil(q);
+    then std::core::unwrap_or(a, -1) == 8;
+    then std::core::unwrap_or(b, -1) == 7;
+    then std::core::unwrap_or(c, -1) == 9;
+}
+
+spec "withdraw removes nothing, everything, or from nothing" {
+    when var q = Orders { ring: [2, 4, 6], head: 1, count: 3 };
+    when let none = withdraw(q, is_odd);
+    then none == 0;
+    then q.count == 3;
+    then std::core::unwrap_or(fulfil(q), -1) == 4;
+    when var all = Orders { ring: [5, 3], head: 1, count: 2 };
+    when let both = withdraw(all, is_odd);
+    then both == 2;
+    then all.count == 0;
+    then std::core::is_none(fulfil(all));
+    when var empty = Orders { ring: [], head: 0, count: 0 };
+    then withdraw(empty, is_odd) == 0;
+}
+
+spec place {
+    when var q = Orders { ring: [0, 0], head: 1, count: 0 };
+    when let a = place(q, 11);
+    when let b = place(q, 12);
+    when let c = place(q, 13);
+    then a && b;
+    then c == false;
+    then q.count == 2;
+    then q.ring[1] == 11;
+    then q.ring[0] == 12;
+    when var closed = Orders { ring: [], head: 0, count: 0 };
+    then place(closed, 1) == false;
+}
+
+spec fulfil {
+    when var q = Orders { ring: [0, 0, 0], head: 0, count: 0 };
+    when let none = fulfil(q);
+    then std::core::is_none(none);
+    when place(q, 1);
+    when place(q, 2);
+    when let a = fulfil(q);
+    when place(q, 3);
+    when place(q, 4);
+    then q.count == 3;
+    when let b = fulfil(q);
+    when let c = fulfil(q);
+    when place(q, 5);
+    when let d = fulfil(q);
+    when let e = fulfil(q);
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+    then q.count == 0;
+}
+
+spec slot_of {
+    when let q = Orders { ring: [0, 0, 0, 0], head: 2, count: 0 };
+    then slot_of(q, 0) == 2;
+    then slot_of(q, 1) == 3;
+    then slot_of(q, 2) == 0;
+    then slot_of(q, 4) == 2;
+}
+
+spec is_odd {
+    then is_odd(3);
+    then is_odd(-3);
+    then is_odd(4) == false;
+}
+
+spec is_large {
+    then is_large(101);
+    then is_large(100) == false;
+}

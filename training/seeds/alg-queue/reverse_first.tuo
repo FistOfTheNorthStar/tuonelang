@@ -1,0 +1,220 @@
+module app;
+
+/// A queue of up to six cards in a ring; the next card out is
+/// `cards[head]`.
+struct Hand {
+    cards: [Int; 6],
+    head: Int,
+    count: Int,
+}
+
+/// Puts `card` at the back and returns `true`, or returns `false` when six
+/// cards are already held.
+fn deal_in(mut h: Hand, take card: Int) -> Bool {
+    if h.count < 6 {
+        h.cards[(h.head + h.count) % 6] = card;
+        h.count = h.count + 1;
+        true
+    } else {
+        false
+    }
+}
+
+/// Takes the card at the front, or returns `None` when no card is held.
+fn deal_out(mut h: Hand) -> Option[Int] {
+    if h.count > 0 {
+        let card = h.cards[h.head];
+        h.count = h.count - 1;
+        h.head = (h.head + 1) % 6;
+        Some { value: card }
+    } else {
+        None
+    }
+}
+
+/// Moves the first `k` cards to the back in reverse order: takes one card
+/// out, flips the `k - 1` behind it, and only then puts it back. Time and
+/// stack depth O(k). Recursion invariant: when the inner call returns, the
+/// cards it took are at the back, last one first.
+fn flip(mut h: Hand, take k: Int) -> () {
+    if k > 0 {
+        match deal_out(h) {
+            Some { value: card } => {
+                flip(h, k - 1);
+                deal_in(h, card);
+            },
+            None => (),
+        }
+    }
+}
+
+/// Moves the first `k` cards to the back in the order they had. Time O(k).
+fn cycle(mut h: Hand, take k: Int) -> () {
+    if k > 0 {
+        match deal_out(h) {
+            Some { value: card } => {
+                deal_in(h, card);
+                cycle(h, k - 1);
+            },
+            None => (),
+        }
+    }
+}
+
+/// Reverses the first `k` cards in place and returns `true`, or returns
+/// `false` and changes nothing when there are not `k` cards or `k` is
+/// negative. Time O(n) for n cards. After `flip` the queue is the untouched
+/// cards followed by the reversed ones, so moving the `n - k` untouched ones
+/// to the back again puts the reversed ones in front.
+fn reverse_first(mut h: Hand, take k: Int) -> Bool {
+    let n = h.count;
+    if k < 0 || k > n {
+        return false;
+    }
+    flip(h, k);
+    cycle(h, n - k);
+    true
+}
+
+spec reverse_first {
+    when var h = Hand { cards: [1, 2, 3, 4, 5, 0], head: 0, count: 5 };
+    when let ok = reverse_first(h, 3);
+    then ok;
+    then h.count == 5;
+    when let a = deal_out(h);
+    when let b = deal_out(h);
+    when let c = deal_out(h);
+    when let d = deal_out(h);
+    when let e = deal_out(h);
+    then std::core::unwrap_or(a, -1) == 3;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 1;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+}
+
+spec "reverse_first at the ends of its range" {
+    when var h = Hand { cards: [7, 8, 9, 0, 0, 0], head: 0, count: 3 };
+    when let negative = reverse_first(h, -1);
+    when let beyond = reverse_first(h, 4);
+    then negative == false;
+    then beyond == false;
+    then h.head == 0;
+    when let nothing = reverse_first(h, 0);
+    then nothing;
+    when let whole = reverse_first(h, 3);
+    then whole;
+    when let a = deal_out(h);
+    when let b = deal_out(h);
+    when let c = deal_out(h);
+    then std::core::unwrap_or(a, -1) == 9;
+    then std::core::unwrap_or(b, -1) == 8;
+    then std::core::unwrap_or(c, -1) == 7;
+    when let empty = reverse_first(h, 0);
+    then empty;
+    when let none = reverse_first(h, 1);
+    then none == false;
+}
+
+spec "a full hand that wraps is reversed too" {
+    when var h = Hand { cards: [3, 4, 5, 6, 1, 2], head: 4, count: 6 };
+    when let ok = reverse_first(h, 4);
+    then ok;
+    when let a = deal_out(h);
+    when let b = deal_out(h);
+    when let c = deal_out(h);
+    when let d = deal_out(h);
+    when let e = deal_out(h);
+    when let f = deal_out(h);
+    then std::core::unwrap_or(a, -1) == 4;
+    then std::core::unwrap_or(b, -1) == 3;
+    then std::core::unwrap_or(c, -1) == 2;
+    then std::core::unwrap_or(d, -1) == 1;
+    then std::core::unwrap_or(e, -1) == 5;
+    then std::core::unwrap_or(f, -1) == 6;
+}
+
+spec flip {
+    when var h = Hand { cards: [1, 2, 3, 0, 0, 0], head: 0, count: 3 };
+    when flip(h, 2);
+    when let a = deal_out(h);
+    when let b = deal_out(h);
+    when let c = deal_out(h);
+    then std::core::unwrap_or(a, -1) == 3;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 1;
+    when flip(h, 5);
+    then h.count == 0;
+}
+
+spec cycle {
+    when var h = Hand { cards: [1, 2, 3, 0, 0, 0], head: 0, count: 3 };
+    when cycle(h, 1);
+    then std::core::unwrap_or(deal_out(h), -1) == 2;
+    when var empty = Hand { cards: [0; 6], head: 0, count: 0 };
+    when cycle(empty, 2);
+    then empty.count == 0;
+}
+
+spec deal_in {
+    when var h = Hand { cards: [0; 6], head: 5, count: 0 };
+    when let a = deal_in(h, 1);
+    when let b = deal_in(h, 2);
+    then a && b;
+    then h.cards[5] == 1;
+    then h.cards[0] == 2;
+    when deal_in(h, 3);
+    when deal_in(h, 4);
+    when deal_in(h, 5);
+    when let sixth = deal_in(h, 6);
+    when let seventh = deal_in(h, 7);
+    then sixth;
+    then seventh == false;
+    then h.count == 6;
+    then h.cards[5] == 1;
+}
+
+spec deal_out {
+    when var h = Hand { cards: [0; 6], head: 0, count: 0 };
+    when let none = deal_out(h);
+    then std::core::is_none(none);
+    when deal_in(h, 1);
+    when deal_in(h, 2);
+    when deal_in(h, 3);
+    when deal_in(h, 4);
+    when let a = deal_out(h);
+    when let b = deal_out(h);
+    when let c = deal_out(h);
+    when deal_in(h, 5);
+    when deal_in(h, 6);
+    when deal_in(h, 7);
+    when deal_in(h, 8);
+    when let d = deal_out(h);
+    when let e = deal_out(h);
+    when let f = deal_out(h);
+    when let g = deal_out(h);
+    when let i = deal_out(h);
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+    then std::core::unwrap_or(f, -1) == 6;
+    then std::core::unwrap_or(g, -1) == 7;
+    then std::core::unwrap_or(i, -1) == 8;
+    then h.count == 0;
+}
+
+/// Deals 1 to 5 in, reverses the first three, and exits with the first two
+/// cards out as a two-digit number: 32.
+fn main() -> Int {
+    var h = Hand { cards: [0; 6], head: 0, count: 0 };
+    for card in [1, 2, 3, 4, 5] {
+        deal_in(h, card);
+    }
+    if !reverse_first(h, 3) {
+        return 255;
+    }
+    let tens = std::core::unwrap_or(deal_out(h), 0);
+    tens * 10 + std::core::unwrap_or(deal_out(h), 0)
+}

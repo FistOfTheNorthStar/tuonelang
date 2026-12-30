@@ -1,0 +1,22 @@
+task = """
+Reverse the first `k` cards of a queue recursively, with no loop and no \
+second container: the call stack remembers the cards. The queue is a ring \
+of six places, `struct Hand { cards: [Int; 6], head: Int, count: Int }`, \
+used only through `deal_in(mut h: Hand, take card: Int) -> Bool` (`false` \
+when six cards are held) and `deal_out(mut h: Hand) -> Option[Int]` (`None` \
+when none is). `flip(mut h: Hand, take k: Int) -> ()` moves the first `k` \
+cards to the back in reverse order; `cycle(mut h: Hand, take k: Int) -> ()` \
+moves them to the back in the same order; both stop early when the queue is \
+empty. `reverse_first(mut h: Hand, take k: Int) -> Bool` combines the two, \
+leaving the cards after the first `k` as they were, and returns `false`, \
+changing nothing, when `k` is negative or above the number of cards. `main` \
+reverses the first three of 1, 2, 3, 4, 5 and exits with the first two \
+cards as a decimal number."""
+notes = """
+Passing `h` on to the recursive call lends the same queue again, so every \
+level of `flip` works on one `mut` borrow while its own `card` stays in its \
+own frame. The borrow ends when the inner call returns, which is why the \
+`deal_in` after it is allowed."""
+run_exit = 32
+tier = "executable"
+difficulty = 3

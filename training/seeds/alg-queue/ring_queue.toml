@@ -1,0 +1,19 @@
+task = """
+Implement a first-in, first-out queue of at most eight integers as a \
+circular buffer. The struct is \
+`struct Queue { items: [Int; 8], head: Int, count: Int }`: the oldest key \
+is in `items[head]`, and the `count` keys follow it, wrapping from slot 7 \
+to slot 0. Write `enqueue(mut q: Queue, take key: Int) -> Bool`, which \
+returns `false` and leaves the queue unchanged when it is full; \
+`dequeue(mut q: Queue) -> Option[Int]` and \
+`front(in q: Queue) -> Option[Int]`, both `None` when it is empty; and the \
+tests `is_empty(in q: Queue) -> Bool` and `is_full(in q: Queue) -> Bool`. \
+Every operation takes O(1) time. `main` sends eleven keys through the \
+eight slots and exits with how many came out in the order they went in."""
+notes = """
+`enqueue` borrows the queue with `mut`, so it changes the caller's struct \
+in place and its return value is free to report overflow: the `Bool` is the \
+only thing the caller has to look at, and nothing is copied or handed back."""
+run_exit = 11
+tier = "executable"
+difficulty = 2
