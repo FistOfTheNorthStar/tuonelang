@@ -288,8 +288,14 @@ pub fn lower_specs(
 
     let mut specs = Vec::new();
     let mut skipped = Vec::new();
+    let mut namesakes: HashMap<(tuo_source::SourceId, &str), u32> = HashMap::new();
     for item in &hir.items {
         let Item::Spec(spec) = item else { continue };
+        let count = namesakes
+            .entry((spec.span.source(), spec.name.as_str()))
+            .or_default();
+        let ordinal = *count;
+        *count += 1;
         // A spec with no own symbol never resolved (malformed); the front
         // end would have rejected the program, but guard defensively.
         let Some(symbol) = spec.spec_symbol else {
@@ -298,17 +304,26 @@ pub fn lower_specs(
         // Split the body into setup clauses (given/when/plain statements)
         // and the assertions, preserving source order: each assertion sees
         // exactly the setup written before it.
-        let mut setup: Vec<Stmt> = Vec::new();
+        let mut setup = Setup::default();
         let mut assertions: Vec<SpecAssertion> = Vec::new();
         let mut skip: Option<String> = None;
         for statement in &spec.statements {
             match statement {
                 SpecStmt::Given(bindings) => {
                     for binding in bindings {
-                        setup.push(given_stmt(binding));
+                        if binding.init.is_some() {
+                            setup.statements.push(given_stmt(binding));
+                            continue;
+                        }
+                        match generated_input(&cx, binding) {
+                            Ok(input) => setup.inputs.push(input),
+                            Err(reason) => skip = Some(reason),
+                        }
                     }
                 }
-                SpecStmt::When(stmt) | SpecStmt::Stmt(stmt) => setup.push(stmt.clone()),
+                SpecStmt::When(stmt) | SpecStmt::Stmt(stmt) => {
+                    setup.statements.push(stmt.clone());
+                }
                 SpecStmt::Then(expr) | SpecStmt::Assert(expr) => {
                     let kind = if matches!(statement, SpecStmt::Then(_)) {
                         AssertionKind::Then
@@ -327,6 +342,11 @@ pub fn lower_specs(
                             kind,
                             span: expr.span,
                             condition,
+                            inputs: setup
+                                .inputs
+                                .iter()
+                                .map(|(_, _, input)| input.clone())
+                                .collect(),
                             comparison,
                         }),
                         Err(reason) => {
@@ -335,6 +355,9 @@ pub fn lower_specs(
                         }
                     }
                 }
+            }
+            if skip.is_some() {
+                break;
             }
         }
         if let Some(reason) = skip {
@@ -350,6 +373,7 @@ pub fn lower_specs(
                 name: spec.name.clone(),
                 target: spec.target,
                 span: spec.span,
+                ordinal,
                 assertions,
             });
         }
@@ -358,6 +382,70 @@ pub fn lower_specs(
         program,
         specs,
         skipped,
+    }
+}
+
+/// What precedes an assertion in its spec: the inputs its synthetic functions
+/// take as parameters, and the statements they replay.
+#[derive(Default)]
+struct Setup {
+    /// Each generated input: its binding's symbol and span, and its domain.
+    inputs: Vec<(SymbolId, Span, crate::SpecInput)>,
+    statements: Vec<Stmt>,
+}
+
+/// The generated input a `given` without a value declares (ADR-0053). The
+/// checker has already refused every type and range this cannot represent
+/// (`T0042`, `T0043`, `T0027`).
+fn generated_input(
+    cx: &Cx<'_>,
+    binding: &tuo_hir::GivenBinding,
+) -> Result<(SymbolId, Span, crate::SpecInput), Skip> {
+    use crate::spec::InputDomain;
+
+    let Res::Symbol(symbol) = binding.symbol else {
+        return Err("a `given` binding did not resolve".to_owned());
+    };
+    let domain = match cx.types.type_of(symbol) {
+        Some(Ty::Bool) => InputDomain::Bool,
+        Some(Ty::Int(kind)) => {
+            let (min, max) = match &binding.range {
+                None => kind.range(),
+                Some((lo, hi)) => {
+                    let bound = |expr| {
+                        bound_value(expr).ok_or_else(|| "a `given` range is malformed".to_owned())
+                    };
+                    (bound(lo)?, bound(hi)? - 1)
+                }
+            };
+            if min > max {
+                return Err("a `given` range is empty".to_owned());
+            }
+            InputDomain::Int {
+                kind: *kind,
+                min,
+                max,
+            }
+        }
+        _ => {
+            return Err(
+                "a `given` without a value has a type no input is generated for".to_owned(),
+            );
+        }
+    };
+    let name = cx.resolution.symbol(symbol).name.clone();
+    Ok((symbol, binding.span, crate::SpecInput { name, domain }))
+}
+
+/// The value of a `given` range bound: an integer literal, possibly negated.
+fn bound_value(expr: &Expr) -> Option<i128> {
+    match &expr.kind {
+        ExprKind::Lit(Lit::Int(digits)) => tuo_types::parse_int_literal(digits),
+        ExprKind::Unary {
+            op: tuo_hir::UnOp::Neg,
+            operand,
+        } => bound_value(operand).map(|value| -value),
+        _ => None,
     }
 }
 
@@ -384,7 +472,7 @@ fn given_stmt(binding: &tuo_hir::GivenBinding) -> Stmt {
 fn lower_assertion(
     cx: &Cx<'_>,
     spec: SymbolId,
-    setup: &[Stmt],
+    setup: &Setup,
     assertion: &Expr,
     fresh_symbol: &mut impl FnMut() -> SymbolId,
     program: &mut Program,
@@ -414,13 +502,14 @@ fn lower_assertion(
     Ok((condition, comparison))
 }
 
-/// Emit one synthetic no-argument function: run `setup`, then `return tail`.
+/// Emit one synthetic function: take `setup`'s generated inputs, run its
+/// statements, then `return tail`.
 /// Its name is `spec$<spec>$<role>$<n>` — deterministic and collision-free.
 fn emit_spec_fn(
     cx: &Cx<'_>,
     spec: SymbolId,
     role: &str,
-    setup: &[Stmt],
+    setup: &Setup,
     tail: &Expr,
     fresh_symbol: &mut impl FnMut() -> SymbolId,
     program: &mut Program,
@@ -428,13 +517,16 @@ fn emit_spec_fn(
     let symbol = fresh_symbol();
     let name = format!("spec${}${role}${}", spec.as_u32(), symbol.as_u32());
     let block = Block {
-        stmts: setup.to_vec(),
+        stmts: setup.statements.clone(),
         tail: Some(Box::new(tail.clone())),
         span: tail.span,
     };
     let ret = cx.clean_ty_free(tail_ty(cx, tail)?)?;
-    let function =
-        FnLower::new_spec(cx, symbol, name.clone(), tail.span).run_spec_body(&block, ret)?;
+    let function = FnLower::new_spec(cx, symbol, name.clone(), tail.span).run_spec_body(
+        &setup.inputs,
+        &block,
+        ret,
+    )?;
     program.functions.push(function);
     Ok(name)
 }
@@ -574,15 +666,26 @@ impl<'a> FnLower<'a> {
     /// `return` its tail expression (an assertion or an operand). Reuses the
     /// ordinary block/statement/expression lowering, so setup clauses obey
     /// the same move and drop rules as function-body code.
-    fn run_spec_body(mut self, block: &Block, ret: Ty) -> Result<Function, Skip> {
+    fn run_spec_body(
+        mut self,
+        inputs: &[(SymbolId, Span, crate::SpecInput)],
+        block: &Block,
+        ret: Ty,
+    ) -> Result<Function, Skip> {
         self.ret = ret;
+        for (symbol, span, input) in inputs {
+            let ty = self.symbol_ty(*symbol)?;
+            let local = self.new_local(ty, Some(input.name.clone()), *span);
+            self.sym_locals.insert(*symbol, local);
+            // Parameters arrive initialized.
+            self.uninit.remove(&local);
+        }
         if let Some(value) = self.block(block)? {
             let ret_ty = self.ret.clone();
             let operand = self.use_value(value, &ret_ty);
             self.emit_return(operand)?;
         }
-        // Synthetic spec functions take no parameters.
-        Ok(self.finish(Vec::new()))
+        Ok(self.finish(vec![PassMode::Value; inputs.len()]))
     }
 
     /// Assemble the lowered function from the accumulated blocks.

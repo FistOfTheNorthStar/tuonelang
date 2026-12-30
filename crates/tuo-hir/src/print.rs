@@ -221,6 +221,12 @@ impl Printer<'_> {
                         if let Some(init) = &binding.init {
                             printer.nest("init", |printer| printer.expr(init));
                         }
+                        if let Some((lo, hi)) = &binding.range {
+                            printer.nest("in", |printer| {
+                                printer.expr(lo);
+                                printer.expr(hi);
+                            });
+                        }
                     });
                 }
             }),

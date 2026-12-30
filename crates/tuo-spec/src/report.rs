@@ -88,8 +88,46 @@ pub struct AssertionResult {
     pub source: String,
     /// The clause expression's span.
     pub span: Span,
-    /// What happened.
+    /// What happened. For generated inputs, what the reported counterexample
+    /// did.
     pub outcome: Outcome,
+    /// The generated cases tried, when the assertion depends on a `given`
+    /// without a value (ADR-0053); `None` when it checks fixed values.
+    pub cases: Option<CaseReport>,
+}
+
+/// How an assertion over generated inputs was checked.
+#[derive(Clone, Debug)]
+pub struct CaseReport {
+    /// How many cases ran, the failing one included.
+    pub run: u32,
+    /// How many would have run. More than `run` when a case failed, or when
+    /// the spec used up its instructions first.
+    pub planned: u32,
+    /// Whether the planned cases are every combination of the inputs' values.
+    pub exhaustive: bool,
+    /// The inputs that failed, if any did.
+    pub counterexample: Option<Counterexample>,
+}
+
+/// Inputs that make an assertion fail.
+#[derive(Clone, Debug)]
+pub struct Counterexample {
+    /// Each generated input, in source order.
+    pub inputs: Vec<GeneratedInput>,
+    /// Which case failed first, from 1.
+    pub case: u32,
+    /// Whether `inputs` are simpler than that case's own.
+    pub shrunk: bool,
+}
+
+/// One generated input's value.
+#[derive(Clone, Debug)]
+pub struct GeneratedInput {
+    /// The name the spec binds.
+    pub name: String,
+    /// The value, spelled as a tuonelang literal.
+    pub value: String,
 }
 
 /// What executing one assertion produced.

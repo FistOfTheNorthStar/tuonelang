@@ -241,14 +241,17 @@ fn fibonacci(n: Int) -> Int {
 
 ```tuo
 spec "add is commutative" {
-    given a: Int, b: Int;
+    given a: Int in -1000..1000, b: Int in -1000..1000;
     when let s1 = add(a, b);
     when let s2 = add(b, a);
     then s1 == s2;
 }
 ```
 
-- `given` introduces typed inputs; `when` performs a step/binding; `then` and
+- `given x: T = v;` introduces an input with that value. `given x: T;` stands
+  for every value of `T`, and `given x: T in lo..hi;` for every value of that
+  half-open range; both are checked on generated values (ADR-0053,
+  [`static-semantics.md`](static-semantics.md) §3.12). `when` performs a step/binding; `then` and
   the compact `assert` state conditions that must hold (§27).
 - A `spec` is named by an identifier **or** a description string.
 

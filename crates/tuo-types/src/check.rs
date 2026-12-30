@@ -15,8 +15,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use tuo_ast::{
-    ArrayLiteralExpr, ArrayLiteralKind, Ast, BindingStmt, Block, ElseBranch, Expr, FnDecl, Item,
-    LiteralPat, Name, Pattern, SpecDecl, SpecStatement, Statement, StructLiteralExpr, TypeRef,
+    ArrayLiteralExpr, ArrayLiteralKind, Ast, BindingStmt, Block, ElseBranch, Expr, FnDecl,
+    GivenBinding, Item, LiteralPat, Name, Pattern, SpecDecl, SpecStatement, Statement,
+    StructLiteralExpr, TypeRef,
 };
 use tuo_diagnostics::{Confidence, Diagnostic, DiagnosticCode, Edit, Namespace, StructuredValue};
 use tuo_lexer::TokenKind;
@@ -110,6 +111,10 @@ use crate::ty::{
 /// - `T0039` — `I::m(…)` naming no member of `I`.
 /// - `T0040` — `I::m(x, …)` where the type of `x` has no `impl I`.
 /// - `T0041` — `impl X for T` where `X` is not an interface.
+/// - `T0042` — a `given` without a value whose type a spec cannot generate
+///   (ADR-0053 Stage A generates `Bool` and the integer types).
+/// - `T0043` — a `given` range that is not `lo..hi` over integer literals, is
+///   empty, or is on a type other than an integer.
 fn code(number: u16) -> DiagnosticCode {
     DiagnosticCode::new(Namespace::Type, number)
 }
@@ -194,6 +199,18 @@ fn ungrouped(expr: Expr<'_>) -> Expr<'_> {
     match expr {
         Expr::Group(group) => group.inner().map_or(expr, ungrouped),
         other => other,
+    }
+}
+
+/// The value of a `given` range bound: an integer literal, possibly negated.
+fn bound_value(bound: Expr<'_>) -> Option<i128> {
+    match bound {
+        Expr::Literal(literal) => parse_int_literal(&literal.text().replace('_', "")),
+        Expr::Unary(unary) if unary.op() == Some("-") => match unary.operand()? {
+            literal @ Expr::Literal(_) => bound_value(literal).map(|value| -value),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -1993,6 +2010,8 @@ impl<'a> Checker<'a> {
                             let span = self.at(value_span(&init));
                             let actual = self.expr(init);
                             self.expect_ty(&declared, &actual, span);
+                        } else {
+                            self.check_generated_input(binding, &declared);
                         }
                         if let Some(symbol) = self.declared_at(binding.name_ref()) {
                             self.locals.insert(symbol, declared);
@@ -2025,6 +2044,84 @@ impl<'a> Checker<'a> {
             }
         }
         self.finish_body();
+    }
+
+    /// A `given` without a value stands for every value of its type
+    /// (ADR-0053): `T0042` when the runner cannot generate that type,
+    /// `T0043` when its `in lo..hi` range is not over integers or is empty.
+    fn check_generated_input(&mut self, binding: GivenBinding<'_>, declared: &Ty) {
+        let name = binding.name().unwrap_or("x");
+        let ty_span = self.at(binding.ty().and_then(TypeRef::span));
+        if !matches!(declared, Ty::Int(_) | Ty::Bool | Ty::Error) {
+            let ty = self.render(declared);
+            self.push(
+                Diagnostic::error(
+                    code(42),
+                    format!("a spec cannot generate values of type `{ty}`"),
+                    ty_span,
+                )
+                .with_primary_label("a `given` without a value is generated")
+                .with_help(format!(
+                    "write the value, `given {name}: {ty} = ...;`; values are generated for \
+                     `Bool` and the integer types"
+                ))
+                .with_actual(StructuredValue::Name(ty)),
+            );
+            return;
+        }
+        let Some(range) = binding.range() else {
+            return;
+        };
+        let range_span = self.at(range.span());
+        if matches!(declared, Ty::Bool) {
+            self.push(
+                Diagnostic::error(
+                    code(43),
+                    "a `given` range needs an integer type",
+                    range_span,
+                )
+                .with_primary_label("`Bool` has no range")
+                .with_help(format!(
+                    "drop the range: `given {name}: Bool;` tries both values"
+                )),
+            );
+            return;
+        }
+        let bounds = match range {
+            Expr::Range(range) => range.lhs().zip(range.rhs()),
+            _ => None,
+        };
+        let Some((lo, hi, low, high)) =
+            bounds.and_then(|(lo, hi)| Some((lo, hi, bound_value(lo)?, bound_value(hi)?)))
+        else {
+            self.push(
+                Diagnostic::error(
+                    code(43),
+                    "a `given` range is two integer literals",
+                    range_span,
+                )
+                .with_primary_label("expected `lo..hi`, such as `-100..100`")
+                .with_help(
+                    "to use a computed bound, give the literal range that contains it and \
+                     write the rest as a condition: `then x >= n || ...;`",
+                ),
+            );
+            return;
+        };
+        // Each bound is an ordinary literal of the declared type, so an
+        // out-of-range one is `T0027`.
+        for bound in [lo, hi] {
+            let span = self.at(bound.span());
+            let actual = self.expr(bound);
+            self.expect_ty(declared, &actual, span);
+        }
+        if low >= high {
+            self.push(
+                Diagnostic::error(code(43), "this `given` range is empty", range_span)
+                    .with_primary_label(format!("no value is at least {low} and below {high}"))
+                    .with_help("the upper bound is excluded, as in a `for` range"),
+            );
+        }
     }
 
     // ------------------------------------------------------------------

@@ -21,14 +21,16 @@ use std::time::Instant;
 use tuo_ast::Ast;
 use tuo_diagnostics::{Diagnostic, Severity};
 use tuo_mir::{SpecAssertion, SpecMir};
-use tuo_mir_interp::{Interpreter, RuntimeError};
+use tuo_mir_interp::{Interpreter, RuntimeError, Value};
 use tuo_resolve::{Resolution, SymbolId};
 use tuo_source::{SourceId, SourceMap, Span};
 
 pub use tuo_mir_interp::Limits;
 
+use crate::generate::{self, Cases, Domain};
 use crate::report::{
-    AssertionResult, Failure, Outcome, SkippedSpec, SpecReport, SpecRun, TraceFrame, TrapReport,
+    AssertionResult, CaseReport, Counterexample, Failure, GeneratedInput, Outcome, SkippedSpec,
+    SpecReport, SpecRun, TraceFrame, TrapReport,
 };
 
 /// Which specs to execute.
@@ -47,6 +49,37 @@ pub enum Selection {
     /// `tuo verify` re-run only the specs an edit could have invalidated.
     Affected(Vec<SymbolId>),
 }
+
+/// How hard to look for a failing input of a spec whose inputs are generated
+/// (ADR-0053). Specs over fixed values are unaffected.
+///
+/// A spec tries the same inputs every time for the same `Search`, and the
+/// default never varies; a larger or differently seeded search is something
+/// to ask for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Search {
+    /// How many cases each assertion is checked on, at least one.
+    pub cases: u32,
+    /// Selects a different sequence of inputs.
+    pub seed: u64,
+}
+
+impl Default for Search {
+    fn default() -> Self {
+        Self {
+            cases: 100,
+            seed: 0,
+        }
+    }
+}
+
+/// The instructions a spec may spend per case asked for, before it stops
+/// starting new ones: 100,000,000 in all by default. Each case is also under
+/// the ordinary per-run [`Limits`].
+const FUEL_PER_CASE: u64 = 1_000_000;
+
+/// The most runs spent simplifying one failure.
+const MAX_SHRINK_RUNS: u32 = 2_000;
 
 /// The outcome of attempting a spec run.
 #[derive(Clone, Debug)]
@@ -90,8 +123,22 @@ pub fn run_scoped(
     selection: &Selection,
     limits: Limits,
 ) -> RunOutcome {
+    run_searching(map, sources, scope, selection, limits, Search::default())
+}
+
+/// [`run_scoped`], with a chosen [`Search`] for specs whose inputs are
+/// generated.
+#[must_use]
+pub fn run_searching(
+    map: &SourceMap,
+    sources: &[SourceId],
+    scope: &[SourceId],
+    selection: &Selection,
+    limits: Limits,
+    search: Search,
+) -> RunOutcome {
     on_spec_stack(limits, || {
-        run_on_this_thread(map, sources, scope, selection, limits)
+        run_on_this_thread(map, sources, scope, selection, limits, search)
     })
 }
 
@@ -155,6 +202,7 @@ fn run_on_this_thread(
     scope: &[SourceId],
     selection: &Selection,
     limits: Limits,
+    search: Search,
 ) -> RunOutcome {
     let lowered = match front_end(map, sources) {
         Ok(lowered) => lowered,
@@ -189,7 +237,7 @@ fn run_on_this_thread(
         if !scope.contains(&spec.span.source()) || !selects(selection, spec, resolution) {
             continue;
         }
-        report.runs.push(run_one(&interpreter, spec, map));
+        report.runs.push(run_one(&interpreter, spec, map, search));
     }
     RunOutcome::Ran(report)
 }
@@ -264,12 +312,17 @@ fn selects(selection: &Selection, spec: &SpecMir, resolution: &Resolution) -> bo
 }
 
 /// Execute one spec's assertions, timing the whole spec.
-pub(crate) fn run_one(interpreter: &Interpreter<'_>, spec: &SpecMir, map: &SourceMap) -> SpecRun {
+pub(crate) fn run_one(
+    interpreter: &Interpreter<'_>,
+    spec: &SpecMir,
+    map: &SourceMap,
+    search: Search,
+) -> SpecRun {
     let started = Instant::now();
     let assertions = spec
         .assertions
         .iter()
-        .map(|assertion| run_assertion(interpreter, assertion, map))
+        .map(|assertion| run_assertion(interpreter, spec, assertion, map, search))
         .collect();
     let duration = started.elapsed();
     SpecRun {
@@ -282,35 +335,216 @@ pub(crate) fn run_one(interpreter: &Interpreter<'_>, spec: &SpecMir, map: &Sourc
     }
 }
 
-/// Execute one `then` / `assert` clause.
-pub(crate) fn run_assertion(
+/// Execute one `then` / `assert` clause and explain a failure.
+fn run_assertion(
     interpreter: &Interpreter<'_>,
+    spec: &SpecMir,
     assertion: &SpecAssertion,
     map: &SourceMap,
+    search: Search,
 ) -> AssertionResult {
-    let source = slice(map, assertion.span);
-    let outcome = match interpreter.run(&assertion.condition, Vec::new()) {
-        Ok(value) => {
-            if value.as_bool() == Some(true) {
-                Outcome::Passed
-            } else {
-                Outcome::Failed(explain(interpreter, assertion))
+    let tried = try_cases(interpreter, spec, assertion, search);
+    let generated = !assertion.inputs.is_empty();
+    let mut counterexample = None;
+    let outcome = match tried.failure {
+        None => Outcome::Passed,
+        Some(mut failing) => {
+            if generated {
+                let found = failing.inputs.clone();
+                failing = simplify(interpreter, assertion, failing, tried.budget);
+                counterexample = Some(Counterexample {
+                    shrunk: failing.inputs != found,
+                    inputs: assertion
+                        .inputs
+                        .iter()
+                        .zip(&failing.inputs)
+                        .map(|(input, &value)| GeneratedInput {
+                            name: input.name.clone(),
+                            value: generate::literal(input, value),
+                        })
+                        .collect(),
+                    case: tried.run,
+                });
+            }
+            match failing.verdict {
+                Verdict::Trapped(error) => Outcome::Errored(trap_report(&error)),
+                Verdict::False => {
+                    let arguments = arguments(assertion, &failing.inputs);
+                    Outcome::Failed(explain(interpreter, assertion, &arguments))
+                }
             }
         }
-        Err(error) => Outcome::Errored(trap_report(&error)),
     };
     AssertionResult {
         kind: assertion.kind,
-        source,
+        source: source_text(map, assertion.span),
         span: assertion.span,
         outcome,
+        cases: generated.then_some(CaseReport {
+            run: tried.run,
+            planned: tried.planned,
+            exhaustive: tried.exhaustive,
+            counterexample,
+        }),
     }
+}
+
+/// How an assertion failed.
+pub(crate) enum Verdict {
+    /// It evaluated to `false`.
+    False,
+    /// It aborted.
+    Trapped(RuntimeError),
+}
+
+impl Verdict {
+    /// Whether two failures are the same kind of failure: both `false`, or the
+    /// same trap. Shrinking keeps to one kind, so it reports the failure it
+    /// found and not another it met on the way.
+    fn same_kind(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::False, Self::False) => true,
+            (Self::Trapped(a), Self::Trapped(b)) => a.label() == b.label(),
+            _ => false,
+        }
+    }
+}
+
+/// Inputs that failed, and how. No inputs for an assertion that generates none.
+pub(crate) struct Failing {
+    inputs: Vec<i128>,
+    pub(crate) verdict: Verdict,
+}
+
+/// What running an assertion's cases showed.
+pub(crate) struct Tried {
+    /// The cases run, the failing one included.
+    run: u32,
+    planned: u32,
+    exhaustive: bool,
+    /// The instructions the spec allows this assertion's cases in all.
+    budget: u64,
+    /// The most instructions any one case used.
+    pub(crate) costliest: u64,
+    pub(crate) failure: Option<Failing>,
+}
+
+/// Run `assertion` on each of its cases, stopping at the first failure. An
+/// assertion with no generated inputs has exactly one.
+///
+/// The spec's instruction budget is split evenly between its assertions with
+/// generated inputs, and no case starts once an assertion has used its share.
+/// Fuel is deterministic, so the number of cases is too. The first always runs.
+pub(crate) fn try_cases(
+    interpreter: &Interpreter<'_>,
+    spec: &SpecMir,
+    assertion: &SpecAssertion,
+    search: Search,
+) -> Tried {
+    let domains: Vec<Domain> = assertion.inputs.iter().map(Domain::of).collect();
+    let seed = generate::spec_seed(&spec.name, spec.ordinal, search.seed);
+    let cases = Cases::new(domains, search.cases, seed);
+    let sharing = spec
+        .assertions
+        .iter()
+        .filter(|assertion| !assertion.inputs.is_empty())
+        .count()
+        .max(1);
+    let budget = u64::from(search.cases).saturating_mul(FUEL_PER_CASE) / sharing as u64;
+    let mut tried = Tried {
+        run: 0,
+        planned: cases.planned(),
+        exhaustive: cases.exhaustive(),
+        budget,
+        costliest: 0,
+        failure: None,
+    };
+    let mut spent = 0_u64;
+    for index in 0..cases.planned() {
+        if index > 0 && spent >= budget {
+            break;
+        }
+        let inputs = cases.values(index);
+        let (verdict, cost) = judge(interpreter, assertion, &inputs);
+        tried.run += 1;
+        tried.costliest = tried.costliest.max(cost);
+        spent = spent.saturating_add(cost);
+        if let Some(verdict) = verdict {
+            tried.failure = Some(Failing { inputs, verdict });
+            break;
+        }
+    }
+    tried
+}
+
+/// Run `assertion` once on `inputs`: how it failed, if it did, and the
+/// instructions it used.
+fn judge(
+    interpreter: &Interpreter<'_>,
+    assertion: &SpecAssertion,
+    inputs: &[i128],
+) -> (Option<Verdict>, u64) {
+    let (result, cost) =
+        interpreter.run_metered(&assertion.condition, arguments(assertion, inputs));
+    let verdict = match result {
+        Ok(value) if value.as_bool() == Some(true) => None,
+        Ok(_) => Some(Verdict::False),
+        Err(error) => Some(Verdict::Trapped(error)),
+    };
+    (verdict, cost)
+}
+
+/// The arguments the assertion's functions take for `inputs`.
+fn arguments(assertion: &SpecAssertion, inputs: &[i128]) -> Vec<Value> {
+    assertion
+        .inputs
+        .iter()
+        .zip(inputs)
+        .map(|(input, &value)| generate::argument(input, value))
+        .collect()
+}
+
+/// Look for simpler inputs that fail the same way, within `budget`
+/// instructions and [`MAX_SHRINK_RUNS`] runs.
+fn simplify(
+    interpreter: &Interpreter<'_>,
+    assertion: &SpecAssertion,
+    mut failing: Failing,
+    budget: u64,
+) -> Failing {
+    let domains: Vec<Domain> = assertion.inputs.iter().map(Domain::of).collect();
+    let (mut runs, mut spent) = (0_u32, 0_u64);
+    let start = failing.inputs.clone();
+    // `shrink` keeps exactly the inputs this last answered `true` for.
+    generate::shrink(&domains, start, &mut |inputs| {
+        if runs >= MAX_SHRINK_RUNS || spent >= budget {
+            return false;
+        }
+        let (verdict, cost) = judge(interpreter, assertion, inputs);
+        runs += 1;
+        spent = spent.saturating_add(cost);
+        match verdict {
+            Some(verdict) if verdict.same_kind(&failing.verdict) => {
+                failing = Failing {
+                    inputs: inputs.to_vec(),
+                    verdict,
+                };
+                true
+            }
+            _ => false,
+        }
+    });
+    failing
 }
 
 /// Build the failure detail for a `false` assertion: for a comparison,
 /// evaluate both operands to report their values; otherwise leave them unset
 /// (the assertion is simply `false`).
-fn explain(interpreter: &Interpreter<'_>, assertion: &SpecAssertion) -> Failure {
+fn explain(
+    interpreter: &Interpreter<'_>,
+    assertion: &SpecAssertion,
+    arguments: &[Value],
+) -> Failure {
     let Some(comparison) = &assertion.comparison else {
         return Failure::default();
     };
@@ -318,7 +552,7 @@ fn explain(interpreter: &Interpreter<'_>, assertion: &SpecAssertion) -> Failure 
     // that side, so we leave it unset rather than inventing a value.
     let render = |function: &str| {
         interpreter
-            .run(function, Vec::new())
+            .run(function, arguments.to_vec())
             .ok()
             .map(|value| value.render())
     };
@@ -356,7 +590,7 @@ fn trap_report(error: &RuntimeError) -> TrapReport {
 
 /// The source text a span covers, or an empty string if it cannot be located
 /// (a defensive fallback; spec spans always resolve for a checked program).
-fn slice(map: &SourceMap, span: Span) -> String {
+pub(crate) fn source_text(map: &SourceMap, span: Span) -> String {
     let Some(text) = map.get_source(span.source()) else {
         return String::new();
     };

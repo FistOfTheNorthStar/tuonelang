@@ -514,6 +514,10 @@
     {
       "file": "128-program-nested-match.tuo",
       "construct": "nested match and option handling"
+    },
+    {
+      "file": "129-spec-given-generated.tuo",
+      "construct": "given bindings without a value, one with a range"
     }
   ]
 }

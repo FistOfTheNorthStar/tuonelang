@@ -373,6 +373,13 @@ impl Cx {
                             span,
                             ty: binding.ty().map(|ty| self.ty(ty, span)),
                             init: binding.initializer().map(|init| self.expr(init, span)),
+                            range: match binding.range() {
+                                Some(ast::Expr::Range(range)) => range
+                                    .lhs()
+                                    .zip(range.rhs())
+                                    .map(|(lo, hi)| (self.expr(lo, span), self.expr(hi, span))),
+                                _ => None,
+                            },
                         }
                     })
                     .collect(),

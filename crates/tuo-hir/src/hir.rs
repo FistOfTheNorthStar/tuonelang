@@ -274,8 +274,11 @@ pub struct GivenBinding {
     pub span: Span,
     /// The declared type.
     pub ty: Option<Ty>,
-    /// The initializer, if present.
+    /// The initializer. Without one, the input is generated (ADR-0053).
     pub init: Option<Expr>,
+    /// The `lo..hi` restricting a generated input: two integer literals, each
+    /// possibly negated, the second excluded.
+    pub range: Option<(Expr, Expr)>,
 }
 
 /// A memory wrapper (Constitution §25).

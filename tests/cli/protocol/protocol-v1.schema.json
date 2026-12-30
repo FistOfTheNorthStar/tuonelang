@@ -109,7 +109,8 @@
       "source": "the clause's source text",
       "range": "a source-range object",
       "outcome": "\"passed\", \"failed\", or \"errored\"",
-      "detail": "null when passed; {expected, actual, left, right} when failed (left/right: the operands of any comparison; expected/actual: the same two for `==`; null otherwise); a trap object when errored"
+      "detail": "null when passed; {expected, actual, left, right} when failed (left/right: the operands of any comparison; expected/actual: the same two for `==`; null otherwise); a trap object when errored",
+      "cases": "null when the assertion checks fixed values; otherwise, for generated inputs (ADR-0053), {run, planned, exhaustive, counterexample}: how many cases ran, how many would have (fewer run after a failure or when the instruction budget is used up), whether the planned cases are every combination of values, and null or {inputs: [{name, value}], case, shrunk}, each value a tuonelang literal"
     }
   },
 

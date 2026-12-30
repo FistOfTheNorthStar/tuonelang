@@ -443,6 +443,52 @@ fn given_bindings_check_their_declared_type() {
 }
 
 #[test]
+fn a_given_without_a_value_must_have_a_type_the_runner_generates() {
+    let (_, result) = check_one(
+        "spec \"ok\" { given b: Bool, x: Int, y: U8 in 3..200, z: I8 in -128..0;\n\
+             then b || x == x && y == y && z == z; }\n",
+    );
+    assert_clean(&result);
+
+    let (_, result) = check_one(
+        "struct P { x: Int }\n\
+         spec \"no\" { given s: Str, f: Float, p: P, o: Option[Int]; then true; }\n\
+         spec \"given a value\" { given s: Str = \"a\"; then s == \"a\"; }\n",
+    );
+    assert_eq!(codes(&result), ["T0042"; 4]);
+    let diagnostic = &result.diagnostics()[0];
+    assert!(diagnostic.message.contains("`Str`"), "{diagnostic:?}");
+    assert!(
+        diagnostic
+            .help
+            .iter()
+            .any(|help| help.contains("given s: Str = ...;")),
+        "{diagnostic:?}"
+    );
+}
+
+#[test]
+fn a_given_range_is_two_ordered_integer_literals_of_its_type() {
+    for (given, expected) in [
+        ("b: Bool in 0..1", "T0043"),
+        ("x: Int in 5..5", "T0043"),
+        ("x: Int in 5..-5", "T0043"),
+        // `n` is not declared, but the range is what is wrong.
+        ("x: Int in 0..n", "T0043"),
+        ("x: Int in 0..2 + 2", "T0043"),
+        ("x: Int in 7", "T0043"),
+        ("x: Int in ~5..9", "T0043"),
+        ("x: Int in 0..1.5", "T0043"),
+        ("x: I8 in 0..200", "T0027"),
+        ("x: U8 in -1..20", "T0027"),
+        ("x: Str in 0..1", "T0042"),
+    ] {
+        let (_, result) = check_one(&format!("spec \"r\" {{ given {given}; then true; }}\n"));
+        assert_eq!(codes(&result), [expected], "{given}");
+    }
+}
+
+#[test]
 fn spec_bodies_check_calls_like_function_bodies() {
     let (_, result) = check_one(
         "fn add(in a: Int, in b: Int) -> Int { a + b }\n\

@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory as _, Parser, Subcommand};
+use tuo_spec::Search;
 
 use crate::agent;
 use crate::bench;
@@ -106,6 +107,16 @@ enum Command {
         /// which, so survivors do not fail the run.
         #[arg(long)]
         mutate: bool,
+        /// How many inputs to try for each condition that depends on a `given`
+        /// without a value. A condition with fewer possible inputs is checked
+        /// on every one.
+        #[arg(long, value_name = "N", default_value_t = 100, conflicts_with = "mutate",
+              value_parser = clap::value_parser!(u32).range(1..))]
+        cases: u32,
+        /// Try a different sequence of generated inputs. The default run
+        /// never varies.
+        #[arg(long, value_name = "N", default_value_t = 0, conflicts_with = "mutate")]
+        seed: u64,
         /// The tuonelang source files forming the program.
         #[arg(required = true)]
         files: Vec<PathBuf>,
@@ -308,6 +319,16 @@ enum Command {
         /// With `--mutate`, edit only this function's body.
         #[arg(long, value_name = "NAME", requires = "mutate")]
         target: Option<String>,
+        /// How many inputs to try for each condition that depends on a `given`
+        /// without a value. A condition with fewer possible inputs is checked
+        /// on every one.
+        #[arg(long, value_name = "N", default_value_t = 100, conflicts_with = "mutate",
+              value_parser = clap::value_parser!(u32).range(1..))]
+        cases: u32,
+        /// Try a different sequence of generated inputs. The default run
+        /// never varies.
+        #[arg(long, value_name = "N", default_value_t = 0, conflicts_with = "mutate")]
+        seed: u64,
         /// The directory holding the package manifest (default `.`).
         #[arg(long, value_name = "DIR")]
         manifest: Option<PathBuf>,
@@ -512,12 +533,14 @@ impl Cli {
             Some(Command::Spec {
                 target,
                 mutate,
+                cases,
+                seed,
                 files,
             }) => {
                 if mutate {
                     spec::mutate(target.as_deref(), &files, mode)
                 } else {
-                    spec::run(target, &files, mode)
+                    spec::run(target, &files, Search { cases, seed }, mode)
                 }
             }
             Some(Command::Verify {
@@ -566,8 +589,16 @@ impl Cli {
             Some(Command::Test {
                 mutate,
                 target,
+                cases,
+                seed,
                 manifest,
-            }) => package::test(&manifest_dir(manifest), mutate, target.as_deref(), mode),
+            }) => package::test(
+                &manifest_dir(manifest),
+                mutate,
+                target.as_deref(),
+                Search { cases, seed },
+                mode,
+            ),
             Some(Command::Package(PackageCommand::Symbols { manifest })) => {
                 package::symbols(&manifest_dir(manifest), mode)
             }

@@ -10,3 +10,7 @@ spec "with a name" {
     var swaps = 0;
     touch(cached, swaps);
 }
+spec "generated" {
+    given a: Int in -5 .. 5, b: Bool;
+    then f(a) == b;
+}

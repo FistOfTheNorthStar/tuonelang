@@ -17,9 +17,14 @@
 //! functions are emitted — one returning each operand — so a failing
 //! assertion can report concrete values, not just "expected true, got false". Everything is a normal function call
 //! and a normal return; there is no new instruction.
+//!
+//! A `given` without a value (ADR-0053) becomes a **parameter** of those
+//! functions, listed in [`SpecAssertion::inputs`]; the caller supplies the
+//! values. Every other synthetic function takes no parameters.
 
 use tuo_resolve::SymbolId;
 use tuo_source::Span;
+use tuo_types::IntKind;
 
 /// Every spec lowered from one program snapshot, plus the specs the v0
 /// subset declined to lower.
@@ -50,6 +55,9 @@ pub struct SpecMir {
     pub target: Option<SymbolId>,
     /// The whole `spec { … }` block's span.
     pub span: Span,
+    /// The spec's position among the specs of its name in its file, from 0,
+    /// which keeps the generated inputs of two namesakes apart.
+    pub ordinal: u32,
     /// The assertions to execute, in source order. A spec with no `then` /
     /// `assert` clause has none (it still lowers, proving its setup runs).
     pub assertions: Vec<SpecAssertion>,
@@ -64,12 +72,43 @@ pub struct SpecAssertion {
     /// runner slices to recover the assertion's source text).
     pub span: Span,
     /// The name of the synthetic function that returns this assertion's
-    /// `Bool` value. Run it: `true` passes, `false` fails.
+    /// `Bool` value. Run it with one value per entry of `inputs`: `true`
+    /// passes, `false` fails.
     pub condition: String,
+    /// The inputs to generate: every `given` without a value written before
+    /// the assertion, in source order. They are the parameters of
+    /// `condition` and of both `comparison` functions. Usually empty.
+    pub inputs: Vec<SpecInput>,
     /// When the assertion is a comparison, the two synthetic functions
     /// returning its operands, for richer failure reporting. `None` for any
     /// other assertion shape.
     pub comparison: Option<Comparison>,
+}
+
+/// One generated input: a `given` without a value (ADR-0053).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SpecInput {
+    /// The name the spec binds it to.
+    pub name: String,
+    /// The values it ranges over.
+    pub domain: InputDomain,
+}
+
+/// The values a generated input ranges over.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum InputDomain {
+    /// `false` and `true`.
+    Bool,
+    /// The integers of `kind` from `min` to `max`, both included and
+    /// `min <= max`.
+    Int {
+        /// The input's type.
+        kind: IntKind,
+        /// The least value.
+        min: i128,
+        /// The greatest value.
+        max: i128,
+    },
 }
 
 /// The names of the two synthetic functions that evaluate the sides of a

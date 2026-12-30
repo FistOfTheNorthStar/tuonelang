@@ -376,6 +376,8 @@ syntax.
 | `T0039` | `I::m(…)` where `I` declares no member `m`; the help lists `I`'s members. |
 | `T0040` | `I::m(a, …)` where the type of `a` has no `impl I`. The message names `I` and the type; the help lists the types that do implement `I`. |
 | `T0041` | `impl X for T` where `X` is not an interface (a struct, say). Inherent impls are not supported. |
+| `T0042` | A `given` without a value whose type a spec cannot generate (§3.12): anything but `Bool` and the integer types. The help shows the form with a value. Before ADR-0053 such a spec was accepted here and then failed to run with `M0004`. |
+| `T0043` | A `given` range (`given x: T in …`) that is not `lo..hi` over integer literals, that is empty, or that is on a type with no range (`Bool`). A bound outside the type is `T0027`. |
 
 `T0022` is the table's only live warning: it reports a program the static
 semantics **accepts**. It exists because `tuo check` deliberately accepts a
@@ -784,6 +786,37 @@ exactly like the §3.6 builtins and is **pure**.
 
 `std::math::sqrt` (a catalog function) wraps it, returning `0.0` for a
 non-positive input instead of NaN.
+
+### 3.12 Generated spec inputs (`[EXPERIMENTAL]`, ADR-0053 Stage A)
+
+A `given` without a value stands for every value of its type, and
+`given x: T in lo..hi;` for every value from `lo` up to but not including `hi`.
+
+- The type is `Bool` or an integer type (`T0042`). Only an integer takes a
+  range, whose bounds are integer literals of that type, optionally negated,
+  with `lo < hi` (`T0043`, `T0027`).
+- The binding is an ordinary immutable local for the rest of the spec.
+
+`tuo check` checks these rules and runs nothing. A run evaluates each `then` or
+`assert` that follows such a `given` on 100 cases, each case giving every
+generated input a value, and the assertion holds if it holds on all of them:
+
+- **The cases never vary.** They depend only on the spec's name, its position
+  among the specs of that name in its file, and the input's position. `tuo spec`
+  and `tuo test` take `--cases N` and `--seed N` to search further.
+- **Simple values come first**: every input at the value nearest zero, then the
+  ends of the ranges, then a mix of magnitudes, uniform values, and values equal
+  or next to another input.
+- **Small spaces are covered completely.** If the inputs have no more
+  combinations than there are cases, every combination runs.
+- **Each case runs under the ordinary limits** (`mir.md` §8.1). A spec also
+  starts no new case after 100,000,000 instructions (1,000,000 per case asked
+  for), shared evenly between its assertions; the report says how many ran.
+- **A failure is shrunk.** The runner looks for simpler inputs that fail the
+  same way (the condition is still `false`, or the same trap still fires) and
+  reports the simplest it finds as literals. Simpler means the first input
+  nearer zero, then the second, and so on. It is a search, so the result is not
+  always the simplest there is.
 
 ## 4. Ownership of each rule (the syntax/semantics boundary)
 

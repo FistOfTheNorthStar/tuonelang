@@ -2,8 +2,9 @@
 
 - **Status:** proposed
 - **Date:** 2026-11-28
-- **See also:** [ADR-0053](ADR-0053-generated-spec-inputs.md) (proposed), which would
-  keep `given` without a value; decide the two together
+- **Narrowed by:** [ADR-0053](ADR-0053-generated-spec-inputs.md) (accepted 2026-12-30),
+  which gives `given` without a value a meaning and keeps it. What is left to
+  decide here is dropping `when`, `assert`, and `given` with a value
 
 ## Context
 

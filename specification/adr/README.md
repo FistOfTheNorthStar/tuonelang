@@ -101,7 +101,7 @@ the replacement, preserving the decision history.
 | [ADR-0050](ADR-0050-deferred-type-system-features.md) | Deferred type-system features — tuple structs, range and `ref` patterns, const generics, higher-kinded types, and the rest of user generics (Q-0010) | proposed |
 | [ADR-0051](ADR-0051-user-written-destructors.md) | User-written destructors — what dropping does today, and a compiler-known `Drop` | proposed |
 | [ADR-0052](ADR-0052-bulk-reads.md) | Bulk reads — `std::rt::read_into`, and a `std::fs::read` that is not a system call per byte | accepted |
-| [ADR-0053](ADR-0053-generated-spec-inputs.md) | Generated spec inputs — a `given` without a value means "for every value", with shrinking | proposed |
+| [ADR-0053](ADR-0053-generated-spec-inputs.md) | Generated spec inputs — a `given` without a value means "for every value", with shrinking | accepted (Stage A landed) |
 | [ADR-0054](ADR-0054-simulated-effects-in-specs.md) | Simulated effects in specs — files, output and the clock, in memory | proposed |
 
 (`ADR-parser-strategy.md` carries number 0001 without it in the filename;
@@ -391,9 +391,10 @@ landed; the `file-read` lab workload its benchmark plan names is still open.
 Constitution §27 describes and the compiler never had: §27's own example checks
 and then cannot run. The probe that argues for it is a midpoint function with
 binary search's classic overflow, whose three example specs pass with a
-mutation score of 100%. It proposes 100 deterministic cases, an optional
-integer range, and a shrunk counterexample printed as source. It conflicts with
-ADR-0044, which would drop `given`, so the two should be decided together.
+mutation score of 100%. A spec now runs 100 deterministic cases, over an
+optional integer range, and prints a shrunk counterexample as source. It is
+accepted, and Stage A (`Bool` and the integer types) has landed. ADR-0044,
+which would drop `given`, is narrowed to keep it without a value.
 
 **ADR-0054** (simulated effects in specs) proposes that the interpreter model
 files, standard streams, the clock and the command line in memory, so that the

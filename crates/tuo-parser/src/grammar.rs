@@ -1087,10 +1087,12 @@ pub(crate) fn parser<'a>() -> Boxed<'a, 'a, Stream<'a>, SyntaxNode, Extra<'a>> {
     // ----- specs (I) ------------------------------------------------------
     let given_binding = node!(
         SyntaxKind::GivenBinding,
-        tok(K::Ident)
-            .then(tok(K::Colon))
-            .then(ty.clone())
-            .then(tok(K::Eq).then(expr_b.clone()).or_not()),
+        tok(K::Ident).then(tok(K::Colon)).then(ty.clone()).then(
+            one_of([t(K::Eq), t(K::KwIn)])
+                .map(elt)
+                .then(expr_b.clone())
+                .or_not(),
+        ),
     );
     let given_clause = node!(
         SyntaxKind::GivenClause,

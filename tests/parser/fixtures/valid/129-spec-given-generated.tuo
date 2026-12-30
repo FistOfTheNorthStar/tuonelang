@@ -1,0 +1,4 @@
+spec sample {
+    given n: Int, small: I8 in -5..5, flag: Bool;
+    then square(n) == square(-n) || flag;
+}

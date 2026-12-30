@@ -839,13 +839,16 @@ impl Parser<'_> {
         self.expect(K::Ident, &mut els)?;
         self.expect(K::Colon, &mut els)?;
         els.push(self.ty()?);
-        if self.at(K::Eq) {
+        // `= value`, or the `in lo..hi` a generated input is drawn from
+        // (ADR-0053). The checker says what a range may be, since it can name
+        // the mistake.
+        if matches!(self.peek(), K::Eq | K::KwIn) {
             let mark = self.mark();
-            let eq = self.bump();
+            let introducer = self.bump();
             match self.expr(false) {
-                Ok(init) => {
-                    els.push(eq);
-                    els.push(init);
+                Ok(expr) => {
+                    els.push(introducer);
+                    els.push(expr);
                 }
                 Err(Fail) => self.rollback(mark),
             }

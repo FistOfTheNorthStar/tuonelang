@@ -577,6 +577,11 @@
       "file": "115-call-arg-mode.tuo",
       "stage": "syntax",
       "reason": "a parameter mode (`mut`) written at a call site; modes belong to the callee's parameters"
+    },
+    {
+      "file": "119-spec-given-range-missing.tuo",
+      "stage": "syntax",
+      "reason": "`in` on a given binding with no range after it"
     }
   ]
 }

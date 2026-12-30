@@ -49,12 +49,13 @@ every spec.
 
 Each gap names what narrows it.
 
-- **Specs check examples, not every input.** An assertion is evaluated on the
-  values written in it. Nothing generates inputs: `given a: Int;` with no
-  value is accepted by `check` but cannot run, and fails `verify` with `M0004`
-  (ADR-0044, proposed, probe P3). A function is correct for the inputs its
-  specs name and unchecked everywhere else.
-  *Narrow it:* `tuo spec --mutate` lists the one-token edits to each function
+- **Specs check some inputs, not every input.** An assertion is evaluated on
+  the values written in it, or, after a `given` without a value, on 100
+  generated ones (ADR-0053). A hundred passing cases are evidence and not a
+  proof, unless the report says `all N cases`, which means there are no others.
+  *Narrow it:* write a property over a `given` without a value, which finds
+  inputs neither the code nor the examples considered, and search further with
+  `tuo spec --cases N`. `tuo spec --mutate` lists the one-token edits to each function
   that no spec notices, and the functions no spec reaches at all. A survivor is
   either a gap in the specs or an edit that changes nothing; the tool cannot
   tell which, so read each one.
