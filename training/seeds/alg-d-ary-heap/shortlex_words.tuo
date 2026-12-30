@@ -1,0 +1,217 @@
+/// A min-heap of words in shortlex order with up to `arity` children per
+/// node.
+struct Lexicon {
+    arity: Int,
+    words: Array[Str],
+}
+
+/// Whether `a` comes strictly before `b` in shortlex order: shorter first,
+/// and by the first differing byte among words of equal length.
+fn precedes(in a: Str, in b: Str) -> Bool {
+    let n = std::str::len(a);
+    if n != std::str::len(b) {
+        return n < std::str::len(b);
+    }
+    var i = 0;
+    while i < n && std::str::byte_at(a, i) == std::str::byte_at(b, i) {
+        i = i + 1;
+    }
+    i < n && std::str::byte_at(a, i) < std::str::byte_at(b, i)
+}
+
+/// Adds `word`, letting it climb past parents it precedes. Makes
+/// O(log_d n) word comparisons for arity d.
+fn enroll(mut lex: Lexicon, take word: Str) -> () {
+    std::array::push(lex.words, word);
+    var i = std::array::len(lex.words) - 1;
+    var parent = (i - 1) / lex.arity;
+    while i > 0 && precedes(word, lex.words[parent]) {
+        lex.words[i] = lex.words[parent];
+        lex.words[parent] = word;
+        i = parent;
+        parent = (i - 1) / lex.arity;
+    }
+}
+
+/// Removes and returns the word that comes first, or `None` when no word
+/// is left.
+///
+/// Running time: O(d log_d n) word comparisons for arity d. Loop
+/// invariant: slot `gap` is free, and every word above it precedes or
+/// equals both `tail` and the words below the gap.
+fn call_next(mut lex: Lexicon) -> Option[Str] {
+    let tail = match std::array::pop(lex.words) {
+        Some { value } => value,
+        None => return None,
+    };
+    let left = std::array::len(lex.words);
+    if left == 0 {
+        return Some { value: tail };
+    }
+    let first = lex.words[0];
+    var gap = 0;
+    var c = 1;
+    while c < left {
+        let end = std::core::min(c + lex.arity, left);
+        var pick = c;
+        c = c + 1;
+        while c < end {
+            if precedes(lex.words[c], lex.words[pick]) {
+                pick = c;
+            }
+            c = c + 1;
+        }
+        if !precedes(lex.words[pick], tail) {
+            break;
+        }
+        lex.words[gap] = lex.words[pick];
+        gap = pick;
+        c = lex.arity * gap + 1;
+    }
+    lex.words[gap] = tail;
+    Some { value: first }
+}
+
+/// Whether no word precedes the word of its parent slot.
+fn well_ordered(in lex: Lexicon) -> Bool {
+    var i = std::array::len(lex.words) - 1;
+    while i > 0 {
+        if precedes(lex.words[i], lex.words[(i - 1) / lex.arity]) {
+            return false;
+        }
+        i = i - 1;
+    }
+    true
+}
+
+/// The word inside `o`, or `fallback` when there is none.
+fn word_or(in o: Option[Str], in fallback: Str) -> Str {
+    match o {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+/// The `words` in shortlex order with a space between neighbours, sorted
+/// by a heap with `arity` children per node (at least 2).
+fn roll_call(take arity: Int, in words: Array[Str]) -> String {
+    var lex = Lexicon { arity: std::core::max(arity, 2), words: [] };
+    for w in words {
+        enroll(lex, w);
+    }
+    var line = std::string::empty();
+    var placed = 0;
+    while placed < std::array::len(words) {
+        if placed > 0 {
+            std::string::append(line, " ");
+        }
+        std::string::append(line, word_or(call_next(lex), "?"));
+        placed = placed + 1;
+    }
+    line
+}
+
+spec roll_call {
+    when let words: Array[Str] = ["pear", "fig", "apple", "kiwi", "plum", "date", "yam", "lemon", "oat", "cherry"];
+    when let three = roll_call(3, words);
+    then std::string::as_str(three) == "fig oat yam date kiwi pear plum apple lemon cherry";
+    when let two = roll_call(2, words);
+    then std::string::as_str(two) == "fig oat yam date kiwi pear plum apple lemon cherry";
+    when let six = roll_call(6, words);
+    then std::string::as_str(six) == "fig oat yam date kiwi pear plum apple lemon cherry";
+}
+
+spec "roll_call on boundary lists" {
+    when let none = roll_call(3, []);
+    then std::string::len(none) == 0;
+    when let one = roll_call(3, ["solo"]);
+    then std::string::as_str(one) == "solo";
+    when let ties = roll_call(4, ["b", "a", "b", "", "a", "b"]);
+    then std::string::as_str(ties) == " a a b b b";
+    when let low = roll_call(0, ["bb", "c", "aa"]);
+    then std::string::as_str(low) == "c aa bb";
+}
+
+spec "every call keeps the words in heap order" {
+    when var lex = Lexicon { arity: 3, words: [] };
+    when enroll(lex, "delta");
+    then well_ordered(lex);
+    when enroll(lex, "eta");
+    then well_ordered(lex);
+    when enroll(lex, "beta");
+    then well_ordered(lex);
+    when enroll(lex, "chi");
+    then well_ordered(lex);
+    when enroll(lex, "pi");
+    then well_ordered(lex);
+    when let a = call_next(lex);
+    then well_ordered(lex);
+    when let b = call_next(lex);
+    then well_ordered(lex);
+    when enroll(lex, "mu");
+    then well_ordered(lex);
+    when let c = call_next(lex);
+    then well_ordered(lex);
+    then word_or(a, "") == "pi";
+    then word_or(b, "") == "chi";
+    then word_or(c, "") == "mu";
+}
+
+spec call_next {
+    when var lex = Lexicon { arity: 4, words: ["a", "bb", "ab", "cc", "aa", "abc"] };
+    when let a = call_next(lex);
+    then word_or(a, "") == "a";
+    then lex.words[0] == "aa";
+    then lex.words[4] == "abc";
+    when var empty = Lexicon { arity: 4, words: [] };
+    when let none = call_next(empty);
+    then word_or(none, "nobody") == "nobody";
+}
+
+spec enroll {
+    when var lex = Lexicon { arity: 3, words: ["ab", "ba", "cab"] };
+    when enroll(lex, "z");
+    then lex.words[0] == "z";
+    then lex.words[3] == "ab";
+    then std::array::len(lex.words) == 4;
+}
+
+spec precedes {
+    then precedes("z", "aa");
+    then precedes("aa", "z") == false;
+    then precedes("abc", "abd");
+    then precedes("abd", "abc") == false;
+    then precedes("abc", "abc") == false;
+    then precedes("", "a");
+}
+
+spec well_ordered {
+    then well_ordered(Lexicon { arity: 3, words: ["a", "c", "b", "aa", "d"] });
+    then well_ordered(Lexicon { arity: 3, words: ["a", "c", "b", "aa", "b"] }) == false;
+    then well_ordered(Lexicon { arity: 3, words: ["b", "a"] }) == false;
+    then well_ordered(Lexicon { arity: 3, words: ["b", "c", "a", "d"] }) == false;
+    then well_ordered(Lexicon { arity: 2, words: [] });
+}
+
+spec word_or {
+    then word_or(Some { value: "x" }, "y") == "x";
+    then word_or(None, "y") == "y";
+}
+
+/// Puts seven names in shortlex order and exits with the length of the
+/// last one, "constantine": 11.
+fn main() -> Int {
+    let names: Array[Str] = ["ada", "constantine", "bo", "grace", "barbara", "al", "edsger"];
+    let line = roll_call(3, names);
+    var last = 0;
+    var i = 0;
+    while i < std::string::len(line) {
+        last = if std::string::byte_at(line, i) == 32 {
+            0
+        } else {
+            last + 1
+        };
+        i = i + 1;
+    }
+    last
+}

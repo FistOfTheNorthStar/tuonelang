@@ -1,0 +1,22 @@
+task = """
+How tall is a d-ary heap? Write \
+`dary_height(take d: Int, take n: Int) -> Int`, the number of edges from \
+the root to the deepest node when `n` keys fill the levels of a tree with \
+up to `d` children per node from left to right. One key has height 0, no \
+keys (or a negative `n`) have height -1, and so does any `d` below 2, \
+which makes no d-ary heap. It must work for every `n` up to the largest \
+`Int`. Add the recursive \
+`perfect_size(take d: Int, take h: Int) -> Int`, the number of keys that \
+fill a tree of height `h` completely, `1 + d + d^2 + ... + d^h`, and 0 \
+for a negative `h`, and `boundary_ok(take d: Int, take h: Int) -> Bool`, \
+which checks that `perfect_size(d, h)` keys have height `h` and one key \
+more has height `h + 1`. `main` adds the heights of 1000 keys for `d` = \
+2, 3, 4 and 8, 9 + 6 + 5 + 4 = 24."""
+notes = """
+Multiplying a level width by `d` until it passes `n` would overflow, and \
+trap, for an `n` near the top of the `Int` range. Dividing the last slot \
+down to the root computes the same height with numbers that only \
+shrink."""
+run_exit = 24
+tier = "executable"
+difficulty = 2

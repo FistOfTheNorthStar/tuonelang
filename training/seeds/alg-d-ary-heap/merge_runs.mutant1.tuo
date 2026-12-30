@@ -1,0 +1,233 @@
+/// The unread part of one sorted run: the value it offers next, the run's
+/// number, the index of that value, and the index where the run ends.
+struct Cursor {
+    key: Int,
+    run: Int,
+    at: Int,
+    stop: Int,
+}
+
+/// Whether cursor `a` must be served before `b`: by key, and by run number
+/// among equal keys, which keeps the merge stable.
+fn sooner(in a: Cursor, in b: Cursor) -> Bool {
+    a.key < b.key
+}
+
+/// Moves the cursor in slot `i` of a min-heap with `d` children per node
+/// down to where no child is sooner. Loop invariant: every pair of parent
+/// and child is in order except those with `moving` as the parent.
+fn sink_cursor(mut heap: Array[Cursor], take d: Int, take i: Int) -> () {
+    let n = std::array::len(heap);
+    let moving = heap[i];
+    var slot = i;
+    loop {
+        var best = slot;
+        var k = 1;
+        while k <= d && d * slot + k < n {
+            if sooner(heap[d * slot + k], heap[best]) {
+                best = d * slot + k;
+            }
+            k = k + 1;
+        }
+        if best == slot {
+            return;
+        }
+        heap[slot] = heap[best];
+        heap[best] = moving;
+        slot = best;
+    }
+}
+
+/// Returns the key of the root cursor and moves its run one value on; a
+/// finished run leaves the heap. The heap must not be empty. Time
+/// O(d log_d r) for `r` runs.
+fn advance_top(mut heap: Array[Cursor], in data: Array[Int], take d: Int) -> Int {
+    let top = heap[0];
+    let next = top.at + 1;
+    if next < top.stop {
+        heap[0] = Cursor { key: data[next], run: top.run, at: next, stop: top.stop };
+    } else {
+        heap[0] = heap[std::array::len(heap) - 1];
+        std::array::pop(heap);
+    }
+    if std::array::len(heap) > 0 {
+        sink_cursor(heap, d, 0);
+    }
+    top.key
+}
+
+/// Whether no cursor is sooner than its parent.
+fn cursors_ok(in heap: Array[Cursor], take d: Int) -> Bool {
+    var i = 1;
+    while i < std::array::len(heap) {
+        if sooner(heap[i], heap[(i - 1) / d]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether `starts` cuts `data` into consecutive ascending runs: it begins
+/// with 0, never decreases, and stays within `data`.
+fn runs_valid(in data: Array[Int], in starts: Array[Int]) -> Bool {
+    let runs = std::array::len(starts);
+    if runs == 0 || starts[0] != 0 {
+        return false;
+    }
+    var r = 0;
+    while r < runs {
+        let stop = if r + 1 < runs {
+            starts[r + 1]
+        } else {
+            std::array::len(data)
+        };
+        if stop < starts[r] || stop > std::array::len(data) {
+            return false;
+        }
+        var i = starts[r] + 1;
+        while i < stop {
+            if data[i] < data[i - 1] {
+                return false;
+            }
+            i = i + 1;
+        }
+        r = r + 1;
+    }
+    true
+}
+
+/// All values of the sorted runs in ascending order, or an empty array
+/// when `d` is below 2 or the runs are not valid.
+///
+/// Running time: O(n d log_d r) for `n` values in `r` runs. Loop
+/// invariant: `out` holds the smallest values in order, and the heap has
+/// one cursor, at the first unread value, for each unfinished run.
+fn merge_runs(in data: Array[Int], in starts: Array[Int], take d: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    if d < 2 || !runs_valid(data, starts) {
+        return out;
+    }
+    let runs = std::array::len(starts);
+    var heap: Array[Cursor] = [];
+    var r = 0;
+    while r < runs {
+        let stop = if r + 1 < runs {
+            starts[r + 1]
+        } else {
+            std::array::len(data)
+        };
+        if starts[r] < stop {
+            std::array::push(heap, Cursor { key: data[starts[r]], run: r, at: starts[r], stop: stop });
+        }
+        r = r + 1;
+    }
+    var i = std::array::len(heap) - 1;
+    while i >= 0 {
+        sink_cursor(heap, d, i);
+        i = i - 1;
+    }
+    while std::array::len(heap) > 0 {
+        std::array::push(out, advance_top(heap, data, d));
+    }
+    out
+}
+
+spec merge_runs {
+    when let out = merge_runs([4, 11, 30, 2, 9, 7, 7, 8, 25, 1, 40], [0, 3, 5, 9], 3);
+    then out[0] == 1;
+    then out[1] == 2;
+    then out[2] == 4;
+    then out[3] == 7;
+    then out[4] == 7;
+    then out[5] == 8;
+    then out[6] == 9;
+    then out[7] == 11;
+    then out[8] == 25;
+    then out[9] == 30;
+    then out[10] == 40;
+    then std::array::len(out) == 11;
+}
+
+spec "nine one-value runs, for d = 2 and d = 5" {
+    when let two = merge_runs([6, 3, 8, 1, 7, 2, 5, 4, 0], [0, 1, 2, 3, 4, 5, 6, 7, 8], 2);
+    then std::collections::is_sorted(two);
+    then std::array::len(two) == 9;
+    then two[0] == 0;
+    then two[8] == 8;
+    when let five = merge_runs([6, 3, 8, 1, 7, 2, 5, 4, 0], [0, 1, 2, 3, 4, 5, 6, 7, 8], 5);
+    then std::collections::is_sorted(five);
+    then std::array::len(five) == 9;
+    then five[1] == 1;
+    then five[7] == 7;
+}
+
+spec "empty runs and invalid descriptions" {
+    then std::array::len(merge_runs([], [0], 3)) == 0;
+    then std::array::len(merge_runs([5], [0, 0, 1, 1], 3)) == 1;
+    then std::array::len(merge_runs([1, 2], [], 3)) == 0;
+    then std::array::len(merge_runs([1, 2], [1], 3)) == 0;
+    then std::array::len(merge_runs([1, 2], [0, 3], 3)) == 0;
+    then std::array::len(merge_runs([1, 2], [0, 2, 1], 3)) == 0;
+    then std::array::len(merge_runs([2, 1], [0], 3)) == 0;
+    then std::array::len(merge_runs([1, 2], [0], 1)) == 0;
+}
+
+spec advance_top {
+    when let data: Array[Int] = [3, 8, 3, 5, 4];
+    when var heap: Array[Cursor] = [Cursor { key: 3, run: 0, at: 0, stop: 2 }, Cursor { key: 3, run: 1, at: 2, stop: 4 }, Cursor { key: 4, run: 2, at: 4, stop: 5 }];
+    when let a = advance_top(heap, data, 3);
+    then a == 3;
+    then heap[0].run == 1;
+    then cursors_ok(heap, 3);
+    when let b = advance_top(heap, data, 3);
+    then b == 3;
+    then heap[0].run == 2;
+    then cursors_ok(heap, 3);
+    when let c = advance_top(heap, data, 3);
+    then c == 4;
+    then std::array::len(heap) == 2;
+    then cursors_ok(heap, 3);
+    when let e = advance_top(heap, data, 3);
+    then e == 5;
+    then cursors_ok(heap, 3);
+    when let f = advance_top(heap, data, 3);
+    then f == 8;
+    then std::array::len(heap) == 0;
+}
+
+spec sink_cursor {
+    when var heap: Array[Cursor] = [Cursor { key: 9, run: 0, at: 0, stop: 1 }, Cursor { key: 5, run: 1, at: 1, stop: 2 }, Cursor { key: 5, run: 2, at: 2, stop: 3 }, Cursor { key: 4, run: 3, at: 3, stop: 4 }];
+    when sink_cursor(heap, 3, 0);
+    then heap[0].run == 3;
+    then heap[3].run == 0;
+    then heap[1].run == 1;
+}
+
+spec sooner {
+    then sooner(Cursor { key: 1, run: 5, at: 0, stop: 1 }, Cursor { key: 2, run: 0, at: 0, stop: 1 });
+    then sooner(Cursor { key: 2, run: 0, at: 0, stop: 1 }, Cursor { key: 2, run: 1, at: 0, stop: 1 });
+    then sooner(Cursor { key: 2, run: 1, at: 0, stop: 1 }, Cursor { key: 2, run: 1, at: 0, stop: 1 }) == false;
+}
+
+spec cursors_ok {
+    then cursors_ok([], 3);
+    then cursors_ok([Cursor { key: 1, run: 0, at: 0, stop: 1 }, Cursor { key: 1, run: 1, at: 1, stop: 2 }], 3);
+    then cursors_ok([Cursor { key: 1, run: 1, at: 1, stop: 2 }, Cursor { key: 1, run: 0, at: 0, stop: 1 }], 3) == false;
+    then cursors_ok([Cursor { key: 2, run: 0, at: 0, stop: 1 }, Cursor { key: 3, run: 1, at: 1, stop: 2 }, Cursor { key: 1, run: 2, at: 2, stop: 3 }], 3) == false;
+}
+
+spec runs_valid {
+    then runs_valid([1, 5, 2, 2], [0, 2]);
+    then runs_valid([1, 5, 2, 2], [0, 3]) == false;
+    then runs_valid([1, 5], [0, 2]);
+    then runs_valid([1, 5], [0, 4]) == false;
+    then runs_valid([1, 5], []) == false;
+}
+
+/// Merges four runs, 5 23 60, 9 31, 14 and 27 44 71, and exits with the
+/// fourth value, 23.
+fn main() -> Int {
+    let merged = merge_runs([5, 23, 60, 9, 31, 14, 27, 44, 71], [0, 3, 5, 6], 3);
+    merged[3]
+}

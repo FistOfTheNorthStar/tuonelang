@@ -1,0 +1,26 @@
+task = """
+Store a d-ary max-heap as linked nodes in an index arena, so that no \
+parent or child is ever computed from a formula. In \
+`struct Links { d: Int, key: Array[Int], up: Array[Int], first: Array[Int], next: Array[Int], open: Int, kids: Int }` \
+node `v` has the key `key[v]`, the parent `up[v]`, the first child \
+`first[v]` and the next sibling `next[v]`, with -1 for a missing link; \
+`open` is the node that receives the next child and `kids` counts the \
+children it has. `empty_links(take d: Int) -> Links` starts empty and \
+treats a `d` below 2 as 2. `attach(mut g: Links, take key: Int) -> Int` \
+links a new last node and returns it, \
+`detach(mut g: Links) -> Option[Int]` unlinks the last node and returns \
+its key, `rise(mut g: Links, take from: Int) -> ()` and \
+`descend(mut g: Links, take from: Int) -> ()` move a key along the links, \
+`add(mut g: Links, take key: Int) -> ()` inserts and \
+`remove_max(mut g: Links) -> Option[Int]` extracts; `detach` and \
+`remove_max` give `None` on an empty arena. \
+`links_ok(in g: Links) -> Bool` checks the order over every `up` link, \
+and `emptied(take d: Int, in keys: Array[Int]) -> Array[Int]` is `keys` \
+sent through such a heap, largest first."""
+notes = """
+Links between nodes are plain `Int` indices into parallel arrays, so any \
+number of nodes may point at the same one without an ownership question; \
+-1 plays the part of a null pointer, and following it by mistake traps \
+instead of reading stray memory."""
+tier = "executable"
+difficulty = 4

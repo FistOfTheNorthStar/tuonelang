@@ -1,0 +1,27 @@
+task = """
+Write a d-ary heapsort without a single loop. Every step is a recursive \
+function on a max-heap whose slot `i` has the children `d * i + 1` to \
+`d * i + d`. \
+`champion(in xs: Array[Int], take size: Int, take best: Int, take c: Int, take stop: Int) -> Int` \
+is the slot of the largest value among `best` and the slots `c` to \
+`stop - 1` below `size`; \
+`sift(mut xs: Array[Int], take d: Int, take size: Int, take i: Int) -> ()` \
+moves one value down; \
+`heapify_children(mut xs: Array[Int], take d: Int, take i: Int, take j: Int) -> ()` \
+and `heapify(mut xs: Array[Int], take d: Int, take i: Int) -> ()` call \
+each other to heapify the subtrees below `i` from child `j` on, and then \
+`i` itself; `sort_front(mut xs: Array[Int], take d: Int, take size: Int) \
+-> ()` sorts the heap `xs[0..size]` ascending. \
+`recursive_sort(mut xs: Array[Int], take d: Int) -> Bool` puts them \
+together and returns true, or returns false and leaves `xs` alone when \
+`d` is below 2. An empty array is sorted already. \
+`digits(in xs: Array[Int], take from: Int) -> Int` reads single-digit \
+values as one decimal number, 0 when none are left."""
+notes = """
+`mut xs` is lent onward at every recursive call and is usable again when \
+the call returns, so the whole recursion works on one array and copies \
+nothing. `sort_front` nests one call per element, which is fine for \
+short arrays but costs a stack frame each; `heapify` nests only one per \
+level."""
+tier = "executable"
+difficulty = 3

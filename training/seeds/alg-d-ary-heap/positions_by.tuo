@@ -1,0 +1,173 @@
+/// Larger values first.
+fn descending(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Values nearer to 10 first; 8 and 12 tie.
+fn closest_to_ten(take a: Int, take b: Int) -> Bool {
+    std::core::abs(a - 10) < std::core::abs(b - 10)
+}
+
+/// Smaller last decimal digits first, for values of at least 0.
+fn last_digit(take a: Int, take b: Int) -> Bool {
+    a % 10 < b % 10
+}
+
+/// Whether index `i` goes ahead of index `j`: by the order of their
+/// values, or as the lower index when neither value is ahead.
+fn wins(in xs: Array[Int], take i: Int, take j: Int, take before: fn(take Int, take Int) -> Bool) -> Bool {
+    if before(xs[i], xs[j]) {
+        true
+    } else if before(xs[j], xs[i]) {
+        false
+    } else {
+        i < j
+    }
+}
+
+/// The indices of `xs` in the order `before` puts their values, equal
+/// values by ascending index. A `d` below 2 is treated as 2.
+///
+/// Running time: O(n d log_d n) calls of `before`. Loop invariant of the
+/// second phase: `heap[0..size]` is a heap in which no index wins over its
+/// parent, and `order` holds the indices that win over all of them.
+fn positions_by(in xs: Array[Int], take d: Int, take before: fn(take Int, take Int) -> Bool) -> Array[Int] {
+    let arity = std::core::max(d, 2);
+    let n = std::array::len(xs);
+    var heap = std::array::filled(n, 0);
+    var item = 0;
+    while item < n {
+        var hole = item;
+        while hole > 0 && wins(xs, item, heap[(hole - 1) / arity], before) {
+            heap[hole] = heap[(hole - 1) / arity];
+            hole = (hole - 1) / arity;
+        }
+        heap[hole] = item;
+        item = item + 1;
+    }
+    var order: Array[Int] = [];
+    var size = n;
+    while size > 0 {
+        std::array::push(order, heap[0]);
+        size = size - 1;
+        let displaced = heap[size];
+        var hole = 0;
+        var searching = size > 1;
+        while searching {
+            var winner = displaced;
+            var from = hole;
+            var c = arity * hole + 1;
+            let past = std::core::min(c + arity, size);
+            while c < past {
+                if wins(xs, heap[c], winner, before) {
+                    winner = heap[c];
+                    from = c;
+                }
+                c = c + 1;
+            }
+            heap[hole] = winner;
+            searching = from != hole;
+            hole = from;
+        }
+        heap[hole] = displaced;
+    }
+    order
+}
+
+/// Whether `order` holds each index of `xs` exactly once and every index
+/// in it wins over the next one.
+fn ranks_all(in xs: Array[Int], in order: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Bool {
+    let n = std::array::len(xs);
+    if std::array::len(order) != n {
+        return false;
+    }
+    var i = 0;
+    while i < n {
+        if order[i] < 0 || order[i] >= n {
+            return false;
+        }
+        if i > 0 && !wins(xs, order[i - 1], order[i], before) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec positions_by {
+    when let xs: Array[Int] = [14, 3, 27, 8, 31, 19, 5, 22, 11];
+    when let order = positions_by(xs, 3, descending);
+    then order[0] == 4;
+    then order[1] == 2;
+    then order[2] == 7;
+    then order[3] == 5;
+    then order[4] == 0;
+    then order[5] == 8;
+    then order[6] == 3;
+    then order[7] == 6;
+    then order[8] == 1;
+    then std::array::len(order) == 9;
+}
+
+spec "ties keep the lower index first, for d = 2 and d = 4" {
+    when let xs: Array[Int] = [12, 31, 2, 8, 41, 22, 11, 1, 9, 52];
+    when let digits = positions_by(xs, 2, last_digit);
+    then digits[0] == 1;
+    then digits[1] == 4;
+    then digits[2] == 6;
+    then digits[3] == 7;
+    then digits[4] == 0;
+    then digits[5] == 2;
+    then digits[6] == 5;
+    then digits[7] == 9;
+    then digits[8] == 3;
+    then digits[9] == 8;
+    then ranks_all(xs, positions_by(xs, 4, last_digit), last_digit);
+    then ranks_all(xs, positions_by(xs, 4, closest_to_ten), closest_to_ten);
+    then ranks_all(xs, positions_by(xs, 2, closest_to_ten), closest_to_ten);
+    then ranks_all(xs, positions_by(xs, 9, descending), descending);
+}
+
+spec "positions_by on boundary inputs" {
+    then std::array::len(positions_by([], 3, descending)) == 0;
+    then positions_by([-8], 3, descending)[0] == 0;
+    then ranks_all([5, 5, 5, 5], positions_by([5, 5, 5, 5], 3, descending), descending);
+    then ranks_all([1, 2, 3], positions_by([1, 2, 3], 0, descending), descending);
+}
+
+spec wins {
+    then wins([4, 9, 4], 1, 0, descending);
+    then wins([4, 9, 4], 0, 1, descending) == false;
+    then wins([4, 9, 4], 0, 2, descending);
+    then wins([4, 9, 4], 2, 0, descending) == false;
+}
+
+spec descending {
+    then descending(3, 2);
+    then descending(2, 2) == false;
+}
+
+spec closest_to_ten {
+    then closest_to_ten(11, 7);
+    then closest_to_ten(12, 8) == false;
+    then closest_to_ten(8, 12) == false;
+}
+
+spec last_digit {
+    then last_digit(71, 5);
+    then last_digit(15, 5) == false;
+}
+
+spec ranks_all {
+    then ranks_all([7, 9], [1, 0], descending);
+    then ranks_all([7, 9], [0, 1], descending) == false;
+    then ranks_all([7, 9], [1], descending) == false;
+    then ranks_all([7, 9], [1, 2], descending) == false;
+}
+
+/// Ranks 20, 9, 13, 2, 12 and 30 by distance from 10 and exits with the
+/// first three indices as digits: 9, 12 and 13 sit at 1, 4 and 2, so 142.
+fn main() -> Int {
+    let order = positions_by([20, 9, 13, 2, 12, 30], 3, closest_to_ten);
+    100 * order[0] + 10 * order[1] + order[2]
+}

@@ -1,0 +1,30 @@
+task = """
+Harden a d-ary max-heap against every bad request: nothing a caller \
+passes may trap. `struct Guarded { d: Int, cap: Int, slots: Array[Int] }` \
+is made by `guarded(take d: Int, take cap: Int) -> Result[Guarded, Str]`, \
+with `Err("arity")` for a `d` outside 2 to 64 and `Err("capacity")` for a \
+`cap` outside 1 to 1000000 (the arity is checked first). \
+`submit(mut h: Guarded, take key: Int) -> Result[Int, Str]` returns the \
+new size or `Err("full")`; `withdraw(mut h: Guarded) -> Result[Int, Str]` \
+removes the largest key or gives `Err("empty")`; \
+`rekey(mut h: Guarded, take slot: Int, take key: Int) -> Result[Int, Str]` \
+puts any key, larger or smaller, into a slot, repairs the heap and \
+returns the key it replaced, or `Err("slot")`; \
+`look(in h: Guarded, take slot: Int) -> Option[Int]` reads a slot, `None` \
+if it does not exist. A refused request changes nothing. Helpers: \
+`resettle(mut h: Guarded, take slot: Int) -> ()`, which moves a key up or \
+down as needed, `sound(in h: Guarded) -> Bool` for size and heap order, \
+`problem(in r: Result[Int, Str]) -> Str`, "" for `Ok`, and \
+`probe(take d: Int, take cap: Int, in keys: Array[Int]) -> Str`, which \
+submits all `keys` and drains the heap, returning the first error, \
+"unsorted" or "unsound" if the heap misbehaves, and "ok" otherwise. \
+`main` exits with 100 when four probes answer as they should and with \
+the number of the first wrong one otherwise."""
+notes = """
+The upper limit on `d` is part of the hardening: `d * i + 1` overflows \
+for a huge `d`, and integer overflow traps in tuonelang just as an index \
+out of range does. Bounding `d` and `cap` once, in `guarded`, keeps every \
+later index computation small."""
+run_exit = 100
+tier = "executable"
+difficulty = 4

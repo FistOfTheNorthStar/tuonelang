@@ -1,0 +1,170 @@
+/// A max-heap in which slot `i` has its parent at slot `(i - 1) / d`.
+struct RankHeap {
+    d: Int,
+    keys: Array[Int],
+}
+
+/// Raises the key in `slot` to `key` and returns the slot it climbs to.
+/// Returns `None`, changing nothing, when `slot` is not in the heap, `key`
+/// is below the present key, or `d` is below 2.
+///
+/// Running time: O(log_d n), one comparison per level, whatever `d` is.
+/// Loop invariant: `at` is a hole on the path from `slot` to the root, and
+/// `key` is at least every key below it.
+fn increase_key(mut h: RankHeap, take slot: Int, take key: Int) -> Option[Int] {
+    let known = slot >= 0 && slot < std::array::len(h.keys);
+    if h.d < 2 || !known || key < h.keys[slot] {
+        return None;
+    }
+    var at = slot;
+    while at > 0 {
+        let up = (at - 1) / h.d;
+        if h.keys[up] >= key {
+            break;
+        }
+        h.keys[at] = h.keys[up];
+        at = up;
+    }
+    h.keys[at] = key;
+    Some { value: at }
+}
+
+/// Whether `d` is at least 2 and no key is larger than its parent's,
+/// looking from the last slot back to the first.
+fn ranked(in h: RankHeap) -> Bool {
+    var i = std::array::len(h.keys) - 1;
+    while h.d >= 2 && i > 0 && h.keys[i] <= h.keys[(i - 1) / h.d] {
+        i = i - 1;
+    }
+    h.d >= 2 && i <= 0
+}
+
+/// The heap holding `n, n - 1, ..., 1` in slot order, which is a heap for
+/// every `d` of 2 or more; empty for `n` below 1.
+fn staircase(take d: Int, take n: Int) -> RankHeap {
+    var keys: Array[Int] = [];
+    var k = n;
+    while k > 0 {
+        std::array::push(keys, k);
+        k = k - 1;
+    }
+    RankHeap { d: d, keys: keys }
+}
+
+/// How many levels the last key of `staircase(d, n)` climbs when it is
+/// raised above all others: every level moves one other key, and the
+/// raised key itself lands in the root. -1 when `n` is below 1 or `d` is
+/// below 2.
+fn levels_climbed(take d: Int, take n: Int) -> Int {
+    var h = staircase(d, n);
+    if std::core::is_none(increase_key(h, n - 1, n + 1)) {
+        return -1;
+    }
+    var changed = 0;
+    var i = 0;
+    while i < n {
+        if h.keys[i] != n - i {
+            changed = changed + 1;
+        }
+        i = i + 1;
+    }
+    changed - 1
+}
+
+spec increase_key {
+    when var h = RankHeap { d: 3, keys: [50, 40, 45, 30, 12, 39, 8, 44, 20, 41] };
+    when let to = increase_key(h, 4, 42);
+    then std::core::unwrap_or(to, -1) == 1;
+    then h.keys[1] == 42;
+    then h.keys[4] == 40;
+    then h.keys[0] == 50;
+    then ranked(h);
+    when let top = increase_key(h, 9, 60);
+    then std::core::unwrap_or(top, -1) == 0;
+    then h.keys[0] == 60;
+    then h.keys[2] == 50;
+    then h.keys[9] == 45;
+    then ranked(h);
+}
+
+spec "refused and idle calls" {
+    when var h = RankHeap { d: 3, keys: [9, 5, 7, 2, 4] };
+    when let a = increase_key(h, 5, 100);
+    then std::core::is_none(a);
+    when let b = increase_key(h, -1, 100);
+    then std::core::is_none(b);
+    when let c = increase_key(h, 4, 3);
+    then std::core::is_none(c);
+    then h.keys[4] == 4;
+    when let e = increase_key(h, 4, 4);
+    then std::core::unwrap_or(e, -1) == 4;
+    when let f = increase_key(h, 4, 5);
+    then std::core::unwrap_or(f, -1) == 4;
+    when let g = increase_key(h, 0, 11);
+    then std::core::unwrap_or(g, -1) == 0;
+    then h.keys[0] == 11;
+    then ranked(h);
+    when var chain = RankHeap { d: 1, keys: [3, 2, 1] };
+    when let k = increase_key(chain, 2, 9);
+    then std::core::is_none(k);
+    when var empty = RankHeap { d: 4, keys: [] };
+    when let m = increase_key(empty, 0, 1);
+    then std::core::is_none(m);
+}
+
+spec "the same raises in a binary and in a 4-ary heap" {
+    when var two = staircase(2, 12);
+    when let a = increase_key(two, 11, 9);
+    then std::core::unwrap_or(a, -1) == 5;
+    then ranked(two);
+    when let b = increase_key(two, 9, 20);
+    then std::core::unwrap_or(b, -1) == 0;
+    then ranked(two);
+    when let c = increase_key(two, 10, 15);
+    then std::core::unwrap_or(c, -1) == 1;
+    then ranked(two);
+    when var four = staircase(4, 12);
+    when let e = increase_key(four, 11, 9);
+    then std::core::unwrap_or(e, -1) == 11;
+    then ranked(four);
+    when let f = increase_key(four, 9, 20);
+    then std::core::unwrap_or(f, -1) == 0;
+    then ranked(four);
+    when let g = increase_key(four, 10, 15);
+    then std::core::unwrap_or(g, -1) == 2;
+    then ranked(four);
+}
+
+spec ranked {
+    then ranked(RankHeap { d: 3, keys: [9, 5, 7, 2, 5] });
+    then ranked(RankHeap { d: 3, keys: [9, 5, 7, 2, 6] }) == false;
+    then ranked(RankHeap { d: 3, keys: [1, 2] }) == false;
+    then ranked(RankHeap { d: 3, keys: [5, 4, 6, 3] }) == false;
+    then ranked(RankHeap { d: 2, keys: [] });
+    then ranked(RankHeap { d: 1, keys: [] }) == false;
+}
+
+spec staircase {
+    when let h = staircase(4, 6);
+    then h.keys[0] == 6;
+    then h.keys[5] == 1;
+    then std::array::len(h.keys) == 6;
+    then ranked(h);
+    then std::array::len(staircase(4, 0).keys) == 0;
+}
+
+spec levels_climbed {
+    then levels_climbed(2, 8) == 3;
+    then levels_climbed(4, 8) == 2;
+    then levels_climbed(8, 8) == 1;
+    then levels_climbed(3, 1) == 0;
+    then levels_climbed(3, 0) == -1;
+    then levels_climbed(1, 8) == -1;
+}
+
+/// Raises the last of 200 keys to the top of a binary and of a 4-ary heap
+/// and exits with ten times the first climb plus the second: 7 levels and
+/// 4 levels, 74.
+fn main() -> Int {
+    10 * levels_climbed(2, 200) + levels_climbed(4, 200)
+}

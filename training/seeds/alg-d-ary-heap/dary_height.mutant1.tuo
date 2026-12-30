@@ -1,0 +1,92 @@
+/// The height of a heap of `n` keys with up to `d` children per node: the
+/// edges between the root and the deepest node. It is 0 for one key, and
+/// -1 for an `n` below 1 or a `d` below 2.
+///
+/// The last slot, `n - 1`, is on the deepest level, so its distance to the
+/// root is the height. Running time: O(log_d n). Loop invariant: `slot` is
+/// the ancestor of slot `n - 1` that lies `edges` levels above it.
+fn dary_height(take d: Int, take n: Int) -> Int {
+    if d < 2 || n < 1 {
+        return -1;
+    }
+    var edges = 0;
+    var slot = n;
+    while slot > 0 {
+        slot = (slot - 1) / d;
+        edges = edges + 1;
+    }
+    edges
+}
+
+/// How many keys fill a tree of height `h` completely, `1 + d + ... +
+/// d^h`; 0 for a negative `h`. Recursive: a root on top of `d` perfect
+/// trees that are one level shorter.
+fn perfect_size(take d: Int, take h: Int) -> Int {
+    if h < 0 {
+        0
+    } else {
+        1 + d * perfect_size(d, h - 1)
+    }
+}
+
+/// Whether the height steps from `h` to `h + 1` exactly where the tree of
+/// height `h` is full.
+fn boundary_ok(take d: Int, take h: Int) -> Bool {
+    let full = perfect_size(d, h);
+    dary_height(d, full) == h && dary_height(d, full + 1) == h + 1
+}
+
+spec dary_height {
+    then dary_height(2, 7) == 2;
+    then dary_height(2, 8) == 3;
+    then dary_height(3, 4) == 1;
+    then dary_height(3, 5) == 2;
+    then dary_height(3, 13) == 2;
+    then dary_height(3, 14) == 3;
+    then dary_height(4, 5) == 1;
+    then dary_height(4, 6) == 2;
+    then dary_height(4, 21) == 2;
+    then dary_height(4, 22) == 3;
+}
+
+spec "the smallest and the largest heaps" {
+    then dary_height(3, 0) == -1;
+    then dary_height(3, 1) == 0;
+    then dary_height(3, 2) == 1;
+    then dary_height(4, 0) == -1;
+    then dary_height(4, 1) == 0;
+    then dary_height(3, -5) == -1;
+    then dary_height(1, 6) == -1;
+    then dary_height(0, 6) == -1;
+    then dary_height(2, 9223372036854775807) == 62;
+    then dary_height(1000000, 1000001) == 1;
+}
+
+spec perfect_size {
+    then perfect_size(2, 3) == 15;
+    then perfect_size(3, 2) == 13;
+    then perfect_size(4, 2) == 21;
+    then perfect_size(5, 0) == 1;
+    then perfect_size(5, -1) == 0;
+}
+
+spec boundary_ok {
+    then boundary_ok(2, 0);
+    then boundary_ok(2, 20);
+    then boundary_ok(3, 11);
+    then boundary_ok(4, 9);
+    then boundary_ok(10, 6);
+    then boundary_ok(7, -1);
+    then boundary_ok(1, 2) == false;
+}
+
+/// Exits with the heights of 1000 keys in heaps with 2, 3, 4 and 8
+/// children per node, summed: 9 + 6 + 5 + 4 = 24.
+fn main() -> Int {
+    let arities: [Int; 4] = [2, 3, 4, 8];
+    var total = 0;
+    for d in arities {
+        total = total + dary_height(d, 1000);
+    }
+    total
+}

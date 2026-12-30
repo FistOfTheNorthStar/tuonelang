@@ -1,0 +1,158 @@
+/// The slot of the largest value among the slots `first` to `first + 2`
+/// that lie below `size`; `first` itself must.
+fn largest_of_three(in xs: Array[Int], take size: Int, take first: Int) -> Int {
+    let stop = std::core::min(first + 3, size);
+    var best = first;
+    var c = first + 1;
+    while c < stop {
+        if xs[c] > xs[best] {
+            best = c;
+        }
+        c = c + 1;
+    }
+    best
+}
+
+/// Places `key` in the ternary max-heap `xs[0..size]`, whose slot `start`
+/// is a hole: larger children move up into the hole until `key` fits.
+/// Time O(log_3 size), with up to three comparisons per level.
+fn fill_hole(mut xs: Array[Int], take size: Int, take start: Int, take key: Int) -> () {
+    var hole = start;
+    while 3 * hole + 1 < size {
+        let c = largest_of_three(xs, size, 3 * hole + 1);
+        if xs[c] <= key {
+            break;
+        }
+        xs[hole] = xs[c];
+        hole = c;
+    }
+    xs[hole] = key;
+}
+
+/// Sorts `xs` ascending in place by heapsort on a ternary max-heap. An
+/// empty or one-element array is unchanged.
+///
+/// Running time: O(n log n), as 3 log_3 n comparisons for each of the n
+/// extractions. Loop invariant: `xs[0..end]` is a ternary max-heap, and
+/// `xs[end..n]` holds the `n - end` largest values in ascending order.
+fn ternary_heapsort(mut xs: Array[Int]) -> () {
+    let n = std::array::len(xs);
+    if n < 2 {
+        return;
+    }
+    var i = n / 3 - 1;
+    while i >= 0 {
+        fill_hole(xs, n, i, xs[i]);
+        i = i - 1;
+    }
+    var end = n;
+    while end > 1 {
+        end = end - 1;
+        let key = xs[end];
+        xs[end] = xs[0];
+        fill_hole(xs, end, 0, key);
+    }
+}
+
+/// Whether `a` and `b` hold the same values in the same order.
+fn equal_arrays(in a: Array[Int], in b: Array[Int]) -> Bool {
+    let n = std::array::len(a);
+    var i = 0;
+    while i < n && n == std::array::len(b) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    n == std::array::len(b)
+}
+
+/// Whether `ternary_heapsort` agrees with the library's sort on one
+/// scrambled input, with repeated values, of each length 0 to `upto`.
+fn sorts_like_library(take upto: Int) -> Bool {
+    var n = 0;
+    while n <= upto {
+        var xs: Array[Int] = [];
+        var i = 0;
+        while i < n {
+            std::array::push(xs, (i * 7 + 3 * n) % 11 - 4);
+            i = i + 1;
+        }
+        let want = std::collections::sorted_ascending(xs);
+        ternary_heapsort(xs);
+        if !equal_arrays(xs, want) {
+            return false;
+        }
+        n = n + 1;
+    }
+    true
+}
+
+spec ternary_heapsort {
+    when var xs: Array[Int] = [21, 4, 17, 35, 9, 2, 28, 13, 40, 6];
+    when ternary_heapsort(xs);
+    then equal_arrays(xs, [2, 4, 6, 9, 13, 17, 21, 28, 35, 40]);
+    when var repeated: Array[Int] = [5, 1, 5, 3, 1, 5, 3, 3, 1];
+    when ternary_heapsort(repeated);
+    then equal_arrays(repeated, [1, 1, 1, 3, 3, 3, 5, 5, 5]);
+    then sorts_like_library(25);
+}
+
+spec "ternary_heapsort on boundary arrays" {
+    when var none: Array[Int] = [];
+    when ternary_heapsort(none);
+    then std::array::len(none) == 0;
+    when var one: Array[Int] = [-3];
+    when ternary_heapsort(one);
+    then equal_arrays(one, [-3]);
+    when var two: Array[Int] = [8, -8];
+    when ternary_heapsort(two);
+    then equal_arrays(two, [-8, 8]);
+    when var rising: Array[Int] = [1, 2, 3, 4, 5];
+    when ternary_heapsort(rising);
+    then equal_arrays(rising, [1, 2, 3, 4, 5]);
+    when var falling: Array[Int] = [5, 4, 3, 2, 1];
+    when ternary_heapsort(falling);
+    then equal_arrays(falling, [1, 2, 3, 4, 5]);
+}
+
+spec largest_of_three {
+    then largest_of_three([0, 4, 6, 9, 1], 5, 1) == 3;
+    then largest_of_three([0, 4, 6, 9, 1], 3, 1) == 2;
+    then largest_of_three([0, 4, 6, 9, 1], 5, 4) == 4;
+    then largest_of_three([0, 7, 7, 7], 4, 1) == 1;
+}
+
+spec fill_hole {
+    when var xs: Array[Int] = [0, 12, 15, 18, 3, 4, 5, 6, 7, 8, 9, 16];
+    when fill_hole(xs, 12, 0, 10);
+    then xs[0] == 18;
+    then xs[3] == 16;
+    then xs[11] == 10;
+    when var short: Array[Int] = [0, 5, 99];
+    when fill_hole(short, 2, 0, 7);
+    then short[0] == 7;
+    then short[1] == 5;
+    then short[2] == 99;
+}
+
+spec equal_arrays {
+    then equal_arrays([1, 2], [1, 2]);
+    then equal_arrays([], []);
+    then equal_arrays([1, 2], [2, 1]) == false;
+    then equal_arrays([1, 2], [1, 2, 3]) == false;
+    then equal_arrays([1], []) == false;
+}
+
+spec sorts_like_library {
+    then sorts_like_library(0);
+    then sorts_like_library(4);
+}
+
+/// Sorts ten values and exits with the sum of the middle two, 34 + 41 =
+/// 75.
+fn main() -> Int {
+    var xs: Array[Int] = [52, 7, 41, 88, 19, 34, 60, 3, 73, 26];
+    ternary_heapsort(xs);
+    xs[4] + xs[5]
+}

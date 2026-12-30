@@ -1,0 +1,27 @@
+task = """
+Rank an array without moving it. \
+`positions_by(in xs: Array[Int], take d: Int, take before: fn(take Int, take Int) -> Bool) -> Array[Int]` \
+returns the indices of `xs` in the order `before` puts their values, \
+where `before(a, b)` says that value `a` goes strictly ahead of value \
+`b`. Indices of values that tie come out in ascending order. Get them \
+from a heap of indices with `d` children per node that is filled by \
+sifting up and emptied by sifting down; `d` below 2 means 2, and an empty \
+`xs` gives an empty array. `wins(in xs: Array[Int], take i: Int, take j: \
+Int, take before: fn(take Int, take Int) -> Bool) -> Bool` compares two \
+indices, tie rule included. Provide the orders `descending`, \
+`closest_to_ten` and `last_digit`, all \
+`(take a: Int, take b: Int) -> Bool`, for descending value, distance \
+from 10 and `a % 10` ascending, and \
+`ranks_all(in xs: Array[Int], in order: Array[Int], take before: fn(take \
+Int, take Int) -> Bool) -> Bool`, which says whether `order` names every \
+index of `xs` once with each winning over the next. `main` ranks six \
+values by distance from 10 and exits with the first three indices as \
+digits, 142."""
+notes = """
+The order is a function value of type `fn(take Int, take Int) -> Bool`: \
+any top-level function with that signature is passed by its bare name. \
+It cannot capture `xs`, so the comparison of two indices is `wins`, \
+which receives the array and the order side by side."""
+run_exit = 142
+tier = "executable"
+difficulty = 4

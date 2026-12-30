@@ -1,0 +1,319 @@
+/// A max-heap with `d` children per node that counts in `steps` how many
+/// levels its keys have moved.
+struct Bench {
+    d: Int,
+    heap: Array[Int],
+    steps: Int,
+}
+
+/// The state after `s` of the generator `s * 48271 mod 2^31 - 1`, for a
+/// state from 1 to 2^31 - 2.
+fn next_state(take s: Int) -> Int {
+    (s * 48271) % 2147483647
+}
+
+/// `n` pseudo-random values in `0..range` from the states that follow
+/// `seed`; empty when `n` or `range` is below 1.
+fn draw(take n: Int, take seed: Int, take range: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var state = seed;
+    while range > 0 && std::array::len(out) < n {
+        state = next_state(state);
+        std::array::push(out, state % range);
+    }
+    out
+}
+
+/// An empty heap; a `d` below 2 is raised to 2.
+fn bench(take d: Int) -> Bench {
+    Bench { d: std::core::max(d, 2), heap: [], steps: 0 }
+}
+
+/// Inserts `key`, one step for each parent that moves down. Time
+/// O(log_d n).
+fn load(mut b: Bench, take key: Int) -> () {
+    std::array::push(b.heap, key);
+    var hole = std::array::len(b.heap) - 1;
+    while hole > 0 {
+        let above = (hole - 1) / b.d;
+        if b.heap[above] >= key {
+            break;
+        }
+        b.heap[hole] = b.heap[above];
+        b.steps = b.steps + 1;
+        hole = above;
+    }
+    b.heap[hole] = key;
+}
+
+/// Removes and returns the largest key, or `None` when the heap is empty,
+/// one step for each child that moves up.
+///
+/// Running time: O(d log_d n). Loop invariant: slot `hole` is free, and
+/// each key above it is at least `last` and at least every key below.
+fn unload(mut b: Bench) -> Option[Int] {
+    let n = std::array::len(b.heap) - 1;
+    if n < 0 {
+        return None;
+    }
+    let largest = b.heap[0];
+    let last = b.heap[n];
+    std::array::pop(b.heap);
+    if n == 0 {
+        return Some { value: largest };
+    }
+    var hole = 0;
+    while b.d * hole + 1 < n {
+        var big = b.d * hole + 1;
+        let end = std::core::min(big + 2, n);
+        var c = big + 1;
+        while c < end {
+            if b.heap[c] > b.heap[big] {
+                big = c;
+            }
+            c = c + 1;
+        }
+        if b.heap[big] <= last {
+            break;
+        }
+        b.heap[hole] = b.heap[big];
+        b.steps = b.steps + 1;
+        hole = big;
+    }
+    b.heap[hole] = last;
+    Some { value: largest }
+}
+
+/// How many slots hold a larger key than their parent; 0 for a heap.
+fn disorder(in b: Bench) -> Int {
+    var broken = 0;
+    var i = std::array::len(b.heap) - 1;
+    while i > 0 {
+        if b.heap[i] > b.heap[(i - 1) / b.d] {
+            broken = broken + 1;
+        }
+        i = i - 1;
+    }
+    broken
+}
+
+/// How often each value of `0..range` occurs in `xs`; others are ignored.
+fn tally(in xs: Array[Int], take range: Int) -> Array[Int] {
+    var counts = std::array::filled(range, 0);
+    for x in xs {
+        if x >= 0 && x < range {
+            counts[x] = counts[x] + 1;
+        }
+    }
+    counts
+}
+
+/// The height of a heap of `n` keys, the most levels one key can move; 0
+/// for `n` below 1.
+fn depth_limit(take d: Int, take n: Int) -> Int {
+    var height = 0;
+    var slot = n - 1;
+    while slot > 0 {
+        slot = (slot - 1) / d;
+        height = height + 1;
+    }
+    height
+}
+
+/// Runs `keys` through a heap with `d` children per node: every key is
+/// loaded, after every third one the largest is unloaded and loaded again,
+/// and then the heap is drained. Returns 0 when all is well, 1 when the
+/// heap order broke, 2 when the output was not descending, 3 when its
+/// values are not those of `keys`, and 4 when a key moved too many levels.
+fn audit(take d: Int, in keys: Array[Int], take range: Int) -> Int {
+    var b = bench(d);
+    var loaded = 0;
+    for key in keys {
+        let before = b.steps;
+        load(b, key);
+        loaded = loaded + 1;
+        if b.steps - before > depth_limit(b.d, loaded) {
+            return 4;
+        }
+        if loaded % 3 == 0 {
+            let again = std::core::unwrap_or(unload(b), -1);
+            if disorder(b) > 0 {
+                return 1;
+            }
+            load(b, again);
+        }
+        if disorder(b) > 0 {
+            return 1;
+        }
+    }
+    var out: Array[Int] = [];
+    while std::array::len(out) < loaded {
+        let before = b.steps;
+        let key = std::core::unwrap_or(unload(b), -1);
+        if disorder(b) > 0 {
+            return 1;
+        }
+        if std::array::len(out) > 0 && key > out[std::array::len(out) - 1] {
+            return 2;
+        }
+        std::array::push(out, key);
+        if b.steps - before > depth_limit(b.d, loaded) {
+            return 4;
+        }
+    }
+    let want = tally(keys, range);
+    let got = tally(out, range);
+    var v = 0;
+    while v < range {
+        if want[v] != got[v] {
+            return 3;
+        }
+        v = v + 1;
+    }
+    if std::array::len(b.heap) == 0 {
+        0
+    } else {
+        3
+    }
+}
+
+spec unload {
+    when var b = Bench { d: 3, heap: [31, 27, 19, 14, 22, 8, 11, 5, 3, 1], steps: 0 };
+    when let a = unload(b);
+    then std::core::unwrap_or(a, 0) == 31;
+    then b.heap[0] == 27;
+    then b.heap[1] == 22;
+    then b.heap[4] == 1;
+    then b.steps == 2;
+    when let c = unload(b);
+    when let e = unload(b);
+    when let f = unload(b);
+    when let g = unload(b);
+    when let k = unload(b);
+    when let m = unload(b);
+    when let p = unload(b);
+    when let q = unload(b);
+    when let r = unload(b);
+    when let none = unload(b);
+    then std::core::unwrap_or(c, 0) == 27;
+    then std::core::unwrap_or(e, 0) == 22;
+    then std::core::unwrap_or(f, 0) == 19;
+    then std::core::unwrap_or(g, 0) == 14;
+    then std::core::unwrap_or(k, 0) == 11;
+    then std::core::unwrap_or(m, 0) == 8;
+    then std::core::unwrap_or(p, 0) == 5;
+    then std::core::unwrap_or(q, 0) == 3;
+    then std::core::unwrap_or(r, 0) == 1;
+    then std::core::is_none(none);
+}
+
+spec audit {
+    then audit(2, [14, 3, 27, 8, 31, 19, 5, 22, 11], 40) == 0;
+    then audit(3, [14, 3, 27, 8, 31, 19, 5, 22, 11], 40) == 0;
+    then audit(4, [14, 3, 27, 8, 31, 19, 5, 22, 11], 40) == 0;
+    then audit(3, [2, 2, 0, 2, 0, 0, 1, 1, 2, 1], 3) == 0;
+    then audit(5, draw(60, 7, 25), 25) == 0;
+}
+
+spec "audits of tiny inputs and odd arities" {
+    then audit(3, [], 5) == 0;
+    then audit(3, [4], 5) == 0;
+    then audit(3, [0, 4], 5) == 0;
+    then audit(0, [3, 1, 2], 5) == 0;
+    then audit(100, [3, 1, 2], 5) == 0;
+}
+
+spec "loads and unloads keep the order at every step" {
+    when var b = bench(4);
+    when load(b, 5);
+    then disorder(b) == 0;
+    when load(b, 9);
+    then disorder(b) == 0;
+    when load(b, 2);
+    then disorder(b) == 0;
+    when load(b, 7);
+    then disorder(b) == 0;
+    when load(b, 6);
+    then disorder(b) == 0;
+    when load(b, 8);
+    then disorder(b) == 0;
+    when let a = unload(b);
+    then disorder(b) == 0;
+    when let c = unload(b);
+    then disorder(b) == 0;
+    when load(b, 1);
+    then disorder(b) == 0;
+    then std::core::unwrap_or(a, 0) == 9;
+    then std::core::unwrap_or(c, 0) == 8;
+    then b.heap[0] == 7;
+}
+
+spec load {
+    when var b = Bench { d: 2, heap: [9, 5, 7], steps: 0 };
+    when load(b, 8);
+    then b.heap[1] == 8;
+    then b.heap[3] == 5;
+    then b.steps == 1;
+}
+
+spec bench {
+    then bench(6).d == 6;
+    then bench(1).d == 2;
+    then std::array::len(bench(6).heap) == 0;
+}
+
+spec next_state {
+    then next_state(1) == 48271;
+    then next_state(48271) == 182605794;
+    then next_state(2147483646) < 2147483647;
+}
+
+spec draw {
+    when let xs = draw(3, 1, 1000);
+    then std::array::len(xs) == 3;
+    then xs[0] == 271;
+    then xs[1] == 794;
+    then std::array::len(draw(0, 1, 9)) == 0;
+    then std::array::len(draw(4, 1, 0)) == 0;
+}
+
+spec disorder {
+    then disorder(Bench { d: 3, heap: [9, 5, 6, 7, 5], steps: 0 }) == 0;
+    then disorder(Bench { d: 3, heap: [4, 5, 6, 4, 7], steps: 0 }) == 3;
+    then disorder(bench(2)) == 0;
+}
+
+spec tally {
+    when let counts = tally([1, 0, 1, 7, -1], 3);
+    then counts[0] == 1;
+    then counts[1] == 2;
+    then counts[2] == 0;
+    then std::array::len(counts) == 3;
+}
+
+spec depth_limit {
+    then depth_limit(3, 13) == 2;
+    then depth_limit(3, 14) == 3;
+    then depth_limit(2, 1) == 0;
+    then depth_limit(2, 0) == 0;
+}
+
+/// Audits heaps with 2 to 8 children per node on 0, 1, 10 and 200
+/// generated keys. Exits with the number of audits that passed, 28 when
+/// all do, or with 100 plus the code of the first that fails.
+fn main() -> Int {
+    let sizes: [Int; 4] = [0, 1, 10, 200];
+    var passed = 0;
+    var d = 2;
+    while d <= 8 {
+        for n in sizes {
+            let code = audit(d, draw(n, 1000 * d + n, 90), 90);
+            if code != 0 {
+                return 100 + code;
+            }
+            passed = passed + 1;
+        }
+        d = d + 1;
+    }
+    passed
+}

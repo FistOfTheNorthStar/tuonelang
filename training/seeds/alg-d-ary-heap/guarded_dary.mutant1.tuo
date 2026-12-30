@@ -1,0 +1,302 @@
+/// The most children a node may have.
+const MAX_ARITY: Int = 64;
+
+/// The largest capacity a heap may be given.
+const MAX_CAP: Int = 1000000;
+
+/// A max-heap with `d` children per node that holds at most `cap` keys.
+struct Guarded {
+    d: Int,
+    cap: Int,
+    slots: Array[Int],
+}
+
+/// An empty heap, `Err("arity")` for a `d` outside 2 to 64, or
+/// `Err("capacity")` for a `cap` outside 1 to 1000000.
+fn guarded(take d: Int, take cap: Int) -> Result[Guarded, Str] {
+    if d < 1 || d > MAX_ARITY {
+        Err { error: "arity" }
+    } else if cap < 1 || cap > MAX_CAP {
+        Err { error: "capacity" }
+    } else {
+        Ok { value: Guarded { d: d, cap: cap, slots: [] } }
+    }
+}
+
+/// The key in `slot`, or `None` when the heap has no such slot.
+fn look(in h: Guarded, take slot: Int) -> Option[Int] {
+    if slot >= 0 && slot < std::array::len(h.slots) {
+        Some { value: h.slots[slot] }
+    } else {
+        None
+    }
+}
+
+/// Moves the key in `slot` to where it belongs: up while its parent is
+/// smaller, otherwise down while a child is larger. A slot outside the
+/// heap is left alone. Loop invariant: only the key in slot `at` may be
+/// out of order with its parent or its children.
+fn resettle(mut h: Guarded, take slot: Int) -> () {
+    let n = std::array::len(h.slots);
+    if slot < 0 || slot >= n {
+        return;
+    }
+    let key = h.slots[slot];
+    var at = slot;
+    while at > 0 && h.slots[(at - 1) / h.d] < key {
+        h.slots[at] = h.slots[(at - 1) / h.d];
+        at = (at - 1) / h.d;
+        h.slots[at] = key;
+    }
+    loop {
+        var target = at;
+        var child = h.d * at + h.d;
+        while child > h.d * at {
+            if child < n && h.slots[child] > h.slots[target] {
+                target = child;
+            }
+            child = child - 1;
+        }
+        if target == at {
+            break;
+        }
+        h.slots[at] = h.slots[target];
+        h.slots[target] = key;
+        at = target;
+    }
+}
+
+/// Inserts `key` and returns the new size, or `Err("full")` without a
+/// change when `cap` keys are present. Time O(d log_d n), since the key's
+/// final slot is also checked against its children.
+fn submit(mut h: Guarded, take key: Int) -> Result[Int, Str] {
+    let n = std::array::len(h.slots);
+    if n >= h.cap {
+        return Err { error: "full" };
+    }
+    std::array::push(h.slots, key);
+    resettle(h, n);
+    Ok { value: n + 1 }
+}
+
+/// Removes and returns the largest key, or `Err("empty")`. Time
+/// O(d log_d n).
+fn withdraw(mut h: Guarded) -> Result[Int, Str] {
+    match std::array::pop(h.slots) {
+        None => Err { error: "empty" },
+        Some { value } => match look(h, 0) {
+            None => Ok { value: value },
+            Some { value: top } => {
+                h.slots[0] = value;
+                resettle(h, 0);
+                Ok { value: top }
+            },
+        },
+    }
+}
+
+/// Replaces the key in `slot` by `key`, repairs the heap and returns the
+/// old key, or `Err("slot")` without a change when there is no such slot.
+/// Time O(d log_d n).
+fn rekey(mut h: Guarded, take slot: Int, take key: Int) -> Result[Int, Str] {
+    match look(h, slot) {
+        None => Err { error: "slot" },
+        Some { value } => {
+            h.slots[slot] = key;
+            resettle(h, slot);
+            Ok { value: value }
+        },
+    }
+}
+
+/// Whether the heap is within its capacity and no key is larger than its
+/// parent's.
+fn sound(in h: Guarded) -> Bool {
+    let n = std::array::len(h.slots);
+    var i = 1;
+    while i < n {
+        if h.slots[i] > h.slots[(i - 1) / h.d] {
+            return false;
+        }
+        i = i + 1;
+    }
+    n <= h.cap
+}
+
+/// The error text in `r`, or "" when the request went through.
+fn problem(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// Submits all `keys` to a new heap and drains it. Returns the first error
+/// met, "unsound" when an operation broke the heap, "unsorted" when the
+/// keys did not come out in descending order, and "ok" otherwise.
+fn probe(take d: Int, take cap: Int, in keys: Array[Int]) -> Str {
+    var h = match guarded(d, cap) {
+        Ok { value } => value,
+        Err { error } => return error,
+    };
+    for k in keys {
+        let sent = submit(h, k);
+        if std::core::is_err(sent) {
+            return problem(sent);
+        }
+        if !sound(h) {
+            return "unsound";
+        }
+    }
+    let want = std::collections::sorted_descending(keys);
+    for w in want {
+        if std::core::ok_or(withdraw(h), w - 1) != w {
+            return "unsorted";
+        }
+        if !sound(h) {
+            return "unsound";
+        }
+    }
+    "ok"
+}
+
+spec probe {
+    then probe(2, 20, [14, 3, 27, 8, 31, 19, 5, 22, 11]) == "ok";
+    then probe(3, 20, [14, 3, 27, 8, 31, 19, 5, 22, 11]) == "ok";
+    then probe(64, 20, [14, 3, 27, 8, 31, 19, 5, 22, 11]) == "ok";
+    then probe(4, 20, [2, 9, 2, 9, 9, 2, 5, 5, 2, 9]) == "ok";
+    then probe(3, 2, [1, 2, 3]) == "full";
+    then probe(3, 5, []) == "ok";
+}
+
+spec "withdraw hands out the exact order" {
+    when var h = Guarded { d: 3, cap: 9, slots: [31, 27, 19, 14, 22, 8, 11, 5, 3] };
+    when let a = withdraw(h);
+    when let b = withdraw(h);
+    when let c = withdraw(h);
+    when let e = withdraw(h);
+    when let f = withdraw(h);
+    when let g = withdraw(h);
+    when let k = withdraw(h);
+    when let m = withdraw(h);
+    when let p = withdraw(h);
+    when let q = withdraw(h);
+    then std::core::ok_or(a, 0) == 31;
+    then std::core::ok_or(b, 0) == 27;
+    then std::core::ok_or(c, 0) == 22;
+    then std::core::ok_or(e, 0) == 19;
+    then std::core::ok_or(f, 0) == 14;
+    then std::core::ok_or(g, 0) == 11;
+    then std::core::ok_or(k, 0) == 8;
+    then std::core::ok_or(m, 0) == 5;
+    then std::core::ok_or(p, 0) == 3;
+    then problem(q) == "empty";
+}
+
+spec "bad requests come back as values" {
+    then probe(1, 5, [1]) == "arity";
+    then probe(0, 5, [1]) == "arity";
+    then probe(-4, 5, [1]) == "arity";
+    then probe(65, 5, [1]) == "arity";
+    then probe(9223372036854775807, 5, [1, 2]) == "arity";
+    then probe(3, 0, []) == "capacity";
+    then probe(3, 1000001, []) == "capacity";
+    then probe(1, 0, []) == "arity";
+    when var h = Guarded { d: 3, cap: 2, slots: [7, 4] };
+    when let full = submit(h, 9);
+    then problem(full) == "full";
+    when let past = rekey(h, 2, 9);
+    then problem(past) == "slot";
+    when let negative = rekey(h, -1, 9);
+    then problem(negative) == "slot";
+    then h.slots[0] == 7;
+    then std::array::len(h.slots) == 2;
+}
+
+spec submit {
+    when var h = Guarded { d: 4, cap: 3, slots: [] };
+    when let a = submit(h, 5);
+    then sound(h);
+    when let b = submit(h, 8);
+    then sound(h);
+    then std::core::ok_or(a, 0) == 1;
+    then std::core::ok_or(b, 0) == 2;
+    then h.slots[0] == 8;
+}
+
+spec withdraw {
+    when var h = Guarded { d: 4, cap: 3, slots: [6] };
+    when let only = withdraw(h);
+    then std::core::ok_or(only, 0) == 6;
+    when let none = withdraw(h);
+    then problem(none) == "empty";
+}
+
+spec rekey {
+    when var h = Guarded { d: 3, cap: 9, slots: [50, 40, 45, 30, 12, 39, 8, 44] };
+    when let up = rekey(h, 4, 60);
+    then std::core::ok_or(up, 0) == 12;
+    then h.slots[0] == 60;
+    then h.slots[1] == 50;
+    then sound(h);
+    when let down = rekey(h, 0, 1);
+    then std::core::ok_or(down, 0) == 60;
+    then h.slots[0] == 50;
+    then sound(h);
+    when let same = rekey(h, 0, 50);
+    then std::core::ok_or(same, 0) == 50;
+    then sound(h);
+}
+
+spec resettle {
+    when var h = Guarded { d: 2, cap: 9, slots: [3, 9, 5, 4, 8] };
+    when resettle(h, 0);
+    then h.slots[0] == 9;
+    then h.slots[1] == 8;
+    then h.slots[4] == 3;
+    when resettle(h, 77);
+    then sound(h);
+}
+
+spec guarded {
+    then probe(2, 1, [4]) == "ok";
+    then probe(64, 1000000, [4]) == "ok";
+}
+
+spec look {
+    when let h = Guarded { d: 2, cap: 3, slots: [5, 4] };
+    then std::core::unwrap_or(look(h, 1), 0) == 4;
+    then std::core::is_none(look(h, 2));
+    then std::core::is_none(look(h, -1));
+}
+
+spec sound {
+    then sound(Guarded { d: 3, cap: 4, slots: [5, 1, 2, 5] });
+    then sound(Guarded { d: 3, cap: 3, slots: [5, 1, 2, 5] }) == false;
+    then sound(Guarded { d: 3, cap: 4, slots: [5, 1, 2, 6] }) == false;
+    then sound(Guarded { d: 3, cap: 4, slots: [5, 1, 6, 2] }) == false;
+}
+
+spec problem {
+    then problem(Ok { value: 1 }) == "";
+    then problem(Err { error: "full" }) == "full";
+}
+
+/// Probes a good heap, a bad arity, a bad capacity and an overfull heap.
+/// Exits with 100 when all four answers are right, or with the number, 1
+/// to 4, of the first wrong one.
+fn main() -> Int {
+    if probe(5, 10, [6, 1, 8, 3, 9, 2, 7]) != "ok" {
+        return 1;
+    }
+    if probe(1, 10, [6]) != "arity" {
+        return 2;
+    }
+    if probe(5, 0, [6]) != "capacity" {
+        return 3;
+    }
+    if probe(5, 2, [6, 1, 8]) != "full" {
+        return 4;
+    }
+    100
+}

@@ -1,0 +1,20 @@
+task = """
+Check the d-ary max-heap invariant on a plain array. \
+`is_dary_heap(in xs: Array[Int], take d: Int) -> Bool` says whether, \
+with the children of slot `i` in slots `d * i + 1` to `d * i + d`, no \
+child is larger than its parent. An empty or one-element array is a heap \
+for every `d` of 2 or more; for a `d` below 2 the answer is always \
+false, even for an empty array. Build it from \
+`outgrown_child(in xs: Array[Int], take d: Int, take i: Int) -> Int`, \
+the first child slot of `i` whose value is larger than `xs[i]`, or -1 \
+when there is none (`d` at least 2, `i` a slot of `xs`). The same array \
+can be a heap for one `d` and not for another, so add \
+`smallest_arity(in xs: Array[Int]) -> Int`, the least `d` for which `xs` \
+is a heap, or -1 when no `d` will do, which is when some value is larger \
+than the first."""
+notes = """
+The `break` on `c >= n` ends the scan of a node whose children run past \
+the end. Without it `xs[c]` would trap on the last internal node, since \
+an array index is always checked."""
+tier = "executable"
+difficulty = 2

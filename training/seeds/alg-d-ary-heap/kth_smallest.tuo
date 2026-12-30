@@ -1,0 +1,189 @@
+/// Whether some element is NaN, the one value unequal to itself.
+fn has_nan(in xs: Array[Float]) -> Bool {
+    for x in xs {
+        if x != x {
+            return true;
+        }
+    }
+    false
+}
+
+/// Swaps the value in slot `i` of a min-heap with `d` children per node
+/// down until no child is smaller. Time O(d log_d n).
+fn sift_floats(mut xs: Array[Float], take d: Int, take i: Int) -> () {
+    let n = std::array::len(xs);
+    var at = i;
+    var moved = true;
+    while moved {
+        var least = at;
+        var c = d * at + 1;
+        let stop = std::core::min(c + d, n);
+        while c < stop {
+            if xs[c] < xs[least] {
+                least = c;
+            }
+            c = c + 1;
+        }
+        moved = least != at;
+        let x = xs[at];
+        xs[at] = xs[least];
+        xs[least] = x;
+        at = least;
+    }
+}
+
+/// Turns `xs` into a min-heap, from the last parent back to the root.
+/// Time O(n). Loop invariant: every slot from `i` on is the root of a
+/// heap.
+fn heapify_floats(mut xs: Array[Float], take d: Int) -> () {
+    var i = (std::array::len(xs) + d - 2) / d;
+    while i > 0 {
+        i = i - 1;
+        sift_floats(xs, d, i);
+    }
+}
+
+/// Whether no value is below its parent's.
+fn floats_heaped(in xs: Array[Float], take d: Int) -> Bool {
+    var c = 1;
+    while c < std::array::len(xs) && xs[(c - 1) / d] <= xs[c] {
+        c = c + 1;
+    }
+    c >= std::array::len(xs)
+}
+
+/// Removes the smallest value of the heap `xs`; an empty heap stays empty.
+fn discard_root(mut xs: Array[Float], take d: Int) -> () {
+    match std::array::pop(xs) {
+        Some { value } => {
+            if std::array::len(xs) > 0 {
+                xs[0] = value;
+                sift_floats(xs, d, 0);
+            }
+        },
+        None => {},
+    }
+}
+
+/// The `k`-th smallest value of `xs`, counting from 1 and counting equal
+/// values separately. `None` when `k` is outside 1 to the length of `xs`,
+/// `d` is below 2, or `xs` holds a NaN.
+///
+/// Running time: O(n + k d log_d n). Loop invariant: `heap` is a min-heap
+/// holding all of `xs` but the `rank - 1` smallest values.
+fn kth_smallest(in xs: Array[Float], take k: Int, take d: Int) -> Option[Float] {
+    if d < 2 || k < 1 || k > std::array::len(xs) || has_nan(xs) {
+        return None;
+    }
+    var heap: Array[Float] = [];
+    for x in xs {
+        std::array::push(heap, x);
+    }
+    heapify_floats(heap, d);
+    var rank = 1;
+    while rank < k {
+        discard_root(heap, d);
+        rank = rank + 1;
+    }
+    Some { value: heap[0] }
+}
+
+/// The value inside `o`, or `fallback` when there is none.
+fn float_or(in o: Option[Float], take fallback: Float) -> Float {
+    match o {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+spec kth_smallest {
+    when let xs: Array[Float] = [2.5, -1.0, 7.25, 0.5, 3.0, 9.75, -4.5, 6.0, 1.5];
+    then float_or(kth_smallest(xs, 1, 3), 0.0) == -4.5;
+    then float_or(kth_smallest(xs, 2, 3), 0.0) == -1.0;
+    then float_or(kth_smallest(xs, 3, 3), 0.0) == 0.5;
+    then float_or(kth_smallest(xs, 4, 3), 0.0) == 1.5;
+    then float_or(kth_smallest(xs, 5, 3), 0.0) == 2.5;
+    then float_or(kth_smallest(xs, 6, 3), 0.0) == 3.0;
+    then float_or(kth_smallest(xs, 7, 3), 0.0) == 6.0;
+    then float_or(kth_smallest(xs, 8, 3), 0.0) == 7.25;
+    then float_or(kth_smallest(xs, 9, 3), 0.0) == 9.75;
+}
+
+spec "ties and other arities" {
+    when let xs: Array[Float] = [0.5, 0.25, 0.5, 0.25, 0.5, 0.75];
+    then float_or(kth_smallest(xs, 2, 2), 0.0) == 0.25;
+    then float_or(kth_smallest(xs, 3, 2), 0.0) == 0.5;
+    then float_or(kth_smallest(xs, 5, 2), 0.0) == 0.5;
+    then float_or(kth_smallest(xs, 6, 2), 0.0) == 0.75;
+    then float_or(kth_smallest(xs, 2, 5), 0.0) == 0.25;
+    then float_or(kth_smallest(xs, 3, 5), 0.0) == 0.5;
+    then float_or(kth_smallest(xs, 6, 5), 0.0) == 0.75;
+}
+
+spec "questions without an answer" {
+    then float_or(kth_smallest([], 1, 3), -99.0) == -99.0;
+    then float_or(kth_smallest([1.0, 2.0], 0, 3), -99.0) == -99.0;
+    then float_or(kth_smallest([1.0, 2.0], 3, 3), -99.0) == -99.0;
+    then float_or(kth_smallest([1.0, 2.0], 1, 1), -99.0) == -99.0;
+    then float_or(kth_smallest([1.0, 0.0 / 0.0], 1, 3), -99.0) == -99.0;
+    then float_or(kth_smallest([8.5], 1, 3), -99.0) == 8.5;
+}
+
+spec has_nan {
+    then has_nan([1.0, 0.0 / 0.0, 2.0]);
+    then has_nan([1.0, 1.0 / 0.0]) == false;
+    then has_nan([]) == false;
+}
+
+spec sift_floats {
+    when var xs: Array[Float] = [9.0, 2.0, 1.0, 3.0, 4.0, 5.0, 6.0, 1.5];
+    when sift_floats(xs, 3, 0);
+    then xs[0] == 1.0;
+    then xs[2] == 1.5;
+    then xs[7] == 9.0;
+}
+
+spec heapify_floats {
+    when var three: Array[Float] = [8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0];
+    when heapify_floats(three, 3);
+    then floats_heaped(three, 3);
+    then three[0] == 1.0;
+    when var two: Array[Float] = [2.0, 1.0];
+    when heapify_floats(two, 4);
+    then two[0] == 1.0;
+    when var none: Array[Float] = [];
+    when heapify_floats(none, 2);
+    then std::array::len(none) == 0;
+}
+
+spec discard_root {
+    when var xs: Array[Float] = [1.0, 4.0, 2.0, 3.0, 4.5];
+    when discard_root(xs, 3);
+    then xs[0] == 2.0;
+    then floats_heaped(xs, 3);
+    when discard_root(xs, 3);
+    then xs[0] == 3.0;
+    then floats_heaped(xs, 3);
+    when discard_root(xs, 3);
+    then xs[0] == 4.0;
+    then floats_heaped(xs, 3);
+    when discard_root(xs, 3);
+    then xs[0] == 4.5;
+    when discard_root(xs, 3);
+    when discard_root(xs, 3);
+    then std::array::len(xs) == 0;
+}
+
+spec floats_heaped {
+    then floats_heaped([1.0, 3.0, 2.0, 2.5], 3);
+    then floats_heaped([1.0, 3.0, 2.0, 2.5], 2) == false;
+    then floats_heaped([2.0, 1.0], 3) == false;
+    then floats_heaped([2.0, 2.0, 1.0], 3) == false;
+    then floats_heaped([2.0, 2.0, 2.0], 3);
+    then floats_heaped([], 2);
+}
+
+spec float_or {
+    then float_or(Some { value: 1.25 }, 0.0) == 1.25;
+    then float_or(None, 3.5) == 3.5;
+}

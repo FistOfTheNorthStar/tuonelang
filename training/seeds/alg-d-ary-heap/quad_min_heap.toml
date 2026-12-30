@@ -1,0 +1,27 @@
+task = """
+Implement a 4-ary min-heap of integers, \
+`struct QuadHeap { keys: Array[Int] }`, where the four children of slot \
+`i` sit side by side in slots `4i + 1` to `4i + 4`. \
+`from_array(in xs: Array[Int]) -> QuadHeap` heapifies a copy of `xs` \
+bottom-up in O(n), `push_min(mut q: QuadHeap, take key: Int) -> ()` adds \
+a key, `peek_min(in q: QuadHeap) -> Option[Int]` reads the smallest and \
+`pop_min(mut q: QuadHeap) -> Option[Int]` removes it; both give `None` \
+for an empty heap. A full group of children is decided as a knockout of \
+two pairs and a final: \
+`least_child(in keys: Array[Int], take i: Int) -> Int` returns the slot \
+of the smallest child of `i`, or -1 when `i` has none, and uses \
+`lower_slot(in keys: Array[Int], take a: Int, take b: Int) -> Int`, the \
+slot of the smaller of two keys (`a` on a tie). \
+`sink(mut keys: Array[Int], take i: Int) -> ()` moves a key down, \
+`min_ordered(in q: QuadHeap) -> Bool` checks the invariant and \
+`drain_text(mut q: QuadHeap) -> String` empties the heap into text such \
+as "1 2 5", "" for an empty heap. `main` pops three of nine keys and \
+exits with the third, 17."""
+notes = """
+With four children the index arithmetic is shifts: `(i << 2) + 1` and \
+`(i - 1) >> 2`. The parentheses around `i << 2` matter, because `+` \
+binds tighter than `<<` in tuonelang, so `i << 2 + 1` would shift by \
+three."""
+run_exit = 17
+tier = "executable"
+difficulty = 3

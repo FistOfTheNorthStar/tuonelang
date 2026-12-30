@@ -1,0 +1,239 @@
+/// A max-heap with `d` children per node that counts its key comparisons
+/// in `looks`.
+struct Metered {
+    d: Int,
+    keys: Array[Int],
+    looks: Int,
+}
+
+/// An empty heap with nothing counted; a `d` below 2 becomes 2.
+fn metered(take d: Int) -> Metered {
+    Metered { d: std::core::max(d, 2), keys: [], looks: 0 }
+}
+
+/// Edges from the root to the deepest of `n` keys, found by adding whole
+/// levels until `n` fit: 0 for one key and -1 for none.
+fn levels(take d: Int, take n: Int) -> Int {
+    var height = -1;
+    var width = 1;
+    var room = 0;
+    while room < n {
+        room = room + width;
+        width = width * d;
+        height = height + 1;
+    }
+    height
+}
+
+/// Whether the key in slot `a` is larger than the one in slot `b`; counts
+/// one comparison.
+fn exceeds(mut m: Metered, take a: Int, take b: Int) -> Bool {
+    m.looks = m.looks + 1;
+    m.keys[a] > m.keys[b]
+}
+
+/// Exchanges the keys in slots `a` and `b`, which compares nothing.
+fn trade(mut m: Metered, take a: Int, take b: Int) -> () {
+    let key = m.keys[a];
+    m.keys[a] = m.keys[b];
+    m.keys[b] = key;
+}
+
+/// Inserts `key` and returns how many comparisons that took: at most one
+/// per level, `levels(d, n)` when `n` keys are in the heap afterwards.
+fn put(mut m: Metered, take key: Int) -> Int {
+    let before = m.looks;
+    var i = std::array::len(m.keys);
+    std::array::push(m.keys, key);
+    while i > 0 && exceeds(m, i, i / m.d) {
+        trade(m, i, i / m.d);
+        i = i / m.d;
+    }
+    m.looks - before
+}
+
+/// Removes and returns the largest key, or `None` when the heap is empty.
+///
+/// Running time: O(d log_d n), at most `d * levels(d, n)` comparisons when
+/// `n` keys remain: up to `d - 1` to find the largest child on a level and
+/// one against the sinking key. Loop invariant: only the key in slot `i`
+/// may be smaller than one of its children.
+fn take_top(mut m: Metered) -> Option[Int] {
+    let n = std::array::len(m.keys) - 1;
+    if n < 0 {
+        return None;
+    }
+    trade(m, 0, n);
+    let top = std::array::pop(m.keys);
+    var i = 0;
+    while m.d * i + 1 < n {
+        var c = m.d * i + 1;
+        var rival = c + 1;
+        while rival <= m.d * i + m.d && rival < n {
+            if exceeds(m, rival, c) {
+                c = rival;
+            }
+            rival = rival + 1;
+        }
+        if !exceeds(m, c, i) {
+            break;
+        }
+        trade(m, c, i);
+        i = c;
+    }
+    top
+}
+
+/// Whether no key is larger than its parent's; the check is not counted.
+fn in_order(in m: Metered) -> Bool {
+    var i = std::array::len(m.keys);
+    while i > 1 {
+        i = i - 1;
+        if m.keys[i] > m.keys[(i - 1) / m.d] {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether inserting `keys` one by one and then draining the heap keeps
+/// the heap order and both comparison bounds after every operation, with
+/// the keys coming out in descending order.
+fn within_bounds(take d: Int, in keys: Array[Int]) -> Bool {
+    var m = metered(d);
+    for k in keys {
+        let cost = put(m, k);
+        if cost > levels(m.d, std::array::len(m.keys)) || !in_order(m) {
+            return false;
+        }
+    }
+    let want = std::collections::sorted_descending(keys);
+    for w in want {
+        let before = m.looks;
+        let got = take_top(m);
+        let left = std::array::len(m.keys);
+        if std::core::is_none(got) || std::core::unwrap_or(got, 0) != w || !in_order(m) {
+            return false;
+        }
+        if left > 0 && m.looks - before > m.d * levels(m.d, left) {
+            return false;
+        }
+    }
+    std::array::len(m.keys) == 0
+}
+
+spec put {
+    when var m = metered(3);
+    when let c1 = put(m, 1);
+    when let c2 = put(m, 2);
+    when let c3 = put(m, 3);
+    when let c4 = put(m, 4);
+    when let c5 = put(m, 5);
+    then c1 == 0;
+    then c2 == 1;
+    then c4 == 1;
+    then c5 == 2;
+    then c5 <= levels(3, 5);
+    then m.looks == 5;
+    when let low = put(m, 0);
+    then low == 1;
+    then in_order(m);
+}
+
+spec take_top {
+    when var m = metered(4);
+    when let c1 = put(m, 9);
+    when let c2 = put(m, 5);
+    when let c3 = put(m, 6);
+    when let c4 = put(m, 7);
+    when let c5 = put(m, 8);
+    when let c6 = put(m, 1);
+    when let before = m.looks;
+    when let a = take_top(m);
+    then std::core::unwrap_or(a, 0) == 9;
+    then m.looks - before == 4;
+    then m.looks - before <= 4 * levels(4, 5);
+    then m.keys[0] == 8;
+    then in_order(m);
+}
+
+spec "both bounds hold for every operation" {
+    then within_bounds(2, [12, 4, 19, 7, 25, 1, 16, 9, 30, 22, 14]);
+    then within_bounds(3, [12, 4, 19, 7, 25, 1, 16, 9, 30, 22, 14]);
+    then within_bounds(4, [12, 4, 19, 7, 25, 1, 16, 9, 30, 22, 14]);
+    then within_bounds(2, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    then within_bounds(3, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    then within_bounds(6, [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    then within_bounds(3, [8, 8, 2, 8, 2, 2, 5, 5, 8, 5]);
+}
+
+spec "boundary heaps cost nothing" {
+    when var m = metered(3);
+    when let none = take_top(m);
+    then std::core::is_none(none);
+    then m.looks == 0;
+    when let first = put(m, 6);
+    when let only = take_top(m);
+    then std::core::unwrap_or(only, 0) == 6;
+    then m.looks == 0;
+    then within_bounds(3, []);
+}
+
+spec levels {
+    then levels(3, 0) == -1;
+    then levels(3, 1) == 0;
+    then levels(3, 4) == 1;
+    then levels(3, 5) == 2;
+    then levels(2, 7) == 2;
+    then levels(2, 8) == 3;
+    then levels(4, 21) == 2;
+    then levels(4, 22) == 3;
+}
+
+spec exceeds {
+    when var m = Metered { d: 2, keys: [4, 7], looks: 0 };
+    when let up = exceeds(m, 1, 0);
+    when let same = exceeds(m, 1, 1);
+    then up;
+    then same == false;
+    then m.looks == 2;
+}
+
+spec trade {
+    when var m = Metered { d: 2, keys: [4, 7], looks: 0 };
+    when trade(m, 0, 1);
+    then m.keys[0] == 7;
+    then m.keys[1] == 4;
+    then m.looks == 0;
+}
+
+spec metered {
+    then metered(5).d == 5;
+    then metered(-1).d == 2;
+    then metered(5).looks == 0;
+}
+
+spec in_order {
+    then in_order(Metered { d: 3, keys: [9, 5, 6, 7, 5], looks: 0 });
+    then in_order(Metered { d: 3, keys: [9, 5, 6, 7, 8], looks: 0 }) == false;
+    then in_order(metered(3));
+}
+
+spec within_bounds {
+    then within_bounds(1, [3, 1, 2]);
+    then within_bounds(50, [3, 1, 2]);
+}
+
+/// Inserts 0 to 84 in ascending order into a 4-ary heap, a full tree of
+/// three levels below the root, and exits with ten times the comparisons
+/// of the last insertion plus the levels: 33.
+fn main() -> Int {
+    var m = metered(4);
+    var cost = 0;
+    var k = 0;
+    while k < 85 {
+        cost = put(m, k);
+        k = k + 1;
+    }
+    10 * cost + levels(4, 85)
+}
