@@ -1,0 +1,577 @@
+// The village: its map, the height of everything in it, and its light.
+//
+// One cell is one unit square. A cell has a floor and a ceiling, so the same
+// few numbers make a canal, a step, a gable and a church. The map below is the
+// whole level; the letters are explained in `lay`.
+module world;
+
+import num;
+
+pub const W: Int = 60;
+pub const H: Int = 44;
+/// The height of an open sky.
+pub const SKY: Float = 90.0;
+
+pub const T_BRICK: Int = 0;
+pub const T_WINDOW: Int = 1;
+pub const T_PLANK: Int = 2;
+pub const T_STONE: Int = 3;
+pub const T_STAINED: Int = 4;
+pub const T_CHEESE: Int = 5;
+pub const T_TARRED: Int = 6;
+pub const T_GRASS: Int = 7;
+pub const T_COBBLE: Int = 8;
+pub const T_WATER: Int = 9;
+pub const T_BOARDS: Int = 10;
+pub const T_MARBLE: Int = 11;
+pub const T_TILES: Int = 12;
+pub const T_SOIL: Int = 13;
+pub const T_BEAMS: Int = 14;
+pub const T_DOOR: Int = 15;
+pub const T_DOOR_DELFT: Int = 16;
+pub const T_DOOR_GOLD: Int = 17;
+pub const T_COFFIN: Int = 18;
+pub const T_ALTAR: Int = 19;
+pub const T_HEDGE: Int = 20;
+pub const T_VAULT: Int = 21;
+
+pub const THING_BOER: Int = 0;
+pub const THING_MAID: Int = 1;
+pub const THING_BAT: Int = 2;
+pub const THING_COUNT: Int = 3;
+pub const THING_WAFFLE: Int = 4;
+pub const THING_HERRING: Int = 5;
+pub const THING_GARLIC: Int = 6;
+pub const THING_STAKES: Int = 7;
+pub const THING_SASH: Int = 8;
+pub const THING_GUN: Int = 9;
+pub const THING_MILL_GUN: Int = 10;
+pub const THING_KEY_DELFT: Int = 11;
+pub const THING_KEY_GOLD: Int = 12;
+pub const THING_LANTERN: Int = 13;
+pub const THING_START: Int = 14;
+
+/// A closed door's wait before it shuts again, in ticks.
+const DOOR_WAIT: Int = 200;
+const DOOR_TOP: Float = 1.15;
+
+/// One map cell. `roof` is the height of a building seen from outside.
+pub struct Cell {
+    floor: Float,
+    ceil: Float,
+    roof: Float,
+    wall: Int,
+    upper: Int,
+    ground: Int,
+    over: Int,
+    lock: Int,
+}
+
+pub struct World {
+    cells: Array[Cell],
+    /// Red, green and blue light at each cell's corner, W + 1 to a row.
+    red: Array[Float],
+    green: Array[Float],
+    blue: Array[Float],
+    /// What the map places: a kind and a cell.
+    kinds: Array[Int],
+    places: Array[Int],
+    /// The cells that are doors, how open each is, and how long it waits.
+    doors: Array[Int],
+    lift: Array[Float],
+    wait: Array[Int],
+}
+
+pub fn rows() -> Array[Str] {
+    ["%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%", "%.....................~~~..................................%", "%..SSSSSSSSSSSSSSS..O.~~~.T.T.T.T.T.....mmmmmmm...T.T.T.T..%", "%..SSS;;;;;;;;;;gS....~~~.T.T.TBT.Ts...muuuuuuum..T.T.T.Th.%", "%..SSS;c;c;;c;;;;S.x..~~~.T.T.T.T.T...muguuGuusum.T.T.T.T..%", "%..S;;S;;;;S;;Sa;S....~~~.TBT.T.T.T...muuuuuuuuum.TvT.T.T..%", "%.sS;;;;;v;;;Ma;kS....~~~.T.T.T.T.T...muuuwuuwuum.T.T.T.T..%", "%..S;;;;;;;;B;;a;S..x.~~~.T.T.T.TvT...muuuuuuuuum.T.T.T.T..%", "%..S;BS;;;;S;;S;;S....~~~.T.T.T.T.T...mu+uuuuu+um.T.T.T.T..%", "%..S;;;c;;M;c;;;;S....~~~.T.T.T.T.T....muuuuuuum..T.T.T.T..%", "%..S+;;;;;;;;;;;+S.x..~~~.T.TMT.T.T.....mmm22mm...T.T.T.T..%", "%..SSSSS11SSSSSSSS....~~~.T.T.T.T.T........,,.....T.TBT.T..%", "%.......,,..........v.~~~.T.T.T.T.T.B......,,.....TMT.T.T..%", "%.x...x.,,..x...x.....~~~..g........l....l.,,.l...T.T.T.T..%", "%...x...,,...Bx.......~~~..................,,..............%", "%.......,,............~~~..................,,..............%", "%~~~~~~~==~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~%", "%~~~~~~~==~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~%", "%~~~j~~~==~~~~~~~~~~j~~~~~~~~~~~~~~~j~~~~~~==~~~~~~~~~j~~~~%", "%,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,%", "%,l,,,,,,,,,,,,v,,,,,,B,,,,,,,,,,,,,,,B,,,,,,,,M,,,,,,B,,,,%", "%,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,%", "%,,,,,,,,,,l,,,,,,,,,,,,l,,,,,,,l,,,,,,,,,,,,,,l,,,,,,,,,,,%", "%...........................,,,............................%", "%..HHH|HHHH..HHHH|HHH.......,,,..HHHHHHH..WWWWW||WWWWWWWWW.%", "%..H______H..H+_____H.......,,,..H____gH..W::::::::gW:s::W.%", "%..H_g____H..H______H.......,,,..H_B___H..W:::::::::W:::hW.%", "%..H____B_H..H_M____H.......,,,..|_____H..W:CCCCCC::q::::W.%", "%..Hh_____H..H_____sH.......,,,..H____hH..W::B::::::W:O::W.%", "%..HHHHHHHH..HHHHHHHH.......,,,..HHHHHHH..W:::::::::W::::W.%", "%...........................,B,...........W:CCCCCC::WWWWWW.%", "%fffffffffffffff.ffffffff..f,,,...........Ws::::::M:W::::W.%", "%...........................,,,..fffffff..W:::::::::W:d::W.%", "%..WWWWWWWWWWWW...TTTTTTTT.l,,,..f.....f..W:CCCCCC::W::::W.%", "%..W_______c__W.....B.......,,,..f...g.f..W:::B:::::W::::W.%", "%..W+_________W.l.TTTTTTTT..,,,..f.....f..W:::::::::W::::W.%", "%..W__________W.........v...,,,.....y..f..W:CCCCCCv:W:M::W.%", "%..W__@_______|.n.TTTTTTTT..,,,..f.....f..W+::::::::W::::W.%", "%..W__________W.......B.....,M,..f.B...f..W:::::::::W::::W.%", "%..W__________W...TTTTTTTT..,,,..f.....f..W:::::::::|::M:W.%", "%..W_c______g_W....h........,,,..fffffff..W:B:::::::W::::W.%", "%..WWWWWWWWWWWW...TTTTTTTT+.,,,s..........WWWWWWWWWWWWWWWW.%", "%...........................,,,............................%", "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%"]
+}
+
+fn open_ground(take floor: Float, take ground: Int) -> Cell {
+    Cell { floor: floor, ceil: SKY, roof: SKY, wall: T_COBBLE, upper: T_COBBLE, ground: ground, over: T_BEAMS, lock: 0 }
+}
+
+fn room(take ceil: Float, take roof: Float, take ground: Int, take over: Int, take wall: Int) -> Cell {
+    Cell { floor: 0.0, ceil: ceil, roof: roof, wall: T_COBBLE, upper: wall, ground: ground, over: over, lock: 0 }
+}
+
+fn block(take top: Float, take wall: Int, take upper: Int) -> Cell {
+    Cell { floor: top, ceil: SKY, roof: SKY, wall: wall, upper: upper, ground: upper, over: T_BEAMS, lock: 0 }
+}
+
+/// A door is a room whose ceiling starts at its floor.
+fn door(take roof: Float, take wall: Int, take face: Int, take lock: Int) -> Cell {
+    Cell { floor: 0.0, ceil: 0.0, roof: roof, wall: wall, upper: face, ground: T_BOARDS, over: T_BEAMS, lock: lock }
+}
+
+/// The height of a stepped gable `x` cells along a wall `w` cells wide.
+fn gable(take x: Int, take w: Int) -> Float {
+    let edge = std::core::min(x, w - 1 - x);
+    1.7 + 0.32 * (std::core::min(edge, 4) as Float)
+}
+
+/// How far a run of house letters reaches from `x` in direction `d`.
+fn reach(in row: Str, take x: Int, take d: Int) -> Int {
+    var n = 0;
+    while x + d * (n + 1) >= 0 && x + d * (n + 1) < W && house_letter(letter(row, x + d * (n + 1))) {
+        n = n + 1;
+    }
+    n
+}
+
+fn letter(take row: Str, take x: Int) -> Str {
+    std::str::slice(row, x, x + 1)
+}
+
+fn house_letter(take c: Str) -> Bool {
+    c == "H" || c == "|"
+}
+
+/// What stands in a cell, from its letter.
+fn lay(in row: Str, take c: Str, take x: Int, take y: Int) -> Cell {
+    if c == "%" {
+        return block(1.05 + 0.35 * num::noise((x as Float) * 0.4, (y as Float) * 0.4, 64, 3), T_GRASS, T_GRASS);
+    }
+    if c == "~" {
+        return open_ground(-0.55, T_WATER);
+    }
+    if c == "j" {
+        return open_ground(-0.27, T_BOARDS);
+    }
+    if c == "=" {
+        return open_ground(0.1, T_BOARDS);
+    }
+    if c == "," {
+        return open_ground(0.0, T_COBBLE);
+    }
+    if c == "T" {
+        return open_ground(0.08, T_SOIL);
+    }
+    if c == "H" {
+        let left = reach(row, x, -1);
+        let right = reach(row, x, 1);
+        let top = if left + right >= 5 {
+            gable(left, left + right + 1)
+        } else {
+            1.7
+        };
+        let face = if (x * 5 + y * 3) % 4 == 0 {
+            T_WINDOW
+        } else {
+            T_BRICK
+        };
+        return block(top, face, T_BRICK);
+    }
+    if c == "W" {
+        return block(2.1, T_PLANK, T_PLANK);
+    }
+    if c == "S" {
+        let tower = x < 6 && y < 5;
+        let face = if tower == false && (x + y) % 3 == 0 {
+            T_STAINED
+        } else {
+            T_STONE
+        };
+        return block(if tower {
+            6.5
+        } else {
+            3.2
+        }, face, if tower {
+            T_STONE
+        } else {
+            face
+        });
+    }
+    if c == "m" {
+        return block(4.2, T_TARRED, T_TARRED);
+    }
+    if c == "w" {
+        return block(4.0, T_BEAMS, T_BEAMS);
+    }
+    if c == "C" {
+        return block(1.25, T_CHEESE, T_CHEESE);
+    }
+    if c == "q" {
+        // The farmers' hiding place: a shelf that is a door.
+        return door(2.1, T_PLANK, T_CHEESE, 0);
+    }
+    if c == "c" {
+        return block(0.4, T_COFFIN, T_COFFIN);
+    }
+    if c == "a" {
+        return block(0.55, T_ALTAR, T_ALTAR);
+    }
+    if c == "f" {
+        return block(0.45, T_HEDGE, T_HEDGE);
+    }
+    if c == "x" {
+        return block(0.5, T_STONE, T_STONE);
+    }
+    if c == "1" {
+        return door(3.2, T_STONE, T_DOOR_DELFT, 1);
+    }
+    if c == "2" {
+        return door(4.2, T_TARRED, T_DOOR_GOLD, 2);
+    }
+    if c == "|" {
+        let brick = reach(row, x, -1) + reach(row, x, 1) > 1;
+        return door(if brick {
+            2.3
+        } else {
+            2.1
+        }, if brick {
+            T_BRICK
+        } else {
+            T_PLANK
+        }, T_DOOR, 0);
+    }
+    if c == "_" {
+        return room(1.5, 1.7, T_BOARDS, T_BEAMS, T_BRICK);
+    }
+    if c == ":" {
+        return room(1.8, 2.1, T_TILES, T_BEAMS, T_PLANK);
+    }
+    if c == ";" {
+        return room(2.7, 3.2, T_MARBLE, T_VAULT, T_STONE);
+    }
+    if c == "u" {
+        return room(3.6, 4.2, T_BOARDS, T_BEAMS, T_TARRED);
+    }
+    open_ground(0.0, T_GRASS)
+}
+
+/// The thing a letter places, or -1.
+fn thing(take c: Str) -> Int {
+    let letters = "BMvG+hgsOnydkl@";
+    match std::str::find(letters, c) {
+        Some { value } => value,
+        None => -1,
+    }
+}
+
+pub fn at(take x: Int, take y: Int) -> Int {
+    y * W + x
+}
+
+pub fn inside(take x: Int, take y: Int) -> Bool {
+    x >= 0 && y >= 0 && x < W && y < H
+}
+
+/// The cell under a point, which must be on the map.
+pub fn under(take x: Float, take y: Float) -> Int {
+    at(std::core::clamp(num::floor(x), 0, W - 1), std::core::clamp(num::floor(y), 0, H - 1))
+}
+
+/// True when nothing between two points is taller than the line joining them.
+pub fn sees(in w: World, take x0: Float, take y0: Float, take z0: Float, take x1: Float, take y1: Float, take z1: Float) -> Bool {
+    let span = num::length(x1 - x0, y1 - y0);
+    let steps = (span * 6.0) as Int + 1;
+    var i = 1;
+    while i < steps {
+        let k = (i as Float) / (steps as Float);
+        let z = num::mix(z0, z1, k);
+        let c = under(num::mix(x0, x1, k), num::mix(y0, y1, k));
+        if w.cells[c].floor > z || w.cells[c].ceil < z {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Add a lamp's light to every corner it can reach.
+fn shine(mut w: World, take x: Float, take y: Float, take z: Float, take far: Float, take r: Float, take g: Float, take b: Float) {
+    let n = far as Int + 1;
+    var j = std::core::max(num::floor(y) - n, 0);
+    while j <= std::core::min(num::floor(y) + n, H) {
+        var i = std::core::max(num::floor(x) - n, 0);
+        while i <= std::core::min(num::floor(x) + n, W) {
+            let cx = i as Float;
+            let cy = j as Float;
+            let d = num::length(cx - x, cy - y);
+            if d < far {
+                // Pull the corner toward the lamp, off any wall it is part of.
+                let k = num::clamp(1.0 - 0.12 / (d + 0.01), 0.0, 1.0);
+                if sees(w, x, y, z, num::mix(x, cx, k), num::mix(y, cy, k), 0.6) {
+                    let fall = (1.0 - d / far) * (1.0 - d / far);
+                    let p = j * (W + 1) + i;
+                    w.red[p] = w.red[p] + r * fall;
+                    w.green[p] = w.green[p] + g * fall;
+                    w.blue[p] = w.blue[p] + b * fall;
+                }
+            }
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+}
+
+/// Moonlight outdoors, near darkness indoors.
+fn ambient(mut w: World) {
+    var j = 0;
+    while j <= H {
+        var i = 0;
+        while i <= W {
+            var roofed = false;
+            var k = 0;
+            while k < 4 {
+                let x = i - k % 2;
+                let y = j - k / 2;
+                if inside(x, y) && w.cells[at(x, y)].ceil < SKY && w.cells[at(x, y)].upper != T_DOOR {
+                    roofed = true;
+                }
+                k = k + 1;
+            }
+            let p = j * (W + 1) + i;
+            w.red[p] = if roofed {
+                0.3
+            } else {
+                0.68
+            };
+            w.green[p] = if roofed {
+                0.25
+            } else {
+                0.47
+            };
+            w.blue[p] = if roofed {
+                0.28
+            } else {
+                0.62
+            };
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+}
+
+/// The cells, the doors and the things, still in the dark.
+fn lay_out() -> World {
+    let corners = (W + 1) * (H + 1);
+    var w = World { cells: [], red: std::array::filled(corners, 0.0), green: std::array::filled(corners, 0.0), blue: std::array::filled(corners, 0.0), kinds: [], places: [], doors: [], lift: [], wait: [] };
+    var y = 0;
+    for row in rows() {
+        var ground = ".";
+        var x = 0;
+        while x < W {
+            let c = letter(row, x);
+            let kind = thing(c);
+            // A thing stands on whatever ground is to its left.
+            if kind < 0 {
+                ground = c;
+            } else {
+                std::array::push(w.kinds, kind);
+                std::array::push(w.places, at(x, y));
+                // ...unless that is a wall, when it takes the ground to its right.
+                if lay(row, ground, x, y).floor > 0.2 || ground == "=" {
+                    ground = letter(row, x + 1);
+                }
+            }
+            let cell = lay(row, ground, x, y);
+            if cell.ceil == 0.0 {
+                std::array::push(w.doors, at(x, y));
+                std::array::push(w.lift, 0.0);
+                std::array::push(w.wait, 0);
+            }
+            std::array::push(w.cells, cell);
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    w
+}
+
+pub fn build() -> World {
+    var w = lay_out();
+    ambient(w);
+    var i = 0;
+    while i < std::array::len(w.kinds) {
+        if w.kinds[i] == THING_LANTERN {
+            let p = w.places[i];
+            shine(w, (p % W) as Float + 0.5, (p / W) as Float + 0.5, 1.2, 7.5, 1.0, 0.62, 0.25);
+        }
+        i = i + 1;
+    }
+    // Hearths, candles and the light the cult works by.
+    shine(w, 7.0, 26.5, 1.0, 7.0, 0.9, 0.5, 0.2);
+    shine(w, 16.5, 26.5, 1.0, 7.0, 0.9, 0.5, 0.2);
+    shine(w, 36.5, 26.5, 1.0, 7.0, 0.9, 0.5, 0.2);
+    shine(w, 8.5, 37.2, 1.2, 9.0, 1.0, 0.6, 0.25);
+    shine(w, 47.5, 26.0, 1.5, 7.0, 0.8, 0.6, 0.25);
+    shine(w, 51.0, 32.5, 1.5, 8.0, 0.8, 0.55, 0.2);
+    shine(w, 46.5, 38.0, 1.5, 8.0, 0.8, 0.55, 0.2);
+    shine(w, 54.5, 26.5, 1.2, 5.0, 0.4, 0.6, 1.0);
+    shine(w, 54.5, 35.5, 1.5, 8.0, 0.4, 0.55, 1.0);
+    shine(w, 14.0, 6.5, 1.2, 9.0, 1.1, 0.2, 0.15);
+    shine(w, 8.5, 9.5, 2.0, 8.0, 0.6, 0.45, 0.6);
+    shine(w, 5.0, 6.5, 2.0, 5.0, 0.6, 0.45, 0.6);
+    shine(w, 43.5, 6.5, 2.5, 8.0, 1.0, 0.25, 0.15);
+    w
+}
+
+/// Which door a cell is, or -1.
+pub fn door_at(in w: World, take cell: Int) -> Int {
+    var i = 0;
+    while i < std::array::len(w.doors) {
+        if w.doors[i] == cell {
+            return i;
+        }
+        i = i + 1;
+    }
+    -1
+}
+
+/// Start a door and the ones beside it opening. True if any was shut.
+pub fn open_door(mut w: World, take cell: Int) -> Bool {
+    var fresh = false;
+    var i = 0;
+    while i < std::array::len(w.doors) {
+        let d = w.doors[i];
+        if d == cell || d == cell - 1 || d == cell + 1 || d == cell - W || d == cell + W {
+            if w.wait[i] == 0 {
+                fresh = true;
+            }
+            w.wait[i] = DOOR_WAIT;
+        }
+        i = i + 1;
+    }
+    fresh
+}
+
+/// Move every door by one tick. `busy` marks the cells someone stands in.
+pub fn move_doors(mut w: World, in busy: Array[Int]) {
+    var i = 0;
+    while i < std::array::len(w.doors) {
+        let c = w.doors[i];
+        if w.wait[i] > 0 {
+            if std::collections::contains(busy, c) == false || w.lift[i] < DOOR_TOP {
+                w.wait[i] = w.wait[i] - 1;
+            }
+            w.lift[i] = std::math::fmin(w.lift[i] + 0.035, DOOR_TOP);
+        } else if w.lift[i] > 0.0 {
+            if std::collections::contains(busy, c) {
+                w.wait[i] = DOOR_WAIT;
+            } else {
+                w.lift[i] = std::math::fmax(w.lift[i] - 0.03, 0.0);
+            }
+        }
+        var cell = w.cells[c];
+        cell.ceil = w.lift[i];
+        w.cells[c] = cell;
+        i = i + 1;
+    }
+}
+
+/// Steps from every cell to `goal`, or -1 where there is no way.
+///
+/// `keys` holds a bit for each lock that opens. The cult cannot cross water;
+/// only one who `wades` can, and must climb out by a jetty.
+pub fn field(in w: World, take goal: Int, take keys: Int, take wades: Bool) -> Array[Int] {
+    var steps = std::array::filled(W * H, -1);
+    var queue: Array[Int] = [goal];
+    steps[goal] = 0;
+    var head = 0;
+    while head < std::array::len(queue) {
+        let c = queue[head];
+        head = head + 1;
+        let ways: [Int; 4] = [1, -1, W, -W];
+        for way in ways {
+            let n = c + way;
+            if n >= 0 && n < W * H && steps[n] < 0 {
+                let cell = w.cells[n];
+                let open = cell.lock == 0 || keys & cell.lock != 0;
+                let climbs = w.cells[c].floor <= cell.floor + 0.3;
+                if (wades || cell.ground != T_WATER) && cell.floor < 0.3 && open && climbs {
+                    steps[n] = steps[c] + 1;
+                    std::array::push(queue, n);
+                }
+            }
+        }
+    }
+    steps
+}
+
+/// The neighbour of `cell` a walker should make for to follow `steps` down to
+/// their goal, or `cell` itself when no neighbour is nearer.
+pub fn onward(in w: World, in steps: Array[Int], take cell: Int) -> Int {
+    var best = cell;
+    let ways: [Int; 4] = [1, -1, W, -W];
+    for way in ways {
+        let n = cell + way;
+        if n >= 0 && n < W * H && steps[n] >= 0 && (steps[best] < 0 || steps[n] < steps[best]) {
+            if w.cells[n].floor <= w.cells[cell].floor + 0.3 {
+                best = n;
+            }
+        }
+    }
+    best
+}
+
+/// The first cell the map gives a thing.
+pub fn find(in w: World, take kind: Int) -> Int {
+    var i = 0;
+    while i < std::array::len(w.kinds) {
+        if w.kinds[i] == kind {
+            return w.places[i];
+        }
+        i = i + 1;
+    }
+    -1
+}
+
+/// What is wrong with the map's ways: things nobody could walk to even with
+/// both keys, and a swimmer sent at the quay when the jetty is beside them.
+fn astray() -> Int {
+    let w = lay_out();
+    let steps = field(w, find(w, THING_START), 3, true);
+    var n = 0;
+    for p in w.places {
+        if steps[p] < 0 {
+            n = n + 1;
+        }
+    }
+    if onward(w, steps, at(19, 18)) != at(20, 18) || onward(w, steps, at(20, 18)) != at(20, 19) {
+        n = n + 1;
+    }
+    n
+}
+
+fn widest_row() -> Int {
+    var widest = 0;
+    for row in rows() {
+        widest = std::core::max(widest, std::str::len(row));
+    }
+    widest
+}
+
+fn narrowest_row() -> Int {
+    var narrowest = W;
+    for row in rows() {
+        narrowest = std::core::min(narrowest, std::str::len(row));
+    }
+    narrowest
+}
+
+fn letter_floor(take letter: Str) -> Int {
+    let row = letter;
+    num::floor(lay(row, letter, 0, 0).floor * 100.0)
+}
+
+spec "the map is whole" {
+    then std::array::len(rows()) == H;
+    then widest_row() == W;
+    then narrowest_row() == W;
+}
+
+spec "nothing on the map is out of reach" {
+    then astray() == 0;
+}
+
+spec "letters" {
+    then letter_floor("~") < -50;
+    then letter_floor(",") == 0;
+    then letter_floor("W") > 200;
+    then thing("@") == THING_START;
+    then thing("d") == THING_KEY_DELFT;
+    then thing(".") == -1;
+    then num::floor(gable(4, 9) * 100.0) > num::floor(gable(3, 9) * 100.0);
+    then num::floor(gable(0, 9) * 100.0) == num::floor(gable(8, 9) * 100.0);
+}

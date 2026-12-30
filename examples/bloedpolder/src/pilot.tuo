@@ -1,0 +1,111 @@
+// A player made of rules. It proves the village can be saved, plays the
+// tests, and films the preview.
+module pilot;
+
+import num;
+import play;
+import world;
+
+/// The nearest place worth a detour, or the next thing the story needs.
+fn errand(in g: play::Game, in steps: Array[Int]) -> Int {
+    let h = g.hero;
+    var best = play::goal(g);
+    var nearest = if h.health < 60 {
+        60
+    } else {
+        9
+    };
+    for item in g.loot {
+        let heals = item.kind == world::THING_WAFFLE && h.health < 85 || item.kind == world::THING_HERRING && h.health < 110;
+        let arms = item.kind == world::THING_GARLIC && h.garlic < 45 && h.owned & 2 != 0 || item.kind == world::THING_STAKES && h.stakes < 150 && h.owned & 4 != 0 || item.kind == world::THING_SASH && h.sash < 50 || item.kind == world::THING_MILL_GUN;
+        let cell = world::under(item.x, item.y);
+        let far = if item.kind == world::THING_MILL_GUN {
+            steps[cell] / 6
+        } else {
+            steps[cell]
+        };
+        if item.taken == false && (heals || arms && h.health >= 40) && far >= 0 && far < nearest {
+            nearest = far;
+            best = cell;
+        }
+    }
+    best
+}
+
+/// The nearest farmer in plain sight, or -1.
+fn threat(in g: play::Game) -> Int {
+    var best = -1;
+    var nearest = 9.0;
+    var i = 0;
+    while i < std::array::len(g.foes) {
+        let f = g.foes[i];
+        let d = num::length(f.x - g.hero.x, f.y - g.hero.y);
+        if f.state < play::DYING && d < nearest && world::sees(g.world, g.hero.x, g.hero.y, g.hero.z + 0.62, f.x, f.y, f.z + 0.55) {
+            nearest = d;
+            best = i;
+        }
+        i = i + 1;
+    }
+    best
+}
+
+/// What to press now.
+pub fn think(in g: play::Game) -> play::Input {
+    if g.phase != play::PLAYING {
+        return play::Input { keys: if g.clock % 60 == 59 && g.phase == play::TITLE {
+            play::KEY_FIRE
+        } else {
+            0
+        }, turn: 0.0, look: 0.0 };
+    }
+    let h = g.hero;
+    var keys = 0;
+    var way = h.angle;
+    let here = world::under(h.x, h.y);
+    let wet = g.world.cells[here].ground == world::T_WATER;
+    let steps = world::field(g.world, errand(g, g.trail), h.keys, wet);
+    let next = world::onward(g.world, steps, here);
+    let tx = (next % world::W) as Float + 0.5 - h.x;
+    let ty = (next / world::W) as Float + 0.5 - h.y;
+    let course = std::math::atan2(ty, tx);
+    let foe = threat(g);
+    let best = if h.owned & 4 != 0 && h.stakes > 0 {
+        play::MILL_GUN
+    } else if h.owned & 2 != 0 && h.garlic > 0 {
+        play::GUN
+    } else {
+        play::CLOG
+    };
+    keys = keys | play::KEY_ONE << best;
+    if foe >= 0 && wet == false {
+        let f = g.foes[foe];
+        let d = num::length(f.x - h.x, f.y - h.y);
+        way = std::math::atan2(f.y - h.y, f.x - h.x);
+        let off = num::fabs(num::turn(way - h.angle));
+        if off < 0.1 && (best != play::CLOG || d < 1.2) {
+            keys = keys | play::KEY_FIRE;
+        }
+        // Circle, and give ground when crowded.
+        keys = keys | if g.clock / 70 % 2 == 0 {
+            play::KEY_LEFT
+        } else {
+            play::KEY_RIGHT
+        };
+        if best == play::CLOG && d > 0.8 {
+            keys = keys | play::KEY_FORWARD;
+        } else if best != play::CLOG && d < 3.0 {
+            keys = keys | play::KEY_BACK;
+        } else if best != play::CLOG && d > 6.0 {
+            keys = keys | play::KEY_FORWARD;
+        }
+    } else {
+        way = course;
+        if num::fabs(num::turn(way - h.angle)) < 0.9 {
+            keys = keys | play::KEY_FORWARD;
+        }
+        if world::door_at(g.world, next) >= 0 && g.world.cells[next].ceil < 0.8 && g.clock % 10 == 0 {
+            keys = keys | play::KEY_USE;
+        }
+    }
+    play::Input { keys: keys, turn: num::clamp(num::turn(way - h.angle) * 0.22, -0.13, 0.13), look: 0.0 }
+}

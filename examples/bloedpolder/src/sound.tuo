@@ -1,0 +1,250 @@
+// Every noise in the village, worked out sample by sample at startup:
+// 16-bit mono at 22,050 a second. There are no sound files. The music is a
+// street organ's waltz written for this game.
+module sound;
+
+import num;
+
+pub const RATE: Int = 22050;
+pub const EFFECTS: Int = 16;
+const TUNE_BARS: Int = 32;
+/// Samples to a beat, at 144 beats a minute.
+const BEAT: Int = 9187;
+
+fn put(mut out: String, take x: Float) {
+    let n = (num::clamp(x, -1.0, 1.0) * 32000.0) as Int;
+    std::string::push_byte(out, n & 255);
+    std::string::push_byte(out, n >> 8 & 255);
+}
+
+fn wave(take turns: Float) -> Float {
+    std::math::sin(turns * 2.0 * num::PI)
+}
+
+/// A square-edged tone, softer than a true square.
+fn reed(take turns: Float) -> Float {
+    let s = wave(turns);
+    num::clamp(s * 3.0, -1.0, 1.0)
+}
+
+/// Falls from 1 to 0 over `span` seconds.
+fn fade(take t: Float, take span: Float) -> Float {
+    let k = num::clamp(1.0 - t / span, 0.0, 1.0);
+    k * k
+}
+
+fn seconds(take id: Int) -> Float {
+    let spans: [Float; 16] = [0.9, 0.22, 0.25, 0.8, 0.3, 0.7, 0.6, 0.35, 0.9, 0.3, 0.35, 0.4, 1.6, 3.0, 0.7, 0.08];
+    spans[id]
+}
+
+/// Effect `id`, in the order of play's SND constants.
+pub fn effect(take id: Int) -> String {
+    var out = std::string::empty();
+    let span = seconds(id);
+    let n = (span * (RATE as Float)) as Int;
+    var seed = 77 + id * 1009;
+    var slow = 0.0;
+    var slower = 0.0;
+    var turns = 0.0;
+    var i = 0;
+    while i < n {
+        let t = (i as Float) / (RATE as Float);
+        let white = num::rand(seed) * 2.0 - 1.0;
+        slow = slow + 0.22 * (white - slow);
+        slower = slower + 0.05 * (slow - slower);
+        var hz = 0.0;
+        var x = 0.0;
+        if id == 0 {
+            // The blunderbuss: a crack, then a thump that rolls off.
+            hz = 95.0 - 60.0 * t;
+            x = white * fade(t, 0.09) * 0.8 + slow * fade(t, 0.5) * 1.5 + wave(turns) * fade(t, 0.35) * 0.9;
+        } else if id == 1 {
+            hz = 900.0 - 3200.0 * t;
+            x = wave(turns) * fade(t, 0.09) * 0.35 + slow * fade(t, 0.12) * 1.1;
+        } else if id == 2 {
+            hz = 420.0 + 500.0 * fade(t, 0.03);
+            x = wave(turns) * fade(t, 0.12) * 0.7 + slow * fade(t, 0.2) * 0.5;
+        } else if id == 3 {
+            // A door on wooden runners.
+            hz = 74.0 + 20.0 * wave(t * 7.0);
+            x = reed(turns) * 0.13 * fade(t, 0.8) + slower * 1.8 * fade(t, 0.8) + wave(t * 60.0) * fade(num::fabs(t - 0.7), 0.08) * 0.8;
+        } else if id == 4 {
+            hz = if t < 0.09 {
+                660.0
+            } else {
+                990.0
+            };
+            x = wave(turns) * 0.35 * fade(t, 0.3);
+        } else if id == 5 {
+            hz = if t < 0.12 {
+                523.0
+            } else if t < 0.24 {
+                659.0
+            } else {
+                784.0
+            };
+            x = (wave(turns) + 0.4 * wave(turns * 2.0)) * 0.32 * fade(t, 0.7);
+        } else if id == 6 {
+            // A farmer notices you.
+            hz = 130.0 - 60.0 * t + 14.0 * wave(t * 23.0);
+            x = (reed(turns) * (0.5 + 0.5 * wave(turns * 2.5)) * 0.5 + slow * 0.5) * fade(num::fabs(t - 0.2), 0.45);
+        } else if id == 7 {
+            hz = 230.0 - 260.0 * t;
+            x = (reed(turns) * 0.4 + slow * 0.6) * fade(t, 0.35);
+        } else if id == 8 {
+            // Petals: a groan that turns into rustling.
+            hz = 170.0 * fade(t, 1.3) + 34.0;
+            x = reed(turns) * 0.38 * fade(t, 0.5) + (white - slow) * 0.35 * fade(num::fabs(t - 0.35), 0.5);
+        } else if id == 9 {
+            hz = 2900.0 + 900.0 * wave(t * 31.0);
+            x = wave(turns) * 0.25 * fade(t, 0.3) * num::fabs(wave(t * 14.0));
+        } else if id == 10 {
+            hz = 190.0 - 200.0 * t;
+            x = (reed(turns) * 0.45 + slow * 0.8) * fade(t, 0.3);
+        } else if id == 11 {
+            hz = 240.0 + 300.0 * t;
+            x = slow * 1.2 * fade(num::fabs(t - 0.12), 0.25) + wave(turns) * 0.2 * fade(t, 0.3);
+        } else if id == 12 {
+            // The Count laughs, six times, going down.
+            let beat = t * 5.0 - (num::floor(t * 5.0) as Float);
+            hz = 170.0 - 40.0 * t - 40.0 * beat;
+            x = (reed(turns) * 0.45 + slow * 0.4) * fade(beat, 0.8) * fade(t, 2.4);
+        } else if id == 13 {
+            x = (wave(t * 196.0) * fade(t, 3.0) + wave(t * 392.8) * 0.6 * fade(t, 2.2) + wave(t * 466.0) * 0.5 * fade(t, 1.8) + wave(t * 588.0) * 0.35 * fade(t, 1.2)) * 0.36;
+        } else if id == 14 {
+            hz = 500.0 - 500.0 * t;
+            x = slow * 1.3 * fade(num::fabs(t - 0.06), 0.5) + wave(turns) * 0.15 * fade(t, 0.3);
+        } else {
+            hz = 1400.0;
+            x = wave(turns) * 0.3 * fade(t, 0.05);
+        }
+        turns = turns + hz / (RATE as Float);
+        put(out, x);
+        i = i + 1;
+    }
+    out
+}
+
+/// The pitch of a note counted in semitones from the A below middle C.
+fn pitch(take note: Int) -> Float {
+    var hz = 220.0;
+    var n = note;
+    while n > 0 {
+        hz = hz * 1.0594630943592953;
+        n = n - 1;
+    }
+    while n < 0 {
+        hz = hz / 1.0594630943592953;
+        n = n + 1;
+    }
+    hz
+}
+
+/// The waltz's melody: 32 bars of six half-beats, in semitones from A.
+/// -9 holds the note before it; -8 rests.
+fn melody() -> Array[Int] {
+    [12, -9, 11, 12, 15, -9, 14, -9, 12, 11, 8, -9, 9, -9, 12, 9, 5, -9, 7, 8, 11, -9, -8, -8, 12, -9, 11, 12, 17, -9, 15, -9, 14, 12, 14, -9, 11, 8, 11, 14, 20, 17, 12, -9, -9, -9, -8, -8, 15, -9, 15, 14, 12, 15, 19, -9, 17, 15, 14, -9, 14, -9, 14, 12, 10, 14, 15, -9, -9, 12, 7, -9, 17, -9, 17, 15, 14, 12, 15, -9, 14, 12, 9, -9, 8, 11, 14, 17, 14, 11, 12, -9, 8, -9, 11, -9, 21, -9, 20, 21, 24, -9, 23, -9, 21, 20, 17, -9, 17, 18, 17, 14, 9, -9, 11, -9, 14, -9, 20, -9, 21, -9, 12, -9, 21, 20, 19, -9, 12, -9, 19, 18, 17, 14, 9, 14, 17, 21, 20, -9, -9, -9, -8, -8, 10, -9, 14, -9, 17, -9, 16, 14, 10, -9, -8, -8, 12, -9, 15, 12, 9, -9, 11, 12, 11, 8, 5, -9, 5, 9, 14, 9, 14, 17, 15, 12, 9, 12, 15, 21, 20, 17, 14, 11, 8, 11, 12, -9, -9, -9, -8, -8]
+}
+
+/// Each bar's bass note, and whether its chord is minor.
+fn harmony(take bar: Int) -> Int {
+    let roots: [Int; 32] = [0, 7, 5, 7, 0, 5, 7, 0, 3, 10, 10, 3, 5, 0, 7, 0, 0, 7, 5, 7, 0, 3, 5, 7, 10, 10, 0, 7, 5, 0, 7, 0];
+    roots[bar]
+}
+
+fn minor(take root: Int) -> Bool {
+    root == 0 || root == 5
+}
+
+/// The waltz, once through. The page plays it round and round.
+pub fn tune() -> String {
+    var out = std::string::empty();
+    let notes = melody();
+    let half = BEAT / 2;
+    let total = TUNE_BARS * 6 * half;
+    var lead = 0.0;
+    var third = 0.0;
+    var bass = 0.0;
+    var chord_a = 0.0;
+    var chord_b = 0.0;
+    var chord_c = 0.0;
+    var hz = 0.0;
+    var struck = 0;
+    var silent = true;
+    var root = 0.0;
+    var b = 0.0;
+    var c = 0.0;
+    var seed = 9;
+    let rate = RATE as Float;
+    var i = 0;
+    while i < total {
+        let slot = i / half;
+        let bar = slot / 6;
+        let beat = slot % 6 / 2;
+        if i % half == 0 {
+            let note = notes[slot];
+            if note == -8 {
+                silent = true;
+            } else if note != -9 {
+                hz = pitch(note);
+                struck = i;
+                silent = false;
+            }
+            let r = harmony(bar);
+            root = pitch(r - 12);
+            b = pitch(r + if minor(r) {
+                3
+            } else {
+                4
+            });
+            c = pitch(r + 7);
+        }
+        let t = ((i - struck) as Float) / rate;
+        let into = ((i % BEAT) as Float) / rate;
+        // Organ pipes: slow to speak, a little out of tune with each other.
+        let shake = 1.0 + 0.004 * wave((i as Float) / rate * 5.6);
+        lead = lead + hz * shake / rate;
+        third = third + hz * 2.007 * shake / rate;
+        bass = bass + root / 2.0 / rate;
+        chord_a = chord_a + root * 2.0 / rate;
+        chord_b = chord_b + b / rate;
+        chord_c = chord_c + c / rate;
+        let speak = num::clamp(t * 60.0, 0.0, 1.0) * (0.75 + 0.25 * fade(t, 0.5));
+        let voice = if silent {
+            0.0
+        } else {
+            speak * (0.5 * wave(lead) + 0.17 * reed(lead) + 0.18 * wave(third))
+        };
+        let oom = if beat == 0 {
+            fade(into, 0.4) * (0.62 * wave(bass) + 0.22 * reed(bass))
+        } else {
+            0.0
+        };
+        let pah = if beat == 0 {
+            0.0
+        } else {
+            num::clamp(into * 90.0, 0.0, 1.0) * fade(into, 0.24) * 0.12 * (reed(chord_a) + reed(chord_b) + reed(chord_c))
+        };
+        let white = num::rand(seed) * 2.0 - 1.0;
+        let brush = if beat == 0 {
+            fade(into, 0.03) * 0.25
+        } else {
+            fade(into, 0.05) * 0.1
+        };
+        put(out, 0.5 * (voice + oom + pah + white * brush));
+        i = i + 1;
+    }
+    out
+}
+
+fn thousandths(take x: Float) -> Int {
+    num::floor(x * 1000.0 + 0.5)
+}
+
+spec "notes" {
+    then std::array::len(melody()) == TUNE_BARS * 6;
+    then thousandths(pitch(12)) == 440000;
+    then thousandths(pitch(-12)) == 110000;
+    then thousandths(fade(0.5, 1.0)) == 250;
+}

@@ -639,6 +639,54 @@ fn after_humans_checks_specs_and_draws_the_same_on_both_backends() {
     );
 }
 
+/// bloedpolder: a first-person game. Its own pilot plays it from the start to
+/// the Count's end, so a change that makes the village impossible to save fails
+/// here, and both backends must draw the same pictures of that game.
+#[test]
+fn bloedpolder_can_be_won_and_draws_the_same_on_both_backends() {
+    let dir = example_dir("bloedpolder");
+    let manifest = dir.display().to_string();
+    expect_ok(
+        &tuo(&["check", "--manifest", &manifest]),
+        "tuo check --manifest bloedpolder",
+    );
+    assert_specs_green(&dir);
+
+    let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("bloedpolder");
+    std::fs::create_dir_all(&scratch).expect("scratch dir is creatable");
+    let play = |name: &str, release: bool| {
+        let binary = scratch.join(name).display().to_string();
+        let mut args = vec!["build", "--manifest", &manifest, "-o", &binary];
+        if release {
+            args.push("--release");
+        }
+        expect_ok(&tuo(&args), &format!("tuo {args:?}"));
+        let trial = Command::new(&binary)
+            .arg("trial")
+            .output()
+            .expect("the game runs");
+        assert_eq!(
+            trial.status.code(),
+            Some(0),
+            "the pilot must win: {}",
+            String::from_utf8_lossy(&trial.stdout)
+        );
+        // Six frames, 900 ticks apart, 480 by 270.
+        let film = Command::new(&binary)
+            .args(["film", "60", "6", "900"])
+            .output()
+            .expect("the game draws");
+        assert_eq!(film.status.code(), Some(0), "drawing failed");
+        (trial.stdout, film.stdout)
+    };
+    let debug = play("debug", false);
+    assert_eq!(debug.1.len(), 6 * 480 * 270 * 3, "six whole RGB frames");
+    assert!(
+        debug == play("release", true),
+        "the backends played or drew different games"
+    );
+}
+
 /// gguf-reader vendors the catalog's `std::str`, which must equal the
 /// `tuo-stdlib` original byte-for-byte.
 #[test]
