@@ -1,0 +1,136 @@
+module app;
+
+/// A queue of numerals: `texts[head..]` are waiting, oldest first.
+struct Numerals {
+    texts: Array[String],
+    head: Int,
+}
+
+/// Adds `text` behind the numerals already waiting.
+fn add(mut q: Numerals, take text: String) -> () {
+    std::array::push(q.texts, text);
+}
+
+/// The numeral that has waited longest, removed from the queue, or `None`
+/// when nothing waits.
+fn next(mut q: Numerals) -> Option[String] {
+    if q.head == std::array::len(q.texts) {
+        return None;
+    }
+    let text = std::array::get(q.texts, q.head);
+    q.head = q.head + 1;
+    Some { value: text }
+}
+
+/// A new string: `text` with `digit` after it.
+fn extended(in text: String, in digit: Str) -> String {
+    std::string::concat(std::string::as_str(text), digit)
+}
+
+/// The string inside `found`, or a copy of `fallback` when there is none.
+fn text_or(take found: Option[String], take fallback: Str) -> String {
+    match found {
+        Some { value } => value,
+        None => std::string::from_str(fallback),
+    }
+}
+
+/// The binary numerals of 1 to `n` in ascending order; empty for `n` below
+/// 1. Each step appends two strings of O(log n) digits, so the time is
+/// O(n log n). Loop invariant: `out` holds the numerals of the first
+/// numbers, and the queue holds, in ascending order, every numeral not in
+/// `out` that is one digit longer than one in `out` (at the start, "1").
+fn binary_numbers(take n: Int) -> Array[String] {
+    var out: Array[String] = [];
+    var q = Numerals { texts: [], head: 0 };
+    add(q, std::string::from_str("1"));
+    while std::array::len(out) < n {
+        match next(q) {
+            Some { value } => {
+                add(q, extended(value, "1"));
+                add(q, extended(value, "0"));
+                std::array::push(out, value);
+            },
+            None => break,
+        }
+    }
+    out
+}
+
+spec binary_numbers {
+    when let five = binary_numbers(5);
+    then std::array::len(five) == 5;
+    then std::string::as_str(five[0]) == "1";
+    then std::string::as_str(five[1]) == "10";
+    then std::string::as_str(five[2]) == "11";
+    then std::string::as_str(five[3]) == "100";
+    then std::string::as_str(five[4]) == "101";
+    when let many = binary_numbers(16);
+    then std::string::as_str(many[9]) == "1010";
+    then std::string::as_str(many[14]) == "1111";
+    then std::string::as_str(many[15]) == "10000";
+}
+
+spec "binary_numbers for the smallest n" {
+    then std::array::len(binary_numbers(0)) == 0;
+    then std::array::len(binary_numbers(-3)) == 0;
+    when let one = binary_numbers(1);
+    then std::array::len(one) == 1;
+    then std::string::as_str(one[0]) == "1";
+}
+
+spec next {
+    when var q = Numerals { texts: [], head: 0 };
+    when let nothing = text_or(next(q), "none");
+    then std::string::as_str(nothing) == "none";
+    then q.head == 0;
+    when add(q, std::string::from_str("a"));
+    when add(q, std::string::from_str("b"));
+    when let a = text_or(next(q), "none");
+    when add(q, std::string::from_str("c"));
+    when let b = text_or(next(q), "none");
+    when let c = text_or(next(q), "none");
+    when let empty = text_or(next(q), "none");
+    when add(q, std::string::from_str("d"));
+    when add(q, std::string::from_str("e"));
+    when let d = text_or(next(q), "none");
+    when let e = text_or(next(q), "none");
+    then std::string::as_str(a) == "a";
+    then std::string::as_str(b) == "b";
+    then std::string::as_str(c) == "c";
+    then std::string::as_str(empty) == "none";
+    then std::string::as_str(d) == "d";
+    then std::string::as_str(e) == "e";
+}
+
+spec add {
+    when var q = Numerals { texts: [], head: 0 };
+    when add(q, std::string::from_str("110"));
+    then std::array::len(q.texts) == 1;
+    then std::string::as_str(q.texts[0]) == "110";
+}
+
+spec extended {
+    when let text = std::string::from_str("10");
+    when let longer = extended(text, "1");
+    then std::string::as_str(longer) == "101";
+    then std::string::as_str(text) == "10";
+}
+
+spec text_or {
+    when let found = text_or(Some { value: std::string::from_str("11") }, "none");
+    then std::string::as_str(found) == "11";
+    when let missing = text_or(None, "none");
+    then std::string::as_str(missing) == "none";
+}
+
+/// Exits with the digits written for 1 to 20: one numeral of 1 digit, two
+/// of 2, four of 3, eight of 4 and five of 5, so 1 + 4 + 12 + 32 + 25 = 74.
+fn main() -> Int {
+    var digits = 0;
+    let numerals = binary_numbers(20);
+    for text in numerals {
+        digits = digits + std::string::len(text);
+    }
+    digits
+}

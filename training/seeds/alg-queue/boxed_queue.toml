@@ -1,0 +1,23 @@
+task = """
+Express a queue as a chain of owned boxes, without any array. A cell is \
+`struct Cell { key: Int, rest: Option[Box[Cell]] }` and the queue is an \
+`Option[Box[Cell]]`, oldest cell first and `None` when empty. Every \
+function is recursive or constant-time, with no loops outside `main`: \
+`join_line(take line: Option[Box[Cell]], take key: Int) -> \
+Option[Box[Cell]]` returns the queue with `key` at its far end, \
+`serve(take line: Option[Box[Cell]]) -> Served` splits off the oldest key \
+as `struct Served { key: Option[Int], rest: Option[Box[Cell]] }` (both \
+fields `None` for an empty queue), and \
+`line_length(in line: Option[Box[Cell]]) -> Int` counts the cells, with \
+`rest_length(in cell: Cell) -> Int` for those behind one cell. Say in \
+the comments that `join_line` costs O(n), because it walks to the end, \
+while `serve` is O(1). `main` interleaves the two and exits with the keys \
+read as decimal digits."""
+notes = """
+Moving a boxed list out of a `mut` parameter is refused with O0003, since \
+the caller would be left holding a hole. So the queue is taken by value and \
+the new queue returned, `line = join_line(line, 4)`, and a removal that has \
+two results returns them in a small struct."""
+run_exit = 123
+tier = "executable"
+difficulty = 3

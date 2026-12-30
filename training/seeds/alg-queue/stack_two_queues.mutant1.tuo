@@ -1,0 +1,190 @@
+module app;
+
+/// A first-in, first-out queue: the waiting keys are `items[head..]`, oldest
+/// first.
+struct Fifo {
+    items: Array[Int],
+    head: Int,
+}
+
+/// A stack stored in two queues. `active` holds every key, newest first, and
+/// `spare` is empty between operations.
+struct QueueStack {
+    active: Fifo,
+    spare: Fifo,
+}
+
+/// An empty queue.
+fn fifo() -> Fifo {
+    Fifo { items: [], head: 0 }
+}
+
+/// The number of keys waiting in the queue.
+fn fifo_size(in f: Fifo) -> Int {
+    std::array::len(f.items) - f.head
+}
+
+/// Adds `key` behind the queue's other keys.
+fn fifo_put(mut f: Fifo, take key: Int) -> () {
+    std::array::push(f.items, key);
+}
+
+/// Removes and returns the queue's oldest key, or `None` when it has none.
+/// Once the last key has left, the used-up array is dropped.
+fn fifo_take(mut f: Fifo) -> Option[Int] {
+    if fifo_size(f) == 0 {
+        return None;
+    }
+    let key = f.items[f.head];
+    f.head = f.head + 1;
+    if fifo_size(f) == 0 {
+        f.items = [];
+        f.head = 0;
+    }
+    Some { value: key }
+}
+
+/// A stack with no keys.
+fn empty_stack() -> QueueStack {
+    QueueStack { active: fifo(), spare: fifo() }
+}
+
+/// The stack with `key` on top. Time O(n): the new key goes into the empty
+/// queue first and the n older ones line up behind it. Loop invariant:
+/// `target` holds `key` followed by the keys already moved, newest first,
+/// and `source` holds the older ones, also newest first.
+fn stack_push(take s: QueueStack, take key: Int) -> QueueStack {
+    let QueueStack { active, spare } = s;
+    var source = active;
+    var target = spare;
+    loop {
+        match fifo_take(source) {
+            Some { value } => fifo_put(target, value),
+            None => break,
+        }
+    }
+    fifo_put(target, key);
+    QueueStack { active: target, spare: source }
+}
+
+/// Removes and returns the newest key, or `None` when the stack is empty.
+/// Time O(1): it is the front of the active queue.
+fn stack_pop(mut s: QueueStack) -> Option[Int] {
+    fifo_take(s.active)
+}
+
+spec stack_push {
+    when var s = empty_stack();
+    when s = stack_push(s, 1);
+    when s = stack_push(s, 2);
+    when s = stack_push(s, 3);
+    when let a = stack_pop(s);
+    when let b = stack_pop(s);
+    when let c = stack_pop(s);
+    when let d = stack_pop(s);
+    then std::core::unwrap_or(a, -1) == 3;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 1;
+    then std::core::is_none(d);
+}
+
+spec "pushes and pops interleaved stay last in, first out" {
+    when var s = empty_stack();
+    when s = stack_push(s, 1);
+    when s = stack_push(s, 2);
+    when let a = stack_pop(s);
+    when s = stack_push(s, 3);
+    when s = stack_push(s, 4);
+    when let b = stack_pop(s);
+    when let c = stack_pop(s);
+    when let d = stack_pop(s);
+    when let e = stack_pop(s);
+    when s = stack_push(s, 5);
+    when s = stack_push(s, 6);
+    when let f = stack_pop(s);
+    when s = stack_push(s, 7);
+    when let g = stack_pop(s);
+    when let h = stack_pop(s);
+    then std::core::unwrap_or(a, -1) == 2;
+    then std::core::unwrap_or(b, -1) == 4;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 1;
+    then std::core::is_none(e);
+    then std::core::unwrap_or(f, -1) == 6;
+    then std::core::unwrap_or(g, -1) == 7;
+    then std::core::unwrap_or(h, -1) == 5;
+}
+
+spec "the spare queue is empty after every push" {
+    when var s = empty_stack();
+    when s = stack_push(s, 8);
+    then fifo_size(s.spare) == 0;
+    when s = stack_push(s, 9);
+    then fifo_size(s.spare) == 0;
+    then fifo_size(s.active) == 2;
+}
+
+spec stack_pop {
+    when var s = empty_stack();
+    when let none = stack_pop(s);
+    then std::core::is_none(none);
+    when s = stack_push(s, 4);
+    when let four = stack_pop(s);
+    then std::core::unwrap_or(four, -1) == 4;
+    then fifo_size(s.active) == 0;
+}
+
+spec fifo_put {
+    when var f = fifo();
+    when fifo_put(f, 10);
+    when fifo_put(f, 20);
+    when let a = fifo_take(f);
+    when fifo_put(f, 30);
+    when let b = fifo_take(f);
+    when let c = fifo_take(f);
+    then std::core::unwrap_or(a, -1) == 10;
+    then std::core::unwrap_or(b, -1) == 20;
+    then std::core::unwrap_or(c, -1) == 30;
+}
+
+spec fifo_take {
+    when var f = fifo();
+    when let none = fifo_take(f);
+    then std::core::is_none(none);
+    when fifo_put(f, 1);
+    when let one = fifo_take(f);
+    then std::core::unwrap_or(one, -1) == 1;
+    then f.head == 0;
+    then std::array::len(f.items) == 0;
+}
+
+spec fifo_size {
+    then fifo_size(Fifo { items: [5, 6, 7], head: 1 }) == 2;
+    then fifo_size(Fifo { items: [5], head: 1 }) == 0;
+}
+
+spec fifo {
+    then fifo_size(fifo()) == 0;
+}
+
+spec empty_stack {
+    then fifo_size(empty_stack().active) == 0;
+    then fifo_size(empty_stack().spare) == 0;
+}
+
+/// Pushes the digits 1, 2, 3 and reads them back as one decimal number,
+/// 321. The exit status keeps its low byte: 65.
+fn main() -> Int {
+    var s = empty_stack();
+    for digit in [1, 2, 3] {
+        s = stack_push(s, digit);
+    }
+    var number = 0;
+    loop {
+        match stack_pop(s) {
+            Some { value } => number = number * 10 + value,
+            None => break,
+        }
+    }
+    number % 256
+}

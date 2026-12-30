@@ -1,0 +1,22 @@
+task = """
+Write an overwriting ring buffer that remembers the last five readings. \
+Writing to a full ring is not an error: the new reading takes the place of \
+the oldest one. The state is \
+`struct Recent { readings: [Int; 5], write: Int, held: Int }`, where \
+`write` is the slot the next reading goes to and `held` counts the readings \
+kept, at most 5. `record(mut r: Recent, take reading: Int) -> Option[Int]` \
+stores a reading and returns the one it pushed out, `None` while there was \
+room; `oldest_slot(in r: Recent) -> Int` works out where the oldest reading \
+is; `nth_oldest(in r: Recent, take n: Int) -> Option[Int]` looks one up, \
+with 0 for the oldest and `None` for any `n` outside 0 to `held` - 1; and \
+`take_oldest(mut r: Recent) -> Option[Int]` removes one, `None` when the \
+ring is empty. `main` records the squares of 1 to 12 and exits with the \
+oldest one still held."""
+notes = """
+`record` answers with the reading it displaced instead of silently losing \
+it. The `Option[Int]` in the signature is what tells a caller that this \
+ring drops data, where a `Bool` would look like the refusal of an ordinary \
+bounded queue."""
+run_exit = 64
+tier = "executable"
+difficulty = 2

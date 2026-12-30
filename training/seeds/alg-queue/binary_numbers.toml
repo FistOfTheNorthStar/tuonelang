@@ -1,0 +1,21 @@
+task = """
+Generate the binary numerals of 1 to `n`, in order, with a queue of strings \
+and no arithmetic on the numbers themselves: start with "1" waiting; each \
+time a numeral leaves the queue, record it and add two more, the same text \
+followed by "0" and followed by "1". `binary_numbers(take n: Int) -> \
+Array[String]` returns them, an empty array for `n` below 1. The queue is \
+`struct Numerals { texts: Array[String], head: Int }` with \
+`add(mut q: Numerals, take text: String) -> ()` and \
+`next(mut q: Numerals) -> Option[String]`, which is `None` when nothing \
+waits. `extended(in text: String, in digit: Str) -> String` builds a new \
+numeral, and `text_or(take found: Option[String], take fallback: Str) -> \
+String` unwraps one. `main` exits with the total number of digits in the \
+numerals of 1 to 20."""
+notes = """
+A `String` owns its bytes, so one numeral cannot be in the result and also \
+become its two successors. `extended` borrows the text with `in` and \
+concatenates into a fresh `String` each time, and the original is then moved \
+into the result, last, when nothing needs it any more."""
+run_exit = 74
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,23 @@
+task = """
+A visitor book is read name by name. After each name, report the earliest \
+visitor who has signed exactly once so far. \
+`lone_visitors(in names: Array[Str]) -> Array[Str]` returns one answer per \
+name read, "" when everyone so far has signed again, and an empty array for \
+an empty book. (This is the first non-repeating item of a stream, solved \
+with a FIFO queue of candidates and a table of counts.) A name is queued \
+when it is first seen; before each answer, names at the front that have \
+since been repeated are thrown away for good. The queue is `struct \
+Candidates { names: Array[Str], head: Int }` with `enter(mut c: Candidates, \
+take name: Str) -> ()`, `earliest(in c: Candidates) -> Option[Str]` and \
+`dismiss(mut c: Candidates) -> Option[Str]`, the last two `None` when no \
+candidate is left. `count_visit(mut seen: Map[Str, Int], take name: Str) -> \
+Int` records a visit and returns the new count, and `name_or(in found: \
+Option[Str], take fallback: Str) -> Str` unwraps a name. `main` exits with \
+the total length of the answers for a six-name book."""
+notes = """
+A `Str` is a borrowed view that copies like an `Int`, so the same name can \
+sit in the queue, be a map key and appear in the answer without a clone. \
+With `String` elements each of those three places would need its own copy."""
+run_exit = 18
+tier = "executable"
+difficulty = 3

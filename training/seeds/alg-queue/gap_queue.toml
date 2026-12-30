@@ -1,0 +1,19 @@
+task = """
+Write the textbook array queue that stores two indices and no size: \
+`struct GapQueue { slots: [Int; 8], head: Int, tail: Int }`, where `head` \
+is the slot of the oldest key and `tail` the slot the next key will go to. \
+Because `head == tail` has to mean "empty", one slot always stays unused \
+and the eight slots hold at most seven keys. Provide \
+`next_slot(take slot: Int) -> Int` (the slot after `slot`, with 0 after 7), \
+`no_keys(in q: GapQueue) -> Bool`, `no_room(in q: GapQueue) -> Bool`, \
+`size(in q: GapQueue) -> Int`, \
+`insert(mut q: GapQueue, take key: Int) -> Bool` (`false`, with nothing \
+changed, when seven keys are already waiting) and \
+`remove(mut q: GapQueue) -> Option[Int]` (`None` when no key is waiting)."""
+notes = """
+The remainder operator keeps the sign of its left side, so `(tail - head) \
+% 8` would be negative once the tail has wrapped behind the head; `size` \
+adds 8 before taking the remainder. A negative index is not a wraparound in \
+tuonelang, it is a trap."""
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,172 @@
+module app;
+
+/// What a vacant slot holds.
+const VACANT: Int = -1;
+
+/// A circular queue of non-negative keys with redundant bookkeeping: `tail`
+/// can be computed from `head` and `count`, and vacant slots are marked.
+struct Ring {
+    slots: Array[Int],
+    head: Int,
+    tail: Int,
+    count: Int,
+}
+
+/// An empty ring of `slots` slots, or of one slot when `slots` is below 1.
+fn make_ring(take slots: Int) -> Ring {
+    let n = std::core::max(slots, 1);
+    Ring { slots: std::array::filled(n, VACANT), head: 0, tail: 0, count: 0 }
+}
+
+/// Whether `slot` is one of the `count` slots that start at `head`, going
+/// around the ring. Needs `head` and `slot` to be slots of `r`.
+fn occupied(in r: Ring, take slot: Int) -> Bool {
+    let n = std::array::len(r.slots);
+    (slot - r.head + n) % n < r.count
+}
+
+/// The number of the first rule of the representation that `r` breaks, or 0
+/// when it is sound: 1 an index is not a slot, 2 the count is impossible, 3
+/// the tail is not `count` slots after the head, 4 an occupied slot holds no
+/// key, 5 a vacant slot is not marked. Time O(n) for n slots. Loop
+/// invariant: every slot before `slot` obeys rules 4 and 5.
+fn ring_fault(in r: Ring) -> Int {
+    let n = std::array::len(r.slots);
+    if r.head < 0 || r.head >= n || r.tail < 0 || r.tail >= n {
+        return 1;
+    }
+    if r.count < 0 || r.count > n {
+        return 2;
+    }
+    if (r.head + r.count) % n != r.tail {
+        return 3;
+    }
+    var slot = 0;
+    while slot < n {
+        if occupied(r, slot) {
+            if r.slots[slot] < 0 {
+                return 4;
+            }
+        } else if r.slots[slot] != VACANT {
+            return 5;
+        }
+        slot = slot + 1;
+    }
+    0
+}
+
+/// Stores `key` at the tail and returns `true`, or returns `false` and
+/// changes nothing when the ring is full or `key` is negative.
+fn accept(mut r: Ring, take key: Int) -> Bool {
+    let n = std::array::len(r.slots);
+    if key < 0 || r.count == n {
+        return false;
+    }
+    r.slots[r.tail] = key;
+    r.tail = (r.tail + 1) % n;
+    r.count = r.count + 1;
+    true
+}
+
+/// Removes the oldest key and marks its slot vacant, or returns `None` when
+/// the ring is empty.
+fn release(mut r: Ring) -> Option[Int] {
+    if r.count == 0 {
+        return None;
+    }
+    let key = r.slots[r.head];
+    r.slots[r.head] = VACANT;
+    r.head = (r.head + 1) % std::array::len(r.slots);
+    r.count = r.count - 1;
+    Some { value: key }
+}
+
+spec ring_fault {
+    then ring_fault(Ring { slots: [-1, 5, 6, -1], head: 1, tail: 3, count: 2 }) == 0;
+    then ring_fault(Ring { slots: [8, -1, -1, 7], head: 3, tail: 1, count: 2 }) == 0;
+    then ring_fault(Ring { slots: [1, 2, 3], head: 1, tail: 1, count: 3 }) == 0;
+    then ring_fault(Ring { slots: [-1, -1], head: 1, tail: 1, count: 0 }) == 0;
+}
+
+spec "ring_fault names each broken rule" {
+    then ring_fault(Ring { slots: [5, -1], head: 2, tail: 1, count: 1 }) == 1;
+    then ring_fault(Ring { slots: [5, -1], head: 0, tail: -1, count: 1 }) == 1;
+    then ring_fault(Ring { slots: [5, -1], head: 0, tail: 2, count: 1 }) == 1;
+    then ring_fault(Ring { slots: [], head: 0, tail: 0, count: 0 }) == 1;
+    then ring_fault(Ring { slots: [5, 6], head: 0, tail: 1, count: 3 }) == 2;
+    then ring_fault(Ring { slots: [5, 6], head: 0, tail: 1, count: -1 }) == 2;
+    then ring_fault(Ring { slots: [5, 6, -1], head: 0, tail: 1, count: 2 }) == 3;
+    then ring_fault(Ring { slots: [5, -1, -1], head: 0, tail: 2, count: 2 }) == 4;
+    then ring_fault(Ring { slots: [-1, -1], head: 0, tail: 1, count: 1 }) == 4;
+    then ring_fault(Ring { slots: [5, 6, -1], head: 0, tail: 1, count: 1 }) == 5;
+    then ring_fault(Ring { slots: [4, 4], head: 0, tail: 0, count: 0 }) == 5;
+}
+
+spec "the ring stays sound through more keys than slots" {
+    when var r = make_ring(3);
+    then ring_fault(r) == 0;
+    when accept(r, 1);
+    when accept(r, 2);
+    then ring_fault(r) == 0;
+    when let a = release(r);
+    then ring_fault(r) == 0;
+    when accept(r, 3);
+    then r.tail == 0;
+    then ring_fault(r) == 0;
+    when accept(r, 4);
+    then ring_fault(r) == 0;
+    then r.count == 3;
+    when let b = release(r);
+    when let c = release(r);
+    then ring_fault(r) == 0;
+    when accept(r, 5);
+    when let d = release(r);
+    when let e = release(r);
+    then ring_fault(r) == 0;
+    then r.count == 0;
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(d, -1) == 4;
+    then std::core::unwrap_or(e, -1) == 5;
+}
+
+spec accept {
+    when var r = make_ring(2);
+    when let negative = accept(r, -4);
+    then negative == false;
+    when let a = accept(r, 0);
+    when let b = accept(r, 9);
+    then a && b;
+    when let full = accept(r, 1);
+    then full == false;
+    then r.slots[0] == 0;
+    then r.count == 2;
+    then ring_fault(r) == 0;
+}
+
+spec release {
+    when var r = make_ring(2);
+    when let none = release(r);
+    then std::core::is_none(none);
+    when accept(r, 6);
+    when let six = release(r);
+    then std::core::unwrap_or(six, -1) == 6;
+    then r.slots[0] == VACANT;
+    then r.head == 1;
+}
+
+spec occupied {
+    when let r = Ring { slots: [8, -1, -1, 7], head: 3, tail: 1, count: 2 };
+    then occupied(r, 3);
+    then occupied(r, 0);
+    then occupied(r, 1) == false;
+    then occupied(r, 2) == false;
+}
+
+spec make_ring {
+    then std::array::len(make_ring(4).slots) == 4;
+    then make_ring(4).slots[3] == VACANT;
+    then std::array::len(make_ring(0).slots) == 1;
+    then std::array::len(make_ring(-2).slots) == 1;
+}

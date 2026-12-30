@@ -1,0 +1,23 @@
+task = """
+Harden a bounded circular queue: no argument, however wrong, may trap. It \
+numbers its keys with tickets that are never reused, \
+`struct Tickets { slots: Array[Int], issued: Int, served: Int }`; ticket \
+`t` lives in slot `t` modulo the capacity while it waits. \
+`open(take capacity: Int) -> Result[Tickets, Str]` is `Err("capacity")` \
+outside 1 to 1000. `offer(mut q: Tickets, take key: Int) -> \
+Result[Int, Str]` returns the ticket or `Err("full")`; \
+`offer_all(mut q: Tickets, in keys: Array[Int]) -> Result[Int, Str]` takes \
+every key or, with `Err("no room")`, none, and returns how many now wait; \
+`serve_next(mut q: Tickets) -> Option[Int]` is `None` when nobody waits; \
+`key_of(in q: Tickets, take ticket: Int) -> Option[Int]` is `None` for a \
+ticket already served or not yet issued. Helpers: `free_slots(in q: \
+Tickets) -> Int` and `error_text(in r: Result[Int, Str]) -> Str` ("" for \
+`Ok`). `main` exits with a code built from refused and accepted requests."""
+notes = """
+Two counters that only ever go up replace head, tail and count: `issued - \
+served` is the number waiting, so full and empty cannot be confused, and \
+the one place an index is computed is `ticket % capacity`. An `Int` has 64 \
+bits, so the counters do not come near the overflow that would trap."""
+run_exit = 42
+tier = "executable"
+difficulty = 3

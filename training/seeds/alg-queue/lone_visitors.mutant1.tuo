@@ -1,0 +1,173 @@
+module app;
+
+/// Visitors who had signed once when they were queued, in the order they
+/// first signed: `names[head..]` are still candidates.
+struct Candidates {
+    names: Array[Str],
+    head: Int,
+}
+
+/// Queues `name` as the latest candidate.
+fn enter(mut c: Candidates, take name: Str) -> () {
+    std::array::push(c.names, name);
+}
+
+/// The candidate who signed first, or `None` when there is none.
+fn earliest(in c: Candidates) -> Option[Str] {
+    if c.head < std::array::len(c.names) {
+        Some { value: c.names[c.head] }
+    } else {
+        None
+    }
+}
+
+/// Removes the candidate who signed first and returns the name, or `None`
+/// when there is none.
+fn dismiss(mut c: Candidates) -> Option[Str] {
+    if c.head == std::array::len(c.names) {
+        return None;
+    }
+    c.head = c.head + 1;
+    Some { value: c.names[c.head - 1] }
+}
+
+/// Records one more visit by `name` and returns how many there are now.
+fn count_visit(mut seen: Map[Str, Int], take name: Str) -> Int {
+    let visits = 1 + std::core::unwrap_or(std::map::get(seen, name), 0);
+    std::map::insert(seen, name, visits);
+    visits
+}
+
+/// The name inside `found`, or `fallback` when there is none.
+fn name_or(in found: Option[Str], take fallback: Str) -> Str {
+    match found {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+/// After each name of the book, the earliest visitor who has signed exactly
+/// once so far, or "" when there is none. Takes O(n) queue and map
+/// operations for n names, because a name is queued once and dismissed at
+/// most once. Loop invariant: every visitor who has signed once is in the
+/// queue, in order of signing, and once the repeated names at the front are
+/// dismissed the first of them is at the front.
+fn lone_visitors(in names: Array[Str]) -> Array[Str] {
+    var answers: Array[Str] = [];
+    var seen: Map[Str, Int] = std::map::empty();
+    var line = Candidates { names: [], head: 0 };
+    for name in names {
+        if count_visit(seen, name) == 1 {
+            enter(line, name);
+        }
+        var first = "";
+        loop {
+            match earliest(line) {
+                Some { value } => {
+                    if std::core::unwrap_or(std::map::get(seen, value), 0) <= 2 {
+                        first = value;
+                        break;
+                    }
+                    dismiss(line);
+                },
+                None => break,
+            }
+        }
+        std::array::push(answers, first);
+    }
+    answers
+}
+
+spec lone_visitors {
+    when let out = lone_visitors(["ann", "bo", "cy", "bo", "ann", "dee", "cy"]);
+    then std::array::len(out) == 7;
+    then out[0] == "ann";
+    then out[1] == "ann";
+    then out[2] == "ann";
+    then out[3] == "ann";
+    then out[4] == "cy";
+    then out[5] == "cy";
+    then out[6] == "dee";
+}
+
+spec "lone_visitors boundary cases" {
+    then std::array::len(lone_visitors([])) == 0;
+    when let one = lone_visitors(["ann"]);
+    then one[0] == "ann";
+    when let again = lone_visitors(["ann", "ann", "ann", "bo"]);
+    then again[0] == "ann";
+    then again[1] == "";
+    then again[2] == "";
+    then again[3] == "bo";
+    when let unsigned = lone_visitors(["", "", "bo"]);
+    then unsigned[1] == "";
+    then unsigned[2] == "bo";
+}
+
+spec dismiss {
+    when var c = Candidates { names: [], head: 0 };
+    when let nobody = dismiss(c);
+    then name_or(nobody, "-") == "-";
+    then c.head == 0;
+    when enter(c, "a");
+    when enter(c, "b");
+    when let a = dismiss(c);
+    when enter(c, "c");
+    when let b = dismiss(c);
+    when let d = dismiss(c);
+    when let empty = dismiss(c);
+    when enter(c, "e");
+    when enter(c, "f");
+    when let e = dismiss(c);
+    when let f = dismiss(c);
+    then name_or(a, "-") == "a";
+    then name_or(b, "-") == "b";
+    then name_or(d, "-") == "c";
+    then name_or(empty, "-") == "-";
+    then name_or(e, "-") == "e";
+    then name_or(f, "-") == "f";
+}
+
+spec earliest {
+    when var c = Candidates { names: [], head: 0 };
+    then name_or(earliest(c), "-") == "-";
+    when enter(c, "x");
+    when enter(c, "y");
+    then name_or(earliest(c), "-") == "x";
+    then c.head == 0;
+    when dismiss(c);
+    then name_or(earliest(c), "-") == "y";
+}
+
+spec enter {
+    when var c = Candidates { names: ["p"], head: 1 };
+    when enter(c, "q");
+    then std::array::len(c.names) == 2;
+    then name_or(earliest(c), "-") == "q";
+}
+
+spec count_visit {
+    when var seen: Map[Str, Int] = std::map::empty();
+    when let a = count_visit(seen, "ann");
+    when let b = count_visit(seen, "bo");
+    when let c = count_visit(seen, "ann");
+    then a == 1;
+    then b == 1;
+    then c == 2;
+}
+
+spec name_or {
+    then name_or(Some { value: "x" }, "y") == "x";
+    then name_or(None, "y") == "y";
+}
+
+/// The answers for the book ada, eve, ada, max, eve, ada are ada, ada, eve,
+/// eve, max, max: exits with their total length, 18.
+fn main() -> Int {
+    var letters = 0;
+    let answers = lone_visitors(["ada", "eve", "ada", "max", "eve", "ada"]);
+    for name in answers {
+        letters = letters + std::str::len(name);
+    }
+    letters
+}

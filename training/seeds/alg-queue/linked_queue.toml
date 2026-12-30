@@ -1,0 +1,23 @@
+task = """
+Implement a linked-list queue with removal at the head and insertion at the \
+tail, both in O(1), storing the nodes in an index arena. Node `i` has its \
+key in `keys[i]` and the index of the node behind it in `next[i]`, with -1 \
+for none: `struct Linked { keys: Array[Int], next: Array[Int], head: Int, \
+tail: Int, free: Int }`. Nodes that leave the queue go on a second chain \
+starting at `free` and are used again before the arena grows. Supply \
+`new_linked() -> Linked`, `claim_node(mut q: Linked, take key: Int) -> Int` \
+(the index of an unlinked node holding `key`), \
+`append(mut q: Linked, take key: Int) -> ()`, \
+`detach(mut q: Linked) -> Option[Int]` and \
+`first_key(in q: Linked) -> Option[Int]`; the last two answer `None` when \
+the list has no node. `main` passes 100 keys through a queue that never \
+holds more than three and exits with the number of arena nodes plus the \
+last key modulo 7."""
+notes = """
+A `Box` has exactly one owner, so a boxed list cannot also keep a pointer to \
+its own last node. An index is a plain `Int` that any number of fields may \
+hold, which is why `head`, `tail` and a `next` entry can all name the same \
+node here and tail insertion stays O(1)."""
+run_exit = 5
+tier = "executable"
+difficulty = 3

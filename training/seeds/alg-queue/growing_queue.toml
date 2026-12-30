@@ -1,0 +1,20 @@
+task = """
+Build a circular queue that never refuses a key: when its array is full it \
+moves to one twice as long. Use \
+`struct Growing { items: Array[Int], head: Int, count: Int }`, whose \
+capacity is the length of `items`. `with_capacity(take slots: Int) -> \
+Growing` makes an empty queue and treats fewer than one slot as one; \
+`grow(mut q: Growing) -> ()` doubles the array and unwraps the keys, so \
+the oldest lands at index 0; `push_back(mut q: Growing, take key: Int) -> \
+()` grows first when it has to; `pop_front(mut q: Growing) -> Option[Int]` \
+gives the oldest key, or `None` from an empty queue. State the amortized \
+cost of `push_back`. `main` pushes 1 to 40, popping one key after every \
+second push, and exits with the final capacity plus the next key out."""
+notes = """
+An `Array[Int]` cannot be widened in the middle, so growing builds a second \
+array and assigns it to the field: `q.items = bigger` moves the new array \
+in through the `mut` borrow and frees the old one, with no copy and no \
+explicit release."""
+run_exit = 53
+tier = "executable"
+difficulty = 3

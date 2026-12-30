@@ -1,0 +1,174 @@
+module app;
+
+/// The people still standing, as a queue on a ring with one seat for each
+/// person who started. Counting begins at `seats[front]`.
+struct Circle {
+    seats: Array[Int],
+    front: Int,
+    standing: Int,
+}
+
+/// A circle of the people 1 to `n`, with person 1 at the front; nobody and
+/// no seats for `n` below 1.
+fn gather(take n: Int) -> Circle {
+    var seats: Array[Int] = [];
+    var person = 1;
+    while person <= n {
+        std::array::push(seats, person);
+        person = person + 1;
+    }
+    let standing = std::array::len(seats);
+    Circle { seats, front: 0, standing }
+}
+
+/// Removes the person at the front, or returns `None` when nobody stands.
+fn step_out(mut c: Circle) -> Option[Int] {
+    if c.standing == 0 {
+        return None;
+    }
+    let person = c.seats[c.front];
+    c.standing = c.standing - 1;
+    c.front = (c.front + 1) % std::array::len(c.seats);
+    Some { value: person }
+}
+
+/// Puts `person` at the back and returns `true`, or returns `false` when
+/// every seat is taken.
+fn step_in(mut c: Circle, take person: Int) -> Bool {
+    let seats = std::array::len(c.seats);
+    if c.standing == seats {
+        return false;
+    }
+    c.seats[(c.front + c.standing) % seats] = person;
+    c.standing = c.standing + 1;
+    true
+}
+
+/// The people 1 to `n` in the order they leave when every `k`-th one counted
+/// goes; empty when `n` or `k` is below 1. Whole turns around the circle
+/// change nothing, so with m people standing only `(k - 1) % m` of them move
+/// from the front to the back. Time O(n * min(n, k)). Loop invariant: the
+/// person at the front is the next to be counted, and the circle holds
+/// exactly the people not yet in `order`.
+fn leaving_order(take n: Int, take k: Int) -> Array[Int] {
+    var order: Array[Int] = [];
+    if k < 1 {
+        return order;
+    }
+    var circle = gather(n);
+    while circle.standing > 0 {
+        var skips = (k - 1) % circle.standing;
+        while skips > 0 {
+            match step_out(circle) {
+                Some { value } => step_in(circle, value),
+                None => false,
+            }
+            ;
+            skips = skips - 1;
+        }
+        match step_out(circle) {
+            Some { value } => std::array::push(order, value),
+            None => break,
+        }
+    }
+    order
+}
+
+/// The last person left, which is the last to leave the queue; 0 when `n`
+/// or `k` is below 1.
+fn josephus(take n: Int, take k: Int) -> Int {
+    var order = leaving_order(n, k);
+    std::core::unwrap_or(std::array::pop(order), 0)
+}
+
+spec josephus {
+    then josephus(7, 3) == 4;
+    then josephus(41, 3) == 31;
+    then josephus(5, 2) == 3;
+    then josephus(10, 2) == 5;
+}
+
+spec "josephus at its boundaries" {
+    then josephus(1, 1) == 1;
+    then josephus(1, 9) == 1;
+    then josephus(6, 1) == 6;
+    then josephus(5, 7) == 4;
+    then josephus(0, 3) == 0;
+    then josephus(-2, 3) == 0;
+    then josephus(7, 0) == 0;
+    then josephus(7, -1) == 0;
+}
+
+spec leaving_order {
+    when let order = leaving_order(7, 3);
+    then std::array::len(order) == 7;
+    then order[0] == 3;
+    then order[1] == 6;
+    then order[2] == 2;
+    then order[3] == 7;
+    then order[4] == 5;
+    then order[5] == 1;
+    then order[6] == 4;
+    then std::array::len(leaving_order(0, 3)) == 0;
+    then std::array::len(leaving_order(3, 0)) == 0;
+}
+
+spec step_out {
+    when var c = gather(2);
+    when let a = step_out(c);
+    when let b = step_out(c);
+    when let nobody = step_out(c);
+    then std::core::unwrap_or(a, 0) == 1;
+    then std::core::unwrap_or(b, 0) == 2;
+    then std::core::is_none(nobody);
+}
+
+spec step_in {
+    when var c = gather(3);
+    when let crowded = step_in(c, 9);
+    then crowded == false;
+    then c.standing == 3;
+    when step_out(c);
+    when let fits = step_in(c, 9);
+    then fits;
+    then c.seats[0] == 9;
+    then c.standing == 3;
+    when var none = gather(0);
+    then step_in(none, 1) == false;
+}
+
+spec "six people pass through three seats in order" {
+    when var c = gather(3);
+    when let a = step_out(c);
+    when let b = step_out(c);
+    when step_in(c, 4);
+    when step_in(c, 5);
+    when let d = step_out(c);
+    when step_in(c, 6);
+    then c.standing == 3;
+    when let e = step_out(c);
+    when let f = step_out(c);
+    when let g = step_out(c);
+    then std::core::unwrap_or(a, 0) == 1;
+    then std::core::unwrap_or(b, 0) == 2;
+    then std::core::unwrap_or(d, 0) == 3;
+    then std::core::unwrap_or(e, 0) == 4;
+    then std::core::unwrap_or(f, 0) == 5;
+    then std::core::unwrap_or(g, 0) == 6;
+    then c.standing == 0;
+}
+
+spec gather {
+    when let c = gather(4);
+    then c.standing == 4;
+    then c.seats[0] == 1;
+    then c.seats[3] == 4;
+    then gather(0).standing == 0;
+    then gather(-1).standing == 0;
+}
+
+/// Exits with the place Josephus took in the old story: the survivor of 41
+/// people when every third one leaves, 31.
+fn main() -> Int {
+    josephus(41, 3)
+}

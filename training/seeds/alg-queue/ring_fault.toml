@@ -1,0 +1,21 @@
+task = """
+Write a checker for the representation invariant of a circular queue, plus \
+the operations it checks. The ring stores more than it needs to, \
+`struct Ring { slots: Array[Int], head: Int, tail: Int, count: Int }`, so \
+its fields can contradict each other; keys are non-negative and every \
+vacant slot must hold -1. `ring_fault(in r: Ring) -> Int` returns the first \
+rule broken: 1 when `head` or `tail` is not a slot, 2 when `count` is \
+negative or above the number of slots, 3 when `tail` is not `count` slots \
+after `head`, 4 when an occupied slot is vacant-marked or negative, 5 when \
+a vacant slot is not -1, and 0 for a sound ring. `occupied(in r: Ring, take \
+slot: Int) -> Bool` says whether a slot lies in the occupied stretch. \
+`make_ring(take slots: Int) -> Ring` allows no fewer than one slot; \
+`accept(mut r: Ring, take key: Int) -> Bool` is `false` for a full ring or \
+a negative key; `release(mut r: Ring) -> Option[Int]` is `None` when empty."""
+notes = """
+A struct has no private fields to protect it here: any function can write a \
+literal `Ring { ... }` that breaks the rules. That is what makes the checker \
+testable, since a spec simply builds each broken ring as a value and \
+compares the fault number, an `Int`, with `==`."""
+tier = "executable"
+difficulty = 3

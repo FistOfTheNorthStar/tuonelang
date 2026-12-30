@@ -1,0 +1,181 @@
+module app;
+
+/// One print job: its number and the pages it still needs.
+struct Job {
+    number: Int,
+    pages: Int,
+}
+
+/// The jobs waiting for the printer, in a ring of `jobs` places. The next
+/// job to print is in `jobs[head]`.
+struct Tray {
+    jobs: Array[Job],
+    head: Int,
+    count: Int,
+}
+
+/// An empty tray with `places` places; none when `places` is below 1.
+fn new_tray(take places: Int) -> Tray {
+    let blank = Job { number: -1, pages: 0 };
+    Tray { jobs: std::array::filled(std::core::max(places, 0), blank), head: 0, count: 0 }
+}
+
+/// Puts `job` at the back of the line and returns `true`, or returns `false`
+/// when every place is taken.
+fn line_up(mut t: Tray, take job: Job) -> Bool {
+    let places = std::array::len(t.jobs);
+    if t.count == places {
+        return false;
+    }
+    std::array::set(t.jobs, (t.head + t.count) % places, job);
+    t.count = t.count + 1;
+    true
+}
+
+/// Takes the job at the front out of the line, or returns `None` when no job
+/// waits.
+fn next_job(mut t: Tray) -> Option[Job] {
+    if t.count == 0 {
+        return None;
+    }
+    let job = std::array::get(t.jobs, t.head);
+    t.head = (t.head + 1) % std::array::len(t.jobs);
+    t.count = t.count - 1;
+    Some { value: job }
+}
+
+/// The number of a job that may be missing: -1 for `None`.
+fn number_of(in job: Option[Job]) -> Int {
+    match job {
+        Some { value } => value.number,
+        None => -1,
+    }
+}
+
+/// The minute at which each job is done when the printer prints at most
+/// `turn` pages of the front job and sends an unfinished one to the back.
+/// Empty when `turn` is below 1. Time O(n + p / turn) for n jobs and p pages
+/// in all, since each turn is O(1). Loop invariant: `clock` is the number of
+/// pages printed so far, and every unfinished job is in the tray once, with
+/// the pages it still needs.
+fn finish_minutes(in pages: Array[Int], take turn: Int) -> Array[Int] {
+    if turn < 1 {
+        return [];
+    }
+    let n = std::array::len(pages);
+    var done = std::array::filled(n, 0);
+    var tray = new_tray(n);
+    var i = 0;
+    while i < n {
+        line_up(tray, Job { number: i, pages: std::core::max(pages[i], 0) });
+        i = i + 1;
+    }
+    var clock = 0;
+    loop {
+        match next_job(tray) {
+            Some { value: job } => {
+                let printed = std::core::min(job.pages, turn);
+                let left = job.pages - printed;
+                clock = clock + turn;
+                if left == 0 {
+                    done[job.number] = clock;
+                } else {
+                    line_up(tray, Job { number: job.number, pages: left });
+                }
+            },
+            None => break,
+        }
+    }
+    done
+}
+
+spec finish_minutes {
+    when let done = finish_minutes([5, 2, 4], 2);
+    then std::array::len(done) == 3;
+    then done[0] == 11;
+    then done[1] == 4;
+    then done[2] == 10;
+    when let single_pages = finish_minutes([1, 3, 2], 1);
+    then single_pages[0] == 1;
+    then single_pages[1] == 6;
+    then single_pages[2] == 5;
+}
+
+spec "finish_minutes boundary cases" {
+    then std::array::len(finish_minutes([], 3)) == 0;
+    then std::array::len(finish_minutes([4, 4], 0)) == 0;
+    then std::array::len(finish_minutes([4, 4], -1)) == 0;
+    when let whole = finish_minutes([4, 1, 2], 100);
+    then whole[0] == 4;
+    then whole[1] == 5;
+    then whole[2] == 7;
+    when let blank = finish_minutes([3, 0, -2, 1], 2);
+    then blank[0] == 4;
+    then blank[1] == 2;
+    then blank[2] == 2;
+    then blank[3] == 3;
+}
+
+spec line_up {
+    when var t = new_tray(2);
+    when let a = line_up(t, Job { number: 1, pages: 3 });
+    when let b = line_up(t, Job { number: 2, pages: 3 });
+    when let c = line_up(t, Job { number: 3, pages: 3 });
+    then a && b;
+    then c == false;
+    then t.count == 2;
+    then number_of(next_job(t)) == 1;
+    when var none = new_tray(0);
+    then line_up(none, Job { number: 1, pages: 1 }) == false;
+}
+
+spec "five jobs pass through two places in order" {
+    when var t = new_tray(2);
+    when line_up(t, Job { number: 1, pages: 1 });
+    when line_up(t, Job { number: 2, pages: 1 });
+    when let a = next_job(t);
+    when line_up(t, Job { number: 3, pages: 1 });
+    then t.jobs[0].number == 3;
+    when let b = next_job(t);
+    when line_up(t, Job { number: 4, pages: 1 });
+    when let c = next_job(t);
+    when let d = next_job(t);
+    when line_up(t, Job { number: 5, pages: 1 });
+    when let e = next_job(t);
+    when let f = next_job(t);
+    then number_of(a) == 1;
+    then number_of(b) == 2;
+    then number_of(c) == 3;
+    then number_of(d) == 4;
+    then number_of(e) == 5;
+    then number_of(f) == -1;
+}
+
+spec next_job {
+    when var t = new_tray(3);
+    when let none = next_job(t);
+    then number_of(none) == -1;
+    then t.head == 0;
+    when line_up(t, Job { number: 8, pages: 6 });
+    when let eight = next_job(t);
+    then number_of(eight) == 8;
+    then t.count == 0;
+}
+
+spec new_tray {
+    then std::array::len(new_tray(3).jobs) == 3;
+    then new_tray(3).count == 0;
+    then std::array::len(new_tray(0).jobs) == 0;
+    then std::array::len(new_tray(-1).jobs) == 0;
+}
+
+spec number_of {
+    then number_of(None) == -1;
+    then number_of(Some { value: Job { number: 6, pages: 1 } }) == 6;
+}
+
+/// Prints jobs of 5, 2 and 4 pages in turns of two. Job 0 needs three turns
+/// and is the last one done: exits with 11, the total number of pages.
+fn main() -> Int {
+    finish_minutes([5, 2, 4], 2)[0]
+}

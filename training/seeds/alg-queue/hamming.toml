@@ -1,0 +1,22 @@
+task = """
+Find the `n`-th Hamming number, a positive integer with no prime factor \
+other than 2, 3 and 5 (1, 2, 3, 4, 5, 6, 8, 9, 10, 12, ...), by merging \
+three FIFO queues: one for the doubles, one for the triples and one for the \
+quintuples of the numbers found so far. The next number is the smallest of \
+the three fronts, and it must leave every queue it is at the front of. \
+`hamming(take n: Int) -> Int` counts from 1 and returns 0 for `n` below 1. \
+Each queue is a `struct Multiples { items: Array[Int], head: Int }` with \
+`feed(mut m: Multiples, take value: Int) -> ()`, \
+`lowest(in m: Multiples) -> Option[Int]`, \
+`draw(mut m: Multiples) -> Option[Int]` (both `None` when nothing is \
+queued), and `drop_match(mut m: Multiples, take value: Int) -> Bool`, which \
+draws only if the front equals `value` and says whether it did. `main` \
+exits with the 40th."""
+notes = """
+`std::core::min` works on plain `Int`s, so each front is unwrapped with a \
+fallback before the comparison. The fallback is never used, because all \
+three queues are fed in every round, but the `Option` makes the program say \
+so instead of reading a slot that might not exist."""
+run_exit = 144
+tier = "executable"
+difficulty = 3

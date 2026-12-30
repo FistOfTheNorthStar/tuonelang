@@ -1,0 +1,179 @@
+module app;
+
+/// The most recent readings, in a circular queue, and their sum.
+struct Window {
+    values: Array[Float],
+    head: Int,
+    count: Int,
+    total: Float,
+}
+
+/// An empty window with room for `width` readings; for none below 1.
+fn new_window(take width: Int) -> Window {
+    let slots = std::core::max(width, 0);
+    Window { values: std::array::filled(slots, 0.0), head: 0, count: 0, total: 0.0 }
+}
+
+/// Adds the newest reading to the window and its sum and returns `true`, or
+/// returns `false` and changes nothing when the window is full.
+fn admit(mut w: Window, take reading: Float) -> Bool {
+    let slots = std::array::len(w.values);
+    if w.count >= slots {
+        return false;
+    }
+    var slot = w.head + w.count;
+    if slot >= slots {
+        slot = slot - slots;
+    }
+    w.values[slot] = reading;
+    w.count = w.count + 1;
+    w.total = w.total + reading;
+    true
+}
+
+/// Removes the oldest reading from the window and its sum and returns it, or
+/// `None` when the window is empty.
+fn expire(mut w: Window) -> Option[Float] {
+    if w.count == 0 {
+        return None;
+    }
+    let oldest = w.values[w.head];
+    w.total = w.total - oldest;
+    w.count = w.count - 1;
+    w.head = if w.head + 1 == std::array::len(w.values) {
+        0
+    } else {
+        w.head + 1
+    };
+    Some { value: oldest }
+}
+
+/// The mean of the readings in the window, or 0.0 when there are none.
+fn mean(in w: Window) -> Float {
+    if w.count == 0 {
+        0.0
+    } else {
+        w.total / (w.count as Float)
+    }
+}
+
+/// The float inside `found`, or `fallback` when there is none.
+fn float_or(in found: Option[Float], take fallback: Float) -> Float {
+    match found {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+/// Each reading replaced by the mean of the last `width` readings up to it,
+/// or of all so far while there are fewer; empty when `width` is below 1.
+/// Time O(n) whatever the width: every reading enters the window once and
+/// leaves it at most once. Loop invariant: after each step the window holds
+/// the last `width` readings seen, oldest first, and `total` is their sum.
+fn smooth_readings(in readings: Array[Float], take width: Int) -> Array[Float] {
+    var out: Array[Float] = [];
+    if width < 1 {
+        return out;
+    }
+    var w = new_window(std::core::min(width, std::array::len(readings)));
+    for reading in readings {
+        if !admit(w, reading) {
+            expire(w);
+            admit(w, reading);
+        }
+        std::array::push(out, mean(w));
+    }
+    out
+}
+
+spec smooth_readings {
+    when let out = smooth_readings([20.0, 22.0, 24.0, 19.0, 17.0, 21.0], 2);
+    then std::array::len(out) == 6;
+    then out[0] == 20.0;
+    then out[1] == 21.0;
+    then out[2] == 23.0;
+    then out[3] == 21.5;
+    then out[4] == 18.0;
+    then out[5] == 19.0;
+    when let wide = smooth_readings([1.0, 2.0, 6.0, 4.0, 5.0], 4);
+    then wide[1] == 1.5;
+    then wide[2] == 3.0;
+    then wide[3] == 3.25;
+    then wide[4] == 4.25;
+}
+
+spec "smooth_readings boundary cases" {
+    then std::array::len(smooth_readings([], 3)) == 0;
+    then std::array::len(smooth_readings([1.0, 2.0], 0)) == 0;
+    then std::array::len(smooth_readings([1.0, 2.0], -4)) == 0;
+    when let same = smooth_readings([7.5, -2.5, 4.0], 1);
+    then same[0] == 7.5;
+    then same[1] == -2.5;
+    then same[2] == 4.0;
+    when let all = smooth_readings([2.0, 4.0], 1000000);
+    then all[0] == 2.0;
+    then all[1] == 3.0;
+}
+
+spec admit {
+    when var w = new_window(2);
+    when let a = admit(w, 1.5);
+    when let b = admit(w, 2.0);
+    then a && b;
+    then w.total == 3.5;
+    when let c = admit(w, 9.0);
+    then c == false;
+    then w.total == 3.5;
+    then w.count == 2;
+    then w.values[0] == 1.5;
+}
+
+spec "readings leave in the order they came across the wraparound" {
+    when var w = new_window(3);
+    when admit(w, 1.0);
+    when admit(w, 2.0);
+    when admit(w, 3.0);
+    when let a = expire(w);
+    when let b = expire(w);
+    when admit(w, 4.0);
+    when admit(w, 5.0);
+    then w.values[0] == 4.0;
+    then w.total == 12.0;
+    when let c = expire(w);
+    when let d = expire(w);
+    when let e = expire(w);
+    when let none = expire(w);
+    then float_or(a, -1.0) == 1.0;
+    then float_or(b, -1.0) == 2.0;
+    then float_or(c, -1.0) == 3.0;
+    then float_or(d, -1.0) == 4.0;
+    then float_or(e, -1.0) == 5.0;
+    then float_or(none, -1.0) == -1.0;
+}
+
+spec expire {
+    when var w = new_window(2);
+    when let none = expire(w);
+    then float_or(none, -1.0) == -1.0;
+    then w.count == 0;
+    when admit(w, 0.5);
+    when let half = expire(w);
+    then float_or(half, -1.0) == 0.5;
+    then w.total == 0.0;
+}
+
+spec mean {
+    then mean(new_window(3)) == 0.0;
+    then mean(Window { values: [1.0, 2.0], head: 0, count: 2, total: 3.0 }) == 1.5;
+}
+
+spec new_window {
+    then std::array::len(new_window(4).values) == 4;
+    then new_window(4).count == 0;
+    then std::array::len(new_window(-1).values) == 0;
+}
+
+spec float_or {
+    then float_or(Some { value: 2.5 }, 0.0) == 2.5;
+    then float_or(None, 0.25) == 0.25;
+}

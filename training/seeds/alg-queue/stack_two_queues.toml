@@ -1,0 +1,22 @@
+task = """
+Going the other way: build a last-in, first-out stack whose only storage is \
+two FIFO queues. The queue is `struct Fifo { items: Array[Int], head: Int }` \
+with `fifo() -> Fifo`, `fifo_put(mut f: Fifo, take key: Int) -> ()`, \
+`fifo_take(mut f: Fifo) -> Option[Int]` (`None` if it has no key) and \
+`fifo_size(in f: Fifo) -> Int`. The stack is \
+`struct QueueStack { active: Fifo, spare: Fifo }`, and its functions may \
+use only those four queue operations. `stack_push(take s: QueueStack, take \
+key: Int) -> QueueStack` puts the key in the empty spare queue, moves every \
+older key in behind it, and lets the queues trade places, in O(n); \
+`stack_pop(mut s: QueueStack) -> Option[Int]` is one queue removal, `None` \
+for an empty stack. `empty_stack() -> QueueStack` starts one. `main` \
+reverses the digits 1, 2, 3 through a stack and exits with 65, the number \
+321 modulo 256."""
+notes = """
+Swapping two queues inside a `mut` struct would move each out of a borrow, \
+which O0003 refuses. `stack_push` takes the stack by value instead, splits \
+it with `let QueueStack { active, spare } = s;`, and returns a new struct \
+with the two fields named the other way round; no key is copied by the swap."""
+run_exit = 65
+tier = "executable"
+difficulty = 3
