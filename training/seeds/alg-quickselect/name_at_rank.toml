@@ -1,0 +1,23 @@
+task = """
+Tell which name would be at a given place in an alphabetical list, using \
+quickselect with a three-way partition on strings. `compare_text(in a: \
+Str, in b: Str) -> Int` is -1, 0 or 1 as `a` sorts before, equal to or \
+after `b`, byte by byte, with a proper prefix first (so uppercase sorts \
+before lowercase). `swap_names(mut names: Array[Str], take i: Int, take \
+j: Int) -> ()` exchanges two entries. `name_at_rank(mut names: \
+Array[Str], take k: Int) -> Option[Str]` returns the name of zero-based \
+rank `k`, comparing each name with the pivot, the last one of the open \
+range, only once per round; repeated names count separately. It returns \
+`None`, with `names` unchanged, if `k` is negative or not below \
+`len(names)`, hence always for an empty array. `text_or(in found: \
+Option[Str], in fallback: Str) -> Str` unwraps the result. `main` finds \
+the median of `leo`, `ada`, `tove`, `kai`, `nils`, `bo` and `maja` and \
+exits with its first byte, 108."""
+notes = """
+`<` is not defined on `Str`, so the order is a function, and returning a \
+sign rather than a `Bool` lets one byte-by-byte comparison choose among \
+three regions. `match` works on the sign directly; the `_` arm is needed \
+because the compiler knows only that it is an `Int`."""
+run_exit = 108
+tier = "executable"
+difficulty = 3

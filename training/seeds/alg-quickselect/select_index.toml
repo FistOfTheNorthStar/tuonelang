@@ -1,0 +1,20 @@
+task = """
+Rank records without moving them: a quickselect over indices into an \
+arena. The records are `struct Player { points: Int, shirt: Int }`. \
+`ranks_before(in arena: Array[Player], take a: Int, take b: Int) -> Bool` \
+orders two arena indices by points, fewer first, and by index when the \
+points are equal. `split_indices(mut order: Array[Int], in arena: \
+Array[Player], take lo: Int, take hi: Int) -> Int` partitions the index \
+range `order[lo..=hi]` around the index at `lo + (hi - lo) / 2`, which is \
+moved to `hi` before a Lomuto scan, and returns the pivot's final \
+position. `select_index(in arena: Array[Player], take k: Int) -> \
+Option[Int]` returns the arena index of the record of zero-based rank `k`; \
+because ties go to the lower index, there is exactly one right answer. A \
+`k` outside `0..len(arena)`, or an empty arena, gives `None`."""
+notes = """
+Passing `arena` as `in` next to a `mut order` puts the design into the \
+signature: the compiler refuses any write to a record, so the function \
+can only rearrange indices. Returning an index instead of a record lets \
+the caller reach every field without a copy."""
+tier = "executable"
+difficulty = 3

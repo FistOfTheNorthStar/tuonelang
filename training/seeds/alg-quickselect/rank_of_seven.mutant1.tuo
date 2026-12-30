@@ -1,0 +1,100 @@
+module app;
+
+/// Partitions `day[lo..=hi]` around its first element by scanning from the
+/// right: elements `>=` the pivot are gathered at the right end, and the
+/// pivot is then swapped to just before them. Returns its final index.
+fn settle_from_right(mut day: [Int; 7], take lo: Int, take hi: Int) -> Int {
+    let pivot = day[lo];
+    var wall = hi + 1;
+    var j = hi;
+    while j > lo {
+        if day[j] <= pivot {
+            wall = wall - 1;
+            let held = day[wall];
+            day[wall] = day[j];
+            day[j] = held;
+        }
+        j = j - 1;
+    }
+    day[lo] = day[wall - 1];
+    day[wall - 1] = pivot;
+    wall - 1
+}
+
+/// The element of zero-based rank `k` among exactly seven, or `None` when
+/// `k` is outside `0..7`. The array is this function's own copy, so the
+/// caller's keeps its order.
+///
+/// Running time for n elements: O(n) expected, O(n^2) worst case; with n
+/// fixed at 7 that is at most 21 comparisons. Loop invariant:
+/// `lo <= k <= hi`, and every element outside `day[lo..=hi]` is already on
+/// its correct side.
+fn rank_of_seven(take day: [Int; 7], take k: Int) -> Option[Int] {
+    if k < 0 || k > 6 {
+        return None;
+    }
+    var lo = 0;
+    var hi = 6;
+    var p = settle_from_right(day, lo, hi);
+    while p != k {
+        if p > k {
+            hi = p - 1;
+        } else {
+            lo = p + 1;
+        }
+        p = settle_from_right(day, lo, hi);
+    }
+    Some { value: day[p] }
+}
+
+spec settle_from_right {
+    when var day: [Int; 7] = [20, 31, 18, 20, 25, 11, 40];
+    when let p = settle_from_right(day, 0, 6);
+    then p == 2;
+    then day[2] == 20;
+    then std::core::max(day[0], day[1]) == 18;
+    then std::core::min(std::core::min(day[3], day[4]), std::core::min(day[5], day[6])) == 20;
+    when var part: [Int; 7] = [9, 9, 5, 3, 4, 0, 0];
+    when let q = settle_from_right(part, 2, 4);
+    then q == 4;
+    then part[1] == 9;
+    then part[4] == 5;
+    then part[5] == 0;
+    when let alone = settle_from_right(part, 3, 3);
+    then alone == 3;
+}
+
+spec rank_of_seven {
+    when let week: [Int; 7] = [21, 17, 26, 17, 30, -4, 19];
+    when let sorted = std::collections::sorted_ascending([21, 17, 26, 17, 30, -4, 19]);
+    then std::core::unwrap_or(rank_of_seven(week, 0), 99) == sorted[0];
+    then std::core::unwrap_or(rank_of_seven(week, 1), 99) == sorted[1];
+    then std::core::unwrap_or(rank_of_seven(week, 2), 99) == sorted[2];
+    then std::core::unwrap_or(rank_of_seven(week, 3), 99) == sorted[3];
+    then std::core::unwrap_or(rank_of_seven(week, 4), 99) == sorted[4];
+    then std::core::unwrap_or(rank_of_seven(week, 5), 99) == sorted[5];
+    then std::core::unwrap_or(rank_of_seven(week, 6), 99) == sorted[6];
+    then week[0] == 21;
+    then week[6] == 19;
+}
+
+spec "rank_of_seven boundaries" {
+    then std::core::unwrap_or(rank_of_seven([5; 7], 0), 99) == 5;
+    then std::core::unwrap_or(rank_of_seven([5; 7], 3), 99) == 5;
+    then std::core::unwrap_or(rank_of_seven([5; 7], 6), 99) == 5;
+    then std::core::unwrap_or(rank_of_seven([1, 2, 3, 4, 5, 6, 7], 6), 99) == 7;
+    then std::core::unwrap_or(rank_of_seven([7, 6, 5, 4, 3, 2, 1], 0), 99) == 1;
+    then std::core::is_none(rank_of_seven([1, 2, 3, 4, 5, 6, 7], -1));
+    then std::core::is_none(rank_of_seven([1, 2, 3, 4, 5, 6, 7], 7));
+}
+
+/// Exits with the median of a week of noon temperatures, 23, or with 1 if
+/// the week itself came back rearranged.
+fn main() -> Int {
+    let week: [Int; 7] = [24, 19, 28, 23, 31, 22, 17];
+    let median = std::core::unwrap_or(rank_of_seven(week, 3), 0);
+    if week[0] != 24 || week[6] != 17 {
+        return 1;
+    }
+    median
+}

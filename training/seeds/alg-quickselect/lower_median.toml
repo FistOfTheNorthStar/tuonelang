@@ -1,0 +1,18 @@
+task = """
+Compute a median by selection instead of sorting. `lower_median(in xs: \
+Array[Int]) -> Option[Int]` returns the element of zero-based rank `(n - \
+1) / 2`: the middle one of an odd number of values, and for an even number \
+the lower of the two middle ones, never their mean. An empty array has no \
+median and gives `None`. The caller's array stays as it was. Do the work \
+in `find(mut xs: Array[Int], take k: Int) -> Int`, Hoare's original FIND \
+algorithm (quickselect whose pivot is always the value now at index `k`): \
+let a cursor from each end move inwards, swapping pairs that are on the \
+wrong side of the pivot, until the cursors cross, then keep the part that \
+still contains `k`. It returns the element of rank `k` for `0 <= k < \
+len(xs)`, which the caller guarantees, and leaves it at index `k`."""
+notes = """
+The lower median is an element of the input, so nothing is added and \
+nothing can overflow. The mean of the two middle values would trap for \
+two large `Int`s, because `+` never wraps."""
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,161 @@
+module app;
+
+/// One cell of a singly linked list.
+struct Cell {
+    value: Int,
+    next: Option[Box[Cell]],
+}
+
+/// A list dealt out around a pivot: the cells with smaller and with greater
+/// values, and how many cells were smaller and how many equal.
+struct Piles {
+    smaller: Option[Box[Cell]],
+    greater: Option[Box[Cell]],
+    smaller_count: Int,
+    equal_count: Int,
+}
+
+/// The list with `value` in front of `rest`.
+fn cons(take value: Int, take rest: Option[Box[Cell]]) -> Option[Box[Cell]] {
+    Some { value: std::boxed::new(Cell { value, next: rest }) }
+}
+
+/// The elements of `xs` as a list, in the same order.
+fn from_array(in xs: Array[Int]) -> Option[Box[Cell]] {
+    var list: Option[Box[Cell]] = None;
+    var i = std::array::len(xs) - 1;
+    while i >= 0 {
+        list = cons(xs[i], list);
+        i = i - 1;
+    }
+    list
+}
+
+/// Takes `list` apart cell by cell and deals each value onto the pile for
+/// its side of `pivot`; equal values are only counted. Each pile ends up in
+/// reverse order, which selection does not mind.
+fn deal(take list: Option[Box[Cell]], take pivot: Int) -> Piles {
+    var rest = list;
+    var smaller: Option[Box[Cell]] = None;
+    var greater: Option[Box[Cell]] = None;
+    var smaller_count = 0;
+    var equal_count = 0;
+    loop {
+        match rest {
+            None => {
+                return Piles { smaller, greater, smaller_count, equal_count };
+            },
+            Some { value: cell } => {
+                let Cell { value, next } = std::boxed::into(cell);
+                rest = next;
+                if value < pivot {
+                    smaller = cons(value, smaller);
+                    smaller_count = smaller_count + 1;
+                } else if value > pivot {
+                    greater = cons(value, greater);
+                } else {
+                    equal_count = equal_count + 1;
+                }
+            },
+        }
+    }
+}
+
+/// The value of zero-based rank `k` in `list`, by quickselect with the
+/// first cell as the pivot; `None` when `k` is negative or not less than
+/// the number of cells. The list is used up. Meant for lists of up to
+/// 10,000 cells, since freeing a chain of boxes takes a nested call per
+/// cell.
+///
+/// Running time: O(n) expected, O(n^2) worst case (an ascending list).
+/// Loop invariant: the answer is the value of rank `rank` in `rest`, so
+/// going to the greater pile subtracts the cells that were dropped. A rank
+/// past the end survives until the pile is empty.
+fn select_cell(take list: Option[Box[Cell]], take k: Int) -> Option[Int] {
+    if k < 0 {
+        return None;
+    }
+    var rest = list;
+    var rank = k;
+    loop {
+        match rest {
+            None => {
+                return None;
+            },
+            Some { value: head } => {
+                let Cell { value: pivot, next } = std::boxed::into(head);
+                var piles = deal(next, pivot);
+                if rank < piles.smaller_count {
+                    rest = piles.smaller;
+                    piles.smaller = None;
+                } else if rank <= piles.smaller_count + piles.equal_count {
+                    return Some { value: pivot };
+                } else {
+                    rank = rank - piles.smaller_count - piles.equal_count;
+                    rest = piles.greater;
+                    piles.greater = None;
+                }
+            },
+        }
+    }
+}
+
+/// The value in the first cell, or `fallback` for an empty list.
+fn head_or(in list: Option[Box[Cell]], take fallback: Int) -> Int {
+    match list {
+        Some { value } => std::boxed::get(value).value,
+        None => fallback,
+    }
+}
+
+spec cons {
+    then head_or(cons(5, None), 0) == 5;
+    then head_or(cons(6, cons(5, None)), 0) == 6;
+}
+
+spec from_array {
+    then head_or(from_array([7, 8, 9]), 0) == 7;
+    then head_or(from_array([]), -1) == -1;
+}
+
+spec deal {
+    when let Piles { smaller, greater, smaller_count, equal_count } = deal(from_array([4, 9, 1, 4, 6]), 4);
+    then smaller_count == 1;
+    then equal_count == 2;
+    then head_or(smaller, 0) == 1;
+    then head_or(greater, 0) == 6;
+    when let empty = deal(None, 4);
+    then empty.smaller_count == 0;
+    then empty.equal_count == 0;
+}
+
+spec select_cell {
+    when let sorted = std::collections::sorted_ascending([14, 2, 33, 14, -9, 21]);
+    then std::core::unwrap_or(select_cell(from_array([14, 2, 33, 14, -9, 21]), 0), 99) == sorted[0];
+    then std::core::unwrap_or(select_cell(from_array([14, 2, 33, 14, -9, 21]), 1), 99) == sorted[1];
+    then std::core::unwrap_or(select_cell(from_array([14, 2, 33, 14, -9, 21]), 2), 99) == sorted[2];
+    then std::core::unwrap_or(select_cell(from_array([14, 2, 33, 14, -9, 21]), 3), 99) == sorted[3];
+    then std::core::unwrap_or(select_cell(from_array([14, 2, 33, 14, -9, 21]), 4), 99) == sorted[4];
+    then std::core::unwrap_or(select_cell(from_array([14, 2, 33, 14, -9, 21]), 5), 99) == sorted[5];
+}
+
+spec "select_cell boundaries" {
+    then std::core::unwrap_or(select_cell(from_array([8]), 0), 99) == 8;
+    then std::core::unwrap_or(select_cell(from_array([3, 3, 3, 3]), 0), 99) == 3;
+    then std::core::unwrap_or(select_cell(from_array([3, 3, 3, 3]), 3), 99) == 3;
+    then std::core::is_none(select_cell(from_array([3, 3, 3, 3]), 4));
+    then std::core::is_none(select_cell(from_array([5, 1, 7]), -1));
+    then std::core::is_none(select_cell(from_array([5, 1, 7]), 3));
+    then std::core::is_none(select_cell(None, 0));
+}
+
+spec head_or {
+    then head_or(None, 12) == 12;
+    then head_or(from_array([3]), 12) == 3;
+}
+
+/// Exits with the value of rank 5 in a list of eight, 61.
+fn main() -> Int {
+    let queue = from_array([61, 13, 70, 48, 22, 95, 35, 57]);
+    std::core::unwrap_or(select_cell(queue, 5), 0)
+}

@@ -1,0 +1,25 @@
+task = """
+Instrument quickselect so that it reports its cost. The result type is \
+`struct Selection { value: Int, comparisons: Int }`, and `struct Pass { \
+place: Int, comparisons: Int }` describes one partition. \
+`counted_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Pass` \
+is a Lomuto partition around `xs[hi]` that counts one comparison for each \
+other element of the range, and none for a range of one. \
+`count_select(take xs: Array[Int], take k: Int) -> Option[Selection]` \
+returns the element of zero-based rank `k` and the total number of element \
+comparisons, stopping as soon as a pivot lands on `k`; it is `None` for \
+an empty array or a `k` outside `0..len(xs)`. On ascending distinct input \
+of length n, rank 0 must cost exactly n(n - 1) / 2 and rank n - 1 exactly \
+n - 1, and no input may cost more than n(n - 1) / 2. `value_or(in found: \
+Option[Selection], take fallback: Int) -> Int` and `cost(in found: \
+Option[Selection]) -> Int` read the result, `cost` giving -1 for `None`; \
+`one_to(take n: Int) -> Array[Int]` is `1, 2, ..., n`. `main` exits with \
+the cost of rank 0 of `one_to(20)`, 190."""
+notes = """
+There is no global counter to bump from inside the partition, and there \
+are no tuples, so a function with two results returns a struct with two \
+named fields. The caller adds up the counts, which keeps every function \
+pure and lets a spec pin the exact cost."""
+run_exit = 190
+tier = "executable"
+difficulty = 3

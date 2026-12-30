@@ -1,0 +1,117 @@
+module app;
+
+/// Hoare partition of `xs[lo..=hi]`, `lo < hi`, into descending order
+/// around the value of `xs[lo]`. Returns `p` with `lo <= p < hi` such that
+/// every element of `xs[lo..=p]` is `>=` every element of `xs[p + 1..=hi]`.
+fn split_descending(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let pivot = xs[lo];
+    var i = lo - 1;
+    var j = hi + 1;
+    loop {
+        i = i + 1;
+        while xs[i] > pivot {
+            i = i + 1;
+        }
+        j = j - 1;
+        while xs[j] < pivot {
+            j = j - 1;
+        }
+        if i >= j {
+            return j;
+        }
+        let smaller = xs[i];
+        xs[i] = xs[j];
+        xs[j] = smaller;
+    }
+}
+
+/// The `k`-th largest element of `xs`, counting from one: `k == 1` is the
+/// maximum, `k == len(xs)` the minimum, and equal elements count
+/// separately. `None` when `k` is outside `1..=len(xs)`. `xs` is
+/// rearranged unless `k` is refused.
+///
+/// Running time: O(n) expected, O(n^2) worst case (already sorted input).
+/// Loop invariant: the answer lies in `xs[lo..=hi]`, everything before `lo`
+/// is `>=` it and everything after `hi` is `<=` it.
+fn kth_largest(mut xs: Array[Int], take k: Int) -> Option[Int] {
+    if k < 1 || k > std::array::len(xs) {
+        return None;
+    }
+    let target = k - 1;
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    while lo < hi {
+        let p = split_descending(xs, lo, hi);
+        if target <= p {
+            hi = p;
+        } else {
+            lo = p + 1;
+        }
+    }
+    Some { value: xs[lo] }
+}
+
+spec split_descending {
+    when var xs: Array[Int] = [30, 10, 50, 20, 40];
+    when let p = split_descending(xs, 0, 4);
+    then p == 1;
+    then std::core::min(xs[0], xs[1]) == 40;
+    then std::core::max(xs[2], std::core::max(xs[3], xs[4])) == 30;
+    when var part: Array[Int] = [0, 5, 5, 99];
+    when let q = split_descending(part, 1, 2);
+    then q == 1;
+    then part[0] == 0;
+    then part[3] == 99;
+}
+
+spec kth_largest {
+    when let down = std::collections::sorted_descending([18, 5, 42, 18, -7]);
+    when var a: Array[Int] = [18, 5, 42, 18, -7];
+    when let first = kth_largest(a, 1);
+    then std::core::unwrap_or(first, 0) == 42;
+    then std::core::unwrap_or(first, 0) == down[0];
+    when var b: Array[Int] = [18, 5, 42, 18, -7];
+    when let second = kth_largest(b, 2);
+    then std::core::unwrap_or(second, 0) == down[1];
+    when var c: Array[Int] = [18, 5, 42, 18, -7];
+    when let third = kth_largest(c, 3);
+    then std::core::unwrap_or(third, 0) == down[2];
+    when var d: Array[Int] = [18, 5, 42, 18, -7];
+    when let fourth = kth_largest(d, 4);
+    then std::core::unwrap_or(fourth, 0) == down[3];
+    when var e: Array[Int] = [18, 5, 42, 18, -7];
+    when let fifth = kth_largest(e, 5);
+    then std::core::unwrap_or(fifth, 0) == -7;
+    then std::core::unwrap_or(fifth, 0) == down[4];
+}
+
+spec "kth_largest boundaries" {
+    when var xs: Array[Int] = [2, 9, 4];
+    when let zeroth = kth_largest(xs, 0);
+    then std::core::is_none(zeroth);
+    when let past = kth_largest(xs, 4);
+    then std::core::is_none(past);
+    then xs[0] == 2;
+    then xs[1] == 9;
+    then xs[2] == 4;
+    when var none: Array[Int] = [];
+    when let nothing = kth_largest(none, 1);
+    then std::core::is_none(nothing);
+    when var one: Array[Int] = [-3];
+    when let only = kth_largest(one, 1);
+    then std::core::unwrap_or(only, 0) == -3;
+    when var same: Array[Int] = [8, 8, 8];
+    when let equal_first = kth_largest(same, 1);
+    then std::core::unwrap_or(equal_first, 0) == 8;
+    when let equal_last = kth_largest(same, 3);
+    then std::core::unwrap_or(equal_last, 0) == 8;
+    when var ends: Array[Int] = [-9223372036854775808, 0, 9223372036854775807];
+    when let greatest = kth_largest(ends, 1);
+    then std::core::unwrap_or(greatest, 0) == 9223372036854775807;
+}
+
+/// Exits with the third largest of eight scores, 77.
+fn main() -> Int {
+    var scores: Array[Int] = [64, 91, 58, 77, 70, 85, 49, 66];
+    std::core::unwrap_or(kth_largest(scores, 3), 0)
+}

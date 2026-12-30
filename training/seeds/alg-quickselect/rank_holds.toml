@@ -1,0 +1,18 @@
+task = """
+Write the check that tells whether a quickselect did its job. \
+`rank_holds(in xs: Array[Int], take k: Int) -> Bool` is true exactly when \
+no element before index `k` is greater than `xs[k]` and no element after \
+it is smaller; elements equal to `xs[k]` may stand on either side. When \
+`k` is not an index of `xs`, which is always so for an empty array, it \
+returns false and does not trap. To have something to check, also write \
+`place_rank(mut xs: Array[Int], take k: Int) -> ()`, an in-place \
+quickselect that takes the element now at index `k` as the pivot of each \
+round, after which `xs[k]` is the element of zero-based rank `k`; it does \
+nothing for a `k` that is not an index."""
+notes = """
+`&&` stops at the first false operand, so `left < k && xs[left] <= xs[k]` \
+never reads an element once `left` has reached `k`. The bounds check on \
+`k` still has to come first, because `xs[k]` with a bad index traps, and \
+a check should answer false."""
+tier = "executable"
+difficulty = 2

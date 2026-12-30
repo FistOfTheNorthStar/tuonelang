@@ -1,0 +1,184 @@
+module app;
+
+/// Smaller numbers first.
+fn ascending(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// Greater numbers first.
+fn descending(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Smaller last decimal digit first; numbers ending in the same digit are
+/// tied, and the sign is ignored.
+fn by_last_digit(take a: Int, take b: Int) -> Bool {
+    std::core::abs(a % 10) < std::core::abs(b % 10)
+}
+
+/// Hoare partition of `xs[lo..=hi]`, `lo < hi`, under the order `before`
+/// around the value in the middle of the range. Returns `p` with
+/// `lo <= p < hi` such that nothing in `xs[p + 1..=hi]` belongs before
+/// anything in `xs[lo..=p]`. Position `p` need not hold the pivot.
+fn split_by(mut xs: Array[Int], take lo: Int, take hi: Int, take before: fn(take Int, take Int) -> Bool) -> Int {
+    let pivot = xs[lo + (hi - lo) / 2];
+    var i = lo - 1;
+    var j = hi + 1;
+    loop {
+        i = i + 1;
+        while before(xs[i], pivot) {
+            i = i + 1;
+        }
+        j = j - 1;
+        while before(pivot, xs[j]) {
+            j = j - 1;
+        }
+        if i >= j {
+            return j;
+        }
+        let held = xs[i];
+        xs[i] = xs[j];
+        xs[j] = held;
+    }
+}
+
+/// Rearranges `xs` by quickselect so that `xs[nth]` is the element that
+/// sorting by `before` would put there, nothing ahead of it belongs after
+/// it and nothing behind it belongs before it. Returns true, or false with
+/// `xs` untouched when `nth` is outside `0..len(xs)`. `before` must be a
+/// strict order: false for two tied elements.
+///
+/// Running time: O(n) expected, O(n^2) worst case calls of `before`. Loop
+/// invariant: `lo <= nth <= hi`, and the elements outside `xs[lo..=hi]` are
+/// on their correct side of it.
+fn nth_element(mut xs: Array[Int], take nth: Int, take before: fn(take Int, take Int) -> Bool) -> Bool {
+    if nth < 0 || nth >= std::array::len(xs) {
+        return false;
+    }
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    while lo < hi {
+        let p = split_by(xs, lo, hi, before);
+        if nth == p {
+            return true;
+        }
+        if nth < p {
+            hi = p - 1;
+        } else {
+            lo = p + 1;
+        }
+    }
+    true
+}
+
+spec ascending {
+    then ascending(1, 2);
+    then !ascending(2, 1);
+    then !ascending(2, 2);
+}
+
+spec descending {
+    then descending(2, 1);
+    then !descending(1, 2);
+    then !descending(2, 2);
+}
+
+spec by_last_digit {
+    then by_last_digit(91, 12);
+    then !by_last_digit(12, 91);
+    then !by_last_digit(34, 14);
+    then by_last_digit(-51, 7);
+    then !by_last_digit(-57, 1);
+}
+
+spec split_by {
+    when var xs: Array[Int] = [6, 1, 4, 8, 2];
+    when let p = split_by(xs, 0, 4, ascending);
+    then p == 2;
+    then std::core::max(xs[0], std::core::max(xs[1], xs[2])) == 4;
+    then std::core::min(xs[3], xs[4]) == 6;
+    when var part: Array[Int] = [0, 3, 5, 0];
+    when let q = split_by(part, 1, 2, descending);
+    then q == 1;
+    then part[0] == 0;
+    then part[1] == 5;
+    then part[2] == 3;
+    then part[3] == 0;
+}
+
+spec nth_element {
+    when let sorted = std::collections::sorted_ascending([16, 9, 25, 9, 1]);
+    when var a: Array[Int] = [16, 9, 25, 9, 1];
+    when let done0 = nth_element(a, 0, ascending);
+    then done0;
+    then a[0] == sorted[0];
+    when var b: Array[Int] = [16, 9, 25, 9, 1];
+    when let done1 = nth_element(b, 1, ascending);
+    then done1;
+    then b[1] == sorted[1];
+    when var c: Array[Int] = [16, 9, 25, 9, 1];
+    when let done2 = nth_element(c, 2, ascending);
+    then done2;
+    then c[2] == sorted[2];
+    then std::core::max(c[0], c[1]) == 9;
+    then std::core::min(c[3], c[4]) == 16;
+    when var d: Array[Int] = [16, 9, 25, 9, 1];
+    when let done3 = nth_element(d, 3, ascending);
+    then done3;
+    then d[3] == sorted[3];
+    when var e: Array[Int] = [16, 9, 25, 9, 1];
+    when let done4 = nth_element(e, 4, ascending);
+    then done4;
+    then e[4] == sorted[4];
+}
+
+spec "nth_element under other orders" {
+    when var down: Array[Int] = [3, 11, 7, 5];
+    when let placed = nth_element(down, 1, descending);
+    then placed;
+    then down[1] == 7;
+    then down[0] == 11;
+    when var digits: Array[Int] = [48, 31, 95, 22, 77];
+    when let found = nth_element(digits, 2, by_last_digit);
+    then found;
+    then digits[2] == 95;
+}
+
+spec "nth_element boundaries" {
+    when var one: Array[Int] = [5];
+    when let only = nth_element(one, 0, ascending);
+    then only;
+    then one[0] == 5;
+    when var same: Array[Int] = [4, 4, 4, 4];
+    when let first = nth_element(same, 0, ascending);
+    then first;
+    then same[0] == 4;
+    when let last = nth_element(same, 3, ascending);
+    then last;
+    then same[3] == 4;
+    when var xs: Array[Int] = [2, 3, 1];
+    when let below = nth_element(xs, -1, ascending);
+    then !below;
+    when let past = nth_element(xs, 3, ascending);
+    then !past;
+    then xs[0] == 2;
+    then xs[1] == 3;
+    then xs[2] == 1;
+    when var none: Array[Int] = [];
+    when let nothing = nth_element(none, 0, ascending);
+    then !nothing;
+}
+
+/// Places rank 2 of six numbers in ascending and then in descending order
+/// and exits with ten times the first answer plus the second: 3 and 8, 38.
+fn main() -> Int {
+    var xs: Array[Int] = [8, 1, 9, 3, 2, 12];
+    if !nth_element(xs, 2, ascending) {
+        return 1;
+    }
+    let third_smallest = xs[2];
+    if !nth_element(xs, 2, descending) {
+        return 2;
+    }
+    third_smallest * 10 + xs[2]
+}

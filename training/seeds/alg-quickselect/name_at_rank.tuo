@@ -1,0 +1,159 @@
+module app;
+
+/// The byte-wise lexicographic order of `a` and `b` as a sign: -1 when `a`
+/// comes first, 1 when `b` does, 0 when they are equal. The first differing
+/// byte decides, and a proper prefix comes first.
+fn compare_text(in a: Str, in b: Str) -> Int {
+    let shorter = std::core::min(std::str::len(a), std::str::len(b));
+    var i = 0;
+    while i < shorter {
+        let difference = std::str::byte_at(a, i) - std::str::byte_at(b, i);
+        if difference != 0 {
+            return std::core::signum(difference);
+        }
+        i = i + 1;
+    }
+    std::core::signum(std::str::len(a) - std::str::len(b))
+}
+
+/// Exchanges the names at `i` and `j`.
+fn swap_names(mut names: Array[Str], take i: Int, take j: Int) -> () {
+    let held = names[i];
+    names[i] = names[j];
+    names[j] = held;
+}
+
+/// The name of zero-based rank `k` in lexicographic order, duplicates
+/// counted separately, or `None` when `k` is outside `0..len(names)`.
+/// `names` is rearranged unless `k` is refused.
+///
+/// Each round splits the open range three ways around its last name with
+/// one comparison per name. Running time: O(n) expected and O(n^2) worst
+/// case name comparisons, each up to the length of the shorter name.
+/// Invariant of the outer loop: `lo <= k <= hi`, and the names outside
+/// `lo..=hi` are on their correct side. Invariant of the scan:
+/// `names[lo..below]` comes before the pivot, `names[below..i]` equals it
+/// and `names[above + 1..=hi]` comes after it.
+fn name_at_rank(mut names: Array[Str], take k: Int) -> Option[Str] {
+    if k < 0 || k >= std::array::len(names) {
+        return None;
+    }
+    var lo = 0;
+    var hi = std::array::len(names) - 1;
+    while lo < hi {
+        let pivot = names[hi];
+        var below = lo;
+        var above = hi;
+        var i = lo;
+        while i <= above {
+            match compare_text(names[i], pivot) {
+                0 => {
+                    i = i + 1;
+                },
+                1 => {
+                    swap_names(names, i, above);
+                    above = above - 1;
+                },
+                _ => {
+                    swap_names(names, i, below);
+                    below = below + 1;
+                    i = i + 1;
+                },
+            }
+        }
+        if k < below {
+            hi = below - 1;
+        } else if k > above {
+            lo = above + 1;
+        } else {
+            lo = k;
+            hi = k;
+        }
+    }
+    Some { value: names[k] }
+}
+
+/// The text inside `found`, or `fallback` when there is none.
+fn text_or(in found: Option[Str], in fallback: Str) -> Str {
+    match found {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+spec compare_text {
+    then compare_text("ant", "bee") == -1;
+    then compare_text("bee", "ant") == 1;
+    then compare_text("ant", "ant") == 0;
+    then compare_text("bat", "bit") == -1;
+    then compare_text("ant", "anthill") == -1;
+    then compare_text("anthill", "ant") == 1;
+    then compare_text("", "a") == -1;
+    then compare_text("Zebra", "ant") == -1;
+}
+
+spec swap_names {
+    when var names: Array[Str] = ["one", "two", "three"];
+    when swap_names(names, 0, 2);
+    then names[0] == "three";
+    then names[1] == "two";
+    then names[2] == "one";
+}
+
+spec name_at_rank {
+    when var a: Array[Str] = ["otto", "ann", "vera", "mira", "anna", "mira", "lars"];
+    when let r0 = name_at_rank(a, 0);
+    then text_or(r0, "?") == "ann";
+    when var b: Array[Str] = ["otto", "ann", "vera", "mira", "anna", "mira", "lars"];
+    when let r1 = name_at_rank(b, 1);
+    then text_or(r1, "?") == "anna";
+    when var c: Array[Str] = ["otto", "ann", "vera", "mira", "anna", "mira", "lars"];
+    when let r2 = name_at_rank(c, 2);
+    then text_or(r2, "?") == "lars";
+    when var d: Array[Str] = ["otto", "ann", "vera", "mira", "anna", "mira", "lars"];
+    when let r3 = name_at_rank(d, 3);
+    then text_or(r3, "?") == "mira";
+    when var e: Array[Str] = ["otto", "ann", "vera", "mira", "anna", "mira", "lars"];
+    when let r4 = name_at_rank(e, 4);
+    then text_or(r4, "?") == "mira";
+    when var f: Array[Str] = ["otto", "ann", "vera", "mira", "anna", "mira", "lars"];
+    when let r5 = name_at_rank(f, 5);
+    then text_or(r5, "?") == "otto";
+    when var g: Array[Str] = ["otto", "ann", "vera", "mira", "anna", "mira", "lars"];
+    when let r6 = name_at_rank(g, 6);
+    then text_or(r6, "?") == "vera";
+}
+
+spec "name_at_rank boundaries" {
+    when var one: Array[Str] = ["solo"];
+    when let only = name_at_rank(one, 0);
+    then text_or(only, "?") == "solo";
+    when var same: Array[Str] = ["eve", "eve", "eve"];
+    when let first = name_at_rank(same, 0);
+    then text_or(first, "?") == "eve";
+    when let last = name_at_rank(same, 2);
+    then text_or(last, "?") == "eve";
+    when var prefixes: Array[Str] = ["annika", "ann"];
+    when let shortest = name_at_rank(prefixes, 0);
+    then text_or(shortest, "?") == "ann";
+    when var pair: Array[Str] = ["b", "a"];
+    when let below = name_at_rank(pair, -1);
+    then text_or(below, "?") == "?";
+    when let past = name_at_rank(pair, 2);
+    then text_or(past, "?") == "?";
+    then pair[0] == "b";
+    when var none: Array[Str] = [];
+    when let nothing = name_at_rank(none, 0);
+    then text_or(nothing, "?") == "?";
+}
+
+spec text_or {
+    then text_or(Some { value: "x" }, "y") == "x";
+    then text_or(None, "y") == "y";
+}
+
+/// Exits with the first byte of the median of seven names, 'l' (108).
+fn main() -> Int {
+    var names: Array[Str] = ["leo", "ada", "tove", "kai", "nils", "bo", "maja"];
+    std::str::byte_at(text_or(name_at_rank(names, 3), "?"), 0)
+}

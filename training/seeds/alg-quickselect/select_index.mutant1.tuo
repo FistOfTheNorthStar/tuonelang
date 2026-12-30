@@ -1,0 +1,134 @@
+module app;
+
+/// One record of the arena; `points` is the key the ranking goes by.
+struct Player {
+    points: Int,
+    shirt: Int,
+}
+
+/// Whether arena record `a` ranks before record `b`: fewer points first,
+/// and the lower index first among equal points. No two different indices
+/// tie, so every rank belongs to exactly one record.
+fn ranks_before(in arena: Array[Player], take a: Int, take b: Int) -> Bool {
+    if arena[a].points == arena[b].points {
+        a < b
+    } else {
+        arena[a].points < arena[b].points
+    }
+}
+
+/// Partitions the indices `order[lo..=hi]` around the one in the middle of
+/// the range, which is parked at `hi` during the scan. Indices of records
+/// that rank before it move to its left. Returns its final position; the
+/// arena is only read.
+fn split_indices(mut order: Array[Int], in arena: Array[Player], take lo: Int, take hi: Int) -> Int {
+    let middle = lo + (hi - lo) / 2;
+    let pivot = order[middle];
+    order[middle] = order[hi];
+    var place = lo;
+    var scan = lo;
+    while scan < hi {
+        let index = order[scan];
+        if ranks_before(arena, scan, pivot) {
+            order[scan] = order[place];
+            order[place] = index;
+            place = place + 1;
+        }
+        scan = scan + 1;
+    }
+    order[hi] = order[place];
+    order[place] = pivot;
+    place
+}
+
+/// The arena index of the record of zero-based rank `k` by points, ties
+/// going to the lower index, or `None` when `k` is outside
+/// `0..len(arena)`. Quickselect moves indices; the records stay in place.
+///
+/// Running time: O(n) expected, O(n^2) worst case. Loop invariant:
+/// `lo <= k <= hi`, every index before `lo` ranks before, and every index
+/// after `hi` ranks after, all of `order[lo..=hi]`.
+fn select_index(in arena: Array[Player], take k: Int) -> Option[Int] {
+    let n = std::array::len(arena);
+    if k < 0 || k >= n {
+        return None;
+    }
+    var order: Array[Int] = [];
+    while std::array::len(order) < n {
+        std::array::push(order, std::array::len(order));
+    }
+    var lo = 0;
+    var hi = n - 1;
+    while lo < hi {
+        let place = split_indices(order, arena, lo, hi);
+        if place < k {
+            lo = place + 1;
+        } else if place > k {
+            hi = place - 1;
+        } else {
+            return Some { value: order[place] };
+        }
+    }
+    Some { value: order[k] }
+}
+
+spec ranks_before {
+    when let arena: Array[Player] = [Player { points: 5, shirt: 1 }, Player { points: 3, shirt: 2 }, Player { points: 5, shirt: 3 }];
+    then ranks_before(arena, 1, 0);
+    then !ranks_before(arena, 0, 1);
+    then ranks_before(arena, 0, 2);
+    then !ranks_before(arena, 2, 0);
+    then !ranks_before(arena, 1, 1);
+}
+
+spec split_indices {
+    when let arena: Array[Player] = [Player { points: 7, shirt: 1 }, Player { points: 4, shirt: 2 }, Player { points: 5, shirt: 3 }, Player { points: 9, shirt: 4 }, Player { points: 5, shirt: 5 }];
+    when var order: Array[Int] = [0, 1, 2, 3, 4];
+    when let place = split_indices(order, arena, 0, 4);
+    then place == 1;
+    then order[0] == 1;
+    then order[1] == 2;
+    then std::core::min(order[2], std::core::min(order[3], order[4])) == 0;
+    then order[2] + order[3] + order[4] == 7;
+    when var part: Array[Int] = [3, 0, 1, 2];
+    when let inner = split_indices(part, arena, 1, 2);
+    then inner == 2;
+    then part[0] == 3;
+    then part[1] == 1;
+    then part[2] == 0;
+    then part[3] == 2;
+}
+
+spec select_index {
+    when let arena: Array[Player] = [Player { points: 31, shirt: 9 }, Player { points: 12, shirt: 4 }, Player { points: 31, shirt: 7 }, Player { points: 5, shirt: 10 }, Player { points: 20, shirt: 2 }];
+    when let sorted = std::collections::sorted_ascending([31, 12, 31, 5, 20]);
+    when let r0 = std::core::unwrap_or(select_index(arena, 0), 0);
+    then r0 == 3;
+    then arena[r0].points == sorted[0];
+    when let r1 = std::core::unwrap_or(select_index(arena, 1), 0);
+    then r1 == 1;
+    then arena[r1].points == sorted[1];
+    when let r2 = std::core::unwrap_or(select_index(arena, 2), 0);
+    then r2 == 4;
+    then arena[r2].points == sorted[2];
+    when let r3 = std::core::unwrap_or(select_index(arena, 3), 1);
+    then r3 == 0;
+    then arena[r3].points == sorted[3];
+    when let r4 = std::core::unwrap_or(select_index(arena, 4), 0);
+    then r4 == 2;
+    then arena[r4].points == sorted[4];
+    then arena[r4].shirt == 7;
+    then arena[0].shirt == 9;
+}
+
+spec "select_index boundaries" {
+    when let tied: Array[Player] = [Player { points: 8, shirt: 1 }, Player { points: 8, shirt: 2 }, Player { points: 8, shirt: 3 }, Player { points: 8, shirt: 4 }];
+    then std::core::unwrap_or(select_index(tied, 0), -1) == 0;
+    then std::core::unwrap_or(select_index(tied, 1), -1) == 1;
+    then std::core::unwrap_or(select_index(tied, 2), -1) == 2;
+    then std::core::unwrap_or(select_index(tied, 3), -1) == 3;
+    then std::core::is_none(select_index(tied, -1));
+    then std::core::is_none(select_index(tied, 4));
+    then std::core::unwrap_or(select_index([Player { points: 6, shirt: 11 }], 0), -1) == 0;
+    then std::core::is_none(select_index([], 0));
+}

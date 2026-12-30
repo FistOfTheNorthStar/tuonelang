@@ -1,0 +1,27 @@
+task = """
+Run quickselect on a singly linked list, where nothing can be swapped by \
+index. Use `struct Cell { value: Int, next: Option[Box[Cell]] }` and \
+`struct Piles { smaller: Option[Box[Cell]], greater: Option[Box[Cell]], \
+smaller_count: Int, equal_count: Int }`. `deal(take list: \
+Option[Box[Cell]], take pivot: Int) -> Piles` walks the list once in a \
+loop and puts each value on the front of the pile for its side, only \
+counting those equal to the pivot. `select_cell(take list: \
+Option[Box[Cell]], take k: Int) -> Option[Int]` takes the first cell's \
+value as the pivot, deals out the rest and continues with one pile until \
+the value of zero-based rank `k` is found; it returns `None` for a \
+negative `k`, a `k` at or past the end, and an empty list. Lists have at \
+most 10,000 cells. Also write `cons(take value: Int, take rest: \
+Option[Box[Cell]]) -> Option[Box[Cell]]`, `from_array(in xs: Array[Int]) \
+-> Option[Box[Cell]]`, which keeps the order, and `head_or(in list: \
+Option[Box[Cell]], take fallback: Int) -> Int`, the first value or the \
+fallback. `main` exits with rank 5 of the list 61, 13, 70, 48, 22, 95, 35, \
+57, which is 61."""
+notes = """
+Only one of the two piles is carried on, and the compiler refuses a value \
+that is moved on one path and still owned on the other (O0008): it adds \
+no hidden drop flags. Writing `None` into the field right after moving it \
+out leaves both paths with a complete `piles`, and the pile that is not \
+wanted is freed with it."""
+run_exit = 61
+tier = "executable"
+difficulty = 4
