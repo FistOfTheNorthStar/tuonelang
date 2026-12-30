@@ -57,6 +57,33 @@ fn spec_fails_and_reports_expected_and_actual() {
 }
 
 #[test]
+fn a_failing_inequality_shows_both_sides() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("spec_operands");
+    std::fs::create_dir_all(&dir).expect("scratch directory is creatable");
+    let file = dir.join("pages.tuo");
+    std::fs::write(
+        &file,
+        "fn pages(take rows: Int) -> Int { rows / 25 }\nspec pages { then pages(30) * 25 >= 30; }\n",
+    )
+    .expect("source is writable");
+    let file = file.to_str().expect("a UTF-8 path");
+    let output = run(&["spec", file]);
+    let stderr = String::from_utf8(output.stderr).expect("utf-8");
+    assert!(
+        stderr.contains("    left:  25I64\n    right: 30I64\n"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("expected:"), "{stderr}");
+
+    let output = run(&["--message-format=json", "spec", file]);
+    let stdout = String::from_utf8(output.stdout).expect("utf-8");
+    let wire: serde_json::Value = serde_json::from_str(&stdout).expect("one JSON envelope");
+    let text = wire.to_string();
+    assert!(text.contains(r#""left":"25I64""#), "{text}");
+    assert!(text.contains(r#""right":"30I64""#), "{text}");
+}
+
+#[test]
 fn spec_target_runs_only_the_named_function_s_specs() {
     // `--target double` in a program with `add` and `double` specs runs only
     // `double`'s (which fails here).

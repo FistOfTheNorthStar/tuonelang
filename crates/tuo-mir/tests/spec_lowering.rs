@@ -62,17 +62,28 @@ fn a_comparison_assertion_lowers_condition_and_both_operands() {
         .comparison
         .as_ref()
         .expect("`==` assertion exposes its operands");
-    assert!(names.contains(&comparison.actual.as_str()));
-    assert!(names.contains(&comparison.expected.as_str()));
+    assert!(names.contains(&comparison.left.as_str()));
+    assert!(names.contains(&comparison.right.as_str()));
+    assert!(comparison.equality);
+}
+
+#[test]
+fn an_ordering_exposes_its_operands_but_is_no_equality() {
+    let specs = lower_specs("spec \"plain\" { assert 1 < 2; }\n");
+    let comparison = specs.specs[0].assertions[0]
+        .comparison
+        .as_ref()
+        .expect("`<` exposes its operands");
+    assert!(!comparison.equality);
 }
 
 #[test]
 fn a_non_comparison_assertion_lowers_only_a_condition() {
-    let specs = lower_specs("spec \"plain\" { assert 1 < 2; }\n");
+    let specs = lower_specs("spec \"plain\" { assert !(1 > 2); }\n");
     let assertion = &specs.specs[0].assertions[0];
     assert!(
         assertion.comparison.is_none(),
-        "a non-`==` assertion has no operand functions"
+        "an assertion that is no comparison has no operand functions"
     );
 }
 

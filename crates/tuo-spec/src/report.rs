@@ -4,7 +4,7 @@
 //! carrying its identity, per-assertion [`AssertionResult`]s, and a measured
 //! [`duration`](SpecRun::duration). A failing assertion records everything a
 //! developer needs to diagnose it — the clause, its source text, the expected
-//! and actual values (when the assertion is an equality comparison), the
+//! and actual values (or, for another comparison, both operands), the
 //! source span, and the TDG call trace where the interpreter provided one.
 
 use std::time::Duration;
@@ -104,16 +104,21 @@ pub enum Outcome {
     Errored(TrapReport),
 }
 
-/// A failed assertion's diagnostic detail.
-#[derive(Clone, Debug)]
+/// A failed assertion's diagnostic detail. Every field is `None` when the
+/// assertion is not a comparison.
+#[derive(Clone, Debug, Default)]
 pub struct Failure {
-    /// The expected value's rendering (the right-hand side of an `==`
-    /// comparison), or `None` when the assertion is not an equality
-    /// comparison the runner could decompose.
+    /// The expected value's rendering: the right-hand side of an `==`, and
+    /// `None` for any other operator, whose right side is a bound and not an
+    /// expectation.
     pub expected: Option<String>,
-    /// The actual value's rendering (the left-hand side of an `==`
-    /// comparison), or `None` as above.
+    /// The actual value's rendering: the left-hand side of an `==`, or `None`
+    /// as above.
     pub actual: Option<String>,
+    /// The left operand's rendering, for any comparison operator.
+    pub left: Option<String>,
+    /// The right operand's rendering, for any comparison operator.
+    pub right: Option<String>,
 }
 
 /// A trap or resource abort that stopped an assertion mid-execution.
