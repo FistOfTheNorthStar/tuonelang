@@ -1,0 +1,76 @@
+module app;
+
+/// The longest string in `words`, measured in bytes, and the first of them
+/// when several are equally long. `None` for an empty array only: an array
+/// of empty strings has a longest string, the empty one.
+///
+/// Running time: O(n) length lookups and one copy, of the answer. Loop
+/// invariant: `most` is the greatest length among the `i` strings walked
+/// so far, -1 before the first, and `at` is the first position with it.
+fn longest_string(in words: Array[String]) -> Option[String] {
+    var at = 0;
+    var most = -1;
+    var i = 0;
+    for w in words {
+        let size = std::string::len(w);
+        if size > most {
+            most = size;
+            at = i;
+        }
+        i = i + 1;
+    }
+    if most <= 0 {
+        None
+    } else {
+        Some { value: std::array::get(words, at) }
+    }
+}
+
+/// Whether `found` holds exactly the text `want`.
+fn is_text(in found: Option[String], in want: Str) -> Bool {
+    match found {
+        Some { value } => std::string::as_str(value) == want,
+        None => false,
+    }
+}
+
+/// The length in bytes of the string in `found`, or -1 for `None`.
+fn size_of(in found: Option[String]) -> Int {
+    match found {
+        Some { value } => std::string::len(value),
+        None => -1,
+    }
+}
+
+spec longest_string {
+    then is_text(longest_string(std::str::split("fig banana kiwi", " ")), "banana");
+    then is_text(longest_string(std::str::split("strawberry fig pear", " ")), "strawberry");
+    then is_text(longest_string(std::str::split("a bb ccc dddd", " ")), "dddd");
+}
+
+spec "longest_string on empty arrays, empty strings and ties" {
+    when let none: Array[String] = [];
+    then size_of(longest_string(none)) == -1;
+    then is_text(longest_string([std::string::from_str("solo")]), "solo");
+    then is_text(longest_string([std::string::from_str("")]), "");
+    then is_text(longest_string([std::string::from_str(""), std::string::from_str("")]), "");
+    then is_text(longest_string(std::str::split("ox cat dog emu", " ")), "cat");
+    then is_text(longest_string(std::str::split("abc \u{e4}\u{e4}", " ")), "\u{e4}\u{e4}");
+}
+
+spec is_text {
+    when let found: Option[String] = Some { value: std::string::from_str("ab") };
+    then is_text(found, "ab");
+    then !is_text(found, "abc");
+    then !is_text(None, "");
+}
+
+spec size_of {
+    then size_of(Some { value: std::string::from_str("four") }) == 4;
+    then size_of(None) == -1;
+}
+
+/// Exits with the length of the longest of five words, "watermelon", 10.
+fn main() -> Int {
+    size_of(longest_string(std::str::split("plum watermelon fig cherry apricot", " ")))
+}

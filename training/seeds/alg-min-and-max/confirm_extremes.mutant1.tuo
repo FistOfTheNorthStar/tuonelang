@@ -1,0 +1,126 @@
+module app;
+
+/// A claim about an array: its smallest and its largest value.
+struct Claim {
+    least: Int,
+    greatest: Int,
+}
+
+/// The smallest and largest value of `xs` in a single scan, or `None` for
+/// an empty array. A value below the running minimum cannot also be above
+/// the running maximum, so the second test runs only when the first fails.
+///
+/// Running time: O(n), between n - 1 comparisons (falling input) and
+/// 2n - 2 (rising input). Loop invariant: `c` is a correct claim about
+/// `xs[0..i]`.
+fn claim_extremes(in xs: Array[Int]) -> Option[Claim] {
+    if std::array::len(xs) == 0 {
+        return None;
+    }
+    var c = Claim { least: xs[0], greatest: xs[0] };
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i] < c.least {
+            c.least = xs[i];
+        } else if xs[i] > c.greatest {
+            c.greatest = xs[i];
+        }
+        i = i + 1;
+    }
+    Some { value: c }
+}
+
+/// The postcondition of a minimum and maximum, checked without computing
+/// either: no value of `xs` lies outside the claim, and both claimed
+/// values occur in `xs`. `None` is right exactly when `xs` is empty.
+fn confirm_extremes(in xs: Array[Int], in claim: Option[Claim]) -> Bool {
+    match claim {
+        None => std::array::len(xs) == 0,
+        Some { value: c } => {
+            var least_seen = false;
+            var greatest_seen = false;
+            for x in xs {
+                if x < c.least || x > c.greatest {
+                    return false;
+                }
+                least_seen = least_seen || x == c.least;
+                greatest_seen = greatest_seen || x == c.greatest;
+            }
+            least_seen || greatest_seen
+        },
+    }
+}
+
+/// The claim that `least` and `greatest` are the extremes.
+fn claim(take least: Int, take greatest: Int) -> Option[Claim] {
+    Some { value: Claim { least: least, greatest: greatest } }
+}
+
+spec claim_extremes {
+    then confirm_extremes([6, 2, 9, 4], claim_extremes([6, 2, 9, 4]));
+    when let found = claim_extremes([6, 2, 9, 4, 7]);
+    when let least = match found {
+        Some { value } => value.least,
+        None => -1,
+    };
+    when let greatest = match found {
+        Some { value } => value.greatest,
+        None => -1,
+    };
+    then least == 2;
+    then greatest == 9;
+}
+
+spec "claim_extremes on empty, single, repeated and one-signed inputs" {
+    then confirm_extremes([], claim_extremes([]));
+    then confirm_extremes([5], claim_extremes([5]));
+    then confirm_extremes([3, 8], claim_extremes([3, 8]));
+    then confirm_extremes([8, 3, 8, 3], claim_extremes([8, 3, 8, 3]));
+    then confirm_extremes([-7, -2, -5], claim_extremes([-7, -2, -5]));
+    then confirm_extremes([4, 3, 2, 1], claim_extremes([4, 3, 2, 1]));
+}
+
+spec confirm_extremes {
+    when let xs: Array[Int] = [6, 2, 9, 4];
+    then confirm_extremes(xs, claim(2, 9));
+    then !confirm_extremes(xs, claim(3, 9));
+    then !confirm_extremes(xs, claim(2, 8));
+    then !confirm_extremes(xs, claim(1, 9));
+    then !confirm_extremes(xs, claim(2, 10));
+    then !confirm_extremes(xs, None);
+    then !confirm_extremes([], claim(0, 0));
+    then confirm_extremes([], None);
+    then confirm_extremes([5], claim(5, 5));
+    then confirm_extremes([-7, -2], claim(-7, -2));
+    then !confirm_extremes([-7, -2], claim(-7, 0));
+}
+
+spec claim {
+    then confirm_extremes([1, 2], claim(1, 2));
+    then !confirm_extremes([1, 2], claim(2, 1));
+}
+
+/// Tries every claim with both ends from 0 to 9 on five values and exits
+/// with ten times the number confirmed plus one if the computed claim is
+/// among them: exactly one claim can be right, so 11.
+fn main() -> Int {
+    let xs: Array[Int] = [6, 2, 9, 4, 7];
+    var confirmed = 0;
+    var least = 0;
+    while least < 10 {
+        var greatest = 0;
+        while greatest < 10 {
+            if confirm_extremes(xs, claim(least, greatest)) {
+                confirmed = confirmed + 1;
+            }
+            greatest = greatest + 1;
+        }
+        least = least + 1;
+    }
+    let computed = if confirm_extremes(xs, claim_extremes(xs)) {
+        1
+    } else {
+        0
+    };
+    10 * confirmed + computed
+}

@@ -1,0 +1,99 @@
+module app;
+
+/// A parcel on the belt: its label number and its weight.
+struct Parcel {
+    label: Int,
+    grams: Int,
+}
+
+/// Whether `a` is to be preferred to `b`: it weighs less, or it weighs the
+/// same and has the lower label.
+fn goes_before(in a: Parcel, in b: Parcel) -> Bool {
+    a.grams < b.grams || (a.grams == b.grams && a.label < b.label)
+}
+
+/// The minimum of `belt` by weight, with ties broken by the lower label,
+/// or `None` for an empty belt. The whole record comes back, not only the
+/// key it was chosen by. Among parcels with different labels the answer
+/// does not depend on their order on the belt.
+///
+/// Running time: O(n), n - 1 calls of `goes_before`. Loop invariant: `best`
+/// is a parcel of the belt that none of those already lifted off goes
+/// before.
+fn lightest_parcel(take belt: Array[Parcel]) -> Option[Parcel] {
+    var rest = belt;
+    var best = std::array::pop(rest);
+    loop {
+        match std::array::pop(rest) {
+            None => {
+                return best;
+            },
+            Some { value: next } => {
+                let better = match best {
+                    Some { value: held } => goes_before(next, held),
+                    None => true,
+                };
+                if better {
+                    best = Some { value: next };
+                }
+            },
+        }
+    }
+}
+
+/// The label of the parcel in `found`, or -1 for `None`.
+fn label_of(in found: Option[Parcel]) -> Int {
+    match found {
+        Some { value } => value.label,
+        None => -1,
+    }
+}
+
+/// The weight of the parcel in `found`, or -1 for `None`.
+fn grams_of(in found: Option[Parcel]) -> Int {
+    match found {
+        Some { value } => value.grams,
+        None => -1,
+    }
+}
+
+spec lightest_parcel {
+    when let found = lightest_parcel([Parcel { label: 31, grams: 900 }, Parcel { label: 12, grams: 250 }, Parcel { label: 47, grams: 480 }]);
+    then label_of(found) == 12;
+    then grams_of(found) == 250;
+    then label_of(lightest_parcel([Parcel { label: 5, grams: 10 }, Parcel { label: 6, grams: 20 }])) == 5;
+    then label_of(lightest_parcel([Parcel { label: 5, grams: 20 }, Parcel { label: 6, grams: 10 }])) == 6;
+}
+
+spec "lightest_parcel on empty, single and tied belts" {
+    then label_of(lightest_parcel([])) == -1;
+    when let one = lightest_parcel([Parcel { label: 8, grams: 700 }]);
+    then label_of(one) == 8;
+    then grams_of(one) == 700;
+    then label_of(lightest_parcel([Parcel { label: 9, grams: 300 }, Parcel { label: 4, grams: 300 }, Parcel { label: 7, grams: 300 }])) == 4;
+    then label_of(lightest_parcel([Parcel { label: 4, grams: 300 }, Parcel { label: 9, grams: 300 }, Parcel { label: 2, grams: 650 }])) == 4;
+}
+
+spec goes_before {
+    then goes_before(Parcel { label: 9, grams: 1 }, Parcel { label: 2, grams: 5 });
+    then !goes_before(Parcel { label: 2, grams: 5 }, Parcel { label: 9, grams: 1 });
+    then goes_before(Parcel { label: 2, grams: 5 }, Parcel { label: 9, grams: 5 });
+    then !goes_before(Parcel { label: 9, grams: 5 }, Parcel { label: 2, grams: 5 });
+    then !goes_before(Parcel { label: 2, grams: 5 }, Parcel { label: 2, grams: 5 });
+}
+
+spec label_of {
+    then label_of(Some { value: Parcel { label: 3, grams: 40 } }) == 3;
+    then label_of(None) == -1;
+}
+
+spec grams_of {
+    then grams_of(Some { value: Parcel { label: 3, grams: 40 } }) == 40;
+    then grams_of(None) == -1;
+}
+
+/// Two of the four parcels tie at 180 grams, labels 73 and 26; exits with
+/// the lower label, 26.
+fn main() -> Int {
+    label_of(lightest_parcel([Parcel { label: 73, grams: 180 }, Parcel { label: 11, grams: 640 }, Parcel { label: 26, grams: 180 }, Parcel { label: 58, grams: 205 }]))
+}

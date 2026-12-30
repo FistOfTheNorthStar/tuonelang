@@ -1,0 +1,20 @@
+task = """
+Compute the smallest and largest value of a boxed singly linked list by \
+recursion on its structure. The types are `struct Cell { value: Int, \
+rest: Option[Box[Cell]] }` and `struct Extremes { least: Int, greatest: \
+Int }`. `list_from(in xs: Array[Int]) -> Option[Box[Cell]]` builds a \
+list in array order; `widened(in known: Option[Extremes], take x: Int) \
+-> Extremes` adds one value to extremes that may not exist yet; \
+`cell_extremes(in cell: Cell) -> Extremes` and `list_min_max(in list: \
+Option[Box[Cell]]) -> Option[Extremes]` call each other down the list. \
+The empty list gives `None`. Also write `holds(in found: \
+Option[Extremes], take least: Int, take greatest: Int) -> Bool` and \
+`is_absent(in found: Option[Extremes]) -> Bool` to inspect results."""
+notes = """
+A cell always has a value and a list may not, and the return types say \
+so: `cell_extremes` gives plain `Extremes`, `list_min_max` an `Option`. \
+`std::boxed::get(value)` passed to an `in` parameter lends the cell, so \
+the walk copies no part of the list."""
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

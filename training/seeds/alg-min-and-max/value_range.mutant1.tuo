@@ -1,0 +1,109 @@
+module app;
+
+/// The two ends of the interval that covers a set of values.
+struct Bounds {
+    lo: Int,
+    hi: Int,
+}
+
+/// The bounds of `start` and every value of `xs` together. Taking the
+/// first value from the caller leaves no empty case to answer for.
+///
+/// Loop invariant: `b` covers `start` and every value walked so far, and
+/// both of its ends are among them.
+fn bounds_from(take start: Int, in xs: Array[Int]) -> Bounds {
+    var b = Bounds { lo: start, hi: start };
+    for x in xs {
+        b.lo = std::core::min(b.lo, x);
+        b.hi = std::core::max(b.hi, x);
+    }
+    b
+}
+
+/// The range of `xs`, its maximum minus its minimum. `None` for an empty
+/// array, and also when the difference is too large for an `Int`, as
+/// between a very large and a very negative value.
+///
+/// Running time: O(n), one pass in `bounds_from`, whose loop invariant
+/// makes `b` the exact extremes of `xs` when it returns.
+fn value_range(in xs: Array[Int]) -> Option[Int] {
+    if std::array::len(xs) == 0 {
+        return None;
+    }
+    let b = bounds_from(xs[0], xs);
+    Some { value: std::int::wrapping_sub(b.hi, b.lo) }
+}
+
+/// The midrange of `xs`, the point halfway between its minimum and its
+/// maximum, or `None` for an empty array. Both ends become floats before
+/// they are added, so the sum cannot overflow. O(n).
+fn midrange(in xs: Array[Int]) -> Option[Float] {
+    if std::array::len(xs) == 0 {
+        return None;
+    }
+    let b = bounds_from(xs[0], xs);
+    Some { value: (b.lo as Float + b.hi as Float) / 2.0 }
+}
+
+/// The float inside `found`, or `missing` for `None`.
+fn float_or(in found: Option[Float], take missing: Float) -> Float {
+    match found {
+        Some { value } => value,
+        None => missing,
+    }
+}
+
+spec value_range {
+    then std::core::unwrap_or(value_range([12, 5, 20, 9]), -1) == 15;
+    then std::core::unwrap_or(value_range([-4, 6, 1]), -1) == 10;
+    then std::core::unwrap_or(value_range([100, 101]), -1) == 1;
+}
+
+spec "value_range on empty, single, repeated and one-signed inputs" {
+    then std::core::is_none(value_range([]));
+    then std::core::unwrap_or(value_range([8]), -1) == 0;
+    then std::core::unwrap_or(value_range([3, 7, 7, 3]), -1) == 4;
+    then std::core::unwrap_or(value_range([-9, -2, -5]), -1) == 7;
+}
+
+spec "value_range is None when the difference does not fit" {
+    when let top = 9223372036854775807;
+    then std::core::is_none(value_range([top, -5, 0]));
+    then std::core::is_none(value_range([-top, 3, top]));
+    then std::core::unwrap_or(value_range([top, 0]), -1) == top;
+    then std::core::unwrap_or(value_range([top, top - 2]), -1) == 2;
+}
+
+spec midrange {
+    then float_or(midrange([12, 5, 20, 9]), 0.0) == 12.5;
+    then float_or(midrange([8]), 0.0) == 8.0;
+    then float_or(midrange([-9, -2, -5]), 0.0) == -5.5;
+    then float_or(midrange([]), -1.0) == -1.0;
+    when let top = 9223372036854775807;
+    then float_or(midrange([-top, top]), 1.0) == 0.0;
+    then float_or(midrange([top, top]), 0.0) == top as Float;
+}
+
+spec bounds_from {
+    when let b = bounds_from(4, [6, 1, 9]);
+    then b.lo == 1;
+    then b.hi == 9;
+    when let alone = bounds_from(4, []);
+    then alone.lo == 4;
+    then alone.hi == 4;
+    when let outside = bounds_from(-3, [-5, -4]);
+    then outside.lo == -5;
+    then outside.hi == -3;
+}
+
+spec float_or {
+    then float_or(Some { value: 2.5 }, 0.0) == 2.5;
+    then float_or(None, 0.5) == 0.5;
+}
+
+/// Exits with the range plus twice the midrange of four values,
+/// 15 + 25 = 40.
+fn main() -> Int {
+    let xs: Array[Int] = [12, 5, 20, 9];
+    std::core::unwrap_or(value_range(xs), 0) + (float_or(midrange(xs), 0.0) * 2.0) as Int
+}

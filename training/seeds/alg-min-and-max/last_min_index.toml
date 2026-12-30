@@ -1,0 +1,15 @@
+task = """
+Write `last_min_index(in xs: Array[Int]) -> Option[Int]`, the index of \
+the smallest element with ties going to the last occurrence. Scan from \
+the right end towards index 0 and move only for a strictly smaller \
+value. An empty array has no such index and gives `None`. `main` holds a \
+week of water levels, 22, 19, 14, 17, 16, 14, 20, and exits with the \
+last day of the lowest level, 5."""
+notes = """
+Lengths and indices are signed `Int` values, so `len - 1` of an empty \
+array is an ordinary -1 that can be tested, and `while j >= 0` ends by \
+itself. In a language with unsigned sizes both would wrap around."""
+run_exit = 5
+tier = "executable"
+difficulty = 1
+stdlib_deps = ["collections", "core"]

@@ -1,0 +1,100 @@
+module app;
+
+/// The number of leading bytes `a` and `b` have in common.
+fn shared_prefix(in a: Str, in b: Str) -> Int {
+    let limit = std::core::min(std::str::len(a), std::str::len(b));
+    var k = 0;
+    while k < limit && std::str::byte_at(a, k) == std::str::byte_at(b, k) {
+        k = k + 1;
+    }
+    k
+}
+
+/// Whether `a` comes strictly before `b` in byte order. Past the shared
+/// prefix there are three cases: `b` has ended, so `a` is not before it;
+/// only `a` has ended, so it is a proper prefix and comes first; or the
+/// next bytes differ and decide.
+fn comes_before(in a: Str, in b: Str) -> Bool {
+    let k = shared_prefix(a, b);
+    if k == std::str::len(b) {
+        false
+    } else if k == std::str::len(a) {
+        true
+    } else {
+        std::str::byte_at(a, k) < std::str::byte_at(b, k)
+    }
+}
+
+/// The lexicographically smallest string in `words` in byte order, where a
+/// proper prefix comes first and capitals come before lower case. `None`
+/// for an empty array.
+///
+/// Running time: O(n) string comparisons, each at most as long as the
+/// shorter string. Loop invariant: no string in `words[0..i]` comes before
+/// `words[at]`.
+fn smallest_string(in words: Array[String]) -> Option[String] {
+    if std::array::len(words) == 0 {
+        return None;
+    }
+    var at = 0;
+    var i = 1;
+    while i < std::array::len(words) {
+        if comes_before(std::string::as_str(words[i]), std::string::as_str(words[at])) {
+            at = i;
+        }
+        i = i + 1;
+    }
+    Some { value: std::array::get(words, at) }
+}
+
+/// A copy of the string in `found`, or of `missing` for `None`.
+fn text_or(in found: Option[String], in missing: Str) -> String {
+    match found {
+        Some { value } => std::string::from_str(std::string::as_str(value)),
+        None => std::string::from_str(missing),
+    }
+}
+
+spec smallest_string {
+    when let fruit = text_or(smallest_string(std::str::split("pear fig apple kiwi", " ")), "?");
+    then std::string::as_str(fruit) == "apple";
+    when let prefixes = text_or(smallest_string(std::str::split("carton cart carts", " ")), "?");
+    then std::string::as_str(prefixes) == "cart";
+    when let cased = text_or(smallest_string(std::str::split("ant Zebra bee", " ")), "?");
+    then std::string::as_str(cased) == "Zebra";
+}
+
+spec "smallest_string on empty, single and repeated inputs" {
+    when let empty: Array[String] = [];
+    when let nothing = text_or(smallest_string(empty), "?");
+    then std::string::as_str(nothing) == "?";
+    when let one = text_or(smallest_string([std::string::from_str("solo")]), "?");
+    then std::string::as_str(one) == "solo";
+    when let repeated = text_or(smallest_string(std::str::split("bb aa bb aa", " ")), "?");
+    then std::string::as_str(repeated) == "aa";
+    when let blank = text_or(smallest_string([std::string::from_str("a"), std::string::from_str("")]), "?");
+    then std::string::as_str(blank) == "";
+}
+
+spec comes_before {
+    then comes_before("abc", "abd");
+    then !comes_before("abd", "abc");
+    then comes_before("ab", "abc");
+    then !comes_before("abc", "ab");
+    then !comes_before("same", "same");
+    then comes_before("", "a");
+}
+
+spec shared_prefix {
+    then shared_prefix("carton", "cart") == 4;
+    then shared_prefix("cat", "cow") == 1;
+    then shared_prefix("", "cow") == 0;
+    then shared_prefix("cow", "cow") == 3;
+}
+
+spec text_or {
+    when let held = text_or(Some { value: std::string::from_str("in") }, "out");
+    then std::string::as_str(held) == "in";
+    when let fallback = text_or(None, "out");
+    then std::string::as_str(fallback) == "out";
+}

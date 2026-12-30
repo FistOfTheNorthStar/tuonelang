@@ -1,0 +1,106 @@
+module app;
+
+/// The smallest and the largest value of a window of an array.
+struct Extremes {
+    least: Int,
+    greatest: Int,
+}
+
+/// The extremes of the window `xs[from..to]`, `to` excluded, or an error
+/// that says what is wrong with the window: `"negative start"`,
+/// `"end past the array"` or `"empty window"`, tested in that order. No
+/// argument makes it trap.
+///
+/// Running time: O(to - from), three comparisons for every two values. The
+/// window is walked from both ends at once: `xs[l]` and `xs[r]` are
+/// compared with each other, and only the smaller can lower the minimum
+/// and only the larger raise the maximum. An odd window ends with its
+/// middle value paired with itself. Loop invariant: `least` and `greatest`
+/// are the extremes of `xs[from]` and everything outside `xs[l..=r]`.
+fn window_extremes(in xs: Array[Int], take from: Int, take to: Int) -> Result[Extremes, Str] {
+    if from < 0 {
+        return Err { error: "negative start" };
+    }
+    if to > std::array::len(xs) {
+        return Err { error: "end past the array" };
+    }
+    if from >= to {
+        return Err { error: "empty window" };
+    }
+    var least = xs[from];
+    var greatest = xs[from];
+    var l = from;
+    var r = to - 1;
+    while l <= r {
+        if xs[l] <= xs[r] {
+            least = std::core::min(least, xs[l]);
+            greatest = std::core::max(greatest, xs[r]);
+        } else {
+            least = std::core::min(least, xs[r]);
+            greatest = std::core::max(greatest, xs[l]);
+        }
+        l = l + 1;
+        r = r - 1;
+    }
+    Ok { value: Extremes { least: least, greatest: greatest } }
+}
+
+/// Whether `result` is `Ok` with exactly the extremes `least` and
+/// `greatest`.
+fn gives(in result: Result[Extremes, Str], take least: Int, take greatest: Int) -> Bool {
+    match result {
+        Ok { value } => value.least == least && value.greatest == greatest,
+        Err { error: _ } => false,
+    }
+}
+
+/// The error text in `result`, or `""` when it is `Ok`.
+fn complaint(in result: Result[Extremes, Str]) -> Str {
+    match result {
+        Ok { value: _ } => "",
+        Err { error } => error,
+    }
+}
+
+spec window_extremes {
+    when let xs: Array[Int] = [50, 8, 31, 12, 44, 27, 3];
+    then gives(window_extremes(xs, 0, 7), 3, 50);
+    then gives(window_extremes(xs, 1, 5), 8, 44);
+    then gives(window_extremes(xs, 2, 5), 12, 44);
+    then gives(window_extremes(xs, 3, 6), 12, 44);
+}
+
+spec "window_extremes on short, repeated and one-signed windows" {
+    when let xs: Array[Int] = [-4, -9, -1, -9, -1];
+    then gives(window_extremes(xs, 0, 5), -9, -1);
+    then gives(window_extremes(xs, 2, 3), -1, -1);
+    then gives(window_extremes(xs, 0, 2), -9, -4);
+    then gives(window_extremes(xs, 0, 3), -9, -1);
+    then gives(window_extremes([6], 0, 1), 6, 6);
+    then gives(window_extremes([5, 2, 7], 0, 3), 2, 7);
+    then gives(window_extremes([5, 9, 7], 0, 3), 5, 9);
+}
+
+spec "window_extremes refuses every invalid window" {
+    when let xs: Array[Int] = [1, 2, 3];
+    then complaint(window_extremes(xs, -1, 2)) == "negative start";
+    then complaint(window_extremes(xs, 0, 4)) == "end past the array";
+    then complaint(window_extremes(xs, 2, 2)) == "empty window";
+    then complaint(window_extremes(xs, 2, 1)) == "empty window";
+    then complaint(window_extremes(xs, 0, -5)) == "empty window";
+    then complaint(window_extremes(xs, -1, 9)) == "negative start";
+    then complaint(window_extremes([], 0, 0)) == "empty window";
+}
+
+spec gives {
+    when let good: Result[Extremes, Str] = Ok { value: Extremes { least: 1, greatest: 2 } };
+    then gives(good, 1, 2);
+    then !gives(good, 1, 3);
+    then !gives(good, 0, 2);
+    then !gives(Err { error: "no" }, 1, 2);
+}
+
+spec complaint {
+    then complaint(Err { error: "no" }) == "no";
+    then complaint(Ok { value: Extremes { least: 1, greatest: 2 } }) == "";
+}

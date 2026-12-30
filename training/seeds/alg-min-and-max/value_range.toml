@@ -1,0 +1,21 @@
+task = """
+Describe the spread of integer data by its range and its midrange. \
+`bounds_from(take start: Int, in xs: Array[Int]) -> Bounds`, with \
+`struct Bounds { lo: Int, hi: Int }`, gives the minimum and maximum of \
+`start` together with all of `xs`. `value_range(in xs: Array[Int]) -> \
+Option[Int]` is the maximum minus the minimum, `None` when `xs` is empty \
+or the difference does not fit an `Int`; it never traps. `midrange(in \
+xs: Array[Int]) -> Option[Float]` is halfway between the two, `None` when \
+`xs` is empty, computed in floating point so that no integer sum can \
+overflow. `float_or(in found: Option[Float], take missing: Float) -> \
+Float` unpacks it. `main` exits with the range plus twice the midrange \
+of 12, 5, 20, 9, which is 40."""
+notes = """
+Two valid `Int` values can lie further apart than an `Int` can hold, and \
+a plain `-` would trap there. `std::int::checked_sub` returns `None` in \
+exactly those cases, which is already how this function says it has no \
+range to give, so its result is returned as it is."""
+run_exit = 40
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

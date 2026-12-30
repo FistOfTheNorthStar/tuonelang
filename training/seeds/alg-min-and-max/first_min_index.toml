@@ -1,0 +1,16 @@
+task = """
+Return where the minimum of an array is, choosing the first position \
+when it occurs more than once, and do it by recursion instead of a loop. \
+`first_min_from(in xs: Array[Int], take i: Int) -> Int` answers for the \
+non-empty suffix `xs[i..]`: it solves the suffix after `i` first and then \
+compares `xs[i]` with that answer. `first_min_index(in xs: Array[Int]) \
+-> Option[Int]` starts it at 0 and is `None` for an empty array."""
+notes = """
+The recursion meets the elements from right to left, since each call \
+compares only after the one below it has returned. That is why the first \
+of equal minimums needs `<=` here, where a left-to-right loop would use \
+`<`. The `in` borrow is passed down unchanged, so no level copies the \
+array."""
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

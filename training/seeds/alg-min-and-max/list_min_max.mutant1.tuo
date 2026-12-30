@@ -1,0 +1,128 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Cell {
+    value: Int,
+    rest: Option[Box[Cell]],
+}
+
+/// The smallest and the largest value of a list.
+struct Extremes {
+    least: Int,
+    greatest: Int,
+}
+
+/// A linked list with the values of `xs` in the same order, built from the
+/// last cell to the first.
+fn list_from(in xs: Array[Int]) -> Option[Box[Cell]] {
+    var list: Option[Box[Cell]] = None;
+    var i = std::array::len(xs) - 1;
+    while i >= 0 {
+        list = Some { value: std::boxed::new(Cell { value: xs[i], rest: list }) };
+        i = i - 1;
+    }
+    list
+}
+
+/// The extremes of a set of values once `x` joins it, where `known` holds
+/// the extremes without `x`, or `None` when `x` is the first value.
+fn widened(in known: Option[Extremes], take x: Int) -> Extremes {
+    match known {
+        None => Extremes { least: std::core::min(0, x), greatest: std::core::max(0, x) },
+        Some { value } => Extremes { least: std::core::min(value.least, x), greatest: std::core::max(value.greatest, x) },
+    }
+}
+
+/// The extremes of the list that starts at `cell`: those of the cells
+/// after it, widened by its own value.
+fn cell_extremes(in cell: Cell) -> Extremes {
+    widened(list_min_max(cell.rest), cell.value)
+}
+
+/// The smallest and largest value of a boxed linked list, or `None` for
+/// the empty list.
+///
+/// Running time: O(n), two comparisons per cell but the last, with
+/// recursion depth n. Recursion invariant: the answer for a list is the
+/// answer for its tail widened by its head, and only the empty list has
+/// none.
+fn list_min_max(in list: Option[Box[Cell]]) -> Option[Extremes] {
+    match list {
+        None => None,
+        Some { value } => Some { value: cell_extremes(std::boxed::get(value)) },
+    }
+}
+
+/// Whether `found` holds exactly the extremes `least` and `greatest`.
+fn holds(in found: Option[Extremes], take least: Int, take greatest: Int) -> Bool {
+    match found {
+        Some { value } => value.least == least && value.greatest == greatest,
+        None => false,
+    }
+}
+
+/// Whether `found` is `None`.
+fn is_absent(in found: Option[Extremes]) -> Bool {
+    match found {
+        Some { value: _ } => false,
+        None => true,
+    }
+}
+
+spec list_min_max {
+    then holds(list_min_max(list_from([40, 12, 73, 25])), 12, 73);
+    then holds(list_min_max(list_from([1, 2, 3, 4, 5])), 1, 5);
+    then holds(list_min_max(list_from([9, 7, 4])), 4, 9);
+}
+
+spec "list_min_max on empty, single, repeated and negative lists" {
+    then is_absent(list_min_max(None));
+    then holds(list_min_max(list_from([8])), 8, 8);
+    then holds(list_min_max(list_from([6, 3, 6, 3])), 3, 6);
+    then holds(list_min_max(list_from([5, 5])), 5, 5);
+    then holds(list_min_max(list_from([-1, -4, -2])), -4, -1);
+}
+
+spec cell_extremes {
+    when let lone = cell_extremes(Cell { value: 3, rest: None });
+    then lone.least == 3;
+    then lone.greatest == 3;
+    when let chain = cell_extremes(Cell { value: 3, rest: list_from([7, 5]) });
+    then chain.least == 3;
+    then chain.greatest == 7;
+}
+
+spec widened {
+    when let first = widened(None, 6);
+    then first.least == 6;
+    then first.greatest == 6;
+    when let below = widened(Some { value: first }, 2);
+    then below.least == 2;
+    then below.greatest == 6;
+    when let above = widened(Some { value: below }, 11);
+    then above.least == 2;
+    then above.greatest == 11;
+}
+
+spec list_from {
+    then is_absent(list_min_max(list_from([])));
+    when let head = list_from([4, 9]);
+    when let first = match head {
+        Some { value } => std::boxed::get(value).value,
+        None => -1,
+    };
+    then first == 4;
+}
+
+spec holds {
+    when let found: Option[Extremes] = Some { value: Extremes { least: 5, greatest: 31 } };
+    then holds(found, 5, 31);
+    then !holds(found, 4, 31);
+    then !holds(found, 5, 30);
+    then !holds(None, 5, 31);
+}
+
+spec is_absent {
+    then is_absent(None);
+    then !is_absent(Some { value: Extremes { least: 5, greatest: 31 } });
+}

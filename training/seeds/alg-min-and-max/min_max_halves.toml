@@ -1,0 +1,19 @@
+task = """
+Compute minimum and maximum together by divide and conquer. Declare \
+`struct Span { low: Int, high: Int }`. `span_between(in xs: Array[Int], \
+take from: Int, take to: Int) -> Span` handles a non-empty stretch \
+`xs[from..to]`: one element directly, two with one comparison, anything \
+longer by cutting it in the middle and merging the halves with `join(in \
+left: Span, in right: Span) -> Span`. `min_max_halves(in xs: \
+Array[Int]) -> Option[Span]` covers the whole array and returns `None` \
+if there is nothing in it. For specs, `is_span(in found: Option[Span], \
+take low: Int, take high: Int) -> Bool` tests for an exact span and is \
+false for `None`."""
+notes = """
+There are no array slices to recurse on: each call gets the whole array \
+as an `in` borrow plus a half-open pair of indices. With `to` excluded, \
+the halves are `from..mid` and `mid..to`, the same `mid` twice; the \
+mutant starts the right half at `mid + 1` and never looks at `xs[mid]`."""
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

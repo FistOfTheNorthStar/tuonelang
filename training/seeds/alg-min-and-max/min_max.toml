@@ -1,0 +1,23 @@
+task = """
+Find the minimum and the maximum of an integer array, one at a time and \
+both at once. Declare `struct MinMax { min: Int, max: Int }` and write \
+`minimum(in xs: Array[Int]) -> Option[Int]` and \
+`maximum(in xs: Array[Int]) -> Option[Int]`, each with n - 1 \
+comparisons, and `min_max(in xs: Array[Int]) -> Option[MinMax]`, which \
+takes the elements in pairs: compare the two, then only the smaller with \
+the running minimum and only the larger with the running maximum. All \
+three return `None` for an empty array. For specs, \
+`min_or(in found: Option[MinMax], take missing: Int) -> Int` and \
+`max_or(in found: Option[MinMax], take missing: Int) -> Int` read one \
+field or give `missing`. `main` runs `min_max` on 31, 4, 15, 9, 26, 5, 35 \
+and exits with ten times the minimum plus the maximum, 75."""
+notes = """
+Starting both extremes from `xs[0]` and the pairs from `n % 2` handles \
+odd and even lengths with one loop and no leftover step. The mutant \
+starts the pairs from 0 instead, which loses the last element of every \
+odd length; the second mutant starts the extremes from 0, a value that \
+need not be in the array at all."""
+run_exit = 75
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

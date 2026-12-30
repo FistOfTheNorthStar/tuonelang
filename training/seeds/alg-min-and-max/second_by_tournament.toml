@@ -1,0 +1,23 @@
+task = """
+Find the second smallest value of an array with a knockout tournament. \
+`play_round(in xs: Array[Int], in alive: Array[Int], mut lost_to: \
+Array[Int]) -> Array[Int]` pairs up the positions in `alive`, lets the \
+smaller value through (the earlier position on a tie), writes the \
+winner's position into the loser's entry of `lost_to`, passes an odd one \
+out through unplayed, and returns the survivors in order. \
+`least_beaten_by(in xs: Array[Int], in lost_to: Array[Int], take winner: \
+Int) -> Option[Int]` is the smallest value that lost directly to \
+`winner`, `None` if nothing did. `second_by_tournament(in xs: \
+Array[Int]) -> Option[Int]` plays rounds until one position is left and \
+answers from the values it beat. Duplicates count, so 1, 1, 2 gives 1; \
+fewer than two values give `None`. `main` exits with the second smallest \
+of 52, 17, 88, 23, 61, 12, 40, 95, 31, 77, 29, which is 17."""
+notes = """
+The rounds pass positions around, not values: a position is `Copy`, \
+identifies its element even among duplicates, and indexes `lost_to`. \
+Assigning the result of `play_round(xs, alive, lost_to)` back to `alive` \
+replaces the old round's array, because the call only borrowed it."""
+run_exit = 17
+tier = "executable"
+difficulty = 4
+stdlib_deps = ["core"]

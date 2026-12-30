@@ -1,0 +1,20 @@
+task = """
+Harden a range query. `window_extremes(in xs: Array[Int], take from: \
+Int, take to: Int) -> Result[Extremes, Str]` finds the smallest and \
+largest value of `xs[from..to]` (`struct Extremes { least: Int, \
+greatest: Int }`) and must not trap whatever the arguments are. It \
+returns `Err` with "negative start" if `from < 0`, else "end past the \
+array" if `to` exceeds the length, else "empty window" if `from >= to`. \
+A valid window is walked from both ends inwards, comparing the two outer \
+values and using each for one extreme only. Add `gives(in result: \
+Result[Extremes, Str], take least: Int, take greatest: Int) -> Bool`, \
+false for an error, and `complaint(in result: Result[Extremes, Str]) -> \
+Str`, the error text or `""`."""
+notes = """
+An index out of range traps, so every check comes before the first read: \
+past the three guards, `from` and `to - 1` are both valid indices and \
+the loop needs no further test. A `Str` literal is a `Copy` view, which \
+makes it a convenient error type."""
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]
