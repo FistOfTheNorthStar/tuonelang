@@ -69,7 +69,15 @@ jobs:
       - name: Check
         run: cargo check --workspace
 
+      # `secret_taint.rs` runs the crypto under Memcheck to look for branches
+      # and addresses that depend on a secret. The variable makes a missing
+      # Valgrind a failure instead of a skip.
+      - name: Install Valgrind
+        run: sudo apt-get install -y valgrind
+
       - name: Test
+        env:
+          TUO_REQUIRE_VALGRIND: "1"
         run: cargo test --workspace
 
       # The training material's overlap rules (training/overlap.py): no seed
