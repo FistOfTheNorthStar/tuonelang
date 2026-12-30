@@ -1,0 +1,211 @@
+module app;
+
+/// How many values the list can hold; the arrays have one slot more.
+const CAPACITY: Int = 8;
+
+/// Why an operation was refused.
+enum ListError {
+    Full,
+    BadPosition,
+}
+
+/// A linked list in fixed storage. Slot 0 is a sentinel: `nexts[0]` is the
+/// slot of the first value, and a link to 0 closes the ring. The unused
+/// slots are chained from `free` in the same way.
+struct Small {
+    values: [Int; 9],
+    nexts: [Int; 9],
+    free: Int,
+    size: Int,
+}
+
+/// An empty list with slots 1 to 8 on the free chain.
+fn new_small() -> Small {
+    Small { values: [0; 9], nexts: [0, 2, 3, 4, 5, 6, 7, 8, 0], free: 1, size: 0 }
+}
+
+/// The slot whose link leads to `position`, the sentinel for position 0.
+/// `position` must be from 0 to `l.size`. Time O(position). Loop invariant:
+/// `slot` leads to position `hops`.
+fn slot_before(in l: Small, take position: Int) -> Int {
+    var slot = 0;
+    var hops = 0;
+    while hops < position {
+        slot = l.nexts[slot];
+        hops = hops + 1;
+    }
+    slot
+}
+
+/// Inserts `value` so that it ends up at `position`, and returns the new
+/// size.
+///
+/// Running time: O(position) for the walk, then a constant number of link
+/// changes. Invariant: the ring from slot 0 passes `size` values, and the
+/// free chain holds the other `CAPACITY - size` slots.
+fn insert_at(mut l: Small, take position: Int, take value: Int) -> Result[Int, ListError] {
+    if l.size == CAPACITY {
+        return Err { error: ListError::Full };
+    }
+    if position < 0 || position > l.size {
+        return Err { error: ListError::BadPosition };
+    }
+    let before = slot_before(l, position);
+    let slot = l.free;
+    l.free = l.nexts[slot];
+    l.values[slot] = value;
+    l.nexts[slot] = l.nexts[before];
+    l.nexts[before] = slot;
+    l.size = l.size + 1;
+    Ok { value: l.size }
+}
+
+/// Removes the value at `position` and returns it. Time O(position).
+fn remove_at(mut l: Small, take position: Int) -> Result[Int, ListError] {
+    if position < 0 || position >= l.size {
+        return Err { error: ListError::BadPosition };
+    }
+    let before = slot_before(l, position);
+    let slot = l.nexts[before];
+    l.nexts[before] = l.nexts[slot];
+    l.nexts[slot] = l.free;
+    l.free = slot;
+    l.size = l.size - 1;
+    Ok { value: l.values[slot] }
+}
+
+/// The value at `position`. Time O(position).
+fn read_at(in l: Small, take position: Int) -> Result[Int, ListError] {
+    if position < 0 || position >= l.size {
+        return Err { error: ListError::BadPosition };
+    }
+    Ok { value: l.values[l.nexts[slot_before(l, position)]] }
+}
+
+/// A result as one number: its value, -1 for `Full`, -2 for `BadPosition`.
+fn outcome(in r: Result[Int, ListError]) -> Int {
+    match r {
+        Ok { value } => value,
+        Err { error } => match error {
+            ListError::Full => -1,
+            ListError::BadPosition => -2,
+        },
+    }
+}
+
+spec insert_at {
+    when var l = new_small();
+    when let a = insert_at(l, 0, 50);
+    when let b = insert_at(l, 1, 70);
+    when let c = insert_at(l, 1, 60);
+    when let d = insert_at(l, 0, 40);
+    then outcome(a) == 1;
+    then outcome(b) == 2;
+    then outcome(c) == 3;
+    then outcome(d) == 4;
+    then outcome(read_at(l, 0)) == 40;
+    then outcome(read_at(l, 1)) == 50;
+    then outcome(read_at(l, 2)) == 60;
+    then outcome(read_at(l, 3)) == 70;
+}
+
+spec "refused calls report why and change nothing" {
+    when var l = new_small();
+    when let past = insert_at(l, 1, 5);
+    when let negative = insert_at(l, -1, 5);
+    then outcome(past) == -2;
+    then outcome(negative) == -2;
+    then l.size == 0;
+    when for i in [0, 1, 2, 3, 4, 5, 6, 7] {
+        insert_at(l, i, i * i);
+    };
+    when let ninth = insert_at(l, 0, 99);
+    then outcome(ninth) == -1;
+    when let misplaced = insert_at(l, 9, 99);
+    then outcome(misplaced) == -2;
+    then l.size == 8;
+    then outcome(read_at(l, 0)) == 0;
+    then outcome(read_at(l, 6)) == 36;
+    then outcome(read_at(l, 7)) == 49;
+    then l.free == 0;
+}
+
+spec remove_at {
+    when var l = new_small();
+    when insert_at(l, 0, 3);
+    when insert_at(l, 1, 4);
+    when insert_at(l, 2, 5);
+    when let last = remove_at(l, 2);
+    when let first = remove_at(l, 0);
+    then outcome(last) == 5;
+    then outcome(first) == 3;
+    then l.size == 1;
+    then outcome(read_at(l, 0)) == 4;
+    when let only = remove_at(l, 0);
+    then outcome(only) == 4;
+    when let none = remove_at(l, 0);
+    then outcome(none) == -2;
+    then l.size == 0;
+    then l.nexts[0] == 0;
+}
+
+spec "a removed slot is the next one used" {
+    when var l = new_small();
+    when insert_at(l, 0, 3);
+    when insert_at(l, 1, 4);
+    when remove_at(l, 0);
+    then l.free == 1;
+    when insert_at(l, 1, 9);
+    then l.nexts[0] == 2;
+    then l.nexts[2] == 1;
+    then l.nexts[1] == 0;
+    then outcome(read_at(l, 1)) == 9;
+}
+
+spec read_at {
+    when var l = new_small();
+    then outcome(read_at(l, 0)) == -2;
+    when insert_at(l, 0, 8);
+    then outcome(read_at(l, 0)) == 8;
+    then outcome(read_at(l, 1)) == -2;
+    then outcome(read_at(l, -1)) == -2;
+}
+
+spec slot_before {
+    when var l = new_small();
+    then slot_before(l, 0) == 0;
+    when insert_at(l, 0, 8);
+    when insert_at(l, 0, 9);
+    then slot_before(l, 0) == 0;
+    then slot_before(l, 1) == 2;
+    then slot_before(l, 2) == 1;
+}
+
+spec outcome {
+    then outcome(Ok { value: 12 }) == 12;
+    then outcome(Err { error: ListError::Full }) == -1;
+    then outcome(Err { error: ListError::BadPosition }) == -2;
+}
+
+spec new_small {
+    then new_small().size == 0;
+    then new_small().nexts[0] == 0;
+    then new_small().free == 1;
+}
+
+/// Fills the list with 10 to 17, checks that a ninth value is `Full` and
+/// position 8 is a `BadPosition`, removes position 3, which holds 13, and
+/// exits with 13 * 10 + 7 values left = 137. A wrong refusal exits with 0.
+fn main() -> Int {
+    var l = new_small();
+    while l.size < CAPACITY {
+        let end = l.size;
+        insert_at(l, end, 10 + end);
+    }
+    let full = outcome(insert_at(l, 0, 99));
+    let outside = outcome(read_at(l, 8));
+    if full != -1 || outside != -2 {
+        return 0;
+    }
+    outcome(remove_at(l, 3)) * 10 + l.size
+}

@@ -1,0 +1,28 @@
+task = """
+A hardened singly linked list for a system that must not allocate or trap: \
+nine slots in fixed arrays, slot 0 being a sentinel that holds no value. \
+`struct Small { values: [Int; 9], nexts: [Int; 9], free: Int, size: Int }` \
+keeps the list as a ring, `nexts[0]` being the first cell and a link to 0 \
+meaning the end; unused slots are chained from `free`, again ending in 0. \
+Errors are `enum ListError { Full, BadPosition }`. Write `new_small() -> \
+Small`; `insert_at(mut l: Small, take position: Int, take value: Int) -> \
+Result[Int, ListError]`, giving the new size; `remove_at(mut l: Small, take \
+position: Int) -> Result[Int, ListError]`, giving the removed value; and \
+`read_at(in l: Small, take position: Int) -> Result[Int, ListError]`. \
+Positions count from 0. Inserting is allowed at 0 to `size`, the other two \
+at 0 to `size - 1`; any other position is `BadPosition`, and a valid \
+insertion into a list of eight values is `Full`. A refused call changes \
+nothing. The helper `slot_before(in l: Small, take position: Int) -> Int` \
+gives the slot whose link leads to that position, and `outcome(in r: \
+Result[Int, ListError]) -> Int` turns a result into one number: the value, \
+-1 for `Full`, -2 for `BadPosition`. `main` fills the list with 10 to 17, \
+collects one error of each kind, removes position 3, and exits with that \
+value times ten plus the size left, 137."""
+notes = """
+The sentinel removes the special case for the head, since every cell now has \
+a slot before it to relink. Checking the position once, before the walk, is \
+what makes the indexing below it safe: `l.nexts[slot]` would still trap on a \
+bad slot, but no caller can produce one."""
+run_exit = 137
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,148 @@
+module app;
+
+/// A car and the cars behind it in its lane.
+struct Car {
+    plate: Int,
+    behind: Option[Box[Car]],
+}
+
+/// The one lane that forms when the cars of `left` and `right` go in turns,
+/// `left` first, until a lane runs out and the other follows whole.
+///
+/// Running time: O(min(m, n)) for lanes of m and n cars, because the rest
+/// of the longer lane is attached without a visit. Recursion invariant: the
+/// lane whose turn it is comes first in the call, and cars of one lane
+/// never overtake each other.
+fn after_roadworks(take left: Option[Box[Car]], take right: Option[Box[Car]]) -> Option[Box[Car]] {
+    match left {
+        None => right,
+        Some { value } => {
+            let Car { plate, behind } = std::boxed::into(value);
+            Some { value: std::boxed::new(Car { plate, behind: after_roadworks(right, behind) }) }
+        },
+    }
+}
+
+/// A lane with the cars `plates`, the first one in front.
+fn lane(in plates: Array[Int]) -> Option[Box[Car]] {
+    var front: Option[Box[Car]] = None;
+    var i = std::array::len(plates) - 1;
+    while i >= 0 {
+        front = Some { value: std::boxed::new(Car { plate: plates[i], behind: front }) };
+        i = i - 1;
+    }
+    front
+}
+
+/// The plates of a lane, front to back. The cars leave the road for it:
+/// the lane is used up. Time O(n).
+fn plates(take front: Option[Box[Car]]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var left = front;
+    loop {
+        match left {
+            None => break,
+            Some { value } => {
+                let car = std::boxed::into(value);
+                std::array::push(out, car.plate);
+                left = car.behind;
+            },
+        }
+    }
+    out
+}
+
+/// How many cars drive ahead of the first one with `plate`, or `None` when
+/// no car has it.
+fn cars_ahead(in front: Option[Box[Car]], take plate: Int) -> Option[Int] {
+    match front {
+        None => None,
+        Some { value } => cars_between(std::boxed::get(value), plate),
+    }
+}
+
+/// How many cars from `car` on drive ahead of the first one with `plate`,
+/// 0 when `car` has it itself.
+fn cars_between(in car: Car, take plate: Int) -> Option[Int] {
+    if car.plate == plate {
+        Some { value: 0 }
+    } else {
+        std::core::map_add(cars_ahead(car.behind, plate), 1)
+    }
+}
+
+spec after_roadworks {
+    when let even = plates(after_roadworks(lane([1, 2, 3]), lane([7, 8, 9])));
+    then std::array::len(even) == 6;
+    then even[0] == 1;
+    then even[1] == 7;
+    then even[2] == 2;
+    then even[3] == 8;
+    then even[4] == 3;
+    then even[5] == 9;
+}
+
+spec "the longer lane drives on alone" {
+    when let long_left = plates(after_roadworks(lane([1, 2, 3, 4]), lane([9])));
+    then std::array::len(long_left) == 5;
+    then long_left[1] == 9;
+    then long_left[2] == 2;
+    then long_left[4] == 4;
+    when let long_right = plates(after_roadworks(lane([1]), lane([7, 8, 9])));
+    then std::array::len(long_right) == 4;
+    then long_right[0] == 1;
+    then long_right[1] == 7;
+    then long_right[3] == 9;
+}
+
+spec "empty and single lanes" {
+    then std::array::len(plates(after_roadworks(None, None))) == 0;
+    then plates(after_roadworks(None, lane([5, 6])))[1] == 6;
+    then plates(after_roadworks(lane([5, 6]), None))[1] == 6;
+    then plates(after_roadworks(lane([5]), lane([6])))[0] == 5;
+    then plates(after_roadworks(lane([5]), lane([6])))[1] == 6;
+}
+
+spec "lane and plates round trip in order" {
+    when let back = plates(lane([31, 5, 31, 2]));
+    then std::array::len(back) == 4;
+    then back[0] == 31;
+    then back[1] == 5;
+    then back[2] == 31;
+    then back[3] == 2;
+}
+
+spec lane {
+    then std::core::unwrap_or(cars_ahead(lane([4, 6]), 4), -1) == 0;
+    then std::core::is_none(cars_ahead(lane([]), 4));
+}
+
+spec plates {
+    then std::array::len(plates(None)) == 0;
+    then plates(lane([8]))[0] == 8;
+}
+
+spec cars_ahead {
+    when let front = lane([40, 41, 42]);
+    then std::core::unwrap_or(cars_ahead(front, 40), -1) == 0;
+    then std::core::unwrap_or(cars_ahead(front, 42), -1) == 2;
+    then std::core::is_none(cars_ahead(front, 43));
+    then std::core::is_none(cars_ahead(None, 40));
+    then std::core::unwrap_or(cars_ahead(lane([40]), 40), -1) == 0;
+}
+
+spec cars_between {
+    then std::core::unwrap_or(cars_between(Car { plate: 2, behind: lane([3]) }, 2), -1) == 0;
+    then std::core::unwrap_or(cars_between(Car { plate: 2, behind: lane([3]) }, 3), -1) == 1;
+    then std::core::is_none(cars_between(Car { plate: 2, behind: lane([3]) }, 4));
+}
+
+/// Lets 11 to 14 on the left and 21 and 22 on the right through. They leave
+/// as 11, 21, 12, 22, 13, 14: three cars are ahead of 22 and five ahead of
+/// 14, so the exit status is 35.
+fn main() -> Int {
+    let road = after_roadworks(lane([11, 12, 13, 14]), lane([21, 22]));
+    let first = std::core::unwrap_or(cars_ahead(road, 22), 0);
+    let second = std::core::unwrap_or(cars_ahead(road, 14), 0);
+    first * 10 + second
+}

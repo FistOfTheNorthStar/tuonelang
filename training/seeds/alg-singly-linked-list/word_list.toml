@@ -1,0 +1,24 @@
+task = """
+Keep words in a singly linked list whose cells own their text: `struct Entry \
+{ word: String, next: Option[Box[Entry]] }`, the list being an \
+`Option[Box[Entry]]`. Write `add_word(take list: Option[Box[Entry]], in \
+word: Str) -> Option[Box[Entry]]` (a copy of the text goes to the head), \
+`has_word(in list: Option[Box[Entry]], in word: Str) -> Bool` (exact, \
+case-sensitive match), `remove_word(take list: Option[Box[Entry]], in word: \
+Str) -> Option[Box[Entry]]` (only the first match goes; an absent word \
+changes nothing), `letters(in list: Option[Box[Entry]]) -> Int` (the byte \
+lengths added up) and `sentence(take list: Option[Box[Entry]]) -> String`, \
+which uses the list up (the words with single spaces between them, `""` for \
+the empty list). The helpers that start at one cell are `entry_has(in entry: \
+Entry, in word: Str) -> Bool` and `letters_from(in entry: Entry) -> Int`, \
+and `colours() -> Option[Box[Entry]]` is the list red, green, blue, green \
+for the specs. `main` builds "the quick brown fox", removes "quick", and \
+exits with the letters left times ten plus the spaces in the sentence, 112."""
+notes = """
+A `String` is owned, so opening a cell with a pattern moves the text out, \
+and every path must then do something with it: the branch that drops the \
+cell says `let gone = word_here;`. Leaving that out is O0008, a value moved \
+on one branch only, because there are no hidden drop flags."""
+run_exit = 112
+tier = "executable"
+difficulty = 4

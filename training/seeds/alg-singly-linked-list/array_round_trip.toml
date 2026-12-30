@@ -1,0 +1,18 @@
+task = """
+Convert a growable array to a singly linked list and back, each in one \
+linear loop. The cells are `struct Link { item: Int, after: \
+Option[Box[Link]] }`. `list_of(take xs: Array[Int]) -> Option[Box[Link]]` \
+uses up the array from its end with `std::array::pop`, so the list comes out \
+in the array's order; `array_of(take list: Option[Box[Link]]) -> Array[Int]` \
+uses up the list from its head. An empty array gives `None` and `None` gives \
+an empty array. Add `same(in a: Array[Int], in b: Array[Int]) -> Bool` for \
+comparing arrays and `countdown(take n: Int) -> Array[Int]`, the values n, n \
+- 1, ..., 1 (empty for n below 1). `main` sends a countdown from 500 through \
+both conversions and exits with 1 when nothing changed, 0 otherwise."""
+notes = """
+An array gives up elements cheaply only at its end, and a singly linked list \
+grows cheaply only at its head. Popping one onto the other therefore needs \
+no reversal: the last element goes in first and ends up at the back."""
+run_exit = 1
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,166 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// What `remove_all` returns: the cells that stayed, and how many did not.
+struct Purged {
+    list: Option[Box[Node]],
+    removed: Int,
+}
+
+/// The cells of `list` in the opposite order. Time O(n).
+fn turned(take list: Option[Box[Node]]) -> Option[Box[Node]] {
+    var rest = list;
+    var out: Option[Box[Node]] = None;
+    loop {
+        match rest {
+            None => break,
+            Some { value } => {
+                let cell = std::boxed::into(value);
+                out = Some { value: std::boxed::new(Node { value: cell.value, next: out }) };
+                rest = cell.next;
+            },
+        }
+    }
+    out
+}
+
+/// `list` without any cell that holds `value`, and the number of cells
+/// dropped.
+///
+/// Running time: O(n), two passes whatever the number of matches. Loop
+/// invariant: `kept` holds the cells seen so far that differ from `value`,
+/// newest first, and `removed` counts the others.
+fn remove_all(take list: Option[Box[Node]], take value: Int) -> Purged {
+    var rest = list;
+    var kept: Option[Box[Node]] = None;
+    var removed = 0;
+    loop {
+        match rest {
+            None => break,
+            Some { value: boxed } => {
+                let cell = std::boxed::into(boxed);
+                rest = cell.next;
+                if cell.value == value {
+                    removed = removed + 1;
+                } else {
+                    kept = Some { value: std::boxed::new(Node { value: cell.value, next: kept }) };
+                }
+            },
+        }
+    }
+    Purged { list: turned(kept), removed }
+}
+
+/// The list `a`, `b`, `c`.
+fn three(take a: Int, take b: Int, take c: Int) -> Option[Box[Node]] {
+    let last = Some { value: std::boxed::new(Node { value: c, next: None }) };
+    let middle = Some { value: std::boxed::new(Node { value: b, next: last }) };
+    Some { value: std::boxed::new(Node { value: a, next: middle }) }
+}
+
+/// The value at position `index` of `list`, or -1 when the list has no such
+/// position.
+fn at(in list: Option[Box[Node]], take index: Int) -> Int {
+    match list {
+        None => -1,
+        Some { value } => ahead_of(std::boxed::get(value), index),
+    }
+}
+
+/// The value `steps` cells after `cell`, or -1 when the list ends sooner.
+fn ahead_of(in cell: Node, take steps: Int) -> Int {
+    if steps == 0 {
+        cell.value
+    } else {
+        at(cell.next, steps - 1)
+    }
+}
+
+spec remove_all {
+    when let ends = remove_all(three(5, 2, 5), 5);
+    then ends.removed == 2;
+    then at(ends.list, 0) == 2;
+    then at(ends.list, 1) == -1;
+    when let neighbours = remove_all(three(1, 6, 6), 6);
+    then neighbours.removed == 2;
+    then at(neighbours.list, 0) == 1;
+    then at(neighbours.list, 1) == -1;
+    when let inner = remove_all(three(3, 8, 4), 8);
+    then inner.removed == 1;
+    then at(inner.list, 0) == 3;
+    then at(inner.list, 1) == 4;
+    then at(inner.list, 2) == -1;
+}
+
+spec "remove_all when every cell or no cell matches" {
+    when let all = remove_all(three(7, 7, 7), 7);
+    then all.removed == 3;
+    then at(all.list, 0) == -1;
+    when let none = remove_all(three(7, 8, 9), 1);
+    then none.removed == 0;
+    then at(none.list, 0) == 7;
+    then at(none.list, 1) == 8;
+    then at(none.list, 2) == 9;
+}
+
+spec "remove_all on empty and single lists" {
+    when let empty = remove_all(None, 4);
+    then empty.removed == 0;
+    then at(empty.list, 0) == -1;
+    when let gone = remove_all(Some { value: std::boxed::new(Node { value: 4, next: None }) }, 4);
+    then gone.removed == 1;
+    then at(gone.list, 0) == -1;
+    when let stays = remove_all(Some { value: std::boxed::new(Node { value: 4, next: None }) }, 5);
+    then stays.removed == 0;
+    then at(stays.list, 0) == 4;
+}
+
+spec turned {
+    when let list = turned(three(1, 2, 3));
+    then at(list, 0) == 3;
+    then at(list, 1) == 2;
+    then at(list, 2) == 1;
+    then at(list, 3) == -1;
+    then at(turned(None), 0) == -1;
+    then at(turned(Some { value: std::boxed::new(Node { value: 6, next: None }) }), 0) == 6;
+}
+
+spec three {
+    when let list = three(4, 5, 6);
+    then at(list, 0) == 4;
+    then at(list, 1) == 5;
+    then at(list, 2) == 6;
+    then at(list, 3) == -1;
+}
+
+spec at {
+    then at(None, 0) == -1;
+    then at(three(4, 5, 6), 2) == 6;
+    then at(three(4, 5, 6), 9) == -1;
+}
+
+spec ahead_of {
+    when let cell = Node { value: 1, next: three(2, 3, 4) };
+    then ahead_of(cell, 0) == 1;
+    then ahead_of(cell, 3) == 4;
+    then ahead_of(cell, 4) == -1;
+}
+
+/// Builds the values `i % 7` for `i` from 0 to 99, removes every 3, and
+/// exits with how many there were: 3, 10, ..., 94 are 14 numbers.
+fn main() -> Int {
+    var list: Option[Box[Node]] = None;
+    var i = 0;
+    while i < 100 {
+        list = Some { value: std::boxed::new(Node { value: i % 7, next: list }) };
+        i = i + 1;
+    }
+    let first = remove_all(list, 3);
+    let second = remove_all(first.list, 3);
+    first.removed + 100 * second.removed
+}

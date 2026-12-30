@@ -1,0 +1,103 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// `list` without the first cell holding `value`, or `list` unchanged when
+/// no cell does.
+///
+/// Running time: O(p) for a match at position p, and O(n) without one.
+/// Recursion invariant: no cell passed so far held `value`, and each of
+/// them goes back in front of what the call on its tail returns.
+fn remove_first(take list: Option[Box[Node]], take value: Int) -> Option[Box[Node]] {
+    match list {
+        None => None,
+        Some { value: boxed } => {
+            let Node { value: here, next } = std::boxed::into(boxed);
+            if here == value {
+                remove_first(next, value)
+            } else {
+                Some { value: std::boxed::new(Node { value: here, next: remove_first(next, value) }) }
+            }
+        },
+    }
+}
+
+/// The list of `xs[from]`, `xs[from + 1]` and so on to the end of `xs`.
+fn linked(in xs: Array[Int], take from: Int) -> Option[Box[Node]] {
+    if from >= std::array::len(xs) {
+        None
+    } else {
+        Some { value: std::boxed::new(Node { value: xs[from], next: linked(xs, from + 1) }) }
+    }
+}
+
+/// The first index, counting from `from`, at which `list` and `xs` differ,
+/// or -1 when `list` holds exactly `xs[from]` and everything after it.
+fn differs_at(in list: Option[Box[Node]], in xs: Array[Int], take from: Int) -> Int {
+    match list {
+        Some { value } => cell_differs_at(std::boxed::get(value), xs, from),
+        None => if from == std::array::len(xs) {
+            -1
+        } else {
+            from
+        },
+    }
+}
+
+/// The same for a list that starts with `cell`, whose value belongs at
+/// index `from`.
+fn cell_differs_at(in cell: Node, in xs: Array[Int], take from: Int) -> Int {
+    if from >= std::array::len(xs) || cell.value != xs[from] {
+        from
+    } else {
+        differs_at(cell.next, xs, from + 1)
+    }
+}
+
+spec remove_first {
+    then differs_at(remove_first(linked([5, 6, 7, 8], 0), 7), [5, 6, 8], 0) == -1;
+    then differs_at(remove_first(linked([5, 6, 7, 8], 0), 5), [6, 7, 8], 0) == -1;
+    then differs_at(remove_first(linked([5, 6, 7, 8], 0), 8), [5, 6, 7], 0) == -1;
+    then differs_at(remove_first(linked([5, 6, 7, 8], 0), 9), [5, 6, 7, 8], 0) == -1;
+}
+
+spec "remove_first takes out one of several equal values" {
+    then differs_at(remove_first(linked([3, 1, 3, 3], 0), 3), [1, 3, 3], 0) == -1;
+    then differs_at(remove_first(linked([1, 3, 2, 3], 0), 3), [1, 2, 3], 0) == -1;
+    when let once = remove_first(linked([4, 4, 4], 0), 4);
+    then differs_at(remove_first(once, 4), [4], 0) == -1;
+}
+
+spec "remove_first on empty and single lists" {
+    then differs_at(remove_first(None, 1), [], 0) == -1;
+    then differs_at(remove_first(linked([2], 0), 2), [], 0) == -1;
+    then differs_at(remove_first(linked([2], 0), 1), [2], 0) == -1;
+}
+
+spec linked {
+    then differs_at(linked([], 0), [], 0) == -1;
+    then differs_at(linked([9], 0), [9], 0) == -1;
+    then differs_at(linked([9, 8, 7], 0), [9, 8, 7], 0) == -1;
+    then differs_at(linked([9, 8, 7], 1), [8, 7], 0) == -1;
+    then differs_at(linked([9, 8, 7], 3), [], 0) == -1;
+}
+
+spec differs_at {
+    when let list = linked([1, 2, 3], 0);
+    then differs_at(list, [1, 2, 3], 0) == -1;
+    then differs_at(list, [0, 1, 2, 3], 1) == -1;
+    then differs_at(list, [1, 2], 0) == 2;
+    then differs_at(list, [1, 2, 3, 4], 0) == 3;
+    then differs_at(list, [1, 3, 2], 0) == 1;
+    then differs_at(None, [1], 0) == 0;
+}
+
+spec cell_differs_at {
+    then cell_differs_at(Node { value: 6, next: linked([7], 0) }, [6, 7], 0) == -1;
+    then cell_differs_at(Node { value: 6, next: None }, [5, 6], 1) == -1;
+    then cell_differs_at(Node { value: 6, next: None }, [6], 1) == 1;
+}

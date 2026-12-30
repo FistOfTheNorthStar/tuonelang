@@ -1,0 +1,133 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Cell {
+    value: Int,
+    rest: Option[Box[Cell]],
+}
+
+/// Whether `cell` holds `value`. Lending the cell to this function reads its
+/// value without copying the cells behind it.
+fn holds(in cell: Cell, take value: Int) -> Bool {
+    cell.value == value
+}
+
+/// `list` from its first cell that does not hold `value`. Time O(r) for a
+/// run of r equal cells at the front.
+fn skip_run(take list: Option[Box[Cell]], take value: Int) -> Option[Box[Cell]] {
+    var left = list;
+    loop {
+        match left {
+            None => return None,
+            Some { value: boxed } => {
+                if !holds(std::boxed::get(boxed), value) {
+                    return Some { value: boxed };
+                }
+                left = std::boxed::into(boxed).rest;
+            },
+        }
+    }
+}
+
+/// The ascending `list` with every run of equal values cut down to one
+/// cell.
+///
+/// Running time: O(n), since each cell is either kept or skipped once.
+/// Recursion invariant: the list handed to the inner call starts with a
+/// value larger than every value kept so far.
+fn dedup_sorted(take list: Option[Box[Cell]]) -> Option[Box[Cell]] {
+    match list {
+        None => None,
+        Some { value: boxed } => {
+            let Cell { value, rest } = std::boxed::into(boxed);
+            let after = skip_run(rest, value);
+            Some { value: std::boxed::new(Cell { value, rest: dedup_sorted(after) }) }
+        },
+    }
+}
+
+/// The values `first` to `last` in ascending order, each one `each` times
+/// in a row.
+fn runs(take first: Int, take last: Int, take each: Int) -> Option[Box[Cell]] {
+    var list: Option[Box[Cell]] = None;
+    var v = last;
+    while v >= first {
+        var copies = 0;
+        while copies < each {
+            list = Some { value: std::boxed::new(Cell { value: v, rest: list }) };
+            copies = copies + 1;
+        }
+        v = v - 1;
+    }
+    list
+}
+
+/// Whether `list` holds exactly `first`, `first + 1`, ..., `last`. The
+/// empty list is the range whose `last` is below its `first`.
+fn matches_range(in list: Option[Box[Cell]], take first: Int, take last: Int) -> Bool {
+    match list {
+        None => first > last,
+        Some { value } => first <= last && opens_range(std::boxed::get(value), first, last),
+    }
+}
+
+/// Whether `cell` holds `first` and the cells after it hold the rest of the
+/// range up to `last`.
+fn opens_range(in cell: Cell, take first: Int, take last: Int) -> Bool {
+    cell.value == first && matches_range(cell.rest, first + 1, last)
+}
+
+spec dedup_sorted {
+    then matches_range(dedup_sorted(runs(1, 4, 3)), 1, 4);
+    then matches_range(dedup_sorted(runs(-2, 2, 2)), -2, 2);
+    when let uneven = Some { value: std::boxed::new(Cell { value: 5, rest: runs(5, 6, 4) }) };
+    then matches_range(dedup_sorted(uneven), 5, 6);
+}
+
+spec "dedup_sorted leaves a list without duplicates alone" {
+    then matches_range(dedup_sorted(runs(3, 8, 1)), 3, 8);
+    then matches_range(dedup_sorted(dedup_sorted(runs(1, 3, 2))), 1, 3);
+}
+
+spec "dedup_sorted on empty, single and all-equal lists" {
+    then matches_range(dedup_sorted(None), 1, 0);
+    then matches_range(dedup_sorted(runs(9, 9, 1)), 9, 9);
+    then matches_range(dedup_sorted(runs(9, 9, 5)), 9, 9);
+}
+
+spec skip_run {
+    then matches_range(skip_run(runs(4, 6, 1), 4), 5, 6);
+    when let stuttered = Some { value: std::boxed::new(Cell { value: 4, rest: runs(4, 5, 1) }) };
+    then matches_range(skip_run(stuttered, 4), 5, 5);
+    then matches_range(skip_run(runs(4, 6, 1), 5), 4, 6);
+    then matches_range(skip_run(runs(4, 4, 3), 4), 1, 0);
+    then matches_range(skip_run(runs(4, 4, 1), 4), 1, 0);
+    then matches_range(skip_run(runs(4, 4, 1), 5), 4, 4);
+    then matches_range(skip_run(None, 4), 1, 0);
+}
+
+spec runs {
+    then matches_range(runs(1, 5, 1), 1, 5);
+    then matches_range(runs(2, 1, 3), 1, 0);
+    then matches_range(runs(1, 2, 0), 1, 0);
+    then !matches_range(runs(1, 2, 2), 1, 2);
+}
+
+spec matches_range {
+    then matches_range(None, 1, 0);
+    then !matches_range(None, 1, 1);
+    then !matches_range(runs(1, 3, 1), 1, 2);
+    then !matches_range(runs(1, 3, 1), 1, 4);
+    then !matches_range(runs(1, 3, 1), 0, 3);
+}
+
+spec opens_range {
+    then opens_range(Cell { value: 1, rest: runs(2, 3, 1) }, 1, 3);
+    then !opens_range(Cell { value: 0, rest: runs(2, 3, 1) }, 1, 3);
+    then !opens_range(Cell { value: 1, rest: None }, 1, 3);
+}
+
+spec holds {
+    then holds(Cell { value: 7, rest: runs(8, 9, 1) }, 7);
+    then !holds(Cell { value: 7, rest: runs(8, 9, 1) }, 8);
+}

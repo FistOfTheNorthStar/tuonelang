@@ -1,0 +1,199 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// A group cut from the front of a list: its cells in their old order, how
+/// many there are, and the list that followed them.
+struct Group {
+    cells: Option[Box[Node]],
+    size: Int,
+    rest: Option[Box[Node]],
+}
+
+/// Cuts the first `k` cells off `list`, or all of them when it has fewer.
+/// Time O(k).
+fn cut_group(take list: Option[Box[Node]], take k: Int) -> Group {
+    if k < 1 {
+        return Group { cells: None, size: 0, rest: list };
+    }
+    match list {
+        None => Group { cells: None, size: 0, rest: None },
+        Some { value: boxed } => {
+            let Node { value, next } = std::boxed::into(boxed);
+            let Group { cells, size, rest } = cut_group(next, k - 1);
+            Group { cells: Some { value: std::boxed::new(Node { value, next: cells }) }, size: size + 1, rest }
+        },
+    }
+}
+
+/// The cells of `cells` in reverse order, followed by `onto`. Time O(length
+/// of `cells`).
+fn flip_onto(take cells: Option[Box[Node]], take onto: Option[Box[Node]]) -> Option[Box[Node]] {
+    var left = cells;
+    var out = onto;
+    loop {
+        match left {
+            None => return out,
+            Some { value } => {
+                let cell = std::boxed::into(value);
+                out = Some { value: std::boxed::new(Node { value: cell.value, next: out }) };
+                left = cell.next;
+            },
+        }
+    }
+}
+
+/// `list` with every full group of `k` cells reversed and a shorter last
+/// group left as it is.
+///
+/// Running time: O(n), each cell being cut once and flipped at most once.
+/// Recursion invariant: the inner call returns the finished form of
+/// everything behind this group, so flipping the group onto it finishes the
+/// list from here on.
+fn reverse_groups(take list: Option[Box[Node]], take k: Int) -> Option[Box[Node]] {
+    if k < 2 {
+        return list;
+    }
+    let Group { cells, size, rest } = cut_group(list, k);
+    if size == 0 {
+        let nothing = rest;
+        cells
+    } else {
+        flip_onto(cells, reverse_groups(rest, k))
+    }
+}
+
+/// The list 0, 1, ..., `n - 1`.
+fn numbered(take n: Int) -> Option[Box[Node]] {
+    var list: Option[Box[Node]] = None;
+    var v = n - 1;
+    while v >= 0 {
+        list = Some { value: std::boxed::new(Node { value: v, next: list }) };
+        v = v - 1;
+    }
+    list
+}
+
+/// The value at position `i` once 0, ..., `n - 1` is reversed in groups of
+/// `k`: the mirror position within a full group, and `i` itself in a short
+/// one.
+fn expected_at(take i: Int, take n: Int, take k: Int) -> Int {
+    if k < 2 {
+        return i;
+    }
+    let start = i - i % k;
+    if start + k > n {
+        i
+    } else {
+        start + (k - 1 - i % k)
+    }
+}
+
+/// Whether `list` holds the values expected at positions `i`, `i + 1`, ...,
+/// `n - 1`, and then ends.
+fn agrees(in list: Option[Box[Node]], take i: Int, take n: Int, take k: Int) -> Bool {
+    match list {
+        None => i == n,
+        Some { value } => i < n && cell_agrees(std::boxed::get(value), i, n, k),
+    }
+}
+
+/// Whether `cell` holds the value expected at position `i` and the cells
+/// after it those expected from `i + 1` on.
+fn cell_agrees(in cell: Node, take i: Int, take n: Int, take k: Int) -> Bool {
+    cell.value == expected_at(i, n, k) && agrees(cell.next, i + 1, n, k)
+}
+
+spec reverse_groups {
+    then agrees(reverse_groups(numbered(7), 3), 0, 7, 3);
+    then agrees(reverse_groups(numbered(6), 3), 0, 6, 3);
+    then agrees(reverse_groups(numbered(5), 2), 0, 5, 2);
+    then agrees(reverse_groups(reverse_groups(numbered(8), 4), 4), 0, 8, 1);
+}
+
+spec "reverse_groups at the edges" {
+    then agrees(reverse_groups(None, 3), 0, 0, 3);
+    then agrees(reverse_groups(numbered(1), 3), 0, 1, 1);
+    then agrees(reverse_groups(numbered(4), 1), 0, 4, 1);
+    then agrees(reverse_groups(numbered(4), 0), 0, 4, 1);
+    then agrees(reverse_groups(numbered(4), -2), 0, 4, 1);
+    then agrees(reverse_groups(numbered(4), 5), 0, 4, 1);
+    then agrees(reverse_groups(numbered(4), 4), 0, 4, 4);
+}
+
+spec cut_group {
+    when let part = cut_group(numbered(5), 5);
+    then part.size == 5;
+    then agrees(part.cells, 0, 5, 1);
+    then agrees(part.rest, 0, 0, 1);
+    when let front = cut_group(numbered(5), 2);
+    then front.size == 2;
+    then agrees(front.cells, 0, 2, 1);
+    then agrees(front.rest, 2, 5, 1);
+    when let short = cut_group(numbered(1), 2);
+    then short.size == 1;
+    then agrees(short.cells, 0, 1, 1);
+    then cut_group(None, 2).size == 0;
+    then agrees(cut_group(numbered(2), 0).rest, 0, 2, 1);
+}
+
+spec flip_onto {
+    then agrees(flip_onto(numbered(4), None), 0, 4, 4);
+    then agrees(flip_onto(numbered(1), None), 0, 1, 1);
+    then agrees(flip_onto(None, numbered(3)), 0, 3, 1);
+    then agrees(flip_onto(None, None), 0, 0, 1);
+    when let tail = cut_group(numbered(5), 3).rest;
+    then agrees(flip_onto(numbered(3), tail), 0, 5, 3);
+}
+
+spec numbered {
+    then agrees(numbered(0), 0, 0, 1);
+    then agrees(numbered(1), 0, 1, 1);
+    then agrees(numbered(4), 0, 4, 1);
+    then !agrees(numbered(4), 0, 5, 1);
+}
+
+spec expected_at {
+    then expected_at(0, 7, 3) == 2;
+    then expected_at(1, 7, 3) == 1;
+    then expected_at(2, 7, 3) == 0;
+    then expected_at(3, 7, 3) == 5;
+    then expected_at(5, 7, 3) == 3;
+    then expected_at(6, 7, 3) == 6;
+    then expected_at(3, 4, 1) == 3;
+}
+
+spec agrees {
+    then !agrees(numbered(3), 0, 3, 3);
+    then !agrees(numbered(3), 0, 2, 1);
+    then !agrees(None, 0, 1, 1);
+    then agrees(None, 2, 2, 1);
+}
+
+spec cell_agrees {
+    then cell_agrees(Node { value: 1, next: numbered(1) }, 0, 2, 2);
+    then !cell_agrees(Node { value: 0, next: numbered(1) }, 0, 2, 2);
+}
+
+/// Reverses the lists of 0 to 14 cells in groups of 1 to 15 and compares
+/// each result with `expected_at`. Exits with the number of combinations
+/// that agree, 15 * 15 = 225; anything less means a wrong list.
+fn main() -> Int {
+    var good = 0;
+    var n = 0;
+    while n < 15 {
+        var k = 1;
+        while k <= 15 {
+            if agrees(reverse_groups(numbered(n), k), 0, n, k) {
+                good = good + 1;
+            }
+            k = k + 1;
+        }
+        n = n + 1;
+    }
+    good
+}

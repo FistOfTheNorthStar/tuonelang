@@ -1,0 +1,21 @@
+task = """
+Delete one value from a singly linked list. Given `struct Node { value: Int, \
+next: Option[Box[Node]] }`, write the recursive `remove_first(take list: \
+Option[Box[Node]], take value: Int) -> Option[Box[Node]]`: it returns the \
+list without the first cell that holds `value`. Later cells with the same \
+value stay, and a value that is not there (or an empty list) leaves the list \
+as it was. To test it, write `linked(in xs: Array[Int], take from: Int) -> \
+Option[Box[Node]]`, the list of `xs[from]` and everything after it (`None` \
+once `from` reaches the end), and `differs_at(in list: Option[Box[Node]], in \
+xs: Array[Int], take from: Int) -> Int`, the first index from `from` on \
+where the list and `xs` disagree, a missing value on either side included, \
+or -1 when the list is exactly `xs` from index `from` on. Its helper \
+`cell_differs_at(in cell: Node, in xs: Array[Int], take from: Int) -> Int` \
+starts from a cell instead. No `main`."""
+notes = """
+On a match the answer is `next` itself: the tail moves out of the opened \
+cell and is returned without a visit, so nothing behind the removed cell is \
+rebuilt. Splitting the cell with a `let Node { value: here, next } = ...` \
+pattern first is what lets both branches move `next`."""
+tier = "executable"
+difficulty = 3

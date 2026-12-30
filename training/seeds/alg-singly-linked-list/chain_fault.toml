@@ -1,0 +1,24 @@
+task = """
+Check the invariant of a linked list kept in an index arena, without \
+trusting any of its links. `nexts[i]` is the slot after slot `i` and -1 ends \
+a chain; the list starts at `head` and the unused slots are chained from \
+`free` (either may be -1). The arena is sound when every slot lies on \
+exactly one of the two chains. Write `chain_fault(in nexts: Array[Int], take \
+head: Int, take free: Int) -> Fault` with `enum Fault { Sound, BadLink, \
+Twice, Lost }`: `BadLink` when a chain reaches a number that is neither -1 \
+nor a slot, `Twice` when a slot is reached twice (a cycle, or two chains \
+running together), and `Lost` when a slot is on neither chain. The list is \
+followed first, then the free chain, and the first fault met is the answer; \
+an arena with no slots and both chains at -1 is sound. Use the helper \
+`trace(in nexts: Array[Int], take start: Int, mut seen: Array[Bool]) -> \
+Fault`, which marks the slots it passes, and give `fault_code(in f: Fault) \
+-> Int`, 0 to 3 in the order above. `main` checks one arena of each kind and \
+exits with the codes read as decimal digits, 123."""
+notes = """
+A checker must survive the broken inputs it exists to find. An out-of-range \
+index traps in tuonelang, so `trace` tests a link before it indexes with it, \
+and marking slots in a `mut` array of `Bool` is what ends the walk on a \
+cycle."""
+run_exit = 123
+tier = "executable"
+difficulty = 4

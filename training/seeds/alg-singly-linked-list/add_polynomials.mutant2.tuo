@@ -1,0 +1,167 @@
+module app;
+
+/// One term of a polynomial, `factor * x^power`.
+struct Term {
+    factor: Float,
+    power: Int,
+}
+
+/// A term and the terms of lower power behind it.
+struct Cell {
+    term: Term,
+    next: Option[Box[Cell]],
+}
+
+/// The polynomial `factor * x^power + rest`. Every power in `rest` must be
+/// lower than `power`. A zero factor adds no cell.
+fn with_term(take factor: Float, take power: Int, take rest: Option[Box[Cell]]) -> Option[Box[Cell]] {
+    Some { value: std::boxed::new(Cell { term: Term { factor, power }, next: rest }) }
+}
+
+/// The power of the term in `cell`.
+fn power_of(in cell: Cell) -> Int {
+    cell.term.power
+}
+
+/// The sum of the polynomials `a` and `b`.
+///
+/// Running time: O(m + n) for m and n terms, since every call uses up at
+/// least one cell. Recursion invariant: all powers still in `a` and `b` are
+/// lower than every power already placed in the result, so the result stays
+/// in descending order without a search.
+fn add_polynomials(take a: Option[Box[Cell]], take b: Option[Box[Cell]]) -> Option[Box[Cell]] {
+    match a {
+        None => b,
+        Some { value: box_a } => {
+            match b {
+                None => Some { value: box_a },
+                Some { value: box_b } => {
+                    let high_a = power_of(std::boxed::get(box_a));
+                    let high_b = power_of(std::boxed::get(box_b));
+                    if high_a > high_b {
+                        let first = std::boxed::into(box_a);
+                        with_term(first.term.factor, high_a, add_polynomials(first.next, Some { value: box_b }))
+                    } else if high_b > high_a {
+                        let first = std::boxed::into(box_b);
+                        with_term(first.term.factor, high_b, add_polynomials(Some { value: box_a }, first.next))
+                    } else {
+                        let left = std::boxed::into(box_a);
+                        let right = std::boxed::into(box_b);
+                        let factor = left.term.factor + right.term.factor;
+                        with_term(factor, high_a, add_polynomials(left.next, right.next))
+                    }
+                },
+            }
+        },
+    }
+}
+
+/// `x` multiplied by itself `n` times, 1.0 when `n` is 0.
+fn raised(take x: Float, take n: Int) -> Float {
+    var product = 1.0;
+    var i = 0;
+    while i < n {
+        product = product * x;
+        i = i + 1;
+    }
+    product
+}
+
+/// The value of the polynomial `p` at the point `x`.
+fn value_at(in p: Option[Box[Cell]], take x: Float) -> Float {
+    match p {
+        None => 0.0,
+        Some { value } => value_from(std::boxed::get(value), x),
+    }
+}
+
+/// The value at `x` of the term in `cell` and those behind it.
+fn value_from(in cell: Cell, take x: Float) -> Float {
+    cell.term.factor * raised(x, cell.term.power) + value_at(cell.next, x)
+}
+
+/// The number of terms of `p`.
+fn terms(in p: Option[Box[Cell]]) -> Int {
+    match p {
+        None => 0,
+        Some { value } => terms_from(std::boxed::get(value)),
+    }
+}
+
+/// The number of terms from `cell` on.
+fn terms_from(in cell: Cell) -> Int {
+    1 + terms(cell.next)
+}
+
+spec add_polynomials {
+    when let a = with_term(3.0, 4, with_term(1.5, 1, None));
+    when let b = with_term(2.0, 2, with_term(0.5, 1, with_term(-1.0, 0, None)));
+    when let s = add_polynomials(a, b);
+    then terms(s) == 4;
+    then value_at(s, 0.0) == -1.0;
+    then value_at(s, 1.0) == 6.0;
+    then value_at(s, 2.0) == 59.0;
+}
+
+spec "terms that cancel leave no cell behind" {
+    when let middle = add_polynomials(with_term(1.0, 2, with_term(5.0, 1, with_term(1.0, 0, None))), with_term(-5.0, 1, None));
+    then terms(middle) == 2;
+    then value_at(middle, 3.0) == 10.0;
+    when let all = add_polynomials(with_term(2.0, 3, None), with_term(-2.0, 3, None));
+    then terms(all) == 0;
+}
+
+spec "the zero polynomial and single terms" {
+    then terms(add_polynomials(None, None)) == 0;
+    then value_at(add_polynomials(None, with_term(4.0, 1, None)), 2.0) == 8.0;
+    then value_at(add_polynomials(with_term(4.0, 1, None), None), 2.0) == 8.0;
+    then terms(add_polynomials(with_term(4.0, 1, None), with_term(4.0, 1, None))) == 1;
+    then value_at(add_polynomials(with_term(4.0, 1, None), with_term(4.0, 1, None)), 2.0) == 16.0;
+}
+
+spec with_term {
+    then terms(with_term(0.0, 5, None)) == 0;
+    then terms(with_term(0.25, 5, None)) == 1;
+    then terms(with_term(0.0, 5, with_term(1.0, 1, None))) == 1;
+}
+
+spec value_at {
+    then value_at(None, 9.0) == 0.0;
+    then value_at(with_term(7.0, 0, None), 9.0) == 7.0;
+    then value_at(with_term(1.0, 2, with_term(0.5, 1, None)), 0.5) == 0.5;
+}
+
+spec raised {
+    then raised(2.0, 10) == 1024.0;
+    then raised(0.5, 2) == 0.25;
+    then raised(7.0, 0) == 1.0;
+}
+
+spec terms {
+    then terms(None) == 0;
+    then terms(with_term(1.0, 0, None)) == 1;
+    then terms(with_term(1.0, 9, with_term(1.0, 4, with_term(1.0, 0, None)))) == 3;
+}
+
+spec power_of {
+    then power_of(Cell { term: Term { factor: 3.0, power: 2 }, next: with_term(1.0, 0, None) }) == 2;
+}
+
+spec value_from {
+    then value_from(Cell { term: Term { factor: 3.0, power: 2 }, next: with_term(1.0, 0, None) }, 2.0) == 13.0;
+    then value_from(Cell { term: Term { factor: 3.0, power: 0 }, next: None }, 2.0) == 3.0;
+}
+
+spec terms_from {
+    then terms_from(Cell { term: Term { factor: 3.0, power: 2 }, next: with_term(1.0, 0, None) }) == 2;
+    then terms_from(Cell { term: Term { factor: 3.0, power: 2 }, next: None }) == 1;
+}
+
+/// Adds 2x^3 + x + 0.5 and -2x^3 + 4x^2 + 0.5. The cubes cancel, leaving
+/// 4x^2 + x + 1, which is 106 at x = 5. Exits with that plus its 3 terms.
+fn main() -> Int {
+    let a = with_term(2.0, 3, with_term(1.0, 1, with_term(0.5, 0, None)));
+    let b = with_term(-2.0, 3, with_term(4.0, 2, with_term(0.5, 0, None)));
+    let s = add_polynomials(a, b);
+    value_at(s, 5.0) as Int + terms(s)
+}

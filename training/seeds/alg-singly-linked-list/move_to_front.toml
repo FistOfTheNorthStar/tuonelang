@@ -1,0 +1,26 @@
+task = """
+Search a singly linked list that reorganises itself: a value that is found \
+moves to the head, so the next search for it is cheap. With `struct Node { \
+value: Int, next: Option[Box[Node]] }` and `struct Search { list: \
+Option[Box[Node]], visits: Int, found: Bool }`, write `move_to_front(take \
+list: Option[Box[Node]], take value: Int) -> Search`, where `visits` counts \
+the cells whose value was compared. A hit at zero-based position p costs p + \
+1 visits and leaves the other values in order; a miss costs one visit per \
+cell and changes nothing; the empty list costs 0. Write `restack(take \
+passed: Option[Box[Node]], take onto: Option[Box[Node]]) -> \
+Option[Box[Node]]`, which moves the cells of `passed` one by one to the \
+front of `onto`; `one_to(take n: Int) -> Option[Box[Node]]`, the list 1, \
+..., n; `head_of(in list: Option[Box[Node]]) -> Int`, the first value or 0 \
+when empty, read with `value_of(in cell: Node) -> Int`; and \
+`total_visits(take n: Int, in requests: Array[Int]) -> Int`, which searches \
+`one_to(n)` for each request in turn and adds up the visits. `main` asks a \
+list of 50 for 50 once and then nine times again, and exits with the total, \
+59."""
+notes = """
+The search takes the list and gives it back inside `Search` next to the \
+count, since a list lent with `in` could be read but not reordered. The \
+caller writes `list = step.list;` after each request, so there is never a \
+second, stale version of the list to use by mistake."""
+run_exit = 59
+tier = "executable"
+difficulty = 4

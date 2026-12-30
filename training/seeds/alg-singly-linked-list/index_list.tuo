@@ -1,0 +1,232 @@
+module app;
+
+/// The slot number that means "no slot".
+const END: Int = -1;
+
+/// A singly linked list in parallel arrays. Slot `i` holds `values[i]` and
+/// is followed by slot `nexts[i]`. The list starts at `head`; the slots not
+/// in it are chained the same way from `free`.
+struct Chain {
+    values: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    free: Int,
+}
+
+/// A chain with the values of `xs` in order: slot `i` holds `xs[i]`.
+fn chain_of(in xs: Array[Int]) -> Chain {
+    var c = Chain { values: [], nexts: [], head: END, free: END };
+    var last = END;
+    for x in xs {
+        last = insert_after(c, last, x);
+    }
+    c
+}
+
+/// A slot that holds `value` and points at `next`: the first free one, or a
+/// new one at the end of the arrays when none is free. Time O(1), amortized
+/// over the growth.
+fn claim(mut c: Chain, take value: Int, take next: Int) -> Int {
+    let slot = c.free;
+    if slot == END {
+        std::array::push(c.values, value);
+        std::array::push(c.nexts, next);
+        std::array::len(c.values) - 1
+    } else {
+        c.free = c.nexts[slot];
+        c.values[slot] = value;
+        c.nexts[slot] = next;
+        slot
+    }
+}
+
+/// Puts `value` right behind `slot`, or at the head when `slot` is `END`,
+/// and returns the slot it went into. Time O(1), amortized.
+fn insert_after(mut c: Chain, take slot: Int, take value: Int) -> Int {
+    if slot == END {
+        let old = c.head;
+        let made = claim(c, value, old);
+        c.head = made;
+        made
+    } else {
+        let old = c.nexts[slot];
+        let made = claim(c, value, old);
+        c.nexts[slot] = made;
+        made
+    }
+}
+
+/// Takes out the value right behind `slot`, or the head when `slot` is
+/// `END`. `None` when there is nothing there.
+///
+/// Running time: O(1), since only the link into the removed slot and the
+/// free chain change. Invariant: every slot is on exactly one of the two
+/// chains, so a slot leaves the list and joins the free chain in one step.
+fn remove_after(mut c: Chain, take slot: Int) -> Option[Int] {
+    let gone = if slot == END {
+        c.head
+    } else {
+        c.nexts[slot]
+    };
+    if gone == END {
+        return None;
+    }
+    if slot == END {
+        c.head = c.nexts[gone];
+    } else {
+        c.nexts[slot] = c.nexts[gone];
+    }
+    c.nexts[gone] = c.free;
+    c.free = gone;
+    Some { value: c.values[gone] }
+}
+
+/// The values of the list from the head to the end. Time O(n) for n values,
+/// however many free slots there are.
+fn values_of(in c: Chain) -> Array[Int] {
+    var out: Array[Int] = [];
+    var slot = c.head;
+    while slot != END {
+        std::array::push(out, c.values[slot]);
+        slot = c.nexts[slot];
+    }
+    out
+}
+
+spec remove_after {
+    when var c = chain_of([10, 20, 30, 40]);
+    when let twenty = remove_after(c, 0);
+    then std::core::unwrap_or(twenty, -1) == 20;
+    when let left = values_of(c);
+    then std::array::len(left) == 3;
+    then left[0] == 10;
+    then left[1] == 30;
+    then left[2] == 40;
+    when let forty = remove_after(c, 2);
+    then std::core::unwrap_or(forty, -1) == 40;
+    then std::core::is_none(remove_after(c, 2));
+    then std::array::len(values_of(c)) == 2;
+}
+
+spec "a freed slot is used again before the arrays grow" {
+    when var c = chain_of([10, 20, 30, 40]);
+    when remove_after(c, 0);
+    when let slot = insert_after(c, 2, 35);
+    then slot == 1;
+    then std::array::len(c.values) == 4;
+    then std::array::len(c.nexts) == 4;
+    when let now = values_of(c);
+    then now[0] == 10;
+    then now[1] == 30;
+    then now[2] == 35;
+    then now[3] == 40;
+    when let grown = insert_after(c, 3, 50);
+    then grown == 4;
+    then std::array::len(c.values) == 5;
+}
+
+spec "removing from empty and single chains" {
+    when var none = chain_of([]);
+    then std::core::is_none(remove_after(none, END));
+    when var one = chain_of([6]);
+    then std::core::is_none(remove_after(one, 0));
+    when let six = remove_after(one, END);
+    then std::core::unwrap_or(six, -1) == 6;
+    then one.head == END;
+    then std::array::len(values_of(one)) == 0;
+    when let slot = insert_after(one, END, 7);
+    then slot == 0;
+    then values_of(one)[0] == 7;
+}
+
+spec "remove_after END takes the head" {
+    when var c = chain_of([1, 2, 3]);
+    when let first = remove_after(c, END);
+    when let second = remove_after(c, END);
+    then std::core::unwrap_or(first, -1) == 1;
+    then std::core::unwrap_or(second, -1) == 2;
+    then c.head == 2;
+    then c.free == 1;
+    then c.nexts[1] == 0;
+}
+
+spec insert_after {
+    when var c = chain_of([]);
+    when let five = insert_after(c, END, 5);
+    when let nine = insert_after(c, five, 9);
+    when let seven = insert_after(c, five, 7);
+    when let three = insert_after(c, END, 3);
+    then five == 0;
+    then nine == 1;
+    then seven == 2;
+    then three == 3;
+    when let out = values_of(c);
+    then std::array::len(out) == 4;
+    then out[0] == 3;
+    then out[1] == 5;
+    then out[2] == 7;
+    then out[3] == 9;
+}
+
+spec "chain_of and values_of round trip in order" {
+    when let out = values_of(chain_of([8, 6, 7, 6]));
+    then std::array::len(out) == 4;
+    then out[0] == 8;
+    then out[1] == 6;
+    then out[2] == 7;
+    then out[3] == 6;
+    then std::array::len(values_of(chain_of([]))) == 0;
+    then values_of(chain_of([4]))[0] == 4;
+}
+
+spec chain_of {
+    then chain_of([]).head == END;
+    then chain_of([4, 5]).head == 0;
+    then chain_of([4, 5]).free == END;
+    then chain_of([4, 5]).nexts[1] == END;
+}
+
+spec values_of {
+    then values_of(Chain { values: [30, 10, 20], nexts: [-1, 2, 0], head: 1, free: -1 })[0] == 10;
+    then values_of(Chain { values: [30, 10, 20], nexts: [-1, 2, 0], head: 1, free: -1 })[2] == 30;
+    then std::array::len(values_of(Chain { values: [1, 2], nexts: [1, -1], head: -1, free: 0 })) == 0;
+}
+
+spec claim {
+    when var c = Chain { values: [1, 2], nexts: [1, -1], head: -1, free: 0 };
+    when let first = claim(c, 9, 7);
+    then first == 0;
+    then c.free == 1;
+    then c.values[0] == 9;
+    then c.nexts[0] == 7;
+    when let second = claim(c, 8, END);
+    then second == 1;
+    then c.free == END;
+    when let third = claim(c, 6, END);
+    then third == 2;
+}
+
+/// Removes every second value of 1 to 20 in one walk, then puts ten values
+/// behind the head. The ten freed slots are used again, so the arena still
+/// has 20 slots, all of them in the list: exits with 20 + 20 = 40.
+fn main() -> Int {
+    var numbers: Array[Int] = [];
+    var v = 1;
+    while v <= 20 {
+        std::array::push(numbers, v);
+        v = v + 1;
+    }
+    var c = chain_of(numbers);
+    var slot = c.head;
+    while slot != END {
+        remove_after(c, slot);
+        slot = c.nexts[slot];
+    }
+    let head = c.head;
+    var added = 0;
+    while added < 10 {
+        insert_after(c, head, 100 + added);
+        added = added + 1;
+    }
+    std::array::len(c.values) + std::array::len(values_of(c))
+}

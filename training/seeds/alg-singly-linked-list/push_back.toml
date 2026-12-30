@@ -1,0 +1,21 @@
+task = """
+Append to the end of a singly linked list by taking it apart and putting it \
+together again, with loops and no recursion. The list is an \
+`Option[Box[Node]]` with `struct Node { value: Int, next: Option[Box[Node]] \
+}`. First write `pour(take from: Option[Box[Node]], take onto: \
+Option[Box[Node]]) -> Option[Box[Node]]`, which moves the cells of `from` \
+one at a time to the front of `onto`, so they end up reversed there. Then \
+`push_back(take list: Option[Box[Node]], take value: Int) -> \
+Option[Box[Node]]` needs only two pours; appending to the empty list gives a \
+list of one. For reading, `written(take list: Option[Box[Node]]) -> String` \
+uses a list up and gives its values in order with one space between them \
+(`"4 7 1"`, and `""` for the empty list). `main` appends the squares of 1 to \
+5 and exits with the length of the written list, 11."""
+notes = """
+There is no way to reach the last cell through its box and change its \
+`next`: a `Box` can be read in place or opened, not mutated. So the append \
+opens every cell with `std::boxed::into`, and since each cell has one owner, \
+moving it from pile to pile never copies the list."""
+run_exit = 11
+tier = "executable"
+difficulty = 3

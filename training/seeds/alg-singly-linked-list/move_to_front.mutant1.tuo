@@ -1,0 +1,169 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// The outcome of a search: the list afterwards, how many cells were
+/// compared, and whether one of them matched.
+struct Search {
+    list: Option[Box[Node]],
+    visits: Int,
+    found: Bool,
+}
+
+/// Moves the cells of `passed`, first to last, to the front of `onto`.
+/// Time O(length of `passed`).
+fn restack(take passed: Option[Box[Node]], take onto: Option[Box[Node]]) -> Option[Box[Node]] {
+    match passed {
+        None => onto,
+        Some { value: boxed } => {
+            let Node { value, next } = std::boxed::into(boxed);
+            restack(next, Some { value: std::boxed::new(Node { value, next: onto }) })
+        },
+    }
+}
+
+/// Looks for `value` in `list` and, when it is there, moves its cell to
+/// the head.
+///
+/// Running time: O(p) for a hit at position p and O(n) for a miss; `visits`
+/// is p + 1 or n, so never more than n. Loop invariant: `passed` holds the
+/// `visits` cells compared so far, newest first, and none of them matched.
+fn move_to_front(take list: Option[Box[Node]], take value: Int) -> Search {
+    var ahead = list;
+    var passed: Option[Box[Node]] = None;
+    var visits = 0;
+    loop {
+        match ahead {
+            None => return Search { list: restack(passed, None), visits, found: false },
+            Some { value: boxed } => {
+                let Node { value: here, next } = std::boxed::into(boxed);
+                if here == value {
+                    let others = restack(passed, next);
+                    let front = Some { value: std::boxed::new(Node { value: here, next: others }) };
+                    return Search { list: front, visits, found: true };
+                }
+                visits = visits + 1;
+                passed = Some { value: std::boxed::new(Node { value: here, next: passed }) };
+                ahead = next;
+            },
+        }
+    }
+}
+
+/// The list 1, 2, ..., `n`, empty for `n` below 1.
+fn one_to(take n: Int) -> Option[Box[Node]] {
+    var list: Option[Box[Node]] = None;
+    var v = n;
+    while v >= 1 {
+        list = Some { value: std::boxed::new(Node { value: v, next: list }) };
+        v = v - 1;
+    }
+    list
+}
+
+/// The value at the head of `list`, or 0 when it is empty.
+fn head_of(in list: Option[Box[Node]]) -> Int {
+    match list {
+        None => 0,
+        Some { value } => value_of(std::boxed::get(value)),
+    }
+}
+
+/// The value in `cell`.
+fn value_of(in cell: Node) -> Int {
+    cell.value
+}
+
+/// The visits it takes to search the list 1 to `n` for every value of
+/// `requests` in order, each search starting from the list the one before
+/// it left. At most `n` visits per request.
+fn total_visits(take n: Int, in requests: Array[Int]) -> Int {
+    var list = one_to(n);
+    var total = 0;
+    for wanted in requests {
+        let step = move_to_front(list, wanted);
+        total = total + step.visits;
+        list = step.list;
+    }
+    total
+}
+
+spec move_to_front {
+    when let first = move_to_front(one_to(5), 4);
+    then first.found;
+    then first.visits == 4;
+    then head_of(first.list) == 4;
+    when let second = move_to_front(first.list, 3);
+    then second.visits == 4;
+    when let third = move_to_front(second.list, 4);
+    then third.visits == 2;
+    when let last = move_to_front(third.list, 5);
+    then last.visits == 5;
+    then head_of(last.list) == 5;
+}
+
+spec "a miss visits every cell and keeps the order" {
+    when let miss = move_to_front(one_to(4), 9);
+    then !miss.found;
+    then miss.visits == 4;
+    then head_of(miss.list) == 1;
+    when let end = move_to_front(miss.list, 4);
+    then end.visits == 4;
+}
+
+spec "searching empty and single lists" {
+    when let empty = move_to_front(None, 1);
+    then !empty.found;
+    then empty.visits == 0;
+    then head_of(empty.list) == 0;
+    when let one = move_to_front(one_to(1), 1);
+    then one.found;
+    then one.visits == 1;
+    then head_of(one.list) == 1;
+}
+
+spec "visits stay within n per request" {
+    then total_visits(6, [6, 5, 4, 3, 2, 1]) == 36;
+    then total_visits(6, [2, 4, 2, 6, 7, 1]) <= 6 * 6;
+    then total_visits(9, [9, 9, 9, 9]) <= 9 + 3;
+}
+
+spec total_visits {
+    then total_visits(3, []) == 0;
+    then total_visits(3, [3, 3, 1, 3]) == 3 + 1 + 2 + 2;
+    then total_visits(0, [1, 2]) == 0;
+}
+
+spec restack {
+    when let both = restack(one_to(2), one_to(1));
+    then head_of(both) == 2;
+    then move_to_front(both, 7).visits == 3;
+    then head_of(restack(None, one_to(1))) == 1;
+    then head_of(restack(one_to(3), None)) == 3;
+    then head_of(restack(None, None)) == 0;
+}
+
+spec one_to {
+    then head_of(one_to(3)) == 1;
+    then move_to_front(one_to(3), 3).visits == 3;
+    then head_of(one_to(0)) == 0;
+}
+
+spec head_of {
+    then head_of(None) == 0;
+    then head_of(Some { value: std::boxed::new(Node { value: 12, next: None }) }) == 12;
+}
+
+spec value_of {
+    then value_of(Node { value: 3, next: one_to(2) }) == 3;
+}
+
+/// Searches the list 1 to 50 for 50, the worst case, and then nine more
+/// times, when it is already at the head: 50 + 9 * 1 = 59 visits.
+fn main() -> Int {
+    total_visits(50, std::array::filled(10, 50))
+}

@@ -1,0 +1,25 @@
+task = """
+Two lanes of cars meet where a road narrows, and drivers let each other in \
+like the teeth of a zip: the first car of the left lane goes, then the first \
+of the right lane, then the left again, and once a lane is empty the other \
+drives on as it is. Each car is `struct Car { plate: Int, behind: \
+Option[Box[Car]] }`, so a lane is a singly linked list, `None` when no car \
+is in it. Write `after_roadworks(take left: Option[Box[Car]], take right: \
+Option[Box[Car]]) -> Option[Box[Car]]`, the single lane that comes out, made \
+of the same cars. To set up and inspect lanes, write `lane(in plates: \
+Array[Int]) -> Option[Box[Car]]` with the first plate in front, `plates(take \
+front: Option[Box[Car]]) -> Array[Int]`, its inverse, which uses the lane \
+up; and `cars_ahead(in front: Option[Box[Car]], take plate: Int) -> \
+Option[Int]`, how many cars drive in front of the one with that plate \
+(`None` when it is not there), with the helper `cars_between(in car: Car, \
+take plate: Int) -> Option[Int]` that starts at one car. `main` lets lanes \
+11, 12, 13, 14 and 21, 22 through and exits with the number of cars ahead of \
+22 times ten plus those ahead of 14, 35."""
+notes = """
+The two lanes take turns by swapping places in the recursive call: \
+`after_roadworks(right, behind)` makes the other lane the left one. Both \
+arguments are moves of owned lists, so nothing is copied and the compiler \
+sees that each car ends up in exactly one lane."""
+run_exit = 35
+tier = "executable"
+difficulty = 3
