@@ -12,6 +12,15 @@ programmers and AI coding agents.
 > the *methodology tuonelang is built for*, not the name of the language. The
 > CLI binary is `tuo` and all crates use the `tuo-` prefix.
 
+## Made with tuonelang
+
+[![The Moon turning through its phases, then a low flight over its craters](examples/moon-render/media/moon-preview.webp)](examples/moon-render/media/moon.mp4)
+
+Every pixel of this film is ray traced by a tuonelang program,
+[`examples/moon-render`](examples/moon-render/), from NASA's measured terrain and
+colour maps ([CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), NASA's Scientific
+Visualization Studio). Click it for the 720p video; the program renders 1080p.
+
 ## Capabilities
 
 The compiler is implemented end to end — front end, reference interpreter, and
