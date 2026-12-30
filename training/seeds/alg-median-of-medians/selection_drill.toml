@@ -1,0 +1,29 @@
+task = """
+Write a complete program that puts a median-of-medians selection through a \
+self-checking drill. `place(mut xs: Array[Int], take lo: Int, take hi: Int, \
+take k: Int) -> Int` rearranges a non-empty range `xs[lo..=hi]` until \
+`xs[k]` holds the value sorting would put there and returns it (`lo <= k <= \
+hi`, inside the array, is up to the caller); its two-cursor partition stops \
+on elements equal to the pivot, and `sort_five(mut xs: Array[Int], take lo: \
+Int, take hi: Int) -> Int` sorts a group and returns its lower middle \
+index. Inputs come from `build(in shape: Shape, take n: Int) -> Array[Int]` \
+for `enum Shape { Scrambled, Climbing, Falling, Level, Sawtooth }`: high \
+bits (`/ 65536`) of the generator `state = (state * 1103515245 + 12345) % \
+2^31` from 2025, `i`, `n - i`, the constant 6, and `i % 9`; empty for `n <= \
+0`. `shape_at(take index: Int) -> Shape` numbers them from 0, anything else \
+being the sawtooth. `has_rank(in xs: Array[Int], take v: Int, take k: Int) \
+-> Bool` verifies a rank by counting, `fingerprint(in xs: Array[Int]) -> \
+Int` is an order-independent checksum, and `drill(in shape: Shape, take n: \
+Int) -> Int` selects the minimum, quartiles and maximum one after another: \
+0 if all is well, 1 for a wrong rank, 2 for changed elements, -1 for `n < \
+1`. `placed(in xs: Array[Int], in sorted: Array[Int]) -> Int` counts the \
+correct ranks. `main` drills all shapes at sizes 1, 6, 64, 501 and 4000 and \
+exits 93, or with `5 * shape + size position` of the first failure."""
+notes = """
+`drill` verifies each rank by counting in an untouched second `build`, so \
+the check shares no code with the selection. The shape is an enum passed \
+`in`, and its `match` must name every variant: a sixth shape would not \
+compile until `build` said what it produces."""
+run_exit = 93
+tier = "executable"
+difficulty = 5

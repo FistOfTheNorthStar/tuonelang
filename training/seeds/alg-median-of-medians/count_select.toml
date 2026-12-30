@@ -1,0 +1,27 @@
+task = """
+Measure why the median of medians is worth its trouble: count element \
+comparisons on ascending input, next to quickselect with the last element \
+as pivot. `select_counted(mut xs: Array[Int], take lo: Int, take hi: Int, \
+take k: Int, mut compared: Int) -> Int` is median-of-medians selection \
+(groups of five, three-way partition) and `quick_counted`, with the same \
+parameters and result, is the quickselect; both return the value of rank \
+`k` in `xs[lo..=hi]` and add 1 to `compared` per comparison of two \
+elements. They require `0 <= lo <= k <= hi < len(xs)`, so an empty range is \
+a caller error. `sort_counted(mut xs: Array[Int], take lo: Int, take hi: \
+Int, mut compared: Int) -> ()` is the counted insertion sort of a group. \
+`climbing(take n: Int) -> Array[Int]` is `[1, ..., n]`; `steady_cost(take \
+n: Int, take k: Int) -> Int` and `quick_cost(take n: Int, take k: Int) -> \
+Int` return the comparisons each method makes to find index `k` of \
+`climbing(n)`. For `k = 0` quickselect needs exactly n(n - 1) / 2; the \
+other must stay under 10 * n at lengths 100, 200 and 400. \
+`both_agree(in xs: Array[Int], in sorted: Array[Int]) -> Bool` checks both \
+against a sorted copy at every rank. `main` exits with `quick_cost(400, 0) \
+/ steady_cost(400, 0)`, 27."""
+notes = """
+`mut compared: Int` borrows the caller's counter, so the recursive calls \
+all add to one `var` and the selected value stays the plain return value. \
+The count is what reveals a bad pivot: a selection that picks its pivot \
+wrongly still returns the right element, only later."""
+run_exit = 27
+tier = "executable"
+difficulty = 4

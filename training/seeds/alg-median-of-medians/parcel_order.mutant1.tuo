@@ -1,0 +1,229 @@
+module app;
+
+/// One parcel in the depot's arena. Parcels never move; only the array of
+/// their indices is rearranged.
+struct Parcel {
+    grams: Int,
+    label: Str,
+}
+
+/// The arena index at position `k` once `order[lo..=hi]` is arranged by
+/// ascending weight, with `0 <= lo <= k <= hi < len(order)` guaranteed by
+/// the caller. Parcels of equal weight are interchangeable. Rearranges
+/// `order[lo..=hi]` and leaves the answer at `order[k]`.
+///
+/// Running time: O(n) in the worst case, however many weights are equal.
+/// Invariant of the partition loop: the parcels named by
+/// `order[lo..light]` weigh less than the pivot, those named by
+/// `order[light..i]` weigh the same, and those named by
+/// `order[heavy + 1..=hi]` weigh more.
+fn select_index(mut order: Array[Int], in parcels: Array[Parcel], take lo: Int, take hi: Int, take k: Int) -> Int {
+    var left = lo;
+    var right = hi;
+    while right - left >= 5 {
+        var front = left;
+        var group = left;
+        while group <= right {
+            let end = std::core::min(group + 4, right);
+            weigh_group(order, parcels, group, end);
+            let middle = (group + end) / 2;
+            let index = order[middle];
+            order[middle] = order[front];
+            order[front] = index;
+            front = front + 1;
+            group = end + 1;
+        }
+        let pivot = parcels[select_index(order, parcels, left, front - 1, (left + front - 1) / 2)].grams;
+        var light = left;
+        var i = left;
+        var heavy = right;
+        while i <= heavy {
+            let index = order[i];
+            let grams = parcels[index].grams;
+            if grams < pivot {
+                order[i] = order[light];
+                order[light] = index;
+                light = light + 1;
+            }
+            if grams > pivot {
+                order[i] = order[heavy];
+                order[heavy] = index;
+                heavy = heavy - 1;
+            } else {
+                i = i + 1;
+            }
+        }
+        if k < light {
+            right = light - 1;
+        } else if k > heavy {
+            left = heavy + 1;
+        } else {
+            return order[k];
+        }
+    }
+    weigh_group(order, parcels, left, right);
+    order[k]
+}
+
+/// Arranges `order[lo..=hi]`, at most five indices, by the weight of the
+/// parcels they name, lightest first.
+fn weigh_group(mut order: Array[Int], in parcels: Array[Parcel], take lo: Int, take hi: Int) -> () {
+    var k = lo + 1;
+    while k <= hi {
+        let index = order[k];
+        var slot = k;
+        while slot > lo && parcels[slot - 1].grams > parcels[index].grams {
+            order[slot] = order[slot - 1];
+            slot = slot - 1;
+        }
+        order[slot] = index;
+        k = k + 1;
+    }
+}
+
+/// The label of the parcel with exactly `lighter` parcels before it in
+/// order of weight; "" when `lighter` is negative or not below the number
+/// of parcels.
+fn label_at(in parcels: Array[Parcel], take lighter: Int) -> Str {
+    let n = std::array::len(parcels);
+    if lighter < 0 || lighter >= n {
+        return "";
+    }
+    var order = indices(n);
+    parcels[select_index(order, parcels, 0, n - 1, lighter)].label
+}
+
+/// The indices `0..n` in ascending order.
+fn indices(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, i);
+        i = i + 1;
+    }
+    out
+}
+
+/// An arena with one unlabelled parcel per weight.
+fn unlabelled(in weights: Array[Int]) -> Array[Parcel] {
+    var out: Array[Parcel] = [];
+    for w in weights {
+        std::array::push(out, Parcel { grams: w, label: "" });
+    }
+    out
+}
+
+/// The first position at which the selected weights differ from `sorted`,
+/// or the number of weights when all agree.
+fn agreement(in weights: Array[Int], in sorted: Array[Int]) -> Int {
+    let n = std::array::len(weights);
+    let parcels = unlabelled(weights);
+    var k = 0;
+    while k < n {
+        var order = indices(n);
+        if parcels[select_index(order, parcels, 0, n - 1, k)].grams != sorted[k] {
+            return k;
+        }
+        k = k + 1;
+    }
+    n
+}
+
+/// The first `n` of 18 parcel weights, all different.
+fn weights(take n: Int) -> Array[Int] {
+    let all: Array[Int] = [740, 120, 980, 455, 310, 875, 60, 530, 690, 205, 1020, 395, 815, 150, 600, 270, 930, 485];
+    var out: Array[Int] = [];
+    for w in all {
+        if std::array::len(out) < n {
+            std::array::push(out, w);
+        }
+    }
+    out
+}
+
+spec select_index {
+    then agreement(weights(18), std::collections::sorted_ascending(weights(18))) == 18;
+    then agreement([300, 100, 300, 200, 100, 300, 300, 100], std::collections::sorted_ascending([300, 100, 300, 200, 100, 300, 300, 100])) == 8;
+    when let parcels = unlabelled(weights(9));
+    when var order = indices(9);
+    when let median = select_index(order, parcels, 0, 8, 4);
+    then median == 7;
+    then order[4] == 7;
+    then parcels[0].grams == 740;
+    then std::collections::sum(order) == 36;
+}
+
+spec "select_index at every length from 1 to 12" {
+    then agreement(weights(1), std::collections::sorted_ascending(weights(1))) == 1;
+    then agreement(weights(2), std::collections::sorted_ascending(weights(2))) == 2;
+    then agreement(weights(3), std::collections::sorted_ascending(weights(3))) == 3;
+    then agreement(weights(4), std::collections::sorted_ascending(weights(4))) == 4;
+    then agreement(weights(5), std::collections::sorted_ascending(weights(5))) == 5;
+    then agreement(weights(6), std::collections::sorted_ascending(weights(6))) == 6;
+    then agreement(weights(7), std::collections::sorted_ascending(weights(7))) == 7;
+    then agreement(weights(8), std::collections::sorted_ascending(weights(8))) == 8;
+    then agreement(weights(9), std::collections::sorted_ascending(weights(9))) == 9;
+    then agreement(weights(10), std::collections::sorted_ascending(weights(10))) == 10;
+    then agreement(weights(11), std::collections::sorted_ascending(weights(11))) == 11;
+    then agreement(weights(12), std::collections::sorted_ascending(weights(12))) == 12;
+}
+
+spec label_at {
+    when let parcels: Array[Parcel] = [Parcel { grams: 900, label: "lamp" }, Parcel { grams: 150, label: "scarf" }, Parcel { grams: 420, label: "book" }, Parcel { grams: 2100, label: "kettle" }, Parcel { grams: 80, label: "card" }, Parcel { grams: 610, label: "mug" }, Parcel { grams: 1300, label: "boots" }];
+    then label_at(parcels, 0) == "card";
+    then label_at(parcels, 3) == "mug";
+    then label_at(parcels, 6) == "kettle";
+    then parcels[0].label == "lamp";
+}
+
+spec "label_at outside the arena" {
+    then label_at([Parcel { grams: 5, label: "pin" }], 0) == "pin";
+    then label_at([Parcel { grams: 5, label: "pin" }], 1) == "";
+    then label_at([Parcel { grams: 5, label: "pin" }], -1) == "";
+    then label_at([], 0) == "";
+}
+
+spec weigh_group {
+    when let parcels = unlabelled([50, 10, 40, 20, 30]);
+    when var order: Array[Int] = [0, 1, 2, 3, 4];
+    when weigh_group(order, parcels, 1, 4);
+    then order[0] == 0;
+    then order[1] == 1;
+    then order[2] == 3;
+    then order[3] == 4;
+    then order[4] == 2;
+}
+
+spec indices {
+    when let xs = indices(3);
+    then std::array::len(xs) == 3;
+    then xs[0] == 0;
+    then xs[2] == 2;
+    then std::array::len(indices(0)) == 0;
+}
+
+spec unlabelled {
+    when let parcels = unlabelled([7, 9]);
+    then std::array::len(parcels) == 2;
+    then parcels[1].grams == 9;
+    then parcels[1].label == "";
+}
+
+spec agreement {
+    then agreement([2, 1], [1, 2]) == 2;
+    then agreement([2, 1], [1, 3]) == 1;
+}
+
+spec weights {
+    when let xs = weights(2);
+    then std::array::len(xs) == 2;
+    then xs[1] == 120;
+}
+
+/// Finds the lower median of 18 parcels by weight and exits with its index
+/// in the arena, 17.
+fn main() -> Int {
+    let parcels = unlabelled(weights(18));
+    var order = indices(18);
+    select_index(order, parcels, 0, 17, 8)
+}

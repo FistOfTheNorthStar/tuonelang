@@ -1,0 +1,213 @@
+module app;
+
+/// The closed index range `first..=last` of the elements equal to a pivot.
+struct Band {
+    first: Int,
+    last: Int,
+}
+
+/// Sorts the group `xs[lo..=hi]` of one to five elements by insertion and
+/// returns its middle value, the lower middle for an even count.
+fn median_of_five(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    var k = lo + 1;
+    while k <= hi {
+        let moving = xs[k];
+        var slot = k;
+        while slot > lo && xs[slot - 1] > moving {
+            xs[slot] = xs[slot - 1];
+            slot = slot - 1;
+        }
+        xs[slot] = moving;
+        k = k + 1;
+    }
+    xs[lo + (hi - lo) / 2]
+}
+
+/// Moves the median of every group of five in `xs[lo..=hi]` to the front
+/// of the range, the last group being whatever is left over, and returns
+/// the index of the last median.
+fn gather_medians(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    var front = lo;
+    var group = lo;
+    while group <= hi {
+        let end = std::core::min(group + 4, hi);
+        let middle = median_of_five(xs, group, end);
+        xs[group + (end - group) / 2] = xs[front];
+        xs[front] = middle;
+        front = front + 1;
+        group = group + 5;
+    }
+    front - 1
+}
+
+/// Partitions `xs[lo..=hi]` around the value at index `p` into smaller,
+/// equal and greater elements, and returns the range of the equal ones.
+fn partition_around(mut xs: Array[Int], take lo: Int, take hi: Int, take p: Int) -> Band {
+    let pivot = xs[p];
+    var below = lo;
+    var i = lo;
+    var above = hi;
+    while i <= above {
+        let x = xs[i];
+        if x < pivot {
+            xs[i] = xs[below];
+            xs[below] = x;
+            below = below + 1;
+            i = i + 1;
+        } else if x > pivot {
+            xs[i] = xs[above];
+            xs[above] = x;
+            above = above - 1;
+        } else {
+            i = i + 1;
+        }
+    }
+    Band { first: below, last: above }
+}
+
+/// The value that would stand at `xs[k]` if `xs[lo..=hi]` were sorted. The
+/// caller guarantees `0 <= lo <= k <= hi < len(xs)`. The range is
+/// rearranged, and the answer is left standing at `xs[k]`.
+///
+/// Running time: O(n) in the worst case, duplicates included. The pivot is
+/// the median of the medians of groups of five, so each side of the
+/// partition holds at most about 7n/10 elements, and with n/5 medians to
+/// select from first, T(n) <= T(n/5) + T(7n/10 + 6) + O(n). Invariant of
+/// the partition loop: `xs[lo..below]` is less than the pivot,
+/// `xs[below..i]` equals it, `xs[above + 1..=hi]` is greater, and
+/// `xs[i..=above]` is not yet examined.
+fn select(mut xs: Array[Int], take lo: Int, take hi: Int, take k: Int) -> Int {
+    if hi - lo < 5 {
+        median_of_five(xs, lo, hi);
+        return xs[k];
+    }
+    let last = gather_medians(xs, lo, hi);
+    let mid = lo + (last - lo) / 2;
+    select(xs, lo, last, mid);
+    let same = partition_around(xs, lo, hi, mid);
+    if k < same.first {
+        select(xs, lo, same.first - 1, k)
+    } else if k > same.last {
+        select(xs, same.last + 1, hi, k)
+    } else {
+        xs[k]
+    }
+}
+
+/// `n` scattered values, all different for `n` up to 101.
+fn scattered(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, (i * 37 + 11) % 101);
+        i = i + 1;
+    }
+    out
+}
+
+/// True when selecting each rank from a fresh copy of `xs` gives the
+/// element `sorted` holds at that index.
+fn every_rank(in xs: Array[Int], in sorted: Array[Int]) -> Bool {
+    let n = std::array::len(xs);
+    var k = 0;
+    while k < n {
+        var copy: Array[Int] = [];
+        for x in xs {
+            std::array::push(copy, x);
+        }
+        if select(copy, 0, n - 1, k) != sorted[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec median_of_five {
+    when var five: Array[Int] = [8, 3, 9, 1, 5];
+    then median_of_five(five, 0, 4) == 5;
+    when var four: Array[Int] = [7, 2, 6, 4];
+    then median_of_five(four, 0, 3) == 4;
+    when var one: Array[Int] = [6];
+    then median_of_five(one, 0, 0) == 6;
+}
+
+spec gather_medians {
+    when var xs: Array[Int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    when let last = gather_medians(xs, 0, 11);
+    then last == 2;
+    then xs[0] == 2;
+    then xs[1] == 7;
+    then xs[2] == 10;
+}
+
+spec partition_around {
+    when var xs: Array[Int] = [6, 2, 9, 6, 1, 7, 6];
+    when let same = partition_around(xs, 0, 6, 3);
+    then same.first == 2;
+    then same.last == 4;
+    then std::core::max(xs[0], xs[1]) < 6;
+    then xs[2] == 6;
+    then xs[3] == 6;
+    then xs[4] == 6;
+    then std::core::min(xs[5], xs[6]) > 6;
+}
+
+spec select {
+    when var xs: Array[Int] = [31, 4, 15, 92, 65, 35, 89, 79, 32, 38, 46];
+    when let middle = select(xs, 0, 10, 5);
+    then middle == 38;
+    then xs[5] == 38;
+    then every_rank(scattered(23), std::collections::sorted_ascending(scattered(23)));
+    then every_rank([5, 1, 5, 5, 2, 9, 5, 1, 2, 5, 9, 1, 5], std::collections::sorted_ascending([5, 1, 5, 5, 2, 9, 5, 1, 2, 5, 9, 1, 5]));
+}
+
+spec "select agrees with sorting at every length from 1 to 12" {
+    then every_rank(scattered(1), std::collections::sorted_ascending(scattered(1)));
+    then every_rank(scattered(2), std::collections::sorted_ascending(scattered(2)));
+    then every_rank(scattered(3), std::collections::sorted_ascending(scattered(3)));
+    then every_rank(scattered(4), std::collections::sorted_ascending(scattered(4)));
+    then every_rank(scattered(5), std::collections::sorted_ascending(scattered(5)));
+    then every_rank(scattered(6), std::collections::sorted_ascending(scattered(6)));
+    then every_rank(scattered(7), std::collections::sorted_ascending(scattered(7)));
+    then every_rank(scattered(8), std::collections::sorted_ascending(scattered(8)));
+    then every_rank(scattered(9), std::collections::sorted_ascending(scattered(9)));
+    then every_rank(scattered(10), std::collections::sorted_ascending(scattered(10)));
+    then every_rank(scattered(11), std::collections::sorted_ascending(scattered(11)));
+    then every_rank(scattered(12), std::collections::sorted_ascending(scattered(12)));
+}
+
+spec "select on one element, equal elements and an inner range" {
+    when var one: Array[Int] = [7];
+    then select(one, 0, 0, 0) == 7;
+    when var same: Array[Int] = [3, 3, 3, 3, 3, 3, 3, 3];
+    then select(same, 0, 7, 0) == 3;
+    then select(same, 0, 7, 7) == 3;
+    when var framed: Array[Int] = [99, 8, 6, 7, 5, 4, 3, -99];
+    when let least = select(framed, 1, 6, 1);
+    then least == 3;
+    when let most = select(framed, 1, 6, 6);
+    then most == 8;
+    then framed[0] == 99;
+    then framed[7] == -99;
+}
+
+spec scattered {
+    when let xs = scattered(3);
+    then std::array::len(xs) == 3;
+    then xs[0] == 11;
+    then xs[1] == 48;
+    then xs[2] == 85;
+}
+
+spec every_rank {
+    then every_rank([2, 1], [1, 2]);
+    then !every_rank([2, 1], [2, 1]);
+}
+
+/// Selects the median of fifteen delivery times in minutes and exits with
+/// it, 41.
+fn main() -> Int {
+    var minutes: Array[Int] = [55, 38, 41, 29, 73, 44, 36, 61, 40, 52, 33, 47, 39, 68, 35];
+    select(minutes, 0, 14, 7)
+}

@@ -1,0 +1,209 @@
+module app;
+
+/// Sorts `xs[lo..=hi]`, a group of at most seven elements, by insertion.
+fn sort_group(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    var k = lo + 1;
+    while k <= hi {
+        let x = xs[k];
+        var at = k;
+        while at > lo && xs[at - 1] > x {
+            xs[at] = xs[at - 1];
+            at = at - 1;
+        }
+        xs[at] = x;
+        k = k + 1;
+    }
+}
+
+/// The lower median of the medians of the groups of seven in
+/// `xs[lo..=hi]`. The medians go into an array of their own, so only the
+/// order inside each group changes. Of n distinct elements at least
+/// 2n/7 - 8 are smaller than the result and at least 2n/7 - 8 greater.
+fn pivot_of_sevens(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    var medians: Array[Int] = [];
+    var start = lo;
+    while start + 6 <= hi {
+        let end = std::core::min(start + 6, hi);
+        sort_group(xs, start, end);
+        std::array::push(medians, xs[start + (end - start) / 2]);
+        start = start + 7;
+    }
+    let last = std::array::len(medians) - 1;
+    select_sevens(medians, 0, last, last / 2)
+}
+
+/// Moves the elements of `xs[from..=hi]` that are less than `limit`, and
+/// with `ties` also those equal to it, to the front of that range and
+/// returns the index just after them.
+fn pull_forward(mut xs: Array[Int], take from: Int, take hi: Int, take limit: Int, take ties: Bool) -> Int {
+    var next = from;
+    var i = from;
+    while i <= hi {
+        let x = xs[i];
+        if x < limit || (ties && x == limit) {
+            xs[i] = xs[next];
+            xs[next] = x;
+            next = next + 1;
+        }
+        i = i + 1;
+    }
+    next
+}
+
+/// The value sorting would put at `xs[k]`, looking only at `xs[lo..=hi]`,
+/// with `0 <= lo <= k <= hi < len(xs)` guaranteed by the caller.
+/// Rearranges the range.
+///
+/// Running time: O(n) in the worst case, with any number of duplicates:
+/// T(n) <= T(n/7) + T(5n/7 + 8) + O(n), and 1/7 + 5/7 < 1. Invariant: the
+/// answer is the value of rank `k` in `xs[left..=right]`; everything left
+/// of that range is at most the answer and everything right of it at least
+/// the answer.
+fn select_sevens(mut xs: Array[Int], take lo: Int, take hi: Int, take k: Int) -> Int {
+    var left = lo;
+    var right = hi;
+    while right - left >= 7 {
+        let pivot = pivot_of_sevens(xs, left, right);
+        let equal = pull_forward(xs, left, right, pivot, false);
+        let above = pull_forward(xs, equal, right, pivot, true);
+        if k >= above {
+            left = above;
+        } else if k >= equal {
+            return pivot;
+        } else {
+            right = equal - 1;
+        }
+    }
+    sort_group(xs, left, right);
+    xs[k]
+}
+
+/// The values `0..n` in a scrambled order; `n` must not be a multiple of
+/// 31.
+fn shuffled(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var v = n / 2;
+    while std::array::len(out) < n {
+        std::array::push(out, v);
+        v = (v + 31) % n;
+    }
+    out
+}
+
+/// How many of the ranks of `xs` `select_sevens` gets right, judged by
+/// `sorted`.
+fn ranks_right(in xs: Array[Int], in sorted: Array[Int]) -> Int {
+    var right = 0;
+    var k = 0;
+    for want in sorted {
+        var trial = std::collections::concat(xs, []);
+        if select_sevens(trial, 0, std::array::len(xs) - 1, k) == want {
+            right = right + 1;
+        }
+        k = k + 1;
+    }
+    right
+}
+
+/// How many elements of `xs` lie strictly between `low` and `high`.
+fn between(in xs: Array[Int], take low: Int, take high: Int) -> Int {
+    var count = 0;
+    for x in xs {
+        if low < x && x < high {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+spec select_sevens {
+    then ranks_right(shuffled(40), std::collections::sorted_ascending(shuffled(40))) == 40;
+    then ranks_right([2, 7, 2, 2, 7, 1, 2, 7, 1, 2, 2], std::collections::sorted_ascending([2, 7, 2, 2, 7, 1, 2, 7, 1, 2, 2])) == 11;
+    when var xs: Array[Int] = [19, 4, 11, 30, 8, 25, 16, 2, 21];
+    then select_sevens(xs, 0, 8, 4) == 16;
+}
+
+spec "select_sevens at every length from 1 to 12" {
+    then ranks_right(shuffled(1), std::collections::sorted_ascending(shuffled(1))) == 1;
+    then ranks_right(shuffled(2), std::collections::sorted_ascending(shuffled(2))) == 2;
+    then ranks_right(shuffled(3), std::collections::sorted_ascending(shuffled(3))) == 3;
+    then ranks_right(shuffled(4), std::collections::sorted_ascending(shuffled(4))) == 4;
+    then ranks_right(shuffled(5), std::collections::sorted_ascending(shuffled(5))) == 5;
+    then ranks_right(shuffled(6), std::collections::sorted_ascending(shuffled(6))) == 6;
+    then ranks_right(shuffled(7), std::collections::sorted_ascending(shuffled(7))) == 7;
+    then ranks_right(shuffled(8), std::collections::sorted_ascending(shuffled(8))) == 8;
+    then ranks_right(shuffled(9), std::collections::sorted_ascending(shuffled(9))) == 9;
+    then ranks_right(shuffled(10), std::collections::sorted_ascending(shuffled(10))) == 10;
+    then ranks_right(shuffled(11), std::collections::sorted_ascending(shuffled(11))) == 11;
+    then ranks_right(shuffled(12), std::collections::sorted_ascending(shuffled(12))) == 12;
+}
+
+spec "select_sevens on equal elements and an inner range" {
+    when var same: Array[Int] = std::array::filled(16, 5);
+    then select_sevens(same, 0, 15, 0) == 5;
+    then select_sevens(same, 0, 15, 15) == 5;
+    when var framed: Array[Int] = [0, 9, 8, 7, 6, 5, 4, 3, 2, 100];
+    when let least = select_sevens(framed, 1, 8, 1);
+    then least == 2;
+    when let most = select_sevens(framed, 1, 8, 8);
+    then most == 9;
+    then framed[0] == 0;
+    then framed[9] == 100;
+}
+
+spec pivot_of_sevens {
+    when var xs = std::collections::sorted_ascending(shuffled(17));
+    then pivot_of_sevens(xs, 0, 16) == 10;
+    when var many = shuffled(60);
+    when let p = pivot_of_sevens(many, 0, 59);
+    then 7 * between(many, -1, p) >= 2 * 60 - 56;
+    then 7 * between(many, p, 60) >= 2 * 60 - 56;
+    when var up = std::collections::sorted_ascending(shuffled(45));
+    when let q = pivot_of_sevens(up, 0, 44);
+    then 7 * between(up, -1, q) >= 2 * 45 - 56;
+    then 7 * between(up, q, 45) >= 2 * 45 - 56;
+}
+
+spec sort_group {
+    when var xs: Array[Int] = [7, 6, 5, 4, 3, 2, 1, 0];
+    when sort_group(xs, 0, 6);
+    then xs[0] == 1;
+    then xs[3] == 4;
+    then xs[6] == 7;
+    then xs[7] == 0;
+}
+
+spec pull_forward {
+    when var xs: Array[Int] = [9, 1, 8, 2, 7, 3];
+    when let next = pull_forward(xs, 1, 5, 2, true);
+    then next == 3;
+    then xs[0] == 9;
+    then xs[1] == 1;
+    then xs[2] == 2;
+    then pull_forward(xs, 1, 5, 2, false) == 2;
+    then pull_forward(xs, 3, 5, 0, true) == 3;
+}
+
+spec shuffled {
+    when let xs = shuffled(5);
+    then std::array::len(xs) == 5;
+    then xs[0] == 2;
+    then xs[1] == 3;
+    then xs[4] == 1;
+}
+
+spec ranks_right {
+    then ranks_right([3, 1, 2], [1, 2, 3]) == 3;
+    then ranks_right([3, 1, 2], [1, 3, 2]) == 1;
+}
+
+spec between {
+    then between([1, 2, 3, 4, 5], 1, 5) == 3;
+    then between([1, 1], 1, 5) == 0;
+}
+
+/// Selects the upper quartile of 41 scrambled values and exits with it, 30.
+fn main() -> Int {
+    var xs = shuffled(41);
+    select_sevens(xs, 0, 40, 30)
+}

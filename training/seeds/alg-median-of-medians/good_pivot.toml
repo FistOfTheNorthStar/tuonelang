@@ -1,0 +1,26 @@
+task = """
+Isolate the step that makes selection linear in the worst case: choosing \
+the median of medians as the pivot, with its guarantee pinned by specs. \
+`good_pivot(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int` splits \
+`xs[lo..=hi]` into groups of five (the last may be shorter), sorts each \
+with `order_group(mut xs: Array[Int], take lo: Int, take hi: Int) -> ()`, \
+swaps the group medians to the front, and returns the lower median of \
+those medians, a value of the range. Of n distinct elements at least \
+3n/10 - 6 must be smaller and at least 3n/10 - 6 greater. The median of \
+the medians is found by `settle(mut xs: Array[Int], take lo: Int, take hi: \
+Int, take k: Int) -> Int`, which returns the value of rank `k` in the \
+range by narrowing it around pivots from `good_pivot`, so the two \
+functions call each other. Both need a non-empty range inside the array; \
+an empty one is a caller error. Spec the guarantee with `smaller(in xs: \
+Array[Int], take v: Int) -> Int` and `greater(in xs: Array[Int], take v: \
+Int) -> Int`, which count the elements on either side of `v`, and \
+`ascending(take n: Int) -> Array[Int]`, the values `0..n`. On `ascending(12)` the \
+pivot is 7."""
+notes = """
+Functions in a module see each other whatever their order, so `settle` can \
+call `good_pivot` and `good_pivot` can call `settle` with no forward \
+declaration. The recursion ends because each trip through both works on a \
+fifth of the range. The guarantee is zero or less up to 20 elements, so \
+only a longer input can test it."""
+tier = "executable"
+difficulty = 4

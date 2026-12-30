@@ -1,0 +1,22 @@
+task = """
+Write a checker for the promise behind the median-of-medians pivot. \
+`is_good_pivot(in xs: Array[Int], take pivot: Int) -> Bool` is true exactly \
+when `pivot` occurs in the n elements of `xs` and, leaving out one \
+occurrence of it, at least 3n/10 - 6 elements are `<=` it and at least \
+3n/10 - 6 are `>=` it. It is false for a value that is not in the array, \
+and therefore always false for an empty array. Compare without dividing: \
+`10 * count >= 3 * n - 60`. `divide(in xs: Array[Int], take v: Int) -> \
+Division` does the counting, with `struct Division { smaller: Int, equal: \
+Int, greater: Int }`. To have a pivot to check, write `reference_pivot(in \
+xs: Array[Int]) -> Int`, the lower median of the medians of the groups of \
+five (0 for an empty array), using `by_division(in xs: Array[Int], take \
+rank: Int) -> Int`, a quadratic search for the element of a given rank that \
+returns 0 when no element has it. `counting(take n: Int) -> Array[Int]` is \
+`[0, ..., n - 1]`: of `counting(40)`, exactly 6 to 33 are good pivots."""
+notes = """
+`3 * n / 10 - 6` with integer division rounds the bound down and would \
+accept a pivot that is one element short, so both sides are multiplied by \
+10 instead. A `var` struct's fields are assigned one at a time, as in \
+`d.smaller = d.smaller + 1;`, since there is no `+=`."""
+tier = "executable"
+difficulty = 2

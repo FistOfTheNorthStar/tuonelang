@@ -1,0 +1,27 @@
+task = """
+Write median-of-medians selection without recursion, keeping the pending \
+selections on an explicit stack. `select_stack(mut xs: Array[Int], take lo: \
+Int, take hi: Int, take k: Int) -> Int` returns the value sorting \
+`xs[lo..=hi]` would put at `xs[k]`, given `0 <= lo <= k <= hi < len(xs)`; \
+calling it with an empty range is an error on the caller's side. Each stack \
+entry is a `struct Job { lo: Int, hi: Int, k: Int, pivot_ready: Bool }`. A \
+job of at most five elements is sorted by `sort_few(mut xs: Array[Int], \
+take lo: Int, take hi: Int) -> ()` and popped. A longer one first runs \
+`front_medians(mut xs: Array[Int], take lo: Int, take hi: Int) -> ()`, \
+which swaps the medians of its groups of five to the front, ending at index \
+`last_median(take lo: Int, take hi: Int) -> Int`, then marks itself ready \
+and pushes the job of placing their lower median. When that is done, \
+`narrowed(mut xs: Array[Int], take job: Job) -> Job` partitions around it \
+and returns the job for the side holding rank `k`, with `lo > hi` if the \
+pivot is the answer. Specs use `residues(take n: Int) -> Array[Int]`, the \
+squares of 1 to n modulo 43, and `total_error(in xs: Array[Int], in \
+sorted: Array[Int]) -> Int`, the summed distance from the right answers. \
+`main` selects index 24 of `residues(38)` and exits with it, 25."""
+notes = """
+`Job` has only `Int` and `Bool` fields, so it is `Copy`: `let job = \
+jobs[top];` reads the entry and `jobs[top] = narrowed(xs, job);` replaces it \
+in place. The `pivot_ready` flag stands in for the return address a \
+recursive version keeps on the call stack."""
+run_exit = 25
+tier = "executable"
+difficulty = 4

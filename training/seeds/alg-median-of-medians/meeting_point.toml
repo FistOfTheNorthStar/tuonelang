@@ -1,0 +1,30 @@
+task = """
+People board a tram at several stops and want to meet at the stop that \
+keeps their combined travel shortest. With `struct Stop { at: Int, people: \
+Int }`, write `meeting_point(in stops: Array[Stop]) -> Option[Int]`, the \
+position of that stop, the smallest one if several are equally good; it is \
+`None` for no stops, for stops where nobody boards, and when any `people` \
+is negative. The answer is the weighted median, and it must take worst-case \
+linear time through a weighted form of the median-of-medians algorithm: \
+`boarded_by(mut stops: Array[Stop], take lo: Int, take hi: Int, take need: \
+Int) -> Int` is the position by which `need` people of `stops[lo..=hi]` \
+have boarded, for a non-empty range and `need` from 1 to their number. It \
+finds its pivot by calling itself on the group medians with one person \
+each. `arrange(mut stops: Array[Stop], take lo: Int, take hi: Int) -> ()` \
+sorts up to five stops by position; `exchange(mut stops: Array[Stop], take \
+i: Int, take j: Int) -> ()` swaps two. Check with `travel(in stops: \
+Array[Stop], take at: Int) -> Int`, the summed distances; `by_trial(in \
+stops: Array[Stop]) -> Int`, the best stop by trying all, -1 without stops; \
+`tram_line(take n: Int) -> Array[Stop]`, stop i at `i * 44 % 71` with `1 + \
+i * i % 7` people; `meets_well(take n: Int) -> Bool`, comparing the two on \
+that line; and `one_each(in places: Array[Int], in sorted: Array[Int]) -> \
+Bool`, which puts one person at each place and checks every `need`. `main` \
+exits with the meeting point of `tram_line(60)`, 36."""
+notes = """
+Giving each median one person turns the weighted selection into the plain \
+one, so a single function covers both and the pivot search needs no second \
+copy for `Array[Int]`. `Stop` is `Copy`, so `let stop = stops[i];` takes the \
+position and the head count out together before the swap moves them."""
+run_exit = 36
+tier = "executable"
+difficulty = 5

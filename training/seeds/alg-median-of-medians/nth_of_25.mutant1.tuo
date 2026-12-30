@@ -1,0 +1,201 @@
+module app;
+
+/// Sorts the slots `xs[lo..=hi]` by insertion; used on five slots at most.
+fn sort_slots(mut xs: [Int; 25], take lo: Int, take hi: Int) -> () {
+    var k = lo + 1;
+    while k <= hi {
+        let card = xs[k];
+        var slot = k;
+        while slot > lo && xs[slot - 1] > card {
+            xs[slot] = xs[slot - 1];
+            slot = slot - 1;
+        }
+        xs[slot] = card;
+        k = k + 1;
+    }
+}
+
+/// The median-of-medians pivot of `xs[lo..=hi]`, `lo <= hi`. The range has
+/// at most 25 slots, so there are at most five medians, one more group,
+/// and sorting that group replaces the recursive call.
+fn middle_of_middles(mut xs: [Int; 25], take lo: Int, take hi: Int) -> Int {
+    var medians = 0;
+    while lo + 5 * medians + 4 <= hi {
+        let start = lo + 5 * medians;
+        let end = std::core::min(start + 4, hi);
+        sort_slots(xs, start, end);
+        let middle = (start + end) / 2;
+        let held = xs[middle];
+        xs[middle] = xs[lo + medians];
+        xs[lo + medians] = held;
+        medians = medians + 1;
+    }
+    sort_slots(xs, lo, lo + medians - 1);
+    xs[lo + (medians - 1) / 2]
+}
+
+/// The value of rank `k` among 25 readings, 0 for the smallest and 24 for
+/// the largest; the caller guarantees `0 <= k <= 24`. It works on its own
+/// copy of the readings.
+///
+/// Running time: O(1) for the fixed length, and linear in the number of
+/// slots still in play: every pass discards at least a quarter of a full
+/// range. Invariant: the answer lies in `xs[lo..=hi]` and is the value
+/// sorting would put at slot `k`.
+fn nth_of_25(take readings: [Int; 25], take k: Int) -> Int {
+    var xs = readings;
+    var lo = 0;
+    var hi = 24;
+    while lo < hi {
+        let pivot = middle_of_middles(xs, lo, hi);
+        var i = lo;
+        var j = hi;
+        while i <= j {
+            while xs[i] < pivot {
+                i = i + 1;
+            }
+            while xs[j] > pivot {
+                j = j - 1;
+            }
+            if i <= j {
+                let held = xs[i];
+                xs[i] = xs[j];
+                xs[j] = held;
+                i = i + 1;
+                j = j - 1;
+            }
+        }
+        if k <= j {
+            hi = j;
+        } else if k >= i {
+            lo = i;
+        } else {
+            return pivot;
+        }
+    }
+    xs[k]
+}
+
+/// The 25 values `start, start + step, ...`, each reduced modulo
+/// `modulus`.
+fn stepped(take start: Int, take step: Int, take modulus: Int) -> [Int; 25] {
+    var out = [0; 25];
+    var i = 0;
+    while i < 25 {
+        out[i] = (start + i * step) % modulus;
+        i = i + 1;
+    }
+    out
+}
+
+/// True when `nth_of_25` returns `sorted[k]` for all 25 ranks.
+fn all_ranks(in xs: [Int; 25], in sorted: Array[Int]) -> Bool {
+    var k = 0;
+    while k < 25 {
+        if nth_of_25(xs, k) != sorted[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+/// The slots of `xs` as a growable array, which the library's sort takes.
+fn listed(in xs: [Int; 25]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for x in xs {
+        std::array::push(out, x);
+    }
+    out
+}
+
+/// How many slots hold less than `v`.
+fn count_below(in xs: [Int; 25], take v: Int) -> Int {
+    var count = 0;
+    for x in xs {
+        count = count + if x < v {
+            1
+        } else {
+            0
+        };
+    }
+    count
+}
+
+spec "nth_of_25 agrees with sorting at every rank" {
+    then all_ranks(stepped(3, 7, 25), std::collections::sorted_ascending(listed(stepped(3, 7, 25))));
+    then all_ranks(stepped(50, 41, 97), std::collections::sorted_ascending(listed(stepped(50, 41, 97))));
+    then all_ranks(stepped(0, 1, 100), std::collections::sorted_ascending(listed(stepped(0, 1, 100))));
+}
+
+spec "nth_of_25 with duplicates" {
+    then all_ranks(stepped(1, 3, 4), std::collections::sorted_ascending(listed(stepped(1, 3, 4))));
+    then all_ranks(stepped(0, 4, 7), std::collections::sorted_ascending(listed(stepped(0, 4, 7))));
+    then nth_of_25([6; 25], 0) == 6;
+    then nth_of_25([6; 25], 24) == 6;
+}
+
+spec nth_of_25 {
+    when let readings: [Int; 25] = [12, 48, 95, 33, 71, 8, 64, 27, 80, 55, 19, 42, 77, 3, 60, 36, 91, 24, 68, 15, 52, 86, 30, 45, 73];
+    then nth_of_25(readings, 0) == 3;
+    then nth_of_25(readings, 12) == 48;
+    then nth_of_25(readings, 24) == 95;
+    then readings[0] == 12;
+    then readings[13] == 3;
+}
+
+spec middle_of_middles {
+    when var up = stepped(0, 1, 100);
+    when let p = middle_of_middles(up, 0, 24);
+    then p == 12;
+    then 10 * count_below(up, p) >= 3 * 25 - 60;
+    then 10 * (25 - count_below(up, p + 1)) >= 3 * 25 - 60;
+    when var mixed = stepped(50, 41, 97);
+    when let q = middle_of_middles(mixed, 0, 24);
+    then 10 * count_below(mixed, q) >= 3 * 25 - 60;
+    then 10 * (25 - count_below(mixed, q + 1)) >= 3 * 25 - 60;
+    when var part = stepped(0, 1, 100);
+    then middle_of_middles(part, 0, 11) == 7;
+    then middle_of_middles(part, 20, 20) == 20;
+}
+
+spec sort_slots {
+    when var xs = stepped(24, 24, 25);
+    then xs[2] == 22;
+    then xs[4] == 20;
+    when sort_slots(xs, 2, 4);
+    then xs[1] == 23;
+    then xs[2] == 20;
+    then xs[3] == 21;
+    then xs[4] == 22;
+    then xs[5] == 19;
+}
+
+spec stepped {
+    when let xs = stepped(3, 7, 25);
+    then xs[0] == 3;
+    then xs[1] == 10;
+    then xs[4] == 6;
+}
+
+spec all_ranks {
+    then all_ranks([2; 25], std::array::filled(25, 2));
+    then !all_ranks([2; 25], std::array::filled(25, 3));
+}
+
+spec listed {
+    when let xs = listed(stepped(5, 1, 100));
+    then std::array::len(xs) == 25;
+    then xs[0] == 5;
+    then xs[24] == 29;
+}
+
+spec count_below {
+    then count_below(stepped(0, 1, 100), 4) == 4;
+    then count_below([7; 25], 7) == 0;
+}
+
+/// Exits with the median of 25 scattered readings, 46.
+fn main() -> Int {
+    nth_of_25(stepped(20, 41, 97), 12)
+}

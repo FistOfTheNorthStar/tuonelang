@@ -1,0 +1,22 @@
+task = """
+Offer worst-case linear selection behind an interface that cannot trap. \
+`kth_smallest(in xs: Array[Int], take rank: Int) -> Result[Int, Str]` \
+returns the `rank`-th smallest element, counting from 1, and leaves `xs` \
+alone. Bad input comes back as `Err`: \"no elements\" for an empty array \
+whatever the rank, \"rank below 1\", and \"rank above length\". Valid input \
+goes to `pick(mut xs: Array[Int], take start: Int, take end: Int, take k: \
+Int) -> Int`, the median-of-medians algorithm on the half-open range \
+`xs[start..end]` with `start <= k < end`, whose groups of up to five are \
+sorted by `tidy(mut xs: Array[Int], take start: Int, take end: Int) -> ()`. \
+Also write `complaint(in r: Result[Int, Str]) -> Str`, the error text or \
+\"fine\"; `by_rank(in xs: Array[Int]) -> Array[Int]`, the answers for every \
+rank in turn; `same(in a: Array[Int], in b: Array[Int]) -> Bool`, equality \
+of two arrays; and `powers(take n: Int, take seed: Int) -> Array[Int]`, \
+starting at `seed` and multiplying by 5 modulo 47."""
+notes = """
+All checks happen in `kth_smallest` before the first index is read, since \
+an out-of-range index traps and nothing can catch a trap. The error type \
+is `Str` because `Result[Int, Str]` is what `std::core::ok_or` and its \
+siblings accept."""
+tier = "executable"
+difficulty = 3

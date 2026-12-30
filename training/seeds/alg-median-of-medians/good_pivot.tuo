@@ -1,0 +1,183 @@
+module app;
+
+/// Sorts `xs[lo..=hi]`, a group of at most five elements, by insertion.
+fn order_group(mut xs: Array[Int], take lo: Int, take hi: Int) -> () {
+    var i = lo;
+    while i < hi {
+        i = i + 1;
+        var j = i;
+        while j > lo && xs[j] < xs[j - 1] {
+            let held = xs[j];
+            xs[j] = xs[j - 1];
+            xs[j - 1] = held;
+            j = j - 1;
+        }
+    }
+}
+
+/// The value of rank `k` in `xs[lo..=hi]`, `lo <= k <= hi`, narrowing the
+/// range around pivots from `good_pivot` until at most five elements are
+/// left. Rearranges the range.
+fn settle(mut xs: Array[Int], take lo: Int, take hi: Int, take k: Int) -> Int {
+    var left = lo;
+    var right = hi;
+    while right - left >= 5 {
+        let pivot = good_pivot(xs, left, right);
+        var less = left;
+        var scan = left;
+        var more = right;
+        while scan <= more {
+            let x = xs[scan];
+            if x > pivot {
+                xs[scan] = xs[more];
+                xs[more] = x;
+                more = more - 1;
+            } else {
+                if x < pivot {
+                    xs[scan] = xs[less];
+                    xs[less] = x;
+                    less = less + 1;
+                }
+                scan = scan + 1;
+            }
+        }
+        if less <= k && k <= more {
+            return pivot;
+        }
+        if k < less {
+            right = less - 1;
+        } else {
+            left = more + 1;
+        }
+    }
+    order_group(xs, left, right);
+    xs[k]
+}
+
+/// The pivot of worst-case linear selection: the lower median of the
+/// medians of the groups of five in `xs[lo..=hi]`, `0 <= lo <= hi <
+/// len(xs)`. Of n distinct elements at least 3n/10 - 6 are smaller than it
+/// and at least 3n/10 - 6 are greater. Rearranges the range.
+///
+/// Running time: O(n) in the worst case: O(n) to sort the groups, then a
+/// linear selection among the n/5 medians. Invariant of the loop:
+/// `xs[lo..front]` holds the medians of the groups before `start`.
+fn good_pivot(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    var front = lo;
+    var start = lo;
+    while start <= hi {
+        let end = std::core::min(start + 4, hi);
+        order_group(xs, start, end);
+        let middle = start + (end - start) / 2;
+        let median = xs[middle];
+        xs[middle] = xs[front];
+        xs[front] = median;
+        front = front + 1;
+        start = start + 5;
+    }
+    settle(xs, lo, front - 1, lo + (front - 1 - lo) / 2)
+}
+
+/// How many elements of `xs` are smaller than `v`.
+fn smaller(in xs: Array[Int], take v: Int) -> Int {
+    var count = 0;
+    for x in xs {
+        if x < v {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+/// How many elements of `xs` are greater than `v`.
+fn greater(in xs: Array[Int], take v: Int) -> Int {
+    var count = 0;
+    for x in xs {
+        if x > v {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+/// The ascending array `[0, 1, ..., n - 1]`.
+fn ascending(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    while std::array::len(out) < n {
+        std::array::push(out, std::array::len(out));
+    }
+    out
+}
+
+spec "good_pivot keeps 3n/10 - 6 elements on each side" {
+    when var thirty = ascending(30);
+    when let p = good_pivot(thirty, 0, 29);
+    then 10 * smaller(thirty, p) >= 3 * 30 - 60;
+    then 10 * greater(thirty, p) >= 3 * 30 - 60;
+    when var long = ascending(58);
+    when let q = good_pivot(long, 0, 57);
+    then 10 * smaller(long, q) >= 3 * 58 - 60;
+    then 10 * greater(long, q) >= 3 * 58 - 60;
+    when var mixed: Array[Int] = [70, 3, 41, 88, 12, 95, 27, 64, 9, 53, 36, 81, 18, 77, 5, 60, 32, 99, 24, 47, 85, 14, 68, 39, 91, 21, 56];
+    when let r = good_pivot(mixed, 0, 26);
+    then 10 * smaller(mixed, r) >= 3 * 27 - 60;
+    then 10 * greater(mixed, r) >= 3 * 27 - 60;
+}
+
+spec good_pivot {
+    when var twelve = ascending(12);
+    then good_pivot(twelve, 0, 11) == 7;
+    when var short: Array[Int] = [50, 10, 40, 20, 30, 90];
+    then good_pivot(short, 0, 5) == 30;
+    when var wide = ascending(33);
+    then good_pivot(wide, 0, 32) == 17;
+}
+
+spec "good_pivot on tiny, equal and inner ranges" {
+    when var one: Array[Int] = [8];
+    then good_pivot(one, 0, 0) == 8;
+    when var two: Array[Int] = [8, 6];
+    then good_pivot(two, 0, 1) == 6;
+    when var same: Array[Int] = [4, 4, 4, 4, 4, 4, 4];
+    then good_pivot(same, 0, 6) == 4;
+    when var framed: Array[Int] = [-9, 3, 1, 2, 99];
+    when let p = good_pivot(framed, 1, 3);
+    then p == 2;
+    then framed[0] == -9;
+    then framed[4] == 99;
+}
+
+spec settle {
+    when var xs: Array[Int] = [6, 2, 8, 2, 9, 1, 5];
+    then settle(xs, 0, 6, 0) == 1;
+    then settle(xs, 0, 6, 2) == 2;
+    then settle(xs, 0, 6, 3) == 5;
+    then settle(xs, 0, 6, 6) == 9;
+}
+
+spec order_group {
+    when var xs: Array[Int] = [9, 4, 7, 4, 0];
+    when order_group(xs, 0, 3);
+    then xs[0] == 4;
+    then xs[1] == 4;
+    then xs[2] == 7;
+    then xs[3] == 9;
+    then xs[4] == 0;
+}
+
+spec smaller {
+    then smaller([3, 1, 3, 5], 3) == 1;
+    then smaller([], 3) == 0;
+}
+
+spec greater {
+    then greater([3, 1, 3, 5, 9], 3) == 2;
+    then greater([], 3) == 0;
+}
+
+spec ascending {
+    when let xs = ascending(3);
+    then std::array::len(xs) == 3;
+    then xs[0] == 0;
+    then xs[2] == 2;
+}

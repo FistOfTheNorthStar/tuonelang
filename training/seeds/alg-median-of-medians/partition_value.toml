@@ -1,0 +1,23 @@
+task = """
+Median-of-medians selection knows its pivot as a value, not as an index. \
+Write the partition step it needs. `partition_value(mut xs: Array[Int], \
+take lo: Int, take hi: Int, take value: Int) -> Option[Int]` finds `value` \
+in `xs[lo..=hi]` and rearranges the range so that elements `<= value` come \
+first, then one occurrence of `value`, then the greater elements; it \
+returns `Some` with the index of that occurrence. When `value` is absent \
+from the range, or the range is empty (`lo > hi`), it returns `None` and \
+moves nothing. `find_in(in xs: Array[Int], take lo: Int, take hi: Int, \
+take value: Int) -> Option[Int]` is the search, giving the first matching \
+index, and `splits_at(in xs: Array[Int], take lo: Int, take hi: Int, take \
+p: Int) -> Bool` checks the result: true when `p` is in the range, nothing \
+before it is greater than `xs[p]` and everything after it is. `main` \
+partitions ten parcel weights around 24 and exits with ten times the index \
+plus the number of heavier parcels, 63."""
+notes = """
+A missing pivot is an ordinary answer here, so the return type is \
+`Option[Int]` and the `match` on `find_in` settles it before the first \
+write. `Some { value: at }` renames the payload field, because plain \
+`Some { value }` would shadow the parameter `value` with the index."""
+run_exit = 63
+tier = "executable"
+difficulty = 2

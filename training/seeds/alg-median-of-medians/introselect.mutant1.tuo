@@ -1,0 +1,235 @@
+module app;
+
+/// A selected value, and how many times the search had to fall back on a
+/// median-of-medians pivot to find it.
+struct Found {
+    value: Int,
+    rescues: Int,
+}
+
+/// The lower median of the group `xs[from..to]` of one to five elements,
+/// which it leaves sorted.
+fn group_median(mut xs: Array[Int], take from: Int, take to: Int) -> Int {
+    var i = from + 1;
+    while i < to {
+        var j = i;
+        while j > from && xs[j - 1] > xs[j] {
+            let held = xs[j - 1];
+            xs[j - 1] = xs[j];
+            xs[j] = held;
+            j = j - 1;
+        }
+        i = i + 1;
+    }
+    xs[from + (to - from - 1) / 2]
+}
+
+/// The lower median of the medians of the groups of five in
+/// `xs[lo..=hi]`, `lo <= hi`. Of n distinct elements at least 3n/10 - 6
+/// are smaller than it and at least 3n/10 - 6 are greater. O(n) in the
+/// worst case.
+fn rescue_pivot(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    var medians: Array[Int] = [];
+    var from = lo;
+    while from <= hi {
+        std::array::push(medians, group_median(xs, from, std::core::min(from + 5, hi + 1)));
+        from = from + 5;
+    }
+    let middle = (std::array::len(medians) - 1) / 2;
+    let found = introselect(medians, middle);
+    found.value
+}
+
+/// The value sorting `xs` would put at index `k`, for `0 <= k < len(xs)`
+/// guaranteed by the caller. It starts as quickselect with the last element
+/// as pivot, and may scan 2n elements that way; a range longer than what is
+/// left of that budget gets its pivot from `rescue_pivot`. Rearranges `xs`.
+///
+/// Running time: O(n) in the worst case, duplicates included: 2n for the
+/// cheap rounds, and rescued rounds shrink the range by a constant
+/// fraction. Invariant: the answer is the value of rank `k` and lies in
+/// `xs[lo..=hi]`.
+fn introselect(mut xs: Array[Int], take k: Int) -> Found {
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    var budget = 2 * std::array::len(xs);
+    var rescues = 0;
+    while lo < hi {
+        let size = hi - lo + 1;
+        var pivot = xs[hi];
+        if size > budget {
+            pivot = rescue_pivot(xs, lo, hi);
+            rescues = rescues + 1;
+        } else {
+            budget = budget - 1;
+        }
+        var less = lo;
+        var i = lo;
+        var more = hi;
+        while i <= more {
+            let x = xs[i];
+            if x == pivot {
+                i = i + 1;
+            } else if x > pivot {
+                xs[i] = xs[more];
+                xs[more] = x;
+                more = more - 1;
+            } else {
+                xs[i] = xs[less];
+                xs[less] = x;
+                less = less + 1;
+                i = i + 1;
+            }
+        }
+        if less <= k && k <= more {
+            lo = k;
+            hi = k;
+        } else if k < less {
+            hi = less - 1;
+        } else {
+            lo = more + 1;
+        }
+    }
+    Found { value: xs[k], rescues: rescues }
+}
+
+/// The rescues needed to find index `k` of the ascending array of length
+/// `n`.
+fn rescues_on_ascending(take n: Int, take k: Int) -> Int {
+    var xs: Array[Int] = [];
+    while std::array::len(xs) < n {
+        std::array::push(xs, std::array::len(xs));
+    }
+    let found = introselect(xs, k);
+    found.rescues
+}
+
+/// True when `introselect` gives `sorted[k]` for each index `k` of `xs`.
+fn finds_all(in xs: Array[Int], in sorted: Array[Int]) -> Bool {
+    var k = 0;
+    var right = true;
+    while right && k < std::array::len(xs) {
+        var work = std::collections::concat(xs, []);
+        let found = introselect(work, k);
+        right = found.value == sorted[k];
+        k = k + 1;
+    }
+    right
+}
+
+/// The descending array `[n, n - 1, ..., 1]`; empty when `n <= 0`.
+fn falling(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var v = n;
+    while v > 0 {
+        std::array::push(out, v);
+        v = v - 1;
+    }
+    out
+}
+
+/// The smaller of the two counts of elements of `xs` below and above `v`.
+fn thin_side(in xs: Array[Int], take v: Int) -> Int {
+    var below = 0;
+    var above = 0;
+    for x in xs {
+        if x < v {
+            below = below + 1;
+        }
+        if x > v {
+            above = above + 1;
+        }
+    }
+    std::core::min(below, above)
+}
+
+spec "introselect falls back only when the cheap pivots fail" {
+    then rescues_on_ascending(40, 39) == 0;
+    then rescues_on_ascending(40, 0) > 0;
+    then rescues_on_ascending(90, 0) > 0;
+    when var mixed: Array[Int] = [27, 3, 41, 16, 38, 9, 22, 45, 12, 33, 19];
+    when let found = introselect(mixed, 5);
+    then found.value == 22;
+    then found.rescues == 0;
+}
+
+spec introselect {
+    then finds_all([64, 11, 87, 35, 2, 59, 73, 20, 96, 48, 7, 81, 30, 55, 14, 68, 41, 90, 26], std::collections::sorted_ascending([64, 11, 87, 35, 2, 59, 73, 20, 96, 48, 7, 81, 30, 55, 14, 68, 41, 90, 26]));
+    then finds_all([3, 8, 3, 1, 8, 3, 3, 1, 8, 8, 3], std::collections::sorted_ascending([3, 8, 3, 1, 8, 3, 3, 1, 8, 8, 3]));
+    then finds_all(std::collections::reversed(falling(28)), std::collections::sorted_ascending(falling(28)));
+}
+
+spec "introselect at every length from 1 to 12" {
+    then finds_all(falling(1), std::collections::sorted_ascending(falling(1)));
+    then finds_all(falling(2), std::collections::sorted_ascending(falling(2)));
+    then finds_all(falling(3), std::collections::sorted_ascending(falling(3)));
+    then finds_all(falling(4), std::collections::sorted_ascending(falling(4)));
+    then finds_all(falling(5), std::collections::sorted_ascending(falling(5)));
+    then finds_all(falling(6), std::collections::sorted_ascending(falling(6)));
+    then finds_all(falling(7), std::collections::sorted_ascending(falling(7)));
+    then finds_all(falling(8), std::collections::sorted_ascending(falling(8)));
+    then finds_all(falling(9), std::collections::sorted_ascending(falling(9)));
+    then finds_all(falling(10), std::collections::sorted_ascending(falling(10)));
+    then finds_all(falling(11), std::collections::sorted_ascending(falling(11)));
+    then finds_all(falling(12), std::collections::sorted_ascending(falling(12)));
+}
+
+spec "introselect on one element and on equal elements" {
+    when var one: Array[Int] = [5];
+    when let only = introselect(one, 0);
+    then only.value == 5;
+    then only.rescues == 0;
+    when var flat = std::array::filled(26, 4);
+    when let level = introselect(flat, 13);
+    then level.value == 4;
+    then level.rescues == 0;
+}
+
+spec rescue_pivot {
+    when var twelve = std::collections::reversed(falling(12));
+    then rescue_pivot(twelve, 0, 11) == 8;
+    when var many = falling(48);
+    when let p = rescue_pivot(many, 0, 47);
+    then 10 * thin_side(many, p) >= 3 * 48 - 60;
+    when var up = std::collections::reversed(falling(36));
+    when let q = rescue_pivot(up, 0, 35);
+    then 10 * thin_side(up, q) >= 3 * 36 - 60;
+}
+
+spec group_median {
+    when var xs: Array[Int] = [9, 7, 8, 5, 6, 0];
+    when let m = group_median(xs, 1, 5);
+    then m == 6;
+    then xs[0] == 9;
+    then xs[1] == 5;
+    then xs[4] == 8;
+    then xs[5] == 0;
+}
+
+spec rescues_on_ascending {
+    then rescues_on_ascending(1, 0) == 0;
+    then rescues_on_ascending(3, 0) == 0;
+}
+
+spec finds_all {
+    then finds_all([2, 1], [1, 2]);
+    then !finds_all([2, 1], [2, 1]);
+}
+
+spec falling {
+    when let xs = falling(3);
+    then std::array::len(xs) == 3;
+    then xs[0] == 3;
+    then xs[2] == 1;
+}
+
+spec thin_side {
+    then thin_side([1, 2, 3, 4, 5], 2) == 1;
+    then thin_side([1, 2, 3, 4, 5], 5) == 0;
+}
+
+/// Finds the smallest of 5000 ascending values, the worst case for the
+/// cheap pivot, and exits with the number of rescues it took, 11.
+fn main() -> Int {
+    rescues_on_ascending(5000, 0)
+}

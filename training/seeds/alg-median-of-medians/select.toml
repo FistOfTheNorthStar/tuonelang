@@ -1,0 +1,32 @@
+task = """
+Implement worst-case linear selection, the median-of-medians algorithm, on \
+a closed index range. `select(mut xs: Array[Int], take lo: Int, take hi: \
+Int, take k: Int) -> Int` returns the value that would stand at `xs[k]` if \
+`xs[lo..=hi]` were sorted, rearranging the range and leaving the answer at \
+`xs[k]`. Its precondition is `0 <= lo <= k <= hi < len(xs)`; an empty range \
+or a `k` outside it is a caller error with no defined result. Build it from \
+`median_of_five(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int`, \
+which sorts a group of one to five elements by insertion and returns the \
+middle value (the lower middle of an even count); `gather_medians(mut xs: \
+Array[Int], take lo: Int, take hi: Int) -> Int`, which moves the median of \
+every group of five, the short last one included, to the front of the \
+range and returns the index of the last median; and `partition_around(mut \
+xs: Array[Int], take lo: Int, take hi: Int, take p: Int) -> Band`, a \
+three-way partition around the value at index `p` that returns where the \
+equal elements lie as `struct Band { first: Int, last: Int }`. `select` \
+picks its pivot by calling itself on the medians for their middle rank, so \
+it runs in O(n) for every input, all-equal ones too. For the specs write \
+`scattered(take n: Int) -> Array[Int]`, the values `(i * 37 + 11) % 101`, \
+and `every_rank(in xs: Array[Int], in sorted: Array[Int]) -> Bool`, true \
+when selecting each rank from a fresh copy of `xs` gives `sorted[k]`. \
+`main` selects the median of fifteen delivery times and exits with it, \
+41."""
+notes = """
+`select` hands its own `mut xs` to every helper and to itself, so the \
+recursive call on the medians works in the same array and leaves the pivot \
+standing at a known index. That is why `partition_around` can take an \
+index: after `select(xs, lo, last, mid);` the median of medians is \
+`xs[mid]`."""
+run_exit = 41
+tier = "executable"
+difficulty = 4

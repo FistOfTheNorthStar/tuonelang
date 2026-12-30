@@ -1,0 +1,25 @@
+task = """
+Generalize median-of-medians selection to any strict order, passed in as a \
+function value. `select_by(mut xs: Array[Int], take lo: Int, take hi: Int, \
+take k: Int, take before: fn(take Int, take Int) -> Bool) -> Int` returns \
+the element at index `k` once `xs[lo..=hi]` is arranged by `before`, and \
+leaves it at `xs[k]`; of several tied elements it may return any. It needs \
+`0 <= lo <= k <= hi < len(xs)`, an empty range being a caller error. \
+Supply the orders `lower`, `higher` and `by_last_digit`, each `(take a: \
+Int, take b: Int) -> Bool` and false for ties. `settle_group(mut xs: \
+Array[Int], take lo: Int, take hi: Int, take before: fn(take Int, take \
+Int) -> Bool) -> Int` sorts a group of up to five and returns the index of \
+its lower middle element, and `swap(mut xs: Array[Int], take i: Int, take \
+j: Int) -> ()` exchanges two elements. The specs use `sample(take n: Int) \
+-> Array[Int]`, the first `n` of 23 fixed values starting 58, 13, 77, and \
+`both_ways(take n: Int, in rising: Array[Int], in falling: Array[Int]) -> \
+Bool`, which checks every rank of the sample under `lower` and `higher`. \
+`main` exits with the fifth-highest sample value, 77."""
+notes = """
+With only a \"comes before\" test there is no `==` to ask: two elements are \
+tied when neither comes before the other, which is why the partition calls \
+`before` both ways round. A function value is `Copy`, so `before` can be \
+handed to every helper and both recursive calls."""
+run_exit = 77
+tier = "executable"
+difficulty = 4

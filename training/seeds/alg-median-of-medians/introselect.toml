@@ -1,0 +1,27 @@
+task = """
+Combine fast quickselect with the worst-case guarantee of median of \
+medians, as introselect does. Declare `struct Found { value: Int, rescues: \
+Int }` and write `introselect(mut xs: Array[Int], take k: Int) -> Found`, \
+where `value` is what sorting would put at index `k` and `rescues` counts \
+the pivots that had to be chosen carefully. Normally the last element of \
+the range is the pivot. A budget of `2 * len(xs)` elements pays for those \
+rounds, each costing the length of its range; when a range is longer than \
+the budget left, `rescue_pivot(mut xs: Array[Int], take lo: Int, take hi: \
+Int) -> Int` supplies the lower median of the medians of its groups of five \
+instead. The caller passes `0 <= k < len(xs)`; an empty array has no valid \
+`k`. `group_median(mut xs: Array[Int], take from: Int, take to: Int) -> \
+Int` sorts the half-open group `xs[from..to]` and returns its lower median. \
+Spec helpers: `rescues_on_ascending(take n: Int, take k: Int) -> Int` on \
+the values `0..n`; `finds_all(in xs: Array[Int], in sorted: Array[Int]) -> \
+Bool` over all indices; `falling(take n: Int) -> Array[Int]`, n down to 1; \
+and `thin_side(in xs: Array[Int], take v: Int) -> Int`, the smaller of the \
+counts below and above `v`. `main` looks for the smallest of 5000 ascending \
+values and exits with the rescues needed, 11."""
+notes = """
+Returning a `Found` struct makes the fallback visible to a spec, which \
+could not otherwise tell a rescued search from a slow one: both give the \
+right value. `rescue_pivot` calls `introselect` on an array of medians it \
+owns, so the inner search has its own budget."""
+run_exit = 11
+tier = "executable"
+difficulty = 5

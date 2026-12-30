@@ -1,0 +1,282 @@
+module app;
+
+/// The arrangements of input the drill runs through.
+enum Shape {
+    Scrambled,
+    Climbing,
+    Falling,
+    Level,
+    Sawtooth,
+}
+
+/// The shape with number `index`, counting from 0; anything outside 0 to 3
+/// is the sawtooth.
+fn shape_at(take index: Int) -> Shape {
+    match index {
+        0 => Shape::Scrambled,
+        1 => Shape::Climbing,
+        2 => Shape::Falling,
+        3 => Shape::Level,
+        _ => Shape::Sawtooth,
+    }
+}
+
+/// `n` values arranged as `shape`; the scrambled ones come from a linear
+/// congruential generator. Empty when `n <= 0`.
+fn build(in shape: Shape, take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var state = 2025;
+    var i = 0;
+    while i < n {
+        state = (state * 1103515245 + 12345) % 2147483648;
+        let value = match shape {
+            Shape::Scrambled => state / 65536,
+            Shape::Climbing => i,
+            Shape::Falling => n - i,
+            Shape::Level => 6,
+            Shape::Sawtooth => i % 9,
+        };
+        std::array::push(out, value);
+        i = i + 1;
+    }
+    out
+}
+
+/// Sorts `xs[lo..=hi]`, at most five elements, by insertion and returns the
+/// index of its lower middle element.
+fn sort_five(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    var k = lo + 1;
+    while k <= hi {
+        let x = xs[k];
+        var slot = k - 1;
+        while slot >= lo && xs[slot] > x {
+            xs[slot + 1] = xs[slot];
+            slot = slot - 1;
+        }
+        xs[slot + 1] = x;
+        k = k + 1;
+    }
+    (lo + hi) / 2
+}
+
+/// Rearranges `xs[lo..=hi]` so that `xs[k]`, `lo <= k <= hi`, holds the
+/// value sorting would put there, and returns that value. The caller
+/// guarantees that the range lies inside the array.
+///
+/// Running time: O(n) in the worst case, for every shape of input: each
+/// pass takes the median of the medians of groups of five as its pivot, and
+/// elements equal to the pivot stop both cursors, so they are shared out
+/// between the two sides. Invariant of the cursor loop: everything before
+/// `i` is at most the pivot and everything after `j` is at least the pivot.
+fn place(mut xs: Array[Int], take lo: Int, take hi: Int, take k: Int) -> Int {
+    var left = lo;
+    var right = hi;
+    while right - left >= 5 {
+        var front = left;
+        var start = left;
+        while start <= right {
+            let middle = sort_five(xs, start, std::core::min(start + 4, right));
+            let median = xs[middle];
+            xs[middle] = xs[front];
+            xs[front] = median;
+            front = front + 1;
+            start = start + 5;
+        }
+        let pivot = place(xs, left, front - 1, (left + front - 1) / 2);
+        var i = left;
+        var j = right;
+        while i <= j {
+            if xs[i] < pivot {
+                i = i + 1;
+            } else if xs[j] > pivot {
+                j = j - 1;
+            } else {
+                let held = xs[i];
+                xs[i] = xs[j];
+                xs[j] = held;
+                i = i + 1;
+                j = j - 1;
+            }
+        }
+        if k > j && k < i {
+            return xs[k];
+        }
+        if k <= j {
+            right = j;
+        } else {
+            left = i;
+        }
+    }
+    sort_five(xs, left, right);
+    xs[k]
+}
+
+/// True when `v` has rank `k` in `xs`: at most `k` elements are smaller
+/// than `v`, and more than `k` are at most `v`.
+fn has_rank(in xs: Array[Int], take v: Int, take k: Int) -> Bool {
+    var smaller = 0;
+    var at_most = 0;
+    for x in xs {
+        if x < v {
+            smaller = smaller + 1;
+        }
+        if x <= v {
+            at_most = at_most + 1;
+        }
+    }
+    smaller <= k && k < at_most
+}
+
+/// A checksum of the elements of `xs` that does not depend on their order.
+fn fingerprint(in xs: Array[Int]) -> Int {
+    var total = 0;
+    for x in xs {
+        total = total + (x + 17) * (x + 17) % 1000003;
+    }
+    total
+}
+
+/// Selects the smallest element, the three quartiles and the largest one
+/// from `n` values of the given shape. Returns 0 when each has the right
+/// rank and the elements are still the ones built, 1 for a wrong rank, 2
+/// for changed elements, and -1 when `n < 1`.
+fn drill(in shape: Shape, take n: Int) -> Int {
+    if n < 1 {
+        return -1;
+    }
+    let original = build(shape, n);
+    var xs = build(shape, n);
+    var quarter = 0;
+    while quarter <= 4 {
+        let k = (n - 1) * quarter / 4;
+        let v = place(xs, 0, n - 1, k);
+        if !has_rank(original, v, k) {
+            return 1;
+        }
+        quarter = quarter + 1;
+    }
+    if fingerprint(xs) != fingerprint(original) {
+        return 2;
+    }
+    0
+}
+
+/// How many ranks of `xs` `place` gets right, compared with `sorted`.
+fn placed(in xs: Array[Int], in sorted: Array[Int]) -> Int {
+    var right = 0;
+    var k = 0;
+    while k < std::array::len(xs) {
+        var work = std::collections::concat(xs, []);
+        if place(work, 0, std::array::len(xs) - 1, k) == sorted[k] {
+            right = right + 1;
+        }
+        k = k + 1;
+    }
+    right
+}
+
+spec place {
+    then placed(build(Shape::Scrambled, 24), std::collections::sorted_ascending(build(Shape::Scrambled, 24))) == 24;
+    then placed(build(Shape::Sawtooth, 21), std::collections::sorted_ascending(build(Shape::Sawtooth, 21))) == 21;
+    then placed(build(Shape::Falling, 17), std::collections::sorted_ascending(build(Shape::Falling, 17))) == 17;
+}
+
+spec "place at every length from 1 to 12" {
+    then placed(build(Shape::Scrambled, 1), std::collections::sorted_ascending(build(Shape::Scrambled, 1))) == 1;
+    then placed(build(Shape::Scrambled, 2), std::collections::sorted_ascending(build(Shape::Scrambled, 2))) == 2;
+    then placed(build(Shape::Scrambled, 3), std::collections::sorted_ascending(build(Shape::Scrambled, 3))) == 3;
+    then placed(build(Shape::Scrambled, 4), std::collections::sorted_ascending(build(Shape::Scrambled, 4))) == 4;
+    then placed(build(Shape::Scrambled, 5), std::collections::sorted_ascending(build(Shape::Scrambled, 5))) == 5;
+    then placed(build(Shape::Scrambled, 6), std::collections::sorted_ascending(build(Shape::Scrambled, 6))) == 6;
+    then placed(build(Shape::Scrambled, 7), std::collections::sorted_ascending(build(Shape::Scrambled, 7))) == 7;
+    then placed(build(Shape::Scrambled, 8), std::collections::sorted_ascending(build(Shape::Scrambled, 8))) == 8;
+    then placed(build(Shape::Scrambled, 9), std::collections::sorted_ascending(build(Shape::Scrambled, 9))) == 9;
+    then placed(build(Shape::Scrambled, 10), std::collections::sorted_ascending(build(Shape::Scrambled, 10))) == 10;
+    then placed(build(Shape::Scrambled, 11), std::collections::sorted_ascending(build(Shape::Scrambled, 11))) == 11;
+    then placed(build(Shape::Scrambled, 12), std::collections::sorted_ascending(build(Shape::Scrambled, 12))) == 12;
+}
+
+spec "place on equal elements and an inner range" {
+    when var level = build(Shape::Level, 19);
+    then place(level, 0, 18, 0) == 6;
+    then place(level, 0, 18, 18) == 6;
+    when var framed: Array[Int] = [50, 9, 3, 7, 1, 8, 2, 6, -50];
+    when let v = place(framed, 1, 7, 7);
+    then v == 9;
+    then framed[0] == 50;
+    then framed[8] == -50;
+}
+
+spec drill {
+    then drill(Shape::Scrambled, 83) == 0;
+    then drill(Shape::Climbing, 60) == 0;
+    then drill(Shape::Falling, 60) == 0;
+    then drill(Shape::Level, 60) == 0;
+    then drill(Shape::Sawtooth, 60) == 0;
+    then drill(Shape::Scrambled, 1) == 0;
+    then drill(Shape::Scrambled, 0) == -1;
+}
+
+spec sort_five {
+    when var xs: Array[Int] = [9, 5, 4, 3, 2, 1];
+    when let middle = sort_five(xs, 1, 5);
+    then middle == 3;
+    then xs[0] == 9;
+    then xs[1] == 1;
+    then xs[3] == 3;
+    then xs[5] == 5;
+}
+
+spec build {
+    when let mixed = build(Shape::Scrambled, 2);
+    then mixed[0] != mixed[1];
+    then std::array::len(mixed) == 2;
+    when let down = build(Shape::Falling, 3);
+    then down[0] == 3;
+    then down[2] == 1;
+    then std::array::get(build(Shape::Climbing, 5), 4) == 4;
+    then std::array::get(build(Shape::Level, 5), 4) == 6;
+    then std::array::get(build(Shape::Sawtooth, 11), 10) == 1;
+    then std::array::len(build(Shape::Level, 0)) == 0;
+}
+
+spec shape_at {
+    then std::array::get(build(shape_at(1), 4), 3) == 3;
+    then std::array::get(build(shape_at(2), 4), 3) == 1;
+    then std::array::get(build(shape_at(3), 4), 3) == 6;
+    then std::array::get(build(shape_at(4), 12), 11) == 2;
+}
+
+spec has_rank {
+    then has_rank([4, 1, 4, 9], 4, 1);
+    then has_rank([4, 1, 4, 9], 4, 2);
+    then !has_rank([4, 1, 4, 9], 4, 0);
+    then !has_rank([4, 1, 4, 9], 4, 3);
+    then !has_rank([4, 1, 4, 9], 5, 3);
+}
+
+spec fingerprint {
+    then fingerprint([1, 2, 3]) == fingerprint([3, 1, 2]);
+    then fingerprint([1, 2, 3]) != fingerprint([2, 2, 2]);
+    then fingerprint([]) == 0;
+}
+
+spec placed {
+    then placed([2, 1], [1, 2]) == 2;
+    then placed([2, 1], [1, 3]) == 1;
+}
+
+/// Drills every shape at five sizes up to 4000. Exits 93 when all 25 pass,
+/// otherwise with 5 times the shape's number plus the position of the size
+/// that failed first.
+fn main() -> Int {
+    let sizes: [Int; 5] = [1, 6, 64, 501, 4000];
+    var step = 0;
+    while step < 25 {
+        if drill(shape_at(step / 5), sizes[step % 5]) != 0 {
+            return step;
+        }
+        step = step + 1;
+    }
+    93
+}

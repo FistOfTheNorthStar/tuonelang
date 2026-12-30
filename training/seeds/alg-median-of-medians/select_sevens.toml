@@ -1,0 +1,29 @@
+task = """
+Do linear-time selection with groups of seven instead of five. \
+`select_sevens(mut xs: Array[Int], take lo: Int, take hi: Int, take k: \
+Int) -> Int` returns the value sorting would put at `xs[k]`, looking only \
+at `xs[lo..=hi]`; it loops, narrowing the range, until at most seven \
+elements remain. The caller must ensure `0 <= lo <= k <= hi < len(xs)`: an \
+empty range has no answer. `pivot_of_sevens(mut xs: Array[Int], take lo: \
+Int, take hi: Int) -> Int` sorts each group with `sort_group(mut xs: \
+Array[Int], take lo: Int, take hi: Int) -> ()`, pushes the lower medians, \
+including that of a short last group, into a new array and selects their \
+lower median, a median of medians with at least 2n/7 - 8 of n distinct \
+elements on each side. Partition with two sweeps of `pull_forward(mut xs: \
+Array[Int], take from: Int, take hi: Int, take limit: Int, take ties: \
+Bool) -> Int`, which moves the elements below `limit` (with `ties`, also \
+those equal to it) to the front of `xs[from..=hi]` and returns the index \
+after them. Spec helpers: `shuffled(take n: Int) -> Array[Int]`, starting \
+at `n / 2` and stepping by 31 modulo `n`; `ranks_right(in xs: Array[Int], \
+in sorted: Array[Int]) -> Int`, how many ranks come out as in `sorted`; \
+and `between(in xs: Array[Int], take low: Int, take high: Int) -> Int`, \
+how many elements lie strictly between two values. `main` exits with the \
+upper quartile of `shuffled(41)`, 30."""
+notes = """
+The second sweep takes a `ties` flag instead of the limit `pivot + 1`, \
+because `+` traps on overflow and the pivot may be the largest `Int`. The \
+medians go into an array of their own, which `pivot_of_sevens` owns and \
+lends `mut` to the recursive call, so the groups stay where they are."""
+run_exit = 30
+tier = "executable"
+difficulty = 4

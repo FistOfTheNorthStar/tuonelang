@@ -1,0 +1,27 @@
+task = """
+Select by weight from an arena of parcels that must stay where they are, \
+using median of medians on an array of indices. With `struct Parcel { \
+grams: Int, label: Str }`, write `select_index(mut order: Array[Int], in \
+parcels: Array[Parcel], take lo: Int, take hi: Int, take k: Int) -> Int`: \
+it rearranges `order[lo..=hi]` and returns the arena index that lands at \
+position `k` when those indices are ordered by the weight of their parcels. \
+`0 <= lo <= k <= hi < len(order)` is the caller's duty, so the range is \
+never empty. `weigh_group(mut order: Array[Int], in parcels: \
+Array[Parcel], take lo: Int, take hi: Int) -> ()` sorts up to five indices \
+by weight. `label_at(in parcels: Array[Parcel], take lighter: Int) -> Str` \
+is the label of the parcel with that many before it, or \"\" when there is \
+none, as in an empty arena. Helpers: `indices(take n: Int) -> Array[Int]` \
+(`0..n`), `unlabelled(in weights: Array[Int]) -> Array[Parcel]` (label \
+\"\"), `weights(take n: Int) -> Array[Int]` (the first `n` of 18 fixed \
+weights starting 740, 120, 980) and `agreement(in weights: Array[Int], in \
+sorted: Array[Int]) -> Int`, the first rank whose weight differs from \
+`sorted`, or the length. `main` exits with the arena index of the lower \
+median of all 18, 17."""
+notes = """
+`in parcels` next to `mut order` says in the signature what may change: \
+only the indices. Every weight is therefore read through two steps, \
+`parcels[order[i]].grams`; writing `parcels[i].grams` still compiles and \
+still stays in bounds, but it weighs the wrong parcel."""
+run_exit = 17
+tier = "executable"
+difficulty = 4

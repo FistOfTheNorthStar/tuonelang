@@ -1,0 +1,23 @@
+task = """
+Find the k-th smallest of an array of `Float` readings in worst-case linear \
+time without modifying it, by a median-of-medians selection that builds new \
+arrays instead of swapping. `nth_float(in xs: Array[Float], take k: Int) -> \
+Float` returns the value of index `k` in sorted order. The caller \
+guarantees `0 <= k < len(xs)`, so never an empty array, and no NaN. Up to \
+five values are sorted directly; otherwise the pivot is the lower median of \
+`middles(in xs: Array[Float]) -> Array[Float]`, the medians of consecutive \
+groups of five with a short last group included, and the smaller and \
+greater values are pushed into two arrays while equal ones are only \
+counted. `sorted_part(in xs: Array[Float], take from: Int, take to: Int) -> \
+Array[Float]` returns `xs[from..to]` sorted by insertion. As checks write \
+`first_wrong_rank(in xs: Array[Float]) -> Int`, the first rank where \
+`nth_float` and sorting disagree or -1, and `clean_up_to(take limit: Int) \
+-> Int`, the length up to which all prefixes of the series `(i * 20 % 53) / \
+4 - 5` pass, at most `limit`."""
+notes = """
+With `in xs` the function may only read, so partitioning means pushing into \
+two arrays it owns; each is freed when the call returns. The library's \
+`sorted_ascending` takes only an `Array[Int]`, so the `Float` version needs \
+its own sort, and `sorted_part` serves both the groups and the check."""
+tier = "executable"
+difficulty = 3
