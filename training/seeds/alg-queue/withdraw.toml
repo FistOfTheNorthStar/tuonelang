@@ -9,8 +9,9 @@ and returns how many orders it removed, 0 for an empty queue; \
 `place(mut q: Orders, take order: Int) -> Bool`, `false` when there is no \
 free slot; `fulfil(mut q: Orders) -> Option[Int]`, the oldest order or \
 `None`; and `slot_of(in q: Orders, take i: Int) -> Int`, the slot `i` places \
-behind the head of a ring that has slots. Include two tests to pass in, `is_odd(take order: Int) -> \
-Bool` and `is_large(take order: Int) -> Bool` (above 100)."""
+behind the head of a ring that has slots. Include two tests to pass in, \
+`is_odd(take order: Int) -> Bool` and `is_large(take order: Int) -> Bool` \
+(above 100)."""
 notes = """
 A function name is a value of type `fn(take Int) -> Bool`, but it cannot \
 capture anything, so the limit in `is_large` is written into the function: \
