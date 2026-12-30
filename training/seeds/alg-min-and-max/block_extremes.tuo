@@ -1,0 +1,219 @@
+module app;
+
+/// The smallest and the largest value of a range.
+struct Span {
+    low: Int,
+    high: Int,
+}
+
+/// The extremes of an array cut into blocks of `width` elements: block `b`
+/// covers `width * b` onwards, and the last block may be short.
+struct Blocks {
+    width: Int,
+    lows: Array[Int],
+    highs: Array[Int],
+}
+
+/// `n` pseudo-random values in -500..=499, from the generator
+/// `state = (state * 1103515245 + 12345) mod 2^31` started at `seed`.
+fn noise(take n: Int, take seed: Int) -> Array[Int] {
+    var xs: Array[Int] = [];
+    var state = seed;
+    while std::array::len(xs) < n {
+        state = (state * 1103515245 + 12345) % 2147483648;
+        std::array::push(xs, state / 65536 % 1000 - 500);
+    }
+    xs
+}
+
+/// Stretches `s` just far enough to cover everything from `low` to `high`.
+fn stretch(mut s: Span, take low: Int, take high: Int) -> () {
+    s.low = std::core::min(s.low, low);
+    s.high = std::core::max(s.high, high);
+}
+
+/// The extremes of every block of `width` elements of `xs`, for a `width`
+/// of at least 1. O(n): each element is looked at once.
+fn build_blocks(in xs: Array[Int], take width: Int) -> Blocks {
+    var blocks = Blocks { width: width, lows: [], highs: [] };
+    var i = 0;
+    while i < std::array::len(xs) {
+        let b = i / width;
+        if i % width == 0 {
+            std::array::push(blocks.lows, xs[i]);
+            std::array::push(blocks.highs, xs[i]);
+        }
+        blocks.lows[b] = std::core::min(blocks.lows[b], xs[i]);
+        blocks.highs[b] = std::core::max(blocks.highs[b], xs[i]);
+        i = i + 1;
+    }
+    blocks
+}
+
+/// The extremes of `xs[from..to]`, `to` excluded, where `blocks` was built
+/// from `xs`; `None` for an empty range or one that leaves the array.
+/// Whole blocks inside the range are answered from their stored extremes,
+/// and only the loose elements at its two ends are read.
+///
+/// Running time: O(width + n / width) for a range of any length, so about
+/// the square root of n when `width` is. Loop invariant: `s` is the exact
+/// span of `xs[from]` and `xs[from..i]`.
+fn range_extremes(in xs: Array[Int], in blocks: Blocks, take from: Int, take to: Int) -> Option[Span] {
+    if from < 0 || to > std::array::len(xs) || from >= to {
+        return None;
+    }
+    var s = Span { low: xs[from], high: xs[from] };
+    var i = from;
+    while i < to {
+        if i % blocks.width == 0 && i + blocks.width <= to {
+            let b = i / blocks.width;
+            stretch(s, blocks.lows[b], blocks.highs[b]);
+            i = i + blocks.width;
+        } else {
+            stretch(s, xs[i], xs[i]);
+            i = i + 1;
+        }
+    }
+    Some { value: s }
+}
+
+/// Whether `found` is right for `xs[from..to]`, judged from the elements
+/// alone: none lies outside the span and both of its ends occur. `None` is
+/// right only for an empty range.
+fn verified(in xs: Array[Int], take from: Int, take to: Int, in found: Option[Span]) -> Bool {
+    match found {
+        None => from >= to,
+        Some { value: s } => {
+            var low_seen = false;
+            var high_seen = false;
+            var i = from;
+            while i < to {
+                if xs[i] < s.low || xs[i] > s.high {
+                    return false;
+                }
+                low_seen = low_seen || xs[i] == s.low;
+                high_seen = high_seen || xs[i] == s.high;
+                i = i + 1;
+            }
+            low_seen && high_seen
+        },
+    }
+}
+
+/// The number of ranges `from..to` of `xs`, empty ones included, that
+/// `range_extremes` gets wrong with these `blocks`: 0 when they were built
+/// from `xs`.
+fn failures(in xs: Array[Int], in blocks: Blocks) -> Int {
+    var wrong = 0;
+    var from = 0;
+    while from <= std::array::len(xs) {
+        var to = from;
+        while to <= std::array::len(xs) {
+            if !verified(xs, from, to, range_extremes(xs, blocks, from, to)) {
+                wrong = wrong + 1;
+            }
+            to = to + 1;
+        }
+        from = from + 1;
+    }
+    wrong
+}
+
+/// The distance from the low to the high end of `found`, or -1 for `None`.
+fn reach(in found: Option[Span]) -> Int {
+    match found {
+        Some { value } => value.high - value.low,
+        None => -1,
+    }
+}
+
+spec range_extremes {
+    when let xs: Array[Int] = [4, 9, 1, 7, 7, 3, 8, 2, 6, 5];
+    when let blocks = build_blocks(xs, 3);
+    then reach(range_extremes(xs, blocks, 0, 10)) == 8;
+    then reach(range_extremes(xs, blocks, 3, 6)) == 4;
+    then reach(range_extremes(xs, blocks, 4, 7)) == 5;
+    then reach(range_extremes(xs, blocks, 7, 10)) == 4;
+    then failures(xs, blocks) == 0;
+}
+
+spec "range_extremes on empty, single, repeated and one-signed ranges" {
+    when let xs: Array[Int] = [-3, -8, -8, -1, -3];
+    when let blocks = build_blocks(xs, 2);
+    then verified(xs, 0, 5, range_extremes(xs, blocks, 0, 5));
+    then reach(range_extremes(xs, blocks, 0, 5)) == 7;
+    then reach(range_extremes(xs, blocks, 3, 4)) == 0;
+    then reach(range_extremes(xs, blocks, 1, 3)) == 0;
+    then reach(range_extremes(xs, blocks, 2, 2)) == -1;
+    then reach(range_extremes(xs, blocks, 4, 2)) == -1;
+    then reach(range_extremes(xs, blocks, -1, 2)) == -1;
+    then reach(range_extremes(xs, blocks, 0, 6)) == -1;
+    then reach(range_extremes([], build_blocks([], 2), 0, 0)) == -1;
+}
+
+spec build_blocks {
+    when let blocks = build_blocks([5, 2, 9, 4, 4, 1, 6], 3);
+    then std::array::len(blocks.lows) == 3;
+    then std::array::len(blocks.highs) == 3;
+    then blocks.lows[0] == 2;
+    then blocks.highs[0] == 9;
+    then blocks.lows[1] == 1;
+    then blocks.highs[1] == 4;
+    then blocks.lows[2] == 6;
+    then blocks.highs[2] == 6;
+}
+
+spec stretch {
+    when var s = Span { low: 3, high: 5 };
+    when stretch(s, 4, 4);
+    then s.low == 3;
+    then s.high == 5;
+    when stretch(s, 1, 8);
+    then s.low == 1;
+    then s.high == 8;
+}
+
+spec verified {
+    when let xs: Array[Int] = [5, 2, 9];
+    then verified(xs, 0, 3, Some { value: Span { low: 2, high: 9 } });
+    then verified(xs, 0, 2, Some { value: Span { low: 2, high: 5 } });
+    then !verified(xs, 0, 3, Some { value: Span { low: 2, high: 5 } });
+    then !verified(xs, 0, 2, Some { value: Span { low: 1, high: 5 } });
+    then !verified(xs, 0, 2, Some { value: Span { low: 2, high: 9 } });
+    then verified(xs, 1, 1, None);
+    then !verified(xs, 0, 1, None);
+}
+
+spec failures {
+    then failures([], build_blocks([], 4)) == 0;
+    then failures([6], build_blocks([6], 4)) == 0;
+    then failures([6, 1, 8], build_blocks([6, 1, 8], 1)) == 0;
+    then failures([6, 1, 8], build_blocks([6, 1, 9], 1)) == 3;
+    then failures(noise(17, 5), build_blocks(noise(17, 5), 4)) == 0;
+}
+
+spec noise {
+    when let xs = noise(3, 1);
+    then std::array::len(xs) == 3;
+    then xs[0] == 338;
+    then xs[1] == 258;
+    then xs[2] == -387;
+    then std::array::len(noise(0, 1)) == 0;
+}
+
+spec reach {
+    then reach(Some { value: Span { low: -2, high: 5 } }) == 7;
+    then reach(None) == -1;
+}
+
+/// Builds 60 values, checks all 1891 ranges of them against the elements
+/// with blocks of 8, and exits with the number of blocks, 8, times ten
+/// plus the ranges that were wrong, none: 80. Any failure makes it 255.
+fn main() -> Int {
+    let xs = noise(60, 2026);
+    let blocks = build_blocks(xs, 8);
+    if failures(xs, blocks) > 0 {
+        return 255;
+    }
+    10 * std::array::len(blocks.lows)
+}

@@ -1,0 +1,51 @@
+module app;
+
+/// The index of the minimum of `xs`, the last one when the minimum
+/// repeats, or `None` for an empty array. The scan runs from the right end
+/// to the left, so the last of several equal minimums is met first, and a
+/// strict `<` keeps it.
+///
+/// Running time: O(n), exactly n - 1 comparisons. Loop invariant: `at` is
+/// the last position of the smallest value in `xs[j + 1..]`.
+fn last_min_index(in xs: Array[Int]) -> Option[Int] {
+    var at = std::array::len(xs) - 1;
+    if at < 0 {
+        return None;
+    }
+    var j = at - 1;
+    while j > 0 {
+        if xs[j] < xs[at] {
+            at = j;
+        }
+        j = j - 1;
+    }
+    Some { value: at }
+}
+
+spec last_min_index {
+    then std::core::unwrap_or(last_min_index([8, 6, 3, 7, 5]), -1) == 2;
+    then std::core::unwrap_or(last_min_index([4, 9, 6]), -1) == 0;
+    then std::core::unwrap_or(last_min_index([4, 9, 6, 2]), -1) == 3;
+}
+
+spec "last_min_index on empty, single and tied inputs" {
+    then std::core::is_none(last_min_index([]));
+    then std::core::unwrap_or(last_min_index([42]), -1) == 0;
+    then std::core::unwrap_or(last_min_index([5, 1, 4, 1, 6]), -1) == 3;
+    then std::core::unwrap_or(last_min_index([3, 3, 3]), -1) == 2;
+    then std::core::unwrap_or(last_min_index([-9, -9, -2]), -1) == 1;
+}
+
+spec "last_min_index points at the library's minimum" {
+    when let xs: Array[Int] = [12, 7, 30, 7, 18, 9];
+    when let at = std::core::unwrap_or(last_min_index(xs), -1);
+    then at == 3;
+    then xs[at] == std::core::unwrap_or(std::collections::min_of(xs), 0);
+}
+
+/// The lowest water level of the week, 14, was read on days 2 and 5; exits
+/// with the later of the two, 5.
+fn main() -> Int {
+    let levels: Array[Int] = [22, 19, 14, 17, 16, 14, 20];
+    std::core::unwrap_or(last_min_index(levels), 255)
+}

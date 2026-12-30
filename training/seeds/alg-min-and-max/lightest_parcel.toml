@@ -1,0 +1,20 @@
+task = """
+Select a whole record by the minimum of one of its fields. Given `struct \
+Parcel { label: Int, grams: Int }`, `goes_before(in a: Parcel, in b: \
+Parcel) -> Bool` prefers the lighter parcel and, at equal weight, the \
+lower label. `lightest_parcel(take belt: Array[Parcel]) -> \
+Option[Parcel]` consumes the belt, popping parcels off its end and \
+keeping the preferred one, and returns `None` if the belt was empty. \
+`label_of(in found: Option[Parcel]) -> Int` and `grams_of(in found: \
+Option[Parcel]) -> Int` read a field, or -1 for `None`. `main` has the \
+parcels 73, 11, 26 and 58 weighing 180, 640, 180 and 205 grams and exits \
+with the label chosen, 26."""
+notes = """
+The function takes the belt by value, so it may empty it: \
+`std::array::pop` moves each record out and returns `None` when none is \
+left, which ends the loop without an index. Popping visits the parcels \
+backwards, and the label tie-break is what keeps that order from showing \
+in the answer."""
+run_exit = 26
+tier = "executable"
+difficulty = 3

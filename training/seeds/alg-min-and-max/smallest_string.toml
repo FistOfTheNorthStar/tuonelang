@@ -1,0 +1,16 @@
+task = """
+Pick the lexicographically smallest entry of an array of owned strings, \
+comparing byte by byte. Build it from `shared_prefix(in a: Str, in b: \
+Str) -> Int`, the number of equal leading bytes, and `comes_before(in a: \
+Str, in b: Str) -> Bool`, a strict order in which a proper prefix \
+precedes the longer string. `smallest_string(in words: Array[String]) -> \
+Option[String]` returns a copy of the smallest, or `None` when there are \
+no words. `text_or(in found: Option[String], in missing: Str) -> String` \
+gives the text found, or `missing`, for the specs."""
+notes = """
+`Str` has `==` but no `<`, so an order on strings is a function. \
+`std::string::as_str(words[i])` views an element's bytes in place: the \
+comparisons copy nothing, and only the winner is copied out."""
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core", "str"]

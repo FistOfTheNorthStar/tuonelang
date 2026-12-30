@@ -1,0 +1,67 @@
+module app;
+
+/// Whether every mark is one a judge may give, from -100 to 100.
+fn marks_valid(in marks: Array[Int]) -> Bool {
+    for m in marks {
+        if m < -100 || m > 100 {
+            return false;
+        }
+    }
+    true
+}
+
+/// A diver's score: the sum of the judges' marks without the single
+/// harshest and the single kindest of them. `None` when fewer than three
+/// judges voted or a mark is outside -100..=100.
+///
+/// Running time: O(n), one pass that finds both marks to drop while it
+/// adds. Loop invariant: after each mark, `sum` is the total of the marks
+/// read so far, and `harshest` and `kindest` are the lowest and the highest
+/// among them.
+fn fair_total(in marks: Array[Int]) -> Option[Int] {
+    if std::array::len(marks) < 3 || !marks_valid(marks) {
+        return None;
+    }
+    var harshest = marks[0];
+    var kindest = marks[0];
+    var sum = 0;
+    for m in marks {
+        sum = sum + m;
+        if m < harshest {
+            harshest = m;
+        }
+        if m > kindest {
+            kindest = m;
+        }
+    }
+    Some { value: sum - harshest - kindest }
+}
+
+spec fair_total {
+    then std::core::unwrap_or(fair_total([70, 85, 60, 90, 75]), -1) == 230;
+    then std::core::unwrap_or(fair_total([55, 40, 95, 65]), -1) == 120;
+    then std::core::unwrap_or(fair_total([10, 20, 90]), -1) == 20;
+}
+
+spec "fair_total on small panels, equal marks and penalties" {
+    then std::core::is_none(fair_total([]));
+    then std::core::is_none(fair_total([80]));
+    then std::core::is_none(fair_total([80, 60]));
+    then std::core::unwrap_or(fair_total([50, 50, 50]), -1) == 50;
+    then std::core::unwrap_or(fair_total([90, 90, 30, 30]), -1) == 120;
+    then std::core::unwrap_or(fair_total([-20, -50, -10, -40]), 1) == -60;
+    then std::core::is_none(fair_total([50, 101, 60]));
+    then std::core::is_none(fair_total([50, 60, -101]));
+}
+
+spec marks_valid {
+    then marks_valid([]);
+    then marks_valid([-100, 0, 100]);
+    then !marks_valid([0, 101]);
+    then !marks_valid([-101, 0]);
+}
+
+/// Seven judges mark one dive; exits with the total that counts, 205.
+fn main() -> Int {
+    std::core::unwrap_or(fair_total([45, 38, 52, 40, 31, 47, 35]), 255)
+}

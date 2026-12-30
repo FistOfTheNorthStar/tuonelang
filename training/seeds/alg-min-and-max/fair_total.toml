@@ -1,0 +1,19 @@
+task = """
+A diving jury scores each dive with one mark per judge. To blunt bias, \
+the lowest and the highest mark are struck out, one of each even when \
+several are equal, and the rest are added up. Write `fair_total(in \
+marks: Array[Int]) -> Option[Int]` as one pass that tracks the minimum \
+and the maximum while summing. Marks may be negative (penalties) but \
+must lie in -100..=100, which `marks_valid(in marks: Array[Int]) -> \
+Bool` checks; a mark outside, or fewer than three judges, gives `None`. \
+`main` scores 45, 38, 52, 40, 31, 47, 35 and exits with the total, 205."""
+notes = """
+Striking out two marks does not need a second array: the sum minus the \
+two extremes is the same number, and a repeated extreme is subtracted \
+only once by itself. Bounding every mark first keeps the sum far from \
+`Int` overflow, which would trap. The mutant starts the lowest mark at \
+0, so a panel of positive marks loses nothing at the bottom."""
+run_exit = 205
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

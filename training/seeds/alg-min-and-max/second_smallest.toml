@@ -1,0 +1,19 @@
+task = """
+Compute an array's second smallest value in one pass that carries two \
+running values. Declare `struct Lowest { first: Int, second: Int }` and \
+write `admit(mut low: Lowest, take x: Int) -> ()`, which updates the two \
+smallest values seen when `x` arrives, and `second_smallest(in xs: \
+Array[Int]) -> Option[Int]`. The result is what index 1 would hold after \
+sorting, so a repeated minimum is its own runner-up (`[1, 1, 2]` gives \
+1). With no second value to report, for zero or one elements, return \
+`None`. `main` exits with the second lowest of the quotes 40, 23, 57, \
+19, 31, 48, which is 23."""
+notes = """
+The two running values change together, so they travel as one struct \
+lent `mut`; `admit` updates its fields in place. The order of the two \
+assignments matters: `low.second = low.first` must run before \
+`low.first` is overwritten, and the mutant leaves it out."""
+run_exit = 23
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["collections", "core"]

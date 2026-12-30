@@ -1,0 +1,21 @@
+task = """
+Compute the minimum and maximum of floating-point data that may contain \
+NaN. With `struct FloatSpan { low: Float, high: Float }`, write \
+`is_nan(take x: Float) -> Bool` and `min_max_floats(in xs: \
+Array[Float]) -> Option[FloatSpan]`, which is `None` for an empty array \
+and for one with a NaN at any position; infinities are allowed. Three \
+readers complete it: `spans(in found: Option[FloatSpan], take low: \
+Float, take high: Float) -> Bool` (exact match, false for `None`), \
+`refused(in found: Option[FloatSpan]) -> Bool` (true for `None`) and \
+`width(in found: Option[FloatSpan]) -> Float` (high minus low, -1.0 for \
+`None`). `main` exits with twice the width of 18.5, -3.5, 7.25, 21.0, \
+which is 49."""
+notes = """
+NaN is the one float that is not equal to itself, so `x != x` detects \
+it. Comparing with a NaN, as the mutant's `x == 0.0 / 0.0` does, is \
+always false and lets every NaN through, after which `fmin` and `fmax` \
+give an answer that depends on its position."""
+run_exit = 49
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["math"]

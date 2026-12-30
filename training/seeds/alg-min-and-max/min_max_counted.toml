@@ -1,0 +1,23 @@
+task = """
+Instrument the pairwise minimum-and-maximum algorithm so that it proves \
+its own bound of 3n/2 comparisons. `less(take a: Int, take b: Int, mut \
+comparisons: Int) -> Bool` is `a < b` and adds one to the counter. \
+`min_max_counted(in xs: Array[Int]) -> Option[Counted]`, with `struct \
+Counted { min: Int, max: Int, comparisons: Int }`, starts from one \
+element when the length is odd and from one compared pair when it is \
+even, then spends three comparisons on each further pair, so it makes \
+exactly 3(n - 1)/2 or 3n/2 - 2 of them; an empty array is `None`. Also \
+write `cost(in found: Option[Counted]) -> Int` (0 for `None`), \
+`has_extremes(in found: Option[Counted], take min: Int, take max: Int) \
+-> Bool` (false for `None`), `zigzag(take n: Int) -> Array[Int]` (the \
+values `7 * k % 11 - 5` for k from 0) and `within_bound(take c: Int, \
+take n: Int) -> Bool` (`2c <= 3n`). `main` exits with the comparisons \
+used on `zigzag(40)`, 58."""
+notes = """
+The counter is a plain `Int` lent as a `mut` parameter: `less` writes \
+through it, so the count and the comparison cannot drift apart. The \
+mutant writes the opening comparison as a bare `<`, finds the right \
+extremes and reports one comparison too few for even lengths."""
+run_exit = 58
+tier = "executable"
+difficulty = 3

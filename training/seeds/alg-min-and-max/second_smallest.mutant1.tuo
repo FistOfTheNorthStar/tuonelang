@@ -1,0 +1,83 @@
+module app;
+
+/// The two smallest values seen so far, `first <= second`.
+struct Lowest {
+    first: Int,
+    second: Int,
+}
+
+/// Lets `x` into the two smallest: a new minimum pushes the old one down
+/// to second place, and a value between the two replaces only the second.
+/// A value equal to `first` takes second place, so duplicates count.
+fn admit(mut low: Lowest, take x: Int) -> () {
+    if x < low.first {
+        low.first = x;
+    } else if x < low.second {
+        low.second = x;
+    }
+}
+
+/// The second smallest value of `xs`, counting duplicates: the value at
+/// index 1 if `xs` were sorted. `None` for fewer than two values.
+///
+/// Running time: O(n) in one pass, with at most two comparisons per value.
+/// Loop invariant: `low.first` and `low.second` are the two smallest
+/// values of `xs[0..i]`, in order.
+fn second_smallest(in xs: Array[Int]) -> Option[Int] {
+    if std::array::len(xs) < 2 {
+        return None;
+    }
+    var low = Lowest { first: std::core::min(xs[0], xs[1]), second: std::core::max(xs[0], xs[1]) };
+    var i = 2;
+    while i < std::array::len(xs) {
+        admit(low, xs[i]);
+        i = i + 1;
+    }
+    Some { value: low.second }
+}
+
+spec second_smallest {
+    then std::core::unwrap_or(second_smallest([40, 23, 57, 19, 31]), 0) == 23;
+    then std::core::unwrap_or(second_smallest([5, 6, 1]), 0) == 5;
+    then std::core::unwrap_or(second_smallest([1, 9, 8, 4, 7]), 0) == 4;
+    then std::core::unwrap_or(second_smallest([9, 7, 5, 3, 2]), 0) == 3;
+}
+
+spec "second_smallest on short, repeated and one-signed inputs" {
+    then std::core::is_none(second_smallest([]));
+    then std::core::is_none(second_smallest([3]));
+    then std::core::unwrap_or(second_smallest([8, 2]), 0) == 8;
+    then std::core::unwrap_or(second_smallest([2, 8]), 0) == 8;
+    then std::core::unwrap_or(second_smallest([1, 1, 2]), 0) == 1;
+    then std::core::unwrap_or(second_smallest([3, 2, 1, 1]), 0) == 1;
+    then std::core::unwrap_or(second_smallest([6, 6, 6]), 0) == 6;
+    then std::core::unwrap_or(second_smallest([-1, -8, -3]), 0) == -3;
+}
+
+spec "second_smallest is index 1 of the sorted array" {
+    when let xs: Array[Int] = [14, -3, 27, 8, -3, 0, 14];
+    then std::core::unwrap_or(second_smallest(xs), 99) == std::collections::sorted_ascending(xs)[1];
+    when let ys: Array[Int] = [70, 64, 81, 66, 90, 65];
+    then std::core::unwrap_or(second_smallest(ys), 99) == std::collections::sorted_ascending(ys)[1];
+}
+
+spec admit {
+    when var low = Lowest { first: 4, second: 9 };
+    when admit(low, 12);
+    then low.first == 4;
+    then low.second == 9;
+    when admit(low, 6);
+    then low.first == 4;
+    then low.second == 6;
+    when admit(low, 1);
+    then low.first == 1;
+    then low.second == 4;
+    when admit(low, 1);
+    then low.first == 1;
+    then low.second == 1;
+}
+
+/// Exits with the second lowest of six quotes, 23.
+fn main() -> Int {
+    std::core::unwrap_or(second_smallest([40, 23, 57, 19, 31, 48]), 255)
+}

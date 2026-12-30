@@ -1,0 +1,18 @@
+task = """
+Write `longest_string(in words: Array[String]) -> Option[String]`: a \
+maximum search where the key is a string's length in bytes. The earliest \
+of equally long strings wins, an array containing only `""` returns \
+`""`, and only an array with no strings at all returns `None`. Two small \
+readers serve the specs: `is_text(in found: Option[String], in want: \
+Str) -> Bool`, false for `None`, and `size_of(in found: Option[String]) \
+-> Int`, the byte length or -1 for `None`. `main` exits with the length \
+of the longest word in "plum watermelon fig cherry apricot", 10."""
+notes = """
+A `String` owns its bytes, so the loop remembers a position and a length \
+and copies one string out at the end with `std::array::get`, instead of \
+copying every new favourite. Starting the best length at -1, below any \
+real length, is what lets an empty string win."""
+run_exit = 10
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["str"]

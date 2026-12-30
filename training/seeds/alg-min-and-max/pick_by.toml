@@ -1,0 +1,19 @@
+task = """
+Generalize minimum and maximum to any order by taking the order as a \
+function value. `pick_by(in xs: Array[Int], take prefer: fn(take Int, \
+take Int) -> Bool) -> Option[Int]` returns the element that `prefer` \
+ranks first, where `prefer(a, b)` means `a` strictly beats `b`; the \
+earliest element wins a tie and an empty array gives `None`. Supply \
+three orders of type `(take a: Int, take b: Int) -> Bool`: `smaller`, \
+`larger`, and `earlier_minute`, which compares clock times written like \
+1745 by their minutes alone. `main` picks from 1452, 917, 2108 and 631 \
+by `earlier_minute` and exits with the hour of the winner, 21."""
+notes = """
+A bare function name is a value: `pick_by(xs, larger)` passes it with no \
+wrapper, and `prefer(x, value)` calls it like any function. Function \
+values capture nothing, so everything an order needs must come in \
+through its two parameters."""
+run_exit = 21
+tier = "executable"
+difficulty = 2
+stdlib_deps = ["core"]

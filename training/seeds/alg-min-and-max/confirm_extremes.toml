@@ -1,0 +1,20 @@
+task = """
+Write a checker for the postcondition of a minimum-and-maximum search, \
+separate from the search. A result is `struct Claim { least: Int, \
+greatest: Int }`. `confirm_extremes(in xs: Array[Int], in claim: \
+Option[Claim]) -> Bool` accepts a claim when no element lies outside it \
+and both of its values occur in `xs`, and accepts `None` only for an \
+empty array. `claim_extremes(in xs: Array[Int]) -> Option[Claim]` is the \
+search to be checked, a single scan that is `None` on empty input, and \
+`claim(take least: Int, take greatest: Int) -> Option[Claim]` wraps two \
+numbers. `main` tries all 100 claims with both ends in 0..=9 on 6, 2, 9, \
+4, 7 and exits with ten times the number accepted, plus one if the \
+search's own claim is accepted: 11."""
+notes = """
+A checker is worth having when it does not repeat the algorithm: this \
+one never computes an extreme, so a wrong scan cannot fool it. Bounds \
+alone are not enough, since 1 and 10 also enclose 2..=9; the mutant is \
+satisfied when only one end of the claim occurs in the array."""
+run_exit = 11
+tier = "executable"
+difficulty = 3

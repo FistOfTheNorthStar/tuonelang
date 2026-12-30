@@ -1,0 +1,52 @@
+module app;
+
+/// The position of the first smallest value of `xs[i..]`, which must hold
+/// at least one element. The rest of the array is settled first; `xs[i]`
+/// then wins if it is no larger than the best of what follows it.
+fn first_min_from(in xs: Array[Int], take i: Int) -> Int {
+    if i + 1 == std::array::len(xs) {
+        return i;
+    }
+    let later = first_min_from(xs, i + 1);
+    if xs[i] < xs[later] {
+        i
+    } else {
+        later
+    }
+}
+
+/// The index of the minimum of `xs`, the first one when the minimum
+/// repeats, or `None` for an empty array.
+///
+/// Running time: O(n), one comparison per element after the last, with
+/// recursion depth n. Recursion invariant: `first_min_from(xs, i)` is the
+/// earliest position of the smallest value in `xs[i..]`, so a tie between
+/// `xs[i]` and the answer for the rest goes to `i`.
+fn first_min_index(in xs: Array[Int]) -> Option[Int] {
+    if std::array::len(xs) == 0 {
+        None
+    } else {
+        Some { value: first_min_from(xs, 0) }
+    }
+}
+
+spec first_min_index {
+    then std::core::unwrap_or(first_min_index([8, 6, 3, 7, 5]), -1) == 2;
+    then std::core::unwrap_or(first_min_index([2, 6, 3]), -1) == 0;
+    then std::core::unwrap_or(first_min_index([9, 6, 4, 1]), -1) == 3;
+    then std::core::unwrap_or(first_min_index([0, -7, 12, -3]), -1) == 1;
+}
+
+spec "first_min_index on empty, single and tied inputs" {
+    then std::core::is_none(first_min_index([]));
+    then std::core::unwrap_or(first_min_index([42]), -1) == 0;
+    then std::core::unwrap_or(first_min_index([5, 1, 4, 1, 1]), -1) == 1;
+    then std::core::unwrap_or(first_min_index([3, 3, 3]), -1) == 0;
+    then std::core::unwrap_or(first_min_index([-2, -9, -9]), -1) == 1;
+}
+
+spec first_min_from {
+    then first_min_from([1, 8, 5, 9, 5], 1) == 2;
+    then first_min_from([1, 8, 5, 9, 5], 3) == 4;
+    then first_min_from([1, 8], 1) == 1;
+}

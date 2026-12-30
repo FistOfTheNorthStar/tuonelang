@@ -1,0 +1,110 @@
+module app;
+
+/// Plays one knockout round among the positions in `alive`, two at a time:
+/// the smaller value of `xs` goes through, the earlier position on a tie,
+/// and the loser's entry in `lost_to` records who beat it. A position left
+/// without an opponent goes through unplayed. Returns the positions still
+/// in, in order.
+fn play_round(in xs: Array[Int], in alive: Array[Int], mut lost_to: Array[Int]) -> Array[Int] {
+    var through: Array[Int] = [];
+    var k = 0;
+    while k + 1 < std::array::len(alive) {
+        let a = alive[k];
+        let b = alive[k + 1];
+        if xs[b] < xs[a] {
+            lost_to[a] = b;
+            std::array::push(through, b);
+        } else {
+            lost_to[b] = a;
+            std::array::push(through, a);
+        }
+        k = k + 2;
+    }
+    through
+}
+
+/// The smallest value of `xs` among the positions whose entry in `lost_to`
+/// is `winner`, or `None` when `winner` beat nobody.
+fn least_beaten_by(in xs: Array[Int], in lost_to: Array[Int], take winner: Int) -> Option[Int] {
+    var least: Option[Int] = None;
+    var i = 0;
+    while i < std::array::len(xs) {
+        if lost_to[i] == winner && xs[i] <= std::core::unwrap_or(least, xs[i]) {
+            least = Some { value: xs[i] };
+        }
+        i = i + 1;
+    }
+    least
+}
+
+/// The second smallest value of `xs`, counting duplicates, by a knockout
+/// tournament; `None` for fewer than two values. The winner is the
+/// minimum. The second smallest can only have lost to the winner itself,
+/// so it is the least of the values the winner beat directly.
+///
+/// Running time: O(n). The tournament plays n - 1 matches in about log2 n
+/// rounds, and the winner's direct opponents, one per round at most, are
+/// the only candidates. Loop invariant: `alive` holds the position of a
+/// minimum of `xs`, and every position not in it has its conqueror in
+/// `lost_to`.
+fn second_by_tournament(in xs: Array[Int]) -> Option[Int] {
+    let n = std::array::len(xs);
+    if n < 2 {
+        return None;
+    }
+    var lost_to = std::array::filled(n, -1);
+    var alive: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(alive, i);
+        i = i + 1;
+    }
+    while std::array::len(alive) > 1 {
+        alive = play_round(xs, alive, lost_to);
+    }
+    least_beaten_by(xs, lost_to, alive[0])
+}
+
+spec second_by_tournament {
+    then std::core::unwrap_or(second_by_tournament([7, 3, 9, 4, 8, 1, 6, 5]), 0) == 3;
+    then std::core::unwrap_or(second_by_tournament([5, 2, 8, 6, 3]), 0) == 3;
+    then std::core::unwrap_or(second_by_tournament([1, 9, 2, 8, 7, 6]), 0) == 2;
+    then std::core::unwrap_or(second_by_tournament([10, 20, 30, 40, 50, 60, 5]), 0) == 10;
+}
+
+spec "second_by_tournament on short, repeated and one-signed inputs" {
+    then std::core::is_none(second_by_tournament([]));
+    then std::core::is_none(second_by_tournament([4]));
+    then std::core::unwrap_or(second_by_tournament([9, 4]), 0) == 9;
+    then std::core::unwrap_or(second_by_tournament([4, 9, 6]), 0) == 6;
+    then std::core::unwrap_or(second_by_tournament([1, 1, 2]), 0) == 1;
+    then std::core::unwrap_or(second_by_tournament([2, 1, 1]), 0) == 1;
+    then std::core::unwrap_or(second_by_tournament([7, 7, 7, 7]), 0) == 7;
+    then std::core::unwrap_or(second_by_tournament([-5, -2, -9, -7]), 0) == -7;
+}
+
+spec play_round {
+    when let xs: Array[Int] = [6, 2, 5, 5, 1];
+    when var lost_to: Array[Int] = [-1, -1, -1, -1, -1];
+    when let through = play_round(xs, [0, 1, 2, 3, 4], lost_to);
+    then std::array::len(through) == 3;
+    then through[0] == 1;
+    then through[1] == 2;
+    then through[2] == 4;
+    then lost_to[0] == 1;
+    then lost_to[1] == -1;
+    then lost_to[3] == 2;
+    then lost_to[4] == -1;
+}
+
+spec least_beaten_by {
+    then std::core::unwrap_or(least_beaten_by([4, 1, 3, 2], [1, -1, 1, 2], 1), 0) == 3;
+    then std::core::unwrap_or(least_beaten_by([4, 1, 3, 2], [1, -1, 1, 2], 2), 0) == 2;
+    then std::core::is_none(least_beaten_by([4, 1, 3, 2], [1, -1, 1, 2], 3));
+}
+
+/// Exits with the second smallest of eleven values, 17.
+fn main() -> Int {
+    let xs: Array[Int] = [52, 17, 88, 23, 61, 12, 40, 95, 31, 77, 29];
+    std::core::unwrap_or(second_by_tournament(xs), 255)
+}

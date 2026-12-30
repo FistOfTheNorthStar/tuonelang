@@ -1,0 +1,101 @@
+module app;
+
+/// The lowest and the highest value of a stretch of an array.
+struct Span {
+    low: Int,
+    high: Int,
+}
+
+/// The span of two stretches taken together: the lower of the lows and the
+/// higher of the highs, two comparisons.
+fn join(in left: Span, in right: Span) -> Span {
+    Span { low: std::core::min(left.low, right.low), high: std::core::max(left.high, right.high) }
+}
+
+/// The span of `xs[from..to]`, which must not be empty. One value is its
+/// own span, two need a single comparison, and a longer stretch is cut in
+/// the middle and joined from the spans of its halves.
+fn span_between(in xs: Array[Int], take from: Int, take to: Int) -> Span {
+    let size = to - from;
+    if size == 1 {
+        return Span { low: xs[from], high: xs[from] };
+    }
+    if size == 2 {
+        let a = xs[from];
+        let b = xs[from + 1];
+        if a < b {
+            return Span { low: a, high: b };
+        }
+        return Span { low: b, high: a };
+    }
+    let mid = from + size / 2;
+    join(span_between(xs, from, mid), span_between(xs, mid + 1, to))
+}
+
+/// The lowest and highest value of `xs` by divide and conquer, or `None`
+/// for an empty array.
+///
+/// Running time: O(n), from T(n) = 2 T(n / 2) + 2 comparisons with
+/// T(2) = 1, which is 3n / 2 - 2 when n is a power of two; the recursion
+/// is about log2 n deep. Recursion invariant: `span_between(xs, from, to)`
+/// is the exact span of `xs[from..to]`, and the two halves cover the
+/// stretch without a gap.
+fn min_max_halves(in xs: Array[Int]) -> Option[Span] {
+    let n = std::array::len(xs);
+    if n == 0 {
+        None
+    } else {
+        Some { value: span_between(xs, 0, n) }
+    }
+}
+
+/// Whether `found` holds exactly the span from `low` to `high`.
+fn is_span(in found: Option[Span], take low: Int, take high: Int) -> Bool {
+    match found {
+        Some { value } => value.low == low && value.high == high,
+        None => false,
+    }
+}
+
+spec min_max_halves {
+    then is_span(min_max_halves([13, 4, 22, 9, 17, 2, 30, 11]), 2, 30);
+    then is_span(min_max_halves([5, 8, 1, 9, 6]), 1, 9);
+    then is_span(min_max_halves([3, 4, 5, 6, 7, 8]), 3, 8);
+    then is_span(min_max_halves([6, 2, 0, 9, 4, 5, 3]), 0, 9);
+}
+
+spec "min_max_halves on short, repeated and one-signed inputs" {
+    then !is_span(min_max_halves([]), 0, 0);
+    then is_span(min_max_halves([7]), 7, 7);
+    then is_span(min_max_halves([7, 3]), 3, 7);
+    then is_span(min_max_halves([7, 3, 5]), 3, 7);
+    then is_span(min_max_halves([5, 3, 7]), 3, 7);
+    then is_span(min_max_halves([8, 1, 8, 1, 4]), 1, 8);
+    then is_span(min_max_halves([-6, -1, -8, -3]), -8, -1);
+}
+
+spec span_between {
+    when let middle = span_between([0, 6, 9, 4, 99], 1, 4);
+    then middle.low == 4;
+    then middle.high == 9;
+    when let last = span_between([0, 6, 9, 4, 99], 4, 5);
+    then last.low == 99;
+    then last.high == 99;
+}
+
+spec join {
+    when let apart = join(Span { low: 1, high: 3 }, Span { low: 7, high: 9 });
+    then apart.low == 1;
+    then apart.high == 9;
+    when let nested = join(Span { low: 4, high: 5 }, Span { low: 2, high: 8 });
+    then nested.low == 2;
+    then nested.high == 8;
+}
+
+spec is_span {
+    when let found: Option[Span] = Some { value: Span { low: 1, high: 2 } };
+    then is_span(found, 1, 2);
+    then !is_span(found, 0, 2);
+    then !is_span(found, 1, 3);
+    then !is_span(None, 1, 2);
+}

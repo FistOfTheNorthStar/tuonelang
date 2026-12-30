@@ -1,0 +1,30 @@
+task = """
+Write a complete program that answers minimum and maximum queries over \
+ranges of an array from precomputed blocks, and checks itself. Declare \
+`struct Span { low: Int, high: Int }` and `struct Blocks { width: Int, \
+lows: Array[Int], highs: Array[Int] }`. `noise(take n: Int, take seed: \
+Int) -> Array[Int]` draws `state / 65536 % 1000 - 500` after each step \
+`state = (state * 1103515245 + 12345) % 2147483648`; `build_blocks(in \
+xs: Array[Int], take width: Int) -> Blocks` stores the extremes of every \
+`width` elements, the last block possibly short; `stretch(mut s: Span, \
+take low: Int, take high: Int) -> ()` widens a span; and \
+`range_extremes(in xs: Array[Int], in blocks: Blocks, take from: Int, \
+take to: Int) -> Option[Span]` answers for `xs[from..to]` using whole \
+blocks where they fit and single elements elsewhere, `None` for an empty \
+or out-of-bounds range. `verified(in xs: Array[Int], take from: Int, \
+take to: Int, in found: Option[Span]) -> Bool` judges an answer from the \
+elements, `failures(in xs: Array[Int], in blocks: Blocks) -> Int` \
+counts the wrong answers over all ranges, and `reach(in found: Option[Span]) -> \
+Int` is high minus low or -1. `main` tests `noise(60, 2026)` with blocks \
+of 8 and exits with ten times the number of blocks, 80, or 255 if any \
+range fails."""
+notes = """
+An array cannot hold arrays, so the blocks are two flat arrays indexed \
+by `i / width`, kept in one struct with the width they were built for. \
+`stretch(s, ...)` borrows the running span `mut`, and one function \
+serves both a stored block and a single element, passed as its own low \
+and high."""
+run_exit = 80
+tier = "executable"
+difficulty = 5
+stdlib_deps = ["core"]

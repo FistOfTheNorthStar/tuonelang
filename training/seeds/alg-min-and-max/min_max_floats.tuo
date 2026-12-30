@@ -1,0 +1,111 @@
+module app;
+
+/// The lowest and the highest of a set of floats.
+struct FloatSpan {
+    low: Float,
+    high: Float,
+}
+
+/// Whether `x` is NaN, the only float that does not equal itself.
+fn is_nan(take x: Float) -> Bool {
+    x != x
+}
+
+/// The lowest and highest value of `xs`, or `None` when it is empty or
+/// holds a NaN anywhere. A NaN has no place in the order, and since every
+/// `<` with it is false, a plain scan would give an answer that depends on
+/// where it sits. Infinities are ordinary values here.
+///
+/// Running time: O(n), one NaN test and two comparisons per value. Loop
+/// invariant: no value walked so far is NaN, and `span` holds the extremes
+/// of `xs[0]` and all of them.
+fn min_max_floats(in xs: Array[Float]) -> Option[FloatSpan] {
+    if std::array::len(xs) == 0 {
+        return None;
+    }
+    var span = FloatSpan { low: xs[0], high: xs[0] };
+    for x in xs {
+        if is_nan(x) {
+            return None;
+        }
+        span.low = std::math::fmin(span.low, x);
+        span.high = std::math::fmax(span.high, x);
+    }
+    Some { value: span }
+}
+
+/// Whether `found` holds exactly the values `low` and `high`.
+fn spans(in found: Option[FloatSpan], take low: Float, take high: Float) -> Bool {
+    match found {
+        Some { value } => value.low == low && value.high == high,
+        None => false,
+    }
+}
+
+/// Whether `found` is `None`.
+fn refused(in found: Option[FloatSpan]) -> Bool {
+    match found {
+        Some { value: _ } => false,
+        None => true,
+    }
+}
+
+/// The distance from the lowest to the highest value in `found`, or -1.0
+/// for `None`.
+fn width(in found: Option[FloatSpan]) -> Float {
+    match found {
+        Some { value } => value.high - value.low,
+        None => -1.0,
+    }
+}
+
+spec min_max_floats {
+    then spans(min_max_floats([18.5, -3.5, 7.25, 21.0]), -3.5, 21.0);
+    then spans(min_max_floats([0.25, 0.5, 0.125]), 0.125, 0.5);
+    then spans(min_max_floats([2.0, 1.0 / 0.0, 5.0]), 2.0, 1.0 / 0.0);
+}
+
+spec "min_max_floats on empty, single, repeated and one-signed inputs" {
+    then refused(min_max_floats([]));
+    then spans(min_max_floats([4.5]), 4.5, 4.5);
+    then spans(min_max_floats([1.5, 6.5, 6.5, 1.5]), 1.5, 6.5);
+    then spans(min_max_floats([-2.5, -0.5, -9.0]), -9.0, -0.5);
+}
+
+spec "min_max_floats refuses a NaN wherever it sits" {
+    when let nan = 0.0 / 0.0;
+    then refused(min_max_floats([nan, 1.0, 2.0]));
+    then refused(min_max_floats([1.0, nan, 2.0]));
+    then refused(min_max_floats([1.0, 2.0, nan]));
+    then refused(min_max_floats([nan]));
+}
+
+spec is_nan {
+    then is_nan(0.0 / 0.0);
+    then !is_nan(0.0);
+    then !is_nan(1.0 / 0.0);
+}
+
+spec spans {
+    when let found: Option[FloatSpan] = Some { value: FloatSpan { low: 1.0, high: 2.0 } };
+    then spans(found, 1.0, 2.0);
+    then !spans(found, 1.0, 3.0);
+    then !spans(found, 0.0, 2.0);
+    then !spans(None, 1.0, 2.0);
+}
+
+spec refused {
+    then refused(None);
+    then !refused(Some { value: FloatSpan { low: 1.0, high: 2.0 } });
+}
+
+spec width {
+    then width(Some { value: FloatSpan { low: -1.5, high: 2.0 } }) == 3.5;
+    then width(None) == -1.0;
+}
+
+/// The day's temperatures run from -3.5 to 21.0; exits with twice that
+/// width, 49.
+fn main() -> Int {
+    (width(min_max_floats([18.5, -3.5, 7.25, 21.0])) * 2.0) as Int
+}

@@ -1,0 +1,21 @@
+task = """
+Find both extremes of a partly filled fixed buffer by splitting it. \
+`split_min_max(in slots: [Int; 8], take used: Int) -> Option[Extremes]`, \
+with `struct Extremes { least: Int, greatest: Int }`, looks at the first \
+`used` slots only and returns `None` unless `used` is 1 to 8. It \
+compares the slots in pairs, writes each smaller value to a `[Int; 4]` \
+of lows and each larger one to a `[Int; 4]` of highs (a last slot with no \
+partner goes to both), and then takes the minimum of the lows and the \
+maximum of the highs with `least_in(in xs: [Int; 4], take count: Int) -> \
+Int` and `greatest_in(in xs: [Int; 4], take count: Int) -> Int`, for \
+counts 1 to 4. Specs read the result through `matches(in found: \
+Option[Extremes], take least: Int, take greatest: Int) -> Bool` and \
+`is_absent(in found: Option[Extremes]) -> Bool`."""
+notes = """
+The size of `[T; N]` is part of its type, so a batch of varying length \
+is a full-size buffer plus a count, and the two halves are `[0; 4]` \
+arrays on the stack with nothing allocated. Slots past `used` hold \
+leftovers, which the specs make too small or too large to go unnoticed."""
+tier = "executable"
+difficulty = 3
+stdlib_deps = ["core"]

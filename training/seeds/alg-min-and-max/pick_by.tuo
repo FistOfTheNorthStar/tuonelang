@@ -1,0 +1,81 @@
+module app;
+
+/// The usual order: the smaller number is preferred.
+fn smaller(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// The reverse order: the larger number is preferred.
+fn larger(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// For times written as hours and minutes, 1745 for 17:45: the one
+/// earlier within its hour is preferred, whatever the hour.
+fn earlier_minute(take a: Int, take b: Int) -> Bool {
+    a % 100 < b % 100
+}
+
+/// The element of `xs` that `prefer` ranks ahead of all others, or `None`
+/// for an empty array. `prefer(a, b)` says whether `a` strictly beats `b`,
+/// so the same function finds a minimum, a maximum or the extreme of any
+/// other order; elements that tie leave the earliest one in place.
+///
+/// Running time: O(n), exactly n - 1 calls of `prefer`. Loop invariant:
+/// `best` is the first element of `xs[0..=i]` that no element of
+/// `xs[0..=i]` beats.
+fn pick_by(in xs: Array[Int], take prefer: fn(take Int, take Int) -> Bool) -> Option[Int] {
+    var best: Option[Int] = None;
+    for x in xs {
+        let beaten = match best {
+            Some { value } => prefer(x, value),
+            None => true,
+        };
+        if beaten {
+            best = Some { value: x };
+        }
+    }
+    best
+}
+
+spec pick_by {
+    when let xs: Array[Int] = [1745, 930, 1210, 805];
+    then std::core::unwrap_or(pick_by(xs, smaller), 0) == 805;
+    then std::core::unwrap_or(pick_by(xs, larger), 0) == 1745;
+    then std::core::unwrap_or(pick_by(xs, earlier_minute), -1) == 805;
+    then std::core::unwrap_or(pick_by([1745, 930, 1210], earlier_minute), -1) == 1210;
+}
+
+spec "pick_by on empty, single, tied and one-signed inputs" {
+    then std::core::is_none(pick_by([], smaller));
+    then std::core::unwrap_or(pick_by([615], smaller), 0) == 615;
+    then std::core::unwrap_or(pick_by([615], larger), 0) == 615;
+    then std::core::unwrap_or(pick_by([4, 2, 2, 4], smaller), 0) == 2;
+    then std::core::unwrap_or(pick_by([4, 2, 2, 4], larger), 0) == 4;
+    then std::core::unwrap_or(pick_by([1130, 905, 2205, 1905], earlier_minute), 0) == 905;
+    then std::core::unwrap_or(pick_by([-3, -1, -2], larger), 0) == -1;
+    then std::core::unwrap_or(pick_by([-3, -1, -2], smaller), 0) == -3;
+}
+
+spec smaller {
+    then smaller(1, 2);
+    then !smaller(2, 2);
+}
+
+spec larger {
+    then larger(2, 1);
+    then !larger(2, 2);
+}
+
+spec earlier_minute {
+    then earlier_minute(1705, 930);
+    then !earlier_minute(930, 1705);
+    then earlier_minute(2305, 110);
+    then !earlier_minute(805, 905);
+}
+
+/// Of four departures, 14:52, 09:17, 21:08 and 06:31, the one earliest
+/// within its hour is 21:08; exits with that hour, 21.
+fn main() -> Int {
+    std::core::unwrap_or(pick_by([1452, 917, 2108, 631], earlier_minute), 0) / 100
+}
