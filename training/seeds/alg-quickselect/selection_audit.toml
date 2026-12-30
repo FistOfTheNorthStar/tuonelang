@@ -1,0 +1,34 @@
+task = """
+Write a complete program that audits a median-of-three quickselect on \
+generated data and reports the verdict in its exit status. With `const \
+MODULUS: Int = 2147483648;`, `sample(take n: Int, take spread: Int, take \
+seed: Int) -> Array[Int]` starts from `seed` reduced into `0..MODULUS`, \
+steps `state = (state * 1103515245 + 12345) % MODULUS` and appends `state \
+/ 65536 % spread`, `n` times (nothing for `n <= 0`; `spread >= 1`). \
+`put_in_order(mut xs: Array[Int], take i: Int, take j: Int) -> ()` swaps \
+the two elements if `xs[j] < xs[i]`. `split_guarded(mut xs: Array[Int], \
+take lo: Int, take hi: Int) -> Int` orders the first, middle and last \
+elements of `xs[lo..=hi]` (`lo < hi`), partitions around the middle one \
+while it waits at `hi - 1`, and returns its final index. `select_rank(mut \
+xs: Array[Int], take k: Int) -> Option[Int]` is the quickselect, \
+zero-based, `None` for an empty array or a `k` outside `0..len(xs)`. The \
+referee does not sort or select: `has_rank(in xs: Array[Int], take value: \
+Int, take k: Int) -> Bool` counts smaller and equal elements, \
+`occurrences(in xs: Array[Int], take value: Int) -> Int` counts one \
+value, and `same_elements(in a: Array[Int], in b: Array[Int]) -> Bool` \
+tells whether one array is a rearrangement of the other. `audit(take n: \
+Int, take spread: Int, take seed: Int) -> Int` selects every rank from -1 \
+to `n` of a fresh sample each and returns the number of failures (a wrong \
+element, one not left at index `k`, lost or changed elements, or an answer \
+for a rank outside the sample), or -1 for `n < 0` or `spread < 1`. `main` \
+audits sizes 1, 2, 3, 10, 40, 60 with spreads 10, 2, 100, 1, 5, 10000 and \
+seeds 2024 plus the position, and exits 42 if all pass, else 100 plus the \
+position of the first that fails."""
+notes = """
+In `match select_rank(work, k)` the `mut` borrow of `work` ends when the \
+call returns, since the result is an owned `Option[Int]` and not a view \
+into the array. That is why the arms may read `work[k]` to check where \
+the element was left."""
+run_exit = 42
+tier = "executable"
+difficulty = 5

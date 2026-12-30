@@ -1,0 +1,20 @@
+task = """
+Write the recursive formulation of quickselect, with ranks counted inside \
+the current range. `split_middle(mut xs: Array[Int], take lo: Int, take \
+hi: Int) -> Int` is a Hoare partition of `xs[lo..=hi]`, `lo < hi`, around \
+the value at `lo + (hi - lo) / 2`: two cursors start at the ends, swap \
+misplaced pairs and step inwards, and the result `p`, `lo <= p < hi`, \
+separates `xs[lo..=p]` from elements at least as large in `xs[p + \
+1..=hi]`. `rank_in_range(mut xs: Array[Int], take lo: Int, take hi: Int, \
+take rank: Int) -> Int` returns the element of rank `rank` within that \
+range, where 0 is the range's own minimum, by calling itself on one side. \
+`select_recursive(take xs: Array[Int], take k: Int) -> Option[Int]` \
+returns the element of zero-based rank `k`, and `None` for a `k` outside \
+`0..len(xs)` or an empty array. Arrays have at most 1000 elements, because \
+the calls may nest once per element."""
+notes = """
+`select_recursive` declares `xs` as `take`, so it owns the array, may lend \
+it on as `mut`, and can be called with a list literal; a `mut` parameter \
+would refuse a literal, which is not a place that can be borrowed."""
+tier = "executable"
+difficulty = 3

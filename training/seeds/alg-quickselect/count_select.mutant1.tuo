@@ -1,0 +1,167 @@
+module app;
+
+/// A selected element and what finding it cost.
+struct Selection {
+    value: Int,
+    comparisons: Int,
+}
+
+/// One partition: the pivot's final index and the element comparisons made.
+struct Pass {
+    place: Int,
+    comparisons: Int,
+}
+
+/// Lomuto partition of `xs[lo..=hi]` around its last element, comparing
+/// each of the other `hi - lo` elements with the pivot once and counting
+/// each comparison where it happens.
+fn counted_pass(mut xs: Array[Int], take lo: Int, take hi: Int) -> Pass {
+    let pivot = xs[hi];
+    var comparisons = 0;
+    var place = lo;
+    var j = lo;
+    while j < hi {
+        let x = xs[j];
+        if x < pivot {
+            comparisons = comparisons + 1;
+            xs[j] = xs[place];
+            xs[place] = x;
+            place = place + 1;
+        }
+        j = j + 1;
+    }
+    xs[hi] = xs[place];
+    xs[place] = pivot;
+    Pass { place, comparisons }
+}
+
+/// The element of zero-based rank `k` of `xs` together with the number of
+/// comparisons between elements that quickselect needed, or `None` when `k`
+/// is outside `0..len(xs)`. `xs` is this function's own.
+///
+/// Running time: O(n) expected; the worst case is n(n - 1) / 2 comparisons,
+/// reached for rank 0 of ascending distinct input, where each pass removes
+/// only the pivot. Loop invariant: `lo <= k <= hi`, and `comparisons` is
+/// the cost of all passes so far. A range of one element costs nothing.
+fn count_select(take xs: Array[Int], take k: Int) -> Option[Selection] {
+    if k < 0 || k >= std::array::len(xs) {
+        return None;
+    }
+    var comparisons = 0;
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    while lo < hi {
+        let pass = counted_pass(xs, lo, hi);
+        comparisons = comparisons + pass.comparisons;
+        if pass.place == k {
+            break;
+        }
+        if pass.place > k {
+            hi = pass.place - 1;
+        } else {
+            lo = pass.place + 1;
+        }
+    }
+    Some { value: Selection { value: xs[k], comparisons } }
+}
+
+/// The selected element, or `fallback` for a refused rank.
+fn value_or(in found: Option[Selection], take fallback: Int) -> Int {
+    match found {
+        Some { value } => value.value,
+        None => fallback,
+    }
+}
+
+/// The number of comparisons, or -1 for a refused rank.
+fn cost(in found: Option[Selection]) -> Int {
+    match found {
+        Some { value } => value.comparisons,
+        None => -1,
+    }
+}
+
+/// The ascending distinct input `1, 2, ..., n`; empty for `n <= 0`.
+fn one_to(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    while std::array::len(out) < n {
+        std::array::push(out, std::array::len(out) + 1);
+    }
+    out
+}
+
+spec counted_pass {
+    when var xs: Array[Int] = [8, 3, 6, 1, 5];
+    when let pass = counted_pass(xs, 0, 4);
+    then pass.place == 2;
+    then pass.comparisons == 4;
+    then std::core::max(xs[0], xs[1]) == 3;
+    then xs[2] == 5;
+    then std::core::min(xs[3], xs[4]) == 6;
+    when let lone = counted_pass(xs, 2, 2);
+    then lone.place == 2;
+    then lone.comparisons == 0;
+}
+
+spec count_select {
+    when let sorted = std::collections::sorted_ascending([9, 2, 14, 2, 7, 11]);
+    then value_or(count_select([9, 2, 14, 2, 7, 11], 0), 99) == sorted[0];
+    then value_or(count_select([9, 2, 14, 2, 7, 11], 1), 99) == sorted[1];
+    then value_or(count_select([9, 2, 14, 2, 7, 11], 2), 99) == sorted[2];
+    then value_or(count_select([9, 2, 14, 2, 7, 11], 3), 99) == sorted[3];
+    then value_or(count_select([9, 2, 14, 2, 7, 11], 4), 99) == sorted[4];
+    then value_or(count_select([9, 2, 14, 2, 7, 11], 5), 99) == sorted[5];
+}
+
+spec "count_select costs n(n - 1) / 2 for rank 0 of ascending input" {
+    then cost(count_select(one_to(8), 0)) == 28;
+    then value_or(count_select(one_to(8), 0), 99) == 1;
+    then cost(count_select(one_to(8), 7)) == 7;
+    then value_or(count_select(one_to(8), 7), 99) == 8;
+    then cost(count_select(one_to(5), 0)) == 10;
+    then cost(count_select(one_to(5), 4)) == 4;
+}
+
+spec "count_select never costs more than n(n - 1) / 2" {
+    then cost(count_select([6, 5, 4, 3, 2, 1], 0)) == 5;
+    then cost(count_select([6, 5, 4, 3, 2, 1], 5)) <= 15;
+    then cost(count_select([3, 1, 4, 1, 5, 9, 2, 6], 0)) <= 28;
+    then cost(count_select([3, 1, 4, 1, 5, 9, 2, 6], 3)) <= 28;
+    then cost(count_select([3, 1, 4, 1, 5, 9, 2, 6], 7)) <= 28;
+    then cost(count_select([5, 5, 5, 5, 5, 5], 0)) == 5;
+    then cost(count_select([5, 5, 5, 5, 5, 5], 5)) == 15;
+}
+
+spec "count_select boundaries" {
+    then value_or(count_select([12], 0), 99) == 12;
+    then cost(count_select([12], 0)) == 0;
+    then value_or(count_select([5, 5, 5], 0), 99) == 5;
+    then value_or(count_select([5, 5, 5], 2), 99) == 5;
+    then value_or(count_select([1, 2, 3], -1), 99) == 99;
+    then cost(count_select([1, 2, 3], -1)) == -1;
+    then value_or(count_select([1, 2, 3], 3), 99) == 99;
+    then value_or(count_select([], 0), 99) == 99;
+}
+
+spec value_or {
+    then value_or(Some { value: Selection { value: 6, comparisons: 2 } }, 1) == 6;
+    then value_or(None, 1) == 1;
+}
+
+spec cost {
+    then cost(Some { value: Selection { value: 6, comparisons: 2 } }) == 2;
+    then cost(None) == -1;
+}
+
+spec one_to {
+    when let xs = one_to(4);
+    then std::array::len(xs) == 4;
+    then xs[0] == 1;
+    then xs[3] == 4;
+    then std::array::len(one_to(0)) == 0;
+}
+
+/// Exits with the worst-case count for 20 elements, 20 * 19 / 2 = 190.
+fn main() -> Int {
+    cost(count_select(one_to(20), 0))
+}

@@ -1,0 +1,22 @@
+task = """
+Select by rank inside a window of an array, with every misuse reported as \
+a value. `select_between(mut xs: Array[Int], take from: Int, take to: \
+Int, take k: Int) -> Result[Int, Str]` returns `Ok` with the element of \
+zero-based rank `k` among `xs[from..to]`, found by quickselect; `k` \
+counts from the start of the window, and elements outside the window are \
+never moved. Invalid arguments never trap and never change `xs`. They give \
+`Err` with the first text that applies: \"window outside array\" (`from < \
+0` or `to > len(xs)`), \"empty window\" (`from >= to`, so also for an \
+empty array), \"rank outside window\" (`k < 0` or `k >= to - from`). \
+Partition with `fill_the_hole(mut xs: Array[Int], take lo: Int, take hi: \
+Int) -> Int`, which lifts `xs[lo]` out as the pivot and moves elements \
+alternately from the right and the left end into the hole, without \
+swapping, until the pivot can be put back; it returns that index. \
+`problem(in r: Result[Int, Str]) -> Str` is the error text, or \"\" for \
+`Ok`."""
+notes = """
+The order of the checks is what keeps them from trapping: `to - from` is \
+only computed once both ends are known to lie inside the array, so not \
+even the smallest `Int` as `to` can make the subtraction overflow."""
+tier = "executable"
+difficulty = 3

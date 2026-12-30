@@ -1,0 +1,25 @@
+task = """
+Write quickselect with a randomized pivot whose random numbers can be \
+replayed. `struct Rng { state: U64 }` holds a linear congruential \
+generator; `draw_below(mut rng: Rng, take n: Int) -> Int` replaces the \
+state by `state * 6364136223846793005 + 1442695040888963407` modulo 2^64 \
+and returns the state shifted right by 33, modulo `n` (`n >= 1`). `struct \
+Band { first: Int, last: Int }` is what `split_three(mut xs: Array[Int], \
+take lo: Int, take hi: Int, take pivot: Int) -> Band` returns: it puts the \
+elements of `xs[lo..=hi]` smaller than `pivot` first, the equal ones next \
+and the greater ones last, and reports the indices of the equal ones. \
+`select_random(in xs: Array[Int], take k: Int, take seed: Int) -> \
+Option[Int]` copies `xs`, starts the generator at `seed as U64` and \
+returns the element of zero-based rank `k`, drawing each pivot from the \
+range still open. The seed must never affect the answer. A `k` outside \
+`0..len(xs)`, and so any `k` for an empty array, gives `None`. `main` \
+selects rank 4 of `[52, 37, 90, 11, 68, 29, 37, 75, 6]` with seeds 1 to 20 \
+and exits with the common answer, 37, or 1 if a seed disagrees."""
+notes = """
+There is no global random source to call, and a spec could not use one, \
+since specs are pure. The generator is a plain struct passed `mut`, so \
+each draw advances the caller's state and the same seed always replays \
+the same pivots."""
+run_exit = 37
+tier = "executable"
+difficulty = 3

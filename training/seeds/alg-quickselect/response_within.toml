@@ -1,0 +1,25 @@
+task = """
+An ambulance service promises a response time for a given share of its \
+calls. Write `response_within(in minutes: Array[Int], take percent: Int) \
+-> Option[Int]`: the shortest time `t` in the log such that at least \
+`percent` percent of the calls were answered within `t` minutes. Return \
+`None` for an empty log or a `percent` outside `1..=100`, and leave the \
+log alone. Do not sort; use quickselect in its simplest form, which guesses \
+a time from the log and keeps only the calls on the side where the answer \
+lies. Split the work into `quicker_than(in minutes: Array[Int], take \
+limit: Int) -> Array[Int]` and `slower_than(in minutes: Array[Int], take \
+limit: Int) -> Array[Int]`, the entries strictly below and strictly above \
+`limit` in log order; `count_within(in minutes: Array[Int], take limit: \
+Int) -> Int`, the number of entries `<= limit`; and `calls_needed(take \
+calls: Int, take percent: Int) -> Int`, `calls * percent / 100` rounded \
+up. `main` exits with the time that covers 90 percent of the calls `[11, \
+8, 27, 14, 9, 35, 12, 6, 19, 10, 16, 13]`, 27."""
+notes = """
+Each round builds a new array and assigns it to `open`, which frees the \
+previous one at that point; no copy is left behind and nothing is freed \
+by hand. `slower_than` borrows `open` with `in` and returns an array of \
+its own, so `open = slower_than(open, guess)` may assign to the very \
+variable it reads."""
+run_exit = 27
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,20 @@
+task = """
+Pick an element by rank from exactly seven readings held in a fixed-size \
+array. `settle_from_right(mut day: [Int; 7], take lo: Int, take hi: Int) \
+-> Int` partitions `day[lo..=hi]` around `day[lo]` with one scan from `hi` \
+down to `lo + 1` that collects the elements `>=` the pivot at the right \
+end; the pivot is then swapped into the place just before them, and that \
+index is returned. `rank_of_seven(take day: [Int; 7], take k: Int) -> \
+Option[Int]` is an iterative quickselect over it: the element of \
+zero-based rank `k`, or `None` for `k < 0` and `k > 6`. The caller's array \
+must keep its order. `main` takes the median, rank 3, of the temperatures \
+`[24, 19, 28, 23, 31, 22, 17]` and exits with it, 23, or with 1 if the \
+array was rearranged."""
+notes = """
+A `[Int; 7]` is a plain value that lives on the stack, so passing it as \
+`take` hands over a copy and the caller can go on using its own. An \
+`Array[Int]` passed the same way would be moved, and the caller could no \
+longer read it."""
+run_exit = 23
+tier = "executable"
+difficulty = 2

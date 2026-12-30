@@ -1,0 +1,103 @@
+module app;
+
+/// Hoare's original FIND: rearranges `xs` until the element of zero-based
+/// rank `k` stands at index `k`, and returns it. The caller guarantees
+/// `0 <= k < len(xs)`.
+///
+/// Each pass takes the value now at `k` as the pivot and moves two cursors
+/// towards each other, swapping misplaced pairs until they cross. The
+/// elements between the crossed cursors equal the pivot, so if `k` lies
+/// there the search is over.
+fn find(mut xs: Array[Int], take k: Int) -> Int {
+    var left = 0;
+    var right = std::array::len(xs) - 1;
+    while left < right {
+        let pivot = xs[k];
+        var i = left;
+        var j = right;
+        while i <= j {
+            while xs[i] < pivot {
+                i = i + 1;
+            }
+            while pivot < xs[j] {
+                j = j - 1;
+            }
+            if i <= j {
+                let held = xs[i];
+                xs[i] = xs[j];
+                xs[j] = held;
+                i = i + 1;
+                j = j - 1;
+            }
+        }
+        if j < k {
+            left = i;
+        }
+        if k < i {
+            right = j;
+        }
+    }
+    xs[k]
+}
+
+/// The lower median of `xs`: the element of rank `(n - 1) / 2`, which is
+/// the middle one for an odd count and the smaller of the two middle ones
+/// for an even count. `None` for an empty array. `xs` is only read.
+///
+/// Running time: O(n) expected, O(n^2) worst case, against O(n log n) for
+/// sorting first. Invariant of the search in `find`: `left <= k <= right`
+/// until the last pass, everything before `left` is `<=` the answer and
+/// everything after `right` is `>=` it.
+fn lower_median(in xs: Array[Int]) -> Option[Int] {
+    let n = std::array::len(xs);
+    if n == 0 {
+        return None;
+    }
+    var work = std::array::filled(n, 0);
+    var i = 0;
+    while i < n {
+        work[i] = xs[i];
+        i = i + 1;
+    }
+    Some { value: find(work, n / 2) }
+}
+
+spec find {
+    when var a: Array[Int] = [6, 2, 9, 2, 5];
+    when let r0 = find(a, 0);
+    then r0 == 2;
+    when var b: Array[Int] = [6, 2, 9, 2, 5];
+    when let r1 = find(b, 1);
+    then r1 == 2;
+    when var c: Array[Int] = [6, 2, 9, 2, 5];
+    when let r2 = find(c, 2);
+    then r2 == 5;
+    then c[2] == 5;
+    when var d: Array[Int] = [6, 2, 9, 2, 5];
+    when let r3 = find(d, 3);
+    then r3 == 6;
+    when var e: Array[Int] = [6, 2, 9, 2, 5];
+    when let r4 = find(e, 4);
+    then r4 == 9;
+}
+
+spec lower_median {
+    when let odd: Array[Int] = [14, 3, 27, 9, 11];
+    then std::core::unwrap_or(lower_median(odd), 0) == 11;
+    then std::core::unwrap_or(lower_median(odd), 0) == std::collections::sorted_ascending(odd)[2];
+    then odd[0] == 14;
+    then odd[4] == 11;
+    when let even: Array[Int] = [40, 10, 30, 20];
+    then std::core::unwrap_or(lower_median(even), 0) == 20;
+    then std::core::unwrap_or(lower_median(even), 0) == std::collections::sorted_ascending(even)[1];
+    then std::core::unwrap_or(lower_median([7, 1, 7, 3, 7, 2]), 0) == 3;
+}
+
+spec "lower_median boundaries" {
+    then std::core::is_none(lower_median([]));
+    then std::core::unwrap_or(lower_median([-5]), 0) == -5;
+    then std::core::unwrap_or(lower_median([8, 6]), 0) == 6;
+    then std::core::unwrap_or(lower_median([4, 4, 4, 4, 4, 4]), 0) == 4;
+    then std::core::unwrap_or(lower_median([9223372036854775807, 9223372036854775806]), 0) == 9223372036854775806;
+    then std::core::unwrap_or(lower_median([9223372036854775807, -9223372036854775808]), 0) == -9223372036854775808;
+}

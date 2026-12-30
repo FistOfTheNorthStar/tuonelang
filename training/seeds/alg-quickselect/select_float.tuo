@@ -1,0 +1,146 @@
+module app;
+
+/// Whether `xs` holds a NaN, the only value that is not equal to itself.
+fn has_nan(in xs: Array[Float]) -> Bool {
+    for x in xs {
+        if x != x {
+            return true;
+        }
+    }
+    false
+}
+
+/// The middle one of three numbers, none of them NaN.
+fn middle_of(take a: Float, take b: Float, take c: Float) -> Float {
+    let low = std::math::fmin(a, b);
+    let high = std::math::fmax(a, b);
+    std::math::fmax(low, std::math::fmin(high, c))
+}
+
+/// Hoare partition of `xs[lo..=hi]`, `lo < hi`, around the median of its
+/// first, middle and last elements. Returns `p` with `lo <= p < hi` such
+/// that every element of `xs[lo..=p]` is `<=` every element of
+/// `xs[p + 1..=hi]`. A NaN in the range would break the scans, which rely
+/// on one of `<` and `>` stopping them.
+fn split_samples(mut xs: Array[Float], take lo: Int, take hi: Int) -> Int {
+    let pivot = middle_of(xs[lo], xs[lo + (hi - lo) / 2], xs[hi]);
+    var i = lo;
+    var j = hi;
+    while true {
+        while xs[i] < pivot {
+            i = i + 1;
+        }
+        while xs[j] > pivot {
+            j = j - 1;
+        }
+        if i >= j {
+            break;
+        }
+        let held = xs[i];
+        xs[i] = xs[j];
+        xs[j] = held;
+        i = i + 1;
+        j = j - 1;
+    }
+    j
+}
+
+/// The element of zero-based rank `k` among the numbers in `xs`, infinities
+/// included, by quickselect; `None` when `k` is outside `0..len(xs)` or any
+/// element is NaN, which has no place in an order. `0.0` and `-0.0` compare
+/// equal, so either may stand for the other. `xs` is only read.
+///
+/// Running time: O(n) expected, also on sorted input, thanks to the median
+/// of three; O(n^2) worst case. Loop invariant: `lo <= k <= hi`, everything
+/// before `lo` is `<=` and everything after `hi` is `>=` every element of
+/// `work[lo..=hi]`.
+fn select_float(in xs: Array[Float], take k: Int) -> Option[Float] {
+    let n = std::array::len(xs);
+    if k < 0 || k >= n || has_nan(xs) {
+        return None;
+    }
+    var work = std::array::filled(n, 0.0);
+    var lo = 0;
+    while lo < n {
+        work[lo] = xs[lo];
+        lo = lo + 1;
+    }
+    lo = 0;
+    var hi = n - 1;
+    while lo < hi {
+        let p = split_samples(work, lo, hi);
+        if k <= p {
+            hi = p;
+        } else {
+            lo = p + 1;
+        }
+    }
+    Some { value: work[k] }
+}
+
+/// The number inside `found`, or `fallback` when there is none.
+fn float_or(in found: Option[Float], take fallback: Float) -> Float {
+    match found {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+spec has_nan {
+    then !has_nan([1.0, -2.5, 1.0 / 0.0]);
+    then has_nan([1.0, 0.0 / 0.0]);
+    then has_nan([0.0 / 0.0, 1.0]);
+    then !has_nan([]);
+}
+
+spec middle_of {
+    then middle_of(1.0, 2.0, 3.0) == 2.0;
+    then middle_of(3.0, 1.0, 2.0) == 2.0;
+    then middle_of(2.0, 3.0, 1.0) == 2.0;
+    then middle_of(3.0, 2.0, 1.0) == 2.0;
+    then middle_of(5.0, 5.0, 0.5) == 5.0;
+}
+
+spec split_samples {
+    when var xs: Array[Float] = [6.5, 0.5, 3.0, 9.0, 2.0];
+    when let p = split_samples(xs, 0, 4);
+    then p == 2;
+    then std::math::fmax(xs[0], std::math::fmax(xs[1], xs[2])) == 3.0;
+    then std::math::fmin(xs[3], xs[4]) == 6.5;
+    when var part: Array[Float] = [0.0, 4.5, 1.5, 0.0];
+    when let q = split_samples(part, 1, 2);
+    then q == 1;
+    then part[1] == 1.5;
+    then part[2] == 4.5;
+    then part[3] == 0.0;
+}
+
+spec select_float {
+    when let xs: Array[Float] = [2.75, -1.5, 8.0, 2.75, 0.25, 6.5];
+    then float_or(select_float(xs, 0), 99.0) == -1.5;
+    then float_or(select_float(xs, 1), 99.0) == 0.25;
+    then float_or(select_float(xs, 2), 99.0) == 2.75;
+    then float_or(select_float(xs, 3), 99.0) == 2.75;
+    then float_or(select_float(xs, 4), 99.0) == 6.5;
+    then float_or(select_float(xs, 5), 99.0) == 8.0;
+    then xs[0] == 2.75;
+    then xs[1] == -1.5;
+}
+
+spec "select_float boundaries" {
+    then float_or(select_float([4.5], 0), 99.0) == 4.5;
+    then float_or(select_float([1.5, 1.5, 1.5, 1.5], 0), 99.0) == 1.5;
+    then float_or(select_float([1.5, 1.5, 1.5, 1.5], 3), 99.0) == 1.5;
+    then float_or(select_float([1.0 / 0.0, 3.0, -1.0 / 0.0], 0), 99.0) == -1.0 / 0.0;
+    then float_or(select_float([1.0 / 0.0, 3.0, -1.0 / 0.0], 1), 99.0) == 3.0;
+    then float_or(select_float([1.0 / 0.0, 3.0, -1.0 / 0.0], 2), 99.0) == 1.0 / 0.0;
+    then float_or(select_float([1.0, 2.0], -1), 99.0) == 99.0;
+    then float_or(select_float([1.0, 2.0], 2), 99.0) == 99.0;
+    then float_or(select_float([], 0), 99.0) == 99.0;
+    then float_or(select_float([1.0, 0.0 / 0.0, 2.0], 0), 99.0) == 99.0;
+}
+
+spec float_or {
+    then float_or(Some { value: 2.5 }, 1.0) == 2.5;
+    then float_or(None, 1.0) == 1.0;
+}

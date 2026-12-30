@@ -1,0 +1,28 @@
+task = """
+Write a quickselect that only rearranges, like C++'s `nth_element`, for \
+any order the caller supplies as a function. `nth_element(mut xs: \
+Array[Int], take nth: Int, take before: fn(take Int, take Int) -> Bool) \
+-> Bool` leaves at `xs[nth]` the element that sorting by `before` would \
+put there, with nothing ahead of it that belongs after it and nothing \
+behind it that belongs before it, and returns true. For `nth` outside \
+`0..len(xs)`, including any `nth` on an empty array, it returns false and \
+changes nothing. `before` is strict: false for tied elements. Partition \
+with `split_by(mut xs: Array[Int], take lo: Int, take hi: Int, take \
+before: fn(take Int, take Int) -> Bool) -> Int`, a Hoare partition (`lo < \
+hi`) around the value at `lo + (hi - lo) / 2` whose result `p`, `lo <= p \
+< hi`, only separates the two parts and need not be the pivot's place. \
+Supply three orders: `ascending(take a: Int, take b: Int) -> Bool`, \
+`descending(take a: Int, take b: Int) -> Bool` and `by_last_digit(take a: \
+Int, take b: Int) -> Bool`, which compares the last decimal digits and \
+ignores the sign. `main` places rank 2 of `[8, 1, 9, \
+3, 2, 12]` ascending, then descending, and exits with ten times the first \
+result plus the second, 38."""
+notes = """
+A function value captures nothing, so an order can depend only on the two \
+elements it is given, and `before` is passed along as an ordinary `take` \
+argument. Taking the order's strictness seriously matters: with `<=` \
+instead of `<` the scans would run past elements equal to the pivot and \
+trap at the end of the array."""
+run_exit = 38
+tier = "executable"
+difficulty = 3

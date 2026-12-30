@@ -1,0 +1,20 @@
+task = """
+Find the k-th smallest element without sorting: write quickselect as a \
+loop over the Lomuto partition. `partition(mut xs: Array[Int], take lo: \
+Int, take hi: Int) -> Int` partitions the closed range `xs[lo..=hi]` \
+around `xs[hi]`, elements `<=` the pivot to its left and greater ones to \
+its right, and returns the pivot's final index. `quickselect(mut xs: \
+Array[Int], take k: Int) -> Int` returns the element of zero-based rank \
+`k`, the one a sorted `xs` would hold at index `k`; it keeps only the side \
+of the pivot that contains `k` and does not recurse. `xs` may come back \
+rearranged. For `k < 0` or `k >= len(xs)`, so for every `k` on an empty \
+array, it returns -1 and leaves `xs` unchanged. Since -1 may also be a \
+real element, a caller who needs to tell the two apart checks the rank \
+first."""
+notes = """
+`lo`, `hi`, `p` and `k` are all indices of the whole array, so they \
+compare directly: a partition that borrows `xs` as `mut` and works on a \
+range of it never has to translate between a position in the range and a \
+position in the array."""
+tier = "executable"
+difficulty = 3

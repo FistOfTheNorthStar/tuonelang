@@ -1,0 +1,167 @@
+module app;
+
+/// A new array with the elements of `xs` in ascending order, by insertion
+/// sort: each element is appended and then moved left past the greater
+/// ones. O(n^2), and short enough to be trusted by reading it.
+fn sorted_copy(in xs: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for x in xs {
+        std::array::push(out, x);
+        var i = std::array::len(out) - 1;
+        while i > 1 && out[i - 1] > x {
+            out[i] = out[i - 1];
+            i = i - 1;
+        }
+        out[i] = x;
+    }
+    out
+}
+
+/// The oracle: the element of zero-based rank `k`, read off a sorted copy
+/// of `xs`; `None` when `k` is outside `0..len(xs)`. `xs` is unchanged.
+///
+/// Running time: O(n^2) expected and worst case, all of it in the sort,
+/// against the O(n) expected of `quickselect`. Invariant of the sort: after
+/// each element, `out` holds the elements read so far in ascending order.
+fn select_by_sorting(in xs: Array[Int], take k: Int) -> Option[Int] {
+    if k < 0 || k >= std::array::len(xs) {
+        return None;
+    }
+    Some { value: sorted_copy(xs)[k] }
+}
+
+/// The selection under test: the element of zero-based rank `k` by
+/// quickselect with a Lomuto scan around the last element, or `None` when
+/// `k` is outside `0..len(xs)`. It owns `xs` and rearranges it freely.
+fn quickselect(take xs: Array[Int], take k: Int) -> Option[Int] {
+    if k < 0 || k >= std::array::len(xs) {
+        return None;
+    }
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    var place = -1;
+    while place != k {
+        place = lo;
+        for j in lo .. hi {
+            if xs[j] < xs[hi] {
+                let held = xs[j];
+                xs[j] = xs[place];
+                xs[place] = held;
+                place = place + 1;
+            }
+        }
+        let pivot = xs[hi];
+        xs[hi] = xs[place];
+        xs[place] = pivot;
+        if place < k {
+            lo = place + 1;
+        } else {
+            hi = place - 1;
+        }
+    }
+    Some { value: xs[k] }
+}
+
+/// A deliberately wrong selection that forgets to order anything: the
+/// element at index `k` as it stands. It is here to show that the oracle
+/// catches it.
+fn as_it_stands(take xs: Array[Int], take k: Int) -> Option[Int] {
+    if k < 0 || k >= std::array::len(xs) {
+        return None;
+    }
+    Some { value: xs[k] }
+}
+
+/// How many ranks from -1 to `len(xs)`, the refused one on each side
+/// included, get different answers from `select` and the oracle; 0 means
+/// they agree everywhere. `select` gets a fresh copy of `xs` for each rank.
+fn disagreements(in xs: Array[Int], take select: fn(take Array[Int], take Int) -> Option[Int]) -> Int {
+    var bad = 0;
+    var k = -1;
+    while k <= std::array::len(xs) {
+        let want = select_by_sorting(xs, k);
+        let got = select(std::collections::concat(xs, []), k);
+        if std::core::is_none(want) != std::core::is_none(got) || std::core::unwrap_or(want, 0) != std::core::unwrap_or(got, 0) {
+            bad = bad + 1;
+        }
+        k = k + 1;
+    }
+    bad
+}
+
+spec sorted_copy {
+    when let out = sorted_copy([4, 1, 3, 1]);
+    then std::array::len(out) == 4;
+    then out[0] == 1;
+    then out[1] == 1;
+    then out[2] == 3;
+    then out[3] == 4;
+    then std::array::len(sorted_copy([])) == 0;
+}
+
+spec select_by_sorting {
+    when let xs: Array[Int] = [10, 35, -2, 10, 21];
+    when let want = std::collections::sorted_ascending(xs);
+    then std::core::unwrap_or(select_by_sorting(xs, 0), 99) == want[0];
+    then std::core::unwrap_or(select_by_sorting(xs, 1), 99) == want[1];
+    then std::core::unwrap_or(select_by_sorting(xs, 2), 99) == want[2];
+    then std::core::unwrap_or(select_by_sorting(xs, 3), 99) == want[3];
+    then std::core::unwrap_or(select_by_sorting(xs, 4), 99) == want[4];
+    then xs[0] == 10;
+    then xs[1] == 35;
+    then xs[2] == -2;
+}
+
+spec "select_by_sorting boundaries" {
+    then std::core::unwrap_or(select_by_sorting([6], 0), 99) == 6;
+    then std::core::unwrap_or(select_by_sorting([5, 5, 5], 0), 99) == 5;
+    then std::core::unwrap_or(select_by_sorting([5, 5, 5], 2), 99) == 5;
+    then std::core::is_none(select_by_sorting([1, 2], -1));
+    then std::core::is_none(select_by_sorting([1, 2], 2));
+    then std::core::is_none(select_by_sorting([], 0));
+}
+
+spec "quickselect agrees with select_by_sorting at every rank" {
+    when let xs: Array[Int] = [9, 4, 7, 1, 4];
+    then std::core::unwrap_or(quickselect([9, 4, 7, 1, 4], 0), 99) == std::core::unwrap_or(select_by_sorting(xs, 0), 98);
+    then std::core::unwrap_or(quickselect([9, 4, 7, 1, 4], 1), 99) == std::core::unwrap_or(select_by_sorting(xs, 1), 98);
+    then std::core::unwrap_or(quickselect([9, 4, 7, 1, 4], 2), 99) == std::core::unwrap_or(select_by_sorting(xs, 2), 98);
+    then std::core::unwrap_or(quickselect([9, 4, 7, 1, 4], 3), 99) == std::core::unwrap_or(select_by_sorting(xs, 3), 98);
+    then std::core::unwrap_or(quickselect([9, 4, 7, 1, 4], 4), 99) == std::core::unwrap_or(select_by_sorting(xs, 4), 98);
+}
+
+spec quickselect {
+    then std::core::unwrap_or(quickselect([3, 8, 6], 1), 99) == 6;
+    then std::core::unwrap_or(quickselect([2, 2, 2], 2), 99) == 2;
+    then std::core::is_none(quickselect([3, 8], -1));
+    then std::core::is_none(quickselect([3, 8], 2));
+}
+
+spec as_it_stands {
+    then std::core::unwrap_or(as_it_stands([3, 1, 2], 0), 99) == 3;
+    then std::core::is_none(as_it_stands([3, 1, 2], 3));
+    then std::core::is_none(as_it_stands([3, 1, 2], -1));
+}
+
+spec disagreements {
+    then disagreements([12, 5, 5, 0, -9, 31, 12], quickselect) == 0;
+    then disagreements([1, 2, 3, 4, 5, 6], quickselect) == 0;
+    then disagreements([7, 7, 7, 7], quickselect) == 0;
+    then disagreements([], quickselect) == 0;
+    then disagreements([3, 1, 2], as_it_stands) == 3;
+    then disagreements([1, 2, 4, 3], as_it_stands) == 2;
+}
+
+/// Compares quickselect with the oracle at every rank of twelve values and
+/// exits with the element of rank 6, 44. Exits 1 if they ever disagree, and
+/// 2 if the oracle lets the wrong selection pass.
+fn main() -> Int {
+    let xs: Array[Int] = [44, 17, 83, 5, 60, 44, 29, 71, 12, 96, 38, 50];
+    if disagreements(xs, quickselect) != 0 {
+        return 1;
+    }
+    if disagreements(xs, as_it_stands) == 0 {
+        return 2;
+    }
+    std::core::unwrap_or(select_by_sorting(xs, 6), 0)
+}

@@ -1,0 +1,136 @@
+module app;
+
+/// The response times in `minutes` shorter than `limit`, in their order.
+fn quicker_than(in minutes: Array[Int], take limit: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    for m in minutes {
+        if m < limit {
+            std::array::push(out, m);
+        }
+    }
+    out
+}
+
+/// The response times in `minutes` longer than `limit`, in their order.
+fn slower_than(in minutes: Array[Int], take limit: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    for m in minutes {
+        if m > limit {
+            std::array::push(out, m);
+        }
+    }
+    out
+}
+
+/// How many response times in `minutes` are at most `limit`.
+fn count_within(in minutes: Array[Int], take limit: Int) -> Int {
+    var count = 0;
+    for m in minutes {
+        if m <= limit {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+/// How many of `calls` calls make up at least `percent` percent of them:
+/// `calls * percent / 100`, rounded up.
+fn calls_needed(take calls: Int, take percent: Int) -> Int {
+    (calls * percent + 99) / 100
+}
+
+/// The shortest time `t` in `minutes` such that at least `percent` percent
+/// of the calls were answered within `t`; `None` without calls or when
+/// `percent` is outside `1..=100`. The log is only read.
+///
+/// Quickselect without moving anything: keep only the calls that can still
+/// be the answer. Running time: O(n) expected, O(n^2) worst case. Loop
+/// invariant: the answer is the `needed`-th shortest call in `open`,
+/// counting from one.
+fn response_within(in minutes: Array[Int], take percent: Int) -> Option[Int] {
+    if percent < 1 || percent > 100 {
+        return None;
+    }
+    var needed = calls_needed(std::array::len(minutes), percent);
+    var open = std::collections::concat(minutes, []);
+    while std::array::len(open) > 0 {
+        let guess = open[std::array::len(open) / 2];
+        let within = count_within(open, guess);
+        if needed > within {
+            needed = needed - within;
+            open = slower_than(open, guess);
+        } else {
+            let quicker = quicker_than(open, guess);
+            if needed >= std::array::len(quicker) {
+                return Some { value: guess };
+            }
+            open = quicker;
+        }
+    }
+    None
+}
+
+spec quicker_than {
+    when let out = quicker_than([7, 3, 9, 5, 3], 5);
+    then std::array::len(out) == 2;
+    then out[0] == 3;
+    then out[1] == 3;
+}
+
+spec slower_than {
+    when let out = slower_than([7, 3, 9, 5, 3], 5);
+    then std::array::len(out) == 2;
+    then out[0] == 7;
+    then out[1] == 9;
+}
+
+spec count_within {
+    then count_within([7, 3, 9, 5, 3], 5) == 3;
+    then count_within([7, 3, 9, 5, 3], 2) == 0;
+    then count_within([], 5) == 0;
+}
+
+spec calls_needed {
+    then calls_needed(10, 90) == 9;
+    then calls_needed(10, 91) == 10;
+    then calls_needed(7, 50) == 4;
+    then calls_needed(3, 1) == 1;
+    then calls_needed(3, 100) == 3;
+    then calls_needed(0, 50) == 0;
+}
+
+spec response_within {
+    when let log: Array[Int] = [12, 7, 31, 9, 7, 18, 5, 22, 10, 14];
+    when let sorted = std::collections::sorted_ascending(log);
+    then std::core::unwrap_or(response_within(log, 10), 0) == sorted[0];
+    then std::core::unwrap_or(response_within(log, 20), 0) == sorted[1];
+    then std::core::unwrap_or(response_within(log, 30), 0) == sorted[2];
+    then std::core::unwrap_or(response_within(log, 40), 0) == sorted[3];
+    then std::core::unwrap_or(response_within(log, 50), 0) == sorted[4];
+    then std::core::unwrap_or(response_within(log, 60), 0) == sorted[5];
+    then std::core::unwrap_or(response_within(log, 70), 0) == sorted[6];
+    then std::core::unwrap_or(response_within(log, 80), 0) == sorted[7];
+    then std::core::unwrap_or(response_within(log, 90), 0) == sorted[8];
+    then std::core::unwrap_or(response_within(log, 100), 0) == sorted[9];
+    then std::core::unwrap_or(response_within(log, 81), 0) == 22;
+    then log[0] == 12;
+}
+
+spec "response_within boundaries" {
+    then std::core::unwrap_or(response_within([6], 1), 0) == 6;
+    then std::core::unwrap_or(response_within([6], 100), 0) == 6;
+    then std::core::unwrap_or(response_within([8, 8, 8, 8], 1), 0) == 8;
+    then std::core::unwrap_or(response_within([8, 8, 8, 8], 100), 0) == 8;
+    then std::core::is_none(response_within([4, 5], 0));
+    then std::core::is_none(response_within([4, 5], 101));
+    then std::core::is_none(response_within([4, 5], -9223372036854775808));
+    then std::core::is_none(response_within([4, 5], 9223372036854775807));
+    then std::core::is_none(response_within([], 50));
+}
+
+/// Exits with the time within which 90 percent of twelve calls were
+/// answered, 27 minutes.
+fn main() -> Int {
+    let log: Array[Int] = [11, 8, 27, 14, 9, 35, 12, 6, 19, 10, 16, 13];
+    std::core::unwrap_or(response_within(log, 90), 0)
+}

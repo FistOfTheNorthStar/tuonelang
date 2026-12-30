@@ -1,0 +1,20 @@
+task = """
+Write `kth_largest(mut xs: Array[Int], take k: Int) -> Option[Int]`, \
+quickselect from the top end, where `k` counts from one: 1 asks for the \
+maximum, 2 for the runner-up, `len(xs)` for the minimum, and equal \
+elements each take a place. When `k` is 0, negative or above `len(xs)` \
+the answer is `None` and the array is untouched; an empty array therefore \
+always gives `None`. Partition into descending order with \
+`split_descending(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int`, \
+Hoare's scheme around the value of `xs[lo]` for `lo < hi`: it returns `p` \
+with `lo <= p < hi` and no element of `xs[lo..=p]` smaller than any of \
+`xs[p + 1..=hi]`. `main` exits with the third largest of `[64, 91, 58, \
+77, 70, 85, 49, 66]`, 77."""
+notes = """
+The one-based `k` is turned into a zero-based `target` once, right after \
+it is checked, and only `target` meets the indices. An index is a plain \
+`Int` here, so the type checker cannot tell a count from a position; a \
+separate name does that."""
+run_exit = 77
+tier = "executable"
+difficulty = 2

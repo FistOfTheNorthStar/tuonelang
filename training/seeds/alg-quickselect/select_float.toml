@@ -1,0 +1,21 @@
+task = """
+Select by rank among floating-point samples. `select_float(in xs: \
+Array[Float], take k: Int) -> Option[Float]` returns the element of \
+zero-based rank `k` by quickselect on a copy, and `None` when `k` is \
+outside `0..len(xs)`, when the array is empty, or when any element is NaN. \
+Infinities are ordinary elements, and `0.0` and `-0.0` count as equal. \
+Helpers: `has_nan(in xs: Array[Float]) -> Bool`; `middle_of(take a: \
+Float, take b: Float, take c: Float) -> Float`, the median of three \
+numbers; `split_samples(mut xs: Array[Float], take lo: Int, take hi: Int) \
+-> Int`, a Hoare partition for `lo < hi` whose pivot is `middle_of` the \
+first, middle and last elements of the range, returning `p` with `lo <= p \
+< hi` and `xs[lo..=p]` nowhere above `xs[p + 1..=hi]`; and `float_or(in \
+found: Option[Float], take fallback: Float) -> Float`, the number inside \
+or the fallback."""
+notes = """
+Every comparison with NaN is false except `!=`, so a scan that runs while \
+an element is smaller would stop at a NaN and leave it anywhere: the \
+result would depend on the input order. `x != x` is true for NaN alone, \
+which makes it the check to run first."""
+tier = "executable"
+difficulty = 3

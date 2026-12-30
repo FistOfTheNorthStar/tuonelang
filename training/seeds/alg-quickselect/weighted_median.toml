@@ -1,0 +1,29 @@
+task = """
+Find the weighted median in O(n) expected time with a quickselect that \
+adds up weights instead of counting elements. `weighted_median(take \
+values: Array[Int], take weights: Array[Int]) -> Option[Int]` returns the \
+smallest value `v` for which the elements `<= v` together carry at least \
+half of the total weight; `weights[i]` belongs to `values[i]`. It must \
+partition and continue on one side, not sort. It returns `None` when the \
+arrays are empty or of different lengths, when any weight is `<= 0`, and \
+when the total does not fit an `Int`; for any total that does fit, the \
+half test must not overflow. The parts: `struct Middle { first: Int, \
+last: Int }`; `swap_pairs(mut values: Array[Int], mut weights: \
+Array[Int], take i: Int, take j: Int) -> ()`; `total_weight(in weights: \
+Array[Int]) -> Option[Int]`, `None` for a weight `<= 0` or an overflow \
+and 0 for no weights; `weight_between(in weights: Array[Int], take first: \
+Int, take last: Int) -> Int`, the sum over `first..=last`, 0 when that is \
+empty; and `split_weighted(mut values: Array[Int], mut weights: \
+Array[Int], take lo: Int, take hi: Int) -> Middle`, a three-way partition \
+around the value at `lo + (hi - lo) / 2` that returns the index range of \
+the values equal to it. `main` exits with the weighted median of `[25, 4, \
+18, 40, 11]` under weights `[30, 20, 45, 5, 15]`, 18."""
+notes = """
+`2 * below >= total` would trap once `below` passes half the `Int` range, \
+so the test is written `below >= total - below`, which stays in range \
+because `below` never exceeds `total`. The total itself is built with \
+`std::int::checked_add`, which reports an overflow as `None` where `+` \
+would abort."""
+run_exit = 18
+tier = "executable"
+difficulty = 4

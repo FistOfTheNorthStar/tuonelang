@@ -1,0 +1,19 @@
+task = """
+Return the k smallest elements in O(n) expected time by quickselect. \
+`settle_first(mut xs: Array[Int], take start: Int, take end: Int) -> Int` \
+partitions the non-empty half-open range `xs[start..end]` around its first \
+element, smaller elements before it and the others after it, and returns \
+where that element ends up. `k_smallest(take xs: Array[Int], take k: Int) \
+-> Array[Int]` narrows a range with it until the first `k` positions hold \
+the `k` smallest elements, then drops everything from index `k` on and \
+returns the array. The order of the result is unspecified, and duplicates \
+count separately. `k == 0` returns an empty array and `k == len(xs)` all \
+the elements. A `k` below 0 or above `len(xs)` is refused with an empty \
+array, not clamped."""
+notes = """
+`k_smallest` takes ownership of `xs`, so the answer can be the same array \
+cut short with `std::array::pop` and moved out to the caller. With `in` it \
+would have to copy, and with `mut` it would shorten an array the caller \
+still holds."""
+tier = "executable"
+difficulty = 3

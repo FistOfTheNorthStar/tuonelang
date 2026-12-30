@@ -1,0 +1,118 @@
+module app;
+
+/// Partitions the half-open range `xs[start..end]`, which must not be
+/// empty, around its first element: the smaller elements are gathered right
+/// behind it and it is then swapped to the end of them. Returns its final
+/// index.
+fn settle_first(mut xs: Array[Int], take start: Int, take end: Int) -> Int {
+    let pivot = xs[start];
+    var smaller = start;
+    var i = start + 1;
+    while i < end {
+        if xs[i] < pivot {
+            smaller = smaller + 1;
+            let held = xs[smaller];
+            xs[smaller] = xs[i];
+            xs[i] = held;
+        }
+        i = i + 1;
+    }
+    xs[start] = xs[smaller];
+    xs[smaller] = pivot;
+    smaller
+}
+
+/// The `k` smallest elements of `xs`, duplicates included, in no particular
+/// order: quickselect puts them in front of index `k` and the rest is
+/// popped off. `k == 0` gives an empty array and `k == len(xs)` every
+/// element; a `k` outside `0..=len(xs)` is refused with an empty array.
+///
+/// Running time: O(n) expected, O(n^2) worst case (already sorted input).
+/// Loop invariant: `start <= k <= end`, everything before `start` is `<=`
+/// and everything from `end` on is `>=` every element of `xs[start..end]`.
+fn k_smallest(take xs: Array[Int], take k: Int) -> Array[Int] {
+    let n = std::array::len(xs);
+    if k < 0 || k > n {
+        return [];
+    }
+    if k == n {
+        return xs;
+    }
+    var start = 0;
+    var end = n;
+    while start < end {
+        let p = settle_first(xs, start, end);
+        if p < k {
+            start = p + 1;
+        } else {
+            end = p;
+        }
+    }
+    while std::array::len(xs) > k {
+        std::array::pop(xs);
+    }
+    xs
+}
+
+spec settle_first {
+    when var xs: Array[Int] = [5, 8, 1, 9, 5, 3];
+    when let p = settle_first(xs, 0, 6);
+    then p == 2;
+    then xs[2] == 5;
+    then std::core::max(xs[0], xs[1]) == 3;
+    then std::core::min(xs[3], std::core::min(xs[4], xs[5])) == 5;
+    when var part: Array[Int] = [9, 4, 2, 0];
+    when let q = settle_first(part, 1, 3);
+    then q == 2;
+    then part[0] == 9;
+    then part[1] == 2;
+    then part[2] == 4;
+    then part[3] == 0;
+}
+
+spec k_smallest {
+    when let sorted = std::collections::sorted_ascending([15, 6, 22, -3, 6, 9]);
+    when let one = std::collections::sorted_ascending(k_smallest([15, 6, 22, -3, 6, 9], 1));
+    then std::array::len(one) == 1;
+    then one[0] == sorted[0];
+    when let two = std::collections::sorted_ascending(k_smallest([15, 6, 22, -3, 6, 9], 2));
+    then std::array::len(two) == 2;
+    then two[0] == sorted[0];
+    then two[1] == sorted[1];
+    when let three = std::collections::sorted_ascending(k_smallest([15, 6, 22, -3, 6, 9], 3));
+    then std::array::len(three) == 3;
+    then three[0] == sorted[0];
+    then three[1] == sorted[1];
+    then three[2] == sorted[2];
+    when let four = std::collections::sorted_ascending(k_smallest([15, 6, 22, -3, 6, 9], 4));
+    then std::array::len(four) == 4;
+    then four[0] == sorted[0];
+    then four[1] == sorted[1];
+    then four[2] == sorted[2];
+    then four[3] == sorted[3];
+    when let five = std::collections::sorted_ascending(k_smallest([15, 6, 22, -3, 6, 9], 5));
+    then std::array::len(five) == 5;
+    then five[0] == sorted[0];
+    then five[1] == sorted[1];
+    then five[2] == sorted[2];
+    then five[3] == sorted[3];
+    then five[4] == sorted[4];
+}
+
+spec "k_smallest boundaries" {
+    then std::array::len(k_smallest([5, 2, 8], 0)) == 0;
+    when let all = std::collections::sorted_ascending(k_smallest([5, 2, 8], 3));
+    then std::array::len(all) == 3;
+    then all[0] == 2;
+    then all[1] == 5;
+    then all[2] == 8;
+    then std::array::len(k_smallest([5, 2, 8], -1)) == 0;
+    then std::array::len(k_smallest([5, 2, 8], 4)) == 0;
+    then std::array::len(k_smallest([], 0)) == 0;
+    then std::array::len(k_smallest([], 1)) == 0;
+    then k_smallest([33], 1)[0] == 33;
+    when let same = k_smallest([7, 7, 7, 7], 2);
+    then std::array::len(same) == 2;
+    then same[0] == 7;
+    then same[1] == 7;
+}

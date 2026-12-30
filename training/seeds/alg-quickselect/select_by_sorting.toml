@@ -1,0 +1,25 @@
+task = """
+Build a test oracle for quickselect: selection by sorting, which is slower \
+but obviously right. `sorted_copy(in xs: Array[Int]) -> Array[Int]` is an \
+insertion sort into a new array (do not call a library sort). \
+`select_by_sorting(in xs: Array[Int], take k: Int) -> Option[Int]` reads \
+the element of zero-based rank `k` off the sorted copy and leaves `xs` as \
+it was. `quickselect(take xs: Array[Int], take k: Int) -> Option[Int]` \
+finds the same element by partitioning. A third selection, \
+`as_it_stands(take xs: Array[Int], take k: Int) -> Option[Int]`, is wrong \
+on purpose and returns `xs[k]` of the unsorted array. All three return \
+`None` for a `k` outside `0..len(xs)`, so always for an empty array. \
+`disagreements(in xs: Array[Int], take select: fn(take Array[Int], take \
+Int) -> Option[Int]) -> Int` counts the ranks from -1 to `len(xs)`, both \
+included, where `select` and the oracle differ. `main` uses `[44, 17, 83, \
+5, 60, 44, 29, 71, 12, 96, 38, 50]`: it exits 1 if quickselect disagrees \
+anywhere, 2 if the wrong selection never does, and otherwise with the \
+element of rank 6, 44."""
+notes = """
+The function under test arrives as a value of type `fn(take Array[Int], \
+take Int) -> Option[Int]`, and a bare function name is such a value. The \
+parameter modes are part of the type: because `select` takes its array, \
+it cannot disturb `xs`, and each call is handed a fresh copy."""
+run_exit = 44
+tier = "executable"
+difficulty = 3

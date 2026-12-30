@@ -1,0 +1,292 @@
+module app;
+
+/// The generator's modulus, 2^31; its states lie in `0..MODULUS`.
+const MODULUS: Int = 2147483648;
+
+/// `n` pseudo-random values in `0..spread`, the same ones for the same
+/// arguments. The caller guarantees `spread >= 1`; `n <= 0` gives none.
+fn sample(take n: Int, take spread: Int, take seed: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var state = std::math::modulo(seed, MODULUS);
+    while std::array::len(out) < n {
+        state = (state * 1103515245 + 12345) % MODULUS;
+        std::array::push(out, state / 65536 % spread);
+    }
+    out
+}
+
+/// Swaps the elements at `i` and `j` if they are out of order, `i` being the
+/// one that should hold the smaller.
+fn put_in_order(mut xs: Array[Int], take i: Int, take j: Int) -> () {
+    if xs[j] < xs[i] {
+        let held = xs[i];
+        xs[i] = xs[j];
+        xs[j] = held;
+    }
+}
+
+/// Partitions `xs[lo..=hi]`, `lo < hi`, around the median of its first,
+/// middle and last elements, and returns the index where that pivot comes
+/// to rest. Ordering the three first leaves a stopper for each scan at the
+/// two ends, so neither needs a bounds check; the pivot waits at `hi - 1`.
+fn split_guarded(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let middle = lo + (hi - lo) / 2;
+    put_in_order(xs, lo, middle);
+    put_in_order(xs, middle, hi);
+    put_in_order(xs, lo, middle);
+    if hi - lo < 3 {
+        return middle;
+    }
+    let pivot = xs[middle];
+    xs[middle] = xs[hi - 1];
+    xs[hi - 1] = pivot;
+    var i = lo + 1;
+    var j = hi - 2;
+    while true {
+        while xs[i] < pivot {
+            i = i + 1;
+        }
+        while xs[j] > pivot {
+            j = j - 1;
+        }
+        if i >= j {
+            break;
+        }
+        put_in_order(xs, i, j);
+        i = i + 1;
+        j = j - 1;
+    }
+    xs[hi - 1] = xs[i];
+    xs[i] = pivot;
+    i
+}
+
+/// The element of zero-based rank `k`, or `None` when `k` is outside
+/// `0..len(xs)`. `xs` is rearranged, never copied.
+///
+/// Running time: O(n) expected, also on sorted input; O(n^2) worst case.
+/// Loop invariant: `lo <= k <= hi`, everything before `lo` is `<=` and
+/// everything after `hi` is `>=` every element of `xs[lo..=hi]`.
+fn select_rank(mut xs: Array[Int], take k: Int) -> Option[Int] {
+    if k < 0 || k >= std::array::len(xs) {
+        return None;
+    }
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    while lo < hi {
+        let p = split_guarded(xs, lo, hi);
+        if p == k {
+            break;
+        } else if p > k {
+            hi = p - 1;
+        } else {
+            lo = p + 1;
+        }
+    }
+    Some { value: xs[k] }
+}
+
+/// Whether `value` has rank `k` in `xs`, decided by counting instead of
+/// selecting: at most `k` elements are smaller, and more than `k` are
+/// smaller or equal.
+fn has_rank(in xs: Array[Int], take value: Int, take k: Int) -> Bool {
+    var smaller = 0;
+    var equal = 0;
+    for x in xs {
+        if x < value {
+            smaller = smaller + 1;
+        } else if x == value {
+            equal = equal + 1;
+        }
+    }
+    smaller <= k && k < smaller + equal
+}
+
+/// How often `value` occurs in `xs`.
+fn occurrences(in xs: Array[Int], take value: Int) -> Int {
+    var count = 0;
+    for x in xs {
+        if x == value {
+            count = count + 1;
+        }
+    }
+    count
+}
+
+/// Whether `a` is a rearrangement of `b`: equally long, and every element
+/// of `a` occurs equally often in both.
+fn same_elements(in a: Array[Int], in b: Array[Int]) -> Bool {
+    for x in a {
+        if occurrences(a, x) != occurrences(b, x) {
+            return false;
+        }
+    }
+    std::array::len(a) == std::array::len(b)
+}
+
+/// Selects every rank of `sample(n, spread, seed)`, each from a fresh copy,
+/// and counts the failures: a wrong element, one that does not stand at
+/// its own index afterwards, an array that lost or gained elements, or an
+/// answer for rank -1 or `n`. 0 means the algorithm passed; -1 is returned
+/// for `n < 0` or `spread < 1`.
+fn audit(take n: Int, take spread: Int, take seed: Int) -> Int {
+    if n < 0 || spread < 1 {
+        return -1;
+    }
+    let original = sample(n, spread, seed);
+    var failures = 0;
+    var k = -1;
+    while k <= n {
+        var work = sample(n, spread, seed);
+        match select_rank(work, k) {
+            Some { value } => {
+                if k < 0 || k >= n || !has_rank(original, value, k) || work[k] != value {
+                    failures = failures + 1;
+                }
+            },
+            None => {
+                if k >= 0 && k < n {
+                    failures = failures + 1;
+                }
+            },
+        }
+        if !same_elements(work, original) {
+            failures = failures + 1;
+        }
+        k = k + 1;
+    }
+    failures
+}
+
+spec sample {
+    when let xs = sample(4, 100, 1);
+    when let again = sample(4, 100, 1);
+    then std::array::len(xs) == 4;
+    then xs[0] == 38;
+    then xs[0] == again[0];
+    then xs[3] == again[3];
+    then xs[1] == 58;
+    then xs[2] == 13;
+    then sample(1, 100, -2147483647)[0] == 38;
+    then sample(3, 1, 9)[2] == 0;
+    then std::array::len(sample(0, 100, 1)) == 0;
+    then std::array::len(sample(-2, 100, 1)) == 0;
+}
+
+spec put_in_order {
+    when var xs: Array[Int] = [5, 0, 2];
+    when put_in_order(xs, 0, 2);
+    then xs[0] == 2;
+    then xs[1] == 0;
+    then xs[2] == 5;
+    when put_in_order(xs, 0, 2);
+    then xs[0] == 2;
+    then xs[2] == 5;
+}
+
+spec split_guarded {
+    when var xs: Array[Int] = [9, 4, 7, 1, 5, 8, 2];
+    when let p = split_guarded(xs, 0, 6);
+    then p == 1;
+    then xs[1] == 2;
+    then xs[0] == 1;
+    then std::collections::sum(xs) == 36;
+    when var three: Array[Int] = [3, 1, 2];
+    when let q = split_guarded(three, 0, 2);
+    then q == 1;
+    then three[0] == 1;
+    then three[1] == 2;
+    then three[2] == 3;
+}
+
+spec select_rank {
+    when let sorted = std::collections::sorted_ascending([13, 6, 21, 6, 0, 17, 9]);
+    when var a: Array[Int] = [13, 6, 21, 6, 0, 17, 9];
+    when let r0 = select_rank(a, 0);
+    then std::core::unwrap_or(r0, 99) == sorted[0];
+    when var b: Array[Int] = [13, 6, 21, 6, 0, 17, 9];
+    when let r1 = select_rank(b, 1);
+    then std::core::unwrap_or(r1, 99) == sorted[1];
+    when var c: Array[Int] = [13, 6, 21, 6, 0, 17, 9];
+    when let r2 = select_rank(c, 2);
+    then std::core::unwrap_or(r2, 99) == sorted[2];
+    when var d: Array[Int] = [13, 6, 21, 6, 0, 17, 9];
+    when let r3 = select_rank(d, 3);
+    then std::core::unwrap_or(r3, 99) == sorted[3];
+    when var e: Array[Int] = [13, 6, 21, 6, 0, 17, 9];
+    when let r4 = select_rank(e, 4);
+    then std::core::unwrap_or(r4, 99) == sorted[4];
+    when var f: Array[Int] = [13, 6, 21, 6, 0, 17, 9];
+    when let r5 = select_rank(f, 5);
+    then std::core::unwrap_or(r5, 99) == sorted[5];
+    when var g: Array[Int] = [13, 6, 21, 6, 0, 17, 9];
+    when let r6 = select_rank(g, 6);
+    then std::core::unwrap_or(r6, 99) == sorted[6];
+}
+
+spec "select_rank boundaries" {
+    when var one: Array[Int] = [31];
+    when let only = select_rank(one, 0);
+    then std::core::unwrap_or(only, 99) == 31;
+    when var same: Array[Int] = [2, 2, 2, 2, 2];
+    when let first = select_rank(same, 0);
+    then std::core::unwrap_or(first, 99) == 2;
+    when let last = select_rank(same, 4);
+    then std::core::unwrap_or(last, 99) == 2;
+    when let below = select_rank(same, -1);
+    then std::core::is_none(below);
+    when let past = select_rank(same, 5);
+    then std::core::is_none(past);
+    when var none: Array[Int] = [];
+    when let nothing = select_rank(none, 0);
+    then std::core::is_none(nothing);
+}
+
+spec has_rank {
+    then has_rank([4, 1, 4, 9], 1, 0);
+    then has_rank([4, 1, 4, 9], 4, 1);
+    then has_rank([4, 1, 4, 9], 4, 2);
+    then !has_rank([4, 1, 4, 9], 4, 0);
+    then !has_rank([4, 1, 4, 9], 4, 3);
+    then !has_rank([4, 1, 4, 9], 5, 1);
+}
+
+spec occurrences {
+    then occurrences([3, 1, 3], 3) == 2;
+    then occurrences([3, 1, 3], 2) == 0;
+}
+
+spec same_elements {
+    then same_elements([1, 2, 2], [2, 1, 2]);
+    then !same_elements([1, 2, 2], [1, 1, 2]);
+    then !same_elements([1, 2], [1, 2, 3]);
+    then same_elements([], []);
+}
+
+spec audit {
+    then audit(12, 1000, 5) == 0;
+    then audit(12, 3, 6) == 0;
+}
+
+spec "audit boundaries" {
+    then audit(1, 10, 7) == 0;
+    then audit(0, 10, 8) == 0;
+    then audit(-1, 10, 9) == -1;
+    then audit(4, 0, 9) == -1;
+}
+
+/// Audits quickselect on six sizes, from one element to 60, with values
+/// from all equal to nearly all different. Exits 42 when every audit
+/// passes, or 100 plus the position of the first one that does not.
+fn main() -> Int {
+    let sizes: Array[Int] = [1, 2, 3, 10, 40, 60];
+    let spreads: Array[Int] = [10, 2, 100, 1, 5, 10000];
+    var i = 0;
+    while i < std::array::len(sizes) {
+        if audit(sizes[i], spreads[i], 2024 + i) != 0 {
+            return 100 + i;
+        }
+        i = i + 1;
+    }
+    42
+}

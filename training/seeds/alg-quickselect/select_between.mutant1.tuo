@@ -1,0 +1,153 @@
+module app;
+
+/// Partitions `xs[lo..=hi]` around its first element without swaps. Lifting
+/// the pivot out leaves a hole; a smaller element from the right end fills
+/// it, which moves the hole there, then a greater one from the left end
+/// fills that, until the ends meet at the hole. Returns the index where the
+/// pivot is put back.
+fn fill_the_hole(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int {
+    let lifted = xs[lo];
+    var l = lo;
+    var r = hi;
+    while l < r {
+        while l < r && xs[r] >= lifted {
+            r = r - 1;
+        }
+        xs[l] = xs[r];
+        while l < r && xs[l] <= lifted {
+            l = l + 1;
+        }
+        xs[r] = xs[l];
+    }
+    xs[l] = lifted;
+    l
+}
+
+/// The element of zero-based rank `k` within the window `xs[from..to]`,
+/// rearranging only that window. Never traps: it returns `Err` with "window
+/// outside array" when `from < 0` or `to > len(xs)`, else "empty window"
+/// when `from >= to`, else "rank outside window" when `k` is not in
+/// `0..to - from`, and leaves `xs` unchanged in all three cases.
+///
+/// Running time for a window of n elements: O(n) expected, O(n^2) worst
+/// case (already sorted input). Loop invariant: `lo <= target <= hi`, where
+/// `target` is the rank turned into an index of `xs`, and the elements of
+/// the window outside `lo..=hi` are on their correct side.
+fn select_between(mut xs: Array[Int], take from: Int, take to: Int, take k: Int) -> Result[Int, Str] {
+    if from < 0 || to > std::array::len(xs) {
+        return Err { error: "window outside array" };
+    }
+    if from >= to {
+        return Err { error: "empty window" };
+    }
+    if k < 0 || k >= to - from {
+        return Err { error: "rank outside window" };
+    }
+    let target = from + k;
+    var lo = from;
+    var hi = to - 1;
+    while lo < hi {
+        let p = fill_the_hole(xs, lo, hi);
+        if target == p {
+            return Ok { value: xs[p] };
+        } else if k < p {
+            hi = p - 1;
+        } else {
+            lo = p + 1;
+        }
+    }
+    Ok { value: xs[target] }
+}
+
+/// The error text of `r`, or "" when it is `Ok`.
+fn problem(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+spec fill_the_hole {
+    when var xs: Array[Int] = [5, 8, 2, 5, 9, 1];
+    when let p = fill_the_hole(xs, 0, 5);
+    then p == 2;
+    then xs[2] == 5;
+    then std::core::max(xs[0], xs[1]) == 2;
+    then std::core::min(xs[3], std::core::min(xs[4], xs[5])) == 5;
+    then std::collections::sum(xs) == 30;
+    when var part: Array[Int] = [0, 7, 4, 0];
+    when let q = fill_the_hole(part, 1, 2);
+    then q == 2;
+    then part[0] == 0;
+    then part[1] == 4;
+    then part[2] == 7;
+    then part[3] == 0;
+}
+
+spec select_between {
+    when let sorted = std::collections::sorted_ascending([24, 40, 3, 17, 31, 3]);
+    when var a: Array[Int] = [90, 80, 24, 40, 3, 17, 31, 3, -70];
+    when let r0 = select_between(a, 2, 8, 0);
+    then std::core::ok_or(r0, 99) == sorted[0];
+    when var b: Array[Int] = [90, 80, 24, 40, 3, 17, 31, 3, -70];
+    when let r1 = select_between(b, 2, 8, 1);
+    then std::core::ok_or(r1, 99) == sorted[1];
+    when var c: Array[Int] = [90, 80, 24, 40, 3, 17, 31, 3, -70];
+    when let r2 = select_between(c, 2, 8, 2);
+    then std::core::ok_or(r2, 99) == sorted[2];
+    when var d: Array[Int] = [90, 80, 24, 40, 3, 17, 31, 3, -70];
+    when let r3 = select_between(d, 2, 8, 3);
+    then std::core::ok_or(r3, 99) == sorted[3];
+    when var e: Array[Int] = [90, 80, 24, 40, 3, 17, 31, 3, -70];
+    when let r4 = select_between(e, 2, 8, 4);
+    then std::core::ok_or(r4, 99) == sorted[4];
+    when var f: Array[Int] = [90, 80, 24, 40, 3, 17, 31, 3, -70];
+    when let r5 = select_between(f, 2, 8, 5);
+    then std::core::ok_or(r5, 99) == sorted[5];
+    then f[0] == 90;
+    then f[1] == 80;
+    then f[8] == -70;
+}
+
+spec "select_between boundaries" {
+    when var same: Array[Int] = [6, 6, 6, 6];
+    when let first = select_between(same, 0, 4, 0);
+    then std::core::ok_or(first, 99) == 6;
+    when let last = select_between(same, 0, 4, 3);
+    then std::core::ok_or(last, 99) == 6;
+    when var xs: Array[Int] = [30, 10, 20];
+    when let lone = select_between(xs, 1, 2, 0);
+    then std::core::ok_or(lone, 99) == 10;
+    then xs[0] == 30;
+    when let whole = select_between(xs, 0, 3, 2);
+    then std::core::ok_or(whole, 99) == 30;
+}
+
+spec "select_between refuses bad input and leaves the array alone" {
+    when var xs: Array[Int] = [30, 10, 20];
+    when let before = select_between(xs, -1, 2, 0);
+    then problem(before) == "window outside array";
+    when let after = select_between(xs, 0, 4, 0);
+    then problem(after) == "window outside array";
+    when let nothing = select_between(xs, 2, 2, 0);
+    then problem(nothing) == "empty window";
+    when let inverted = select_between(xs, 2, -9223372036854775808, 0);
+    then problem(inverted) == "empty window";
+    when let low = select_between(xs, 1, 3, -1);
+    then problem(low) == "rank outside window";
+    when let high = select_between(xs, 1, 3, 2);
+    then problem(high) == "rank outside window";
+    when let huge = select_between(xs, 1, 3, 9223372036854775807);
+    then problem(huge) == "rank outside window";
+    then xs[0] == 30;
+    then xs[1] == 10;
+    then xs[2] == 20;
+    when var none: Array[Int] = [];
+    when let empty = select_between(none, 0, 0, 0);
+    then problem(empty) == "empty window";
+}
+
+spec problem {
+    then problem(Ok { value: 1 }) == "";
+    then problem(Err { error: "empty window" }) == "empty window";
+}

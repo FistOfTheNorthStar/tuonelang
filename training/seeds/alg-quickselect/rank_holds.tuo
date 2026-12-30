@@ -1,0 +1,127 @@
+module app;
+
+/// The postcondition of quickselect: true exactly when nothing before index
+/// `k` is greater than `xs[k]` and nothing after it is smaller. False when
+/// `k` is not an index of `xs`.
+///
+/// Running time: O(n) expected and worst case. Loop invariant: `left` and
+/// `right` have approached `k` from both ends, and every element they have
+/// passed is on a side where it may stand.
+fn rank_holds(in xs: Array[Int], take k: Int) -> Bool {
+    if k < 0 || k >= std::array::len(xs) {
+        return false;
+    }
+    var left = 0;
+    var right = std::array::len(xs) - 1;
+    while left < k && xs[left] <= xs[k] {
+        left = left + 1;
+    }
+    while right > k && xs[right] >= xs[k] {
+        right = right - 1;
+    }
+    left == right
+}
+
+/// Quickselect that only rearranges: afterwards `xs[k]` is the element of
+/// zero-based rank `k`. Each round takes the element standing at `k` as the
+/// pivot, so ascending input without duplicates needs one round. Does
+/// nothing when `k` is not an index of `xs`.
+fn place_rank(mut xs: Array[Int], take k: Int) -> () {
+    if k < 0 || k >= std::array::len(xs) {
+        return;
+    }
+    var lo = 0;
+    var hi = std::array::len(xs) - 1;
+    while lo < hi {
+        let guess = xs[k];
+        xs[k] = xs[lo];
+        var border = lo;
+        var i = lo + 1;
+        while i <= hi {
+            let x = xs[i];
+            if x < guess {
+                xs[border] = x;
+                border = border + 1;
+                xs[i] = xs[border];
+            }
+            i = i + 1;
+        }
+        xs[border] = guess;
+        if border == k {
+            return;
+        }
+        if border < k {
+            lo = border + 1;
+        } else {
+            hi = border - 1;
+        }
+    }
+}
+
+spec rank_holds {
+    then rank_holds([2, 1, 3, 9, 5], 2);
+    then !rank_holds([2, 1, 3, 9, 5], 0);
+    then !rank_holds([2, 1, 3, 9, 5], 1);
+    then !rank_holds([2, 1, 3, 9, 5], 3);
+    then !rank_holds([2, 1, 3, 9, 5], 4);
+    then !rank_holds([4, 1, 3, 9, 5], 2);
+    then !rank_holds([2, 1, 3, 9, 0], 2);
+    then rank_holds([3, 1, 3, 3, 5], 2);
+}
+
+spec "rank_holds boundaries" {
+    then rank_holds([7], 0);
+    then rank_holds([4, 4, 4], 0);
+    then rank_holds([4, 4, 4], 1);
+    then rank_holds([4, 4, 4], 2);
+    then rank_holds([1, 5, 3], 0);
+    then rank_holds([3, 1, 5], 2);
+    then !rank_holds([1, 2, 3], -1);
+    then !rank_holds([1, 2, 3], 3);
+    then !rank_holds([], 0);
+}
+
+spec "rank_holds after place_rank at every rank" {
+    when let sorted = std::collections::sorted_ascending([11, 4, 19, 4, 26, -2]);
+    when var a: Array[Int] = [11, 4, 19, 4, 26, -2];
+    when place_rank(a, 0);
+    then a[0] == sorted[0];
+    then rank_holds(a, 0);
+    when var b: Array[Int] = [11, 4, 19, 4, 26, -2];
+    when place_rank(b, 1);
+    then b[1] == sorted[1];
+    then rank_holds(b, 1);
+    when var c: Array[Int] = [11, 4, 19, 4, 26, -2];
+    when place_rank(c, 2);
+    then c[2] == sorted[2];
+    then rank_holds(c, 2);
+    when var d: Array[Int] = [11, 4, 19, 4, 26, -2];
+    when place_rank(d, 3);
+    then d[3] == sorted[3];
+    then rank_holds(d, 3);
+    when var e: Array[Int] = [11, 4, 19, 4, 26, -2];
+    when place_rank(e, 4);
+    then e[4] == sorted[4];
+    then rank_holds(e, 4);
+    when var f: Array[Int] = [11, 4, 19, 4, 26, -2];
+    when place_rank(f, 5);
+    then f[5] == sorted[5];
+    then rank_holds(f, 5);
+    then std::collections::sum(f) == 62;
+}
+
+spec place_rank {
+    when var same: Array[Int] = [6, 6, 6, 6];
+    when place_rank(same, 1);
+    then rank_holds(same, 1);
+    then same[1] == 6;
+    when var one: Array[Int] = [3];
+    when place_rank(one, 0);
+    then one[0] == 3;
+    when var xs: Array[Int] = [3, 2, 1];
+    when place_rank(xs, -1);
+    when place_rank(xs, 3);
+    then xs[0] == 3;
+    then xs[1] == 2;
+    then xs[2] == 1;
+}
