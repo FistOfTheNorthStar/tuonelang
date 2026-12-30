@@ -1,0 +1,208 @@
+module app;
+
+/// Strict ascending order.
+fn lower(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// Strict descending order.
+fn higher(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Strict order by last decimal digit of non-negative values; values that
+/// end in the same digit are tied.
+fn by_last_digit(take a: Int, take b: Int) -> Bool {
+    a % 10 < b % 10
+}
+
+/// Exchanges `xs[i]` and `xs[j]`.
+fn swap(mut xs: Array[Int], take i: Int, take j: Int) -> () {
+    let held = xs[i];
+    xs[i] = xs[j];
+    xs[j] = held;
+}
+
+/// Puts `xs[lo..=hi]`, at most five elements, into the order `before` and
+/// returns the index of the lower middle one.
+fn settle_group(mut xs: Array[Int], take lo: Int, take hi: Int, take before: fn(take Int, take Int) -> Bool) -> Int {
+    var k = lo;
+    while k <= hi {
+        var slot = k;
+        while slot > lo && before(xs[slot], xs[slot - 1]) {
+            swap(xs, slot, slot - 1);
+            slot = slot - 1;
+        }
+        k = k + 1;
+    }
+    lo + (hi - lo) / 2
+}
+
+/// The element that ends up at index `k` when `xs[lo..=hi]` is put into the
+/// strict order `before`; among tied elements any one of them. The caller
+/// guarantees `0 <= lo <= k <= hi < len(xs)`. Rearranges the range and
+/// leaves the answer at `xs[k]`.
+///
+/// Running time: O(n) calls of `before` in the worst case, ties included.
+/// Invariant of the partition loop: elements of `xs[lo..first]` come before
+/// the pivot, those of `xs[first..i]` are tied with it, and those of
+/// `xs[end..=hi]` come after it.
+fn select_by(mut xs: Array[Int], take lo: Int, take hi: Int, take k: Int, take before: fn(take Int, take Int) -> Bool) -> Int {
+    if hi - lo < 5 {
+        settle_group(xs, lo, hi, before);
+        return xs[k];
+    }
+    var medians = 0;
+    while lo + 5 * medians <= hi {
+        let start = lo + 5 * medians;
+        let middle = settle_group(xs, start, std::core::min(start + 4, hi), before);
+        swap(xs, middle, lo + medians);
+        medians = medians + 1;
+    }
+    let pivot = select_by(xs, lo, lo + medians - 1, lo + (medians - 1) / 2, before);
+    var first = lo;
+    var i = lo;
+    var end = hi + 1;
+    while i < end {
+        if before(xs[i], pivot) {
+            swap(xs, i, first);
+            first = first + 1;
+            i = i + 1;
+        } else if before(pivot, xs[i]) {
+            end = end - 1;
+            swap(xs, i, end);
+        } else {
+            i = i + 1;
+        }
+    }
+    if k < first {
+        select_by(xs, lo, first - 1, k, before)
+    } else if k >= end {
+        select_by(xs, end, hi, k, before)
+    } else {
+        xs[k]
+    }
+}
+
+/// The first `n` values of a fixed scrambled list of 23 with some repeats.
+fn sample(take n: Int) -> Array[Int] {
+    let all: Array[Int] = [58, 13, 77, 42, 91, 6, 35, 64, 20, 89, 42, 17, 70, 53, 28, 96, 13, 39, 81, 4, 66, 25, 50];
+    var out: Array[Int] = [];
+    while std::array::len(out) < n {
+        std::array::push(out, all[std::array::len(out)]);
+    }
+    out
+}
+
+/// True when, for the first `n` sample values, `select_by` finds every rank
+/// of the ascending order `rising` and every rank of the descending order
+/// `falling`.
+fn both_ways(take n: Int, in rising: Array[Int], in falling: Array[Int]) -> Bool {
+    var k = 0;
+    while k < n {
+        var up = sample(n);
+        var down = sample(n);
+        if select_by(up, 0, n - 1, k, lower) != rising[k] {
+            return false;
+        }
+        if select_by(down, 0, n - 1, k, higher) != falling[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec select_by {
+    then both_ways(23, std::collections::sorted_ascending(sample(23)), std::collections::sorted_descending(sample(23)));
+    when var digits: Array[Int] = [58, 13, 77, 42, 91, 6, 35, 64, 20, 89];
+    when let third = select_by(digits, 0, 9, 2, by_last_digit);
+    then third == 42;
+    then digits[2] == 42;
+    when let last = select_by(digits, 0, 9, 9, by_last_digit);
+    then last == 89;
+}
+
+spec "select_by at every length from 1 to 12" {
+    then both_ways(1, std::collections::sorted_ascending(sample(1)), std::collections::sorted_descending(sample(1)));
+    then both_ways(2, std::collections::sorted_ascending(sample(2)), std::collections::sorted_descending(sample(2)));
+    then both_ways(3, std::collections::sorted_ascending(sample(3)), std::collections::sorted_descending(sample(3)));
+    then both_ways(4, std::collections::sorted_ascending(sample(4)), std::collections::sorted_descending(sample(4)));
+    then both_ways(5, std::collections::sorted_ascending(sample(5)), std::collections::sorted_descending(sample(5)));
+    then both_ways(6, std::collections::sorted_ascending(sample(6)), std::collections::sorted_descending(sample(6)));
+    then both_ways(7, std::collections::sorted_ascending(sample(7)), std::collections::sorted_descending(sample(7)));
+    then both_ways(8, std::collections::sorted_ascending(sample(8)), std::collections::sorted_descending(sample(8)));
+    then both_ways(9, std::collections::sorted_ascending(sample(9)), std::collections::sorted_descending(sample(9)));
+    then both_ways(10, std::collections::sorted_ascending(sample(10)), std::collections::sorted_descending(sample(10)));
+    then both_ways(11, std::collections::sorted_ascending(sample(11)), std::collections::sorted_descending(sample(11)));
+    then both_ways(12, std::collections::sorted_ascending(sample(12)), std::collections::sorted_descending(sample(12)));
+}
+
+spec "select_by with ties, one element and an inner range" {
+    when var tied: Array[Int] = [15, 25, 11, 35, 21, 45, 31];
+    when let low = select_by(tied, 0, 6, 2, by_last_digit);
+    then low % 10 == 1;
+    when let high = select_by(tied, 0, 6, 3, by_last_digit);
+    then high % 10 == 5;
+    then std::collections::sum(tied) == 183;
+    when var one: Array[Int] = [8];
+    then select_by(one, 0, 0, 0, higher) == 8;
+    when var framed: Array[Int] = [0, 5, 1, 4, 2, 6, 3, 9];
+    when let top = select_by(framed, 1, 6, 1, higher);
+    then top == 6;
+    then framed[0] == 0;
+    then framed[7] == 9;
+}
+
+spec settle_group {
+    when var xs: Array[Int] = [3, 9, 1, 7, 5];
+    when let middle = settle_group(xs, 0, 3, higher);
+    then middle == 1;
+    then xs[0] == 9;
+    then xs[1] == 7;
+    then xs[2] == 3;
+    then xs[3] == 1;
+    then xs[4] == 5;
+}
+
+spec swap {
+    when var xs: Array[Int] = [1, 2, 3];
+    when swap(xs, 0, 2);
+    then xs[0] == 3;
+    then xs[1] == 2;
+    then xs[2] == 1;
+}
+
+spec lower {
+    then lower(1, 2);
+    then !lower(2, 2);
+}
+
+spec higher {
+    then higher(2, 1);
+    then !higher(2, 2);
+}
+
+spec by_last_digit {
+    then by_last_digit(91, 12);
+    then !by_last_digit(12, 92);
+    then !by_last_digit(9, 90);
+}
+
+spec sample {
+    when let xs = sample(3);
+    then std::array::len(xs) == 3;
+    then xs[0] == 58;
+    then xs[2] == 77;
+}
+
+spec both_ways {
+    then both_ways(2, [13, 58], [58, 13]);
+    then !both_ways(2, [13, 58], [13, 58]);
+}
+
+/// Exits with the fifth-highest of the 23 sample values, 77.
+fn main() -> Int {
+    var xs = sample(23);
+    select_by(xs, 0, 22, 4, higher)
+}

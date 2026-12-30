@@ -1,0 +1,254 @@
+module app;
+
+/// Sorts `xs[lo..=hi]`, at most five elements, by insertion, adding one to
+/// `compared` for each comparison of two elements.
+fn sort_counted(mut xs: Array[Int], take lo: Int, take hi: Int, mut compared: Int) -> () {
+    var k = lo + 1;
+    while k <= hi {
+        let moving = xs[k];
+        var slot = k;
+        var searching = true;
+        while searching && slot > lo {
+            compared = compared + 1;
+            if xs[slot - 1] > moving {
+                xs[slot] = xs[slot - 1];
+                slot = slot - 1;
+            } else {
+                searching = false;
+            }
+        }
+        xs[slot] = moving;
+        k = k + 1;
+    }
+}
+
+/// The value of rank `k` in `xs[lo..=hi]`, `lo <= k <= hi`, by worst-case
+/// linear selection, adding every element comparison to `compared`.
+///
+/// Running time: O(n) in the worst case, duplicates included: sorting the
+/// groups costs at most 2n comparisons and the partition at most 2n, on
+/// ranges whose sizes shrink geometrically. Invariant of the partition
+/// loop: `xs[lo..below]` is less than the pivot, `xs[below..i]` equals it
+/// and `xs[above + 1..=hi]` is greater.
+fn select_counted(mut xs: Array[Int], take lo: Int, take hi: Int, take k: Int, mut compared: Int) -> Int {
+    if hi - lo < 5 {
+        sort_counted(xs, lo, hi, compared);
+        return xs[k];
+    }
+    var front = lo;
+    var group = lo;
+    while group <= hi {
+        let end = std::core::min(group + 4, hi);
+        sort_counted(xs, group, end, compared);
+        let middle = group + (end - group) / 2;
+        let median = xs[middle];
+        xs[middle] = xs[front];
+        xs[front] = median;
+        front = front + 1;
+        group = group + 5;
+    }
+    let pivot = select_counted(xs, lo, front - 1, std::core::min(k, front - 1), compared);
+    var below = lo;
+    var i = lo;
+    var above = hi;
+    while i <= above {
+        let x = xs[i];
+        compared = compared + 1;
+        if x < pivot {
+            xs[i] = xs[below];
+            xs[below] = x;
+            below = below + 1;
+            i = i + 1;
+        } else {
+            compared = compared + 1;
+            if x > pivot {
+                xs[i] = xs[above];
+                xs[above] = x;
+                above = above - 1;
+            } else {
+                i = i + 1;
+            }
+        }
+    }
+    if k < below {
+        return select_counted(xs, lo, below - 1, k, compared);
+    }
+    if k > above {
+        return select_counted(xs, above + 1, hi, k, compared);
+    }
+    pivot
+}
+
+/// The value of rank `k` in `xs[lo..=hi]`, `lo <= k <= hi`, by quickselect
+/// with the last element as pivot, adding every element comparison to
+/// `compared`. On ascending input each partition removes only its pivot, so
+/// asking for the smallest element costs n(n - 1) / 2 comparisons.
+fn quick_counted(mut xs: Array[Int], take lo: Int, take hi: Int, take k: Int, mut compared: Int) -> Int {
+    var left = lo;
+    var right = hi;
+    while left < right {
+        let pivot = xs[right];
+        var store = left;
+        var j = left;
+        while j < right {
+            compared = compared + 1;
+            if xs[j] < pivot {
+                let held = xs[store];
+                xs[store] = xs[j];
+                xs[j] = held;
+                store = store + 1;
+            }
+            j = j + 1;
+        }
+        xs[right] = xs[store];
+        xs[store] = pivot;
+        if k == store {
+            return pivot;
+        }
+        if k < store {
+            right = store - 1;
+        } else {
+            left = store + 1;
+        }
+    }
+    xs[k]
+}
+
+/// The ascending array `[1, 2, ..., n]`.
+fn climbing(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var v = 1;
+    while v <= n {
+        std::array::push(out, v);
+        v = v + 1;
+    }
+    out
+}
+
+/// Comparisons median-of-medians selection makes to find the element of
+/// index `k` in the ascending array of length `n`.
+fn steady_cost(take n: Int, take k: Int) -> Int {
+    var xs = climbing(n);
+    var compared = 0;
+    select_counted(xs, 0, n - 1, k, compared);
+    compared
+}
+
+/// Comparisons last-element quickselect makes for the same question.
+fn quick_cost(take n: Int, take k: Int) -> Int {
+    var xs = climbing(n);
+    var compared = 0;
+    quick_counted(xs, 0, n - 1, k, compared);
+    compared
+}
+
+/// True when both selections return `sorted[k]` for every rank `k` of
+/// `xs`.
+fn both_agree(in xs: Array[Int], in sorted: Array[Int]) -> Bool {
+    let last = std::array::len(xs) - 1;
+    var ignored = 0;
+    var k = 0;
+    while k <= last {
+        var one = std::collections::concat(xs, []);
+        var two = std::collections::concat(xs, []);
+        if select_counted(one, 0, last, k, ignored) != sorted[k] || quick_counted(two, 0, last, k, ignored) != sorted[k] {
+            return false;
+        }
+        k = k + 1;
+    }
+    true
+}
+
+spec "on ascending input the median of medians beats a last-element pivot" {
+    then quick_cost(100, 0) == 100 * 99 / 2;
+    then steady_cost(100, 0) < quick_cost(100, 0);
+    then steady_cost(100, 50) < quick_cost(100, 50);
+    then steady_cost(200, 0) < 200 * 199 / 2;
+}
+
+spec "the median-of-medians count stays under 10 * n" {
+    then steady_cost(100, 0) < 10 * 100;
+    then steady_cost(200, 0) < 10 * 200;
+    then steady_cost(200, 100) < 10 * 200;
+    then steady_cost(200, 199) < 10 * 200;
+    then steady_cost(400, 0) < 10 * 400;
+}
+
+spec select_counted {
+    then both_agree([12, 45, 7, 23, 56, 3, 38, 19, 61, 30, 27, 50, 14, 9, 41, 33, 5], [3, 5, 7, 9, 12, 14, 19, 23, 27, 30, 33, 38, 41, 45, 50, 56, 61]);
+    then both_agree([4, 2, 4, 4, 1, 2, 4, 1], std::collections::sorted_ascending([4, 2, 4, 4, 1, 2, 4, 1]));
+    when var six: Array[Int] = [6, 5, 4, 3, 2, 1];
+    when var compared = 1000;
+    when let third = select_counted(six, 0, 5, 2, compared);
+    then third == 3;
+    then compared > 1000;
+}
+
+spec "both selections agree with sorting at every length from 1 to 12" {
+    then both_agree([9], [9]);
+    then both_agree([9, 2], [2, 9]);
+    then both_agree([9, 2, 7], [2, 7, 9]);
+    then both_agree([9, 2, 7, 4], [2, 4, 7, 9]);
+    then both_agree([9, 2, 7, 4, 0], [0, 2, 4, 7, 9]);
+    then both_agree([9, 2, 7, 4, 0, 5], [0, 2, 4, 5, 7, 9]);
+    then both_agree([9, 2, 7, 4, 0, 5, 8], [0, 2, 4, 5, 7, 8, 9]);
+    then both_agree([9, 2, 7, 4, 0, 5, 8, 1], [0, 1, 2, 4, 5, 7, 8, 9]);
+    then both_agree([9, 2, 7, 4, 0, 5, 8, 1, 6], [0, 1, 2, 4, 5, 6, 7, 8, 9]);
+    then both_agree([9, 2, 7, 4, 0, 5, 8, 1, 6, 3], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    then both_agree(climbing(11), climbing(11));
+    then both_agree(std::collections::reversed(climbing(12)), climbing(12));
+}
+
+spec quick_counted {
+    when var xs: Array[Int] = [3, 9, 1, 7];
+    when var compared = 0;
+    when let least = quick_counted(xs, 0, 3, 0, compared);
+    then least == 1;
+    then compared == 4;
+    when var one: Array[Int] = [5];
+    when var none = 0;
+    when let only = quick_counted(one, 0, 0, 0, none);
+    then only == 5;
+    then none == 0;
+}
+
+spec sort_counted {
+    when var xs: Array[Int] = [5, 4, 3, 2, 1];
+    when var compared = 0;
+    when sort_counted(xs, 0, 4, compared);
+    then compared == 10;
+    then xs[0] == 1;
+    then xs[4] == 5;
+    when sort_counted(xs, 0, 4, compared);
+    then compared == 14;
+}
+
+spec climbing {
+    when let xs = climbing(4);
+    then std::array::len(xs) == 4;
+    then xs[0] == 1;
+    then xs[3] == 4;
+}
+
+spec steady_cost {
+    then steady_cost(1, 0) == 0;
+    then steady_cost(5, 2) == 4;
+}
+
+spec quick_cost {
+    then quick_cost(1, 0) == 0;
+    then quick_cost(5, 4) == 4;
+    then quick_cost(5, 0) == 10;
+}
+
+spec both_agree {
+    then both_agree([2, 1], [1, 2]);
+    then !both_agree([2, 1], [2, 1]);
+}
+
+/// How many times more comparisons quickselect needs than
+/// median-of-medians selection to find the smallest of 400 ascending
+/// values; the exit status, 27.
+fn main() -> Int {
+    quick_cost(400, 0) / steady_cost(400, 0)
+}

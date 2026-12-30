@@ -1,0 +1,150 @@
+module app;
+
+/// How a value divides an array: how many elements are smaller than it,
+/// equal to it and greater.
+struct Division {
+    smaller: Int,
+    equal: Int,
+    greater: Int,
+}
+
+/// Counts the elements of `xs` on each side of `v`.
+fn divide(in xs: Array[Int], take v: Int) -> Division {
+    var d = Division { smaller: 0, equal: 0, greater: 0 };
+    for x in xs {
+        if x < v {
+            d.smaller = d.smaller + 1;
+        } else if x > v {
+            d.greater = d.greater + 1;
+        } else {
+            d.equal = d.equal + 1;
+        }
+    }
+    d
+}
+
+/// The guarantee a median-of-medians pivot carries: true exactly when
+/// `pivot` occurs in `xs` and, apart from one occurrence of itself, at
+/// least 3n/10 - 6 elements are at most `pivot` and at least 3n/10 - 6 are
+/// at least `pivot`. Among distinct elements that is the usual statement
+/// about smaller and greater ones. An empty array has no pivot, so the
+/// answer is false.
+///
+/// Running time: O(n), one scan. Invariant of the scan: the three counts
+/// add up to the number of elements visited.
+fn is_good_pivot(in xs: Array[Int], take pivot: Int) -> Bool {
+    let d = divide(xs, pivot);
+    if d.equal == 0 {
+        return false;
+    }
+    let n = d.smaller + d.equal + d.greater;
+    let others = d.equal - 1;
+    10 * (d.smaller + others) >= 3 * n - 60 && 10 * (d.greater + others) >= 3 * n - 60
+}
+
+/// The element of `xs` that has `rank` elements before it in sorted order,
+/// found by dividing around each candidate; O(n^2), and 0 when there is no
+/// such rank.
+fn by_division(in xs: Array[Int], take rank: Int) -> Int {
+    for x in xs {
+        let d = divide(xs, x);
+        if d.smaller <= rank && rank < d.smaller + d.equal {
+            return x;
+        }
+    }
+    0
+}
+
+/// The median-of-medians pivot of `xs`: the lower median of the medians of
+/// its groups of five, 0 for an empty array. It moves nothing, and it ranks
+/// the n/5 medians by counting, so it is a slow reference for the checker
+/// rather than the O(n) step.
+fn reference_pivot(in xs: Array[Int]) -> Int {
+    var medians: Array[Int] = [];
+    var group: Array[Int] = [];
+    for x in xs {
+        std::array::push(group, x);
+        if std::array::len(group) == 5 {
+            std::array::push(medians, by_division(group, 2));
+            group = [];
+        }
+    }
+    if std::array::len(group) > 0 {
+        std::array::push(medians, by_division(group, (std::array::len(group) - 1) / 2));
+    }
+    by_division(medians, (std::array::len(medians) - 1) / 2)
+}
+
+/// The array `[0, 1, ..., n - 1]`.
+fn counting(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var v = 0;
+    while v < n {
+        std::array::push(out, v);
+        v = v + 1;
+    }
+    out
+}
+
+spec is_good_pivot {
+    then is_good_pivot(counting(40), 6);
+    then is_good_pivot(counting(40), 20);
+    then is_good_pivot(counting(40), 33);
+    then !is_good_pivot(counting(40), 5);
+    then !is_good_pivot(counting(40), 34);
+    then !is_good_pivot(counting(40), 0);
+    then !is_good_pivot(counting(40), 39);
+}
+
+spec "is_good_pivot where the bound is a fraction" {
+    then !is_good_pivot(counting(27), 2);
+    then is_good_pivot(counting(27), 3);
+    then is_good_pivot(counting(27), 23);
+    then !is_good_pivot(counting(27), 24);
+}
+
+spec "is_good_pivot on absent values, ties and small arrays" {
+    then !is_good_pivot(counting(40), 40);
+    then !is_good_pivot([], 0);
+    then !is_good_pivot([1, 3], 2);
+    then is_good_pivot(std::array::filled(50, 7), 7);
+    then is_good_pivot([4], 4);
+    then is_good_pivot(counting(20), 0);
+    then !is_good_pivot(counting(21), 0);
+    then !is_good_pivot(counting(21), 20);
+}
+
+spec reference_pivot {
+    then reference_pivot(counting(12)) == 7;
+    then reference_pivot(counting(29)) == 12;
+    then is_good_pivot(counting(29), reference_pivot(counting(29)));
+    when let mixed: Array[Int] = [61, 5, 48, 90, 17, 33, 72, 9, 84, 26, 55, 40, 98, 13, 67, 2, 79, 36, 50, 21, 94, 44, 11, 70, 30, 87, 58];
+    then is_good_pivot(mixed, reference_pivot(mixed));
+    then !is_good_pivot(mixed, 2);
+    then reference_pivot([]) == 0;
+    then reference_pivot([8]) == 8;
+    then reference_pivot([8, 6]) == 6;
+    then reference_pivot([9, 4, 6]) == 6;
+}
+
+spec by_division {
+    then by_division([5, 3, 5, 9], 0) == 3;
+    then by_division([5, 3, 5, 9], 2) == 5;
+    then by_division([5, 3, 5, 9], 3) == 9;
+    then by_division([5, 3], 2) == 0;
+}
+
+spec divide {
+    when let d = divide([4, 1, 4, 8, 9, 0], 4);
+    then d.smaller == 2;
+    then d.equal == 2;
+    then d.greater == 2;
+    then divide([], 4).equal == 0;
+}
+
+spec counting {
+    when let xs = counting(3);
+    then std::array::len(xs) == 3;
+    then xs[0] == 0;
+    then xs[2] == 2;
+}

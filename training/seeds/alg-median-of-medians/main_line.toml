@@ -1,0 +1,28 @@
+task = """
+An oil company wants one straight east-west main pipeline through a field \
+of wells, each joined to it by its own north-south spur. Given `struct Well \
+{ east: Int, north: Int }`, write `best_line(in wells: Array[Well]) -> \
+Option[Int]`: the northing for the main line that makes the spurs shortest \
+in total. That is the median northing, the lower one of an even count, and \
+it must be found in worst-case linear time with the median-of-medians \
+algorithm; without wells the answer is `None`. `northing_after(mut norths: \
+Array[Int], take lo: Int, take hi: Int, take south: Int) -> Int` does the \
+work: the value with `south` others before it when `norths[lo..=hi]` is in \
+order (`0 <= south <= hi - lo`, never an empty range). `line_up(mut norths: \
+Array[Int], take lo: Int, take hi: Int) -> ()` sorts a group of up to five. \
+To check the answer write `spur_length(in wells: Array[Well], take at: \
+Int) -> Int`; `shortest_by_trial(in wells: Array[Well]) -> Int`, the best \
+total over a line through each well, 0 without wells; `field(take n: Int) \
+-> Array[Well]`, well i at east `3 * i`, north `i * 12 % 19 * 5`; \
+`line_is_best(take n: Int) -> Bool`, comparing the two on `field(n)`; and \
+`in_step(in norths: Array[Int], in sorted: Array[Int]) -> Bool`, checking \
+every rank. `main` exits with the northing for `field(33)`, 45."""
+notes = """
+`northing_after` counts its rank from `lo`, so the call on the upper part \
+passes `south - (shared - lo)`; an absolute index would pass through \
+unchanged. `best_line` borrows the wells `in` and copies out only the \
+northings, so the selection can rearrange them while the field stays as \
+the caller left it."""
+run_exit = 45
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,157 @@
+module app;
+
+/// The elements `xs[from..to]` as a new ascending array, built by
+/// insertion.
+fn sorted_part(in xs: Array[Float], take from: Int, take to: Int) -> Array[Float] {
+    var out: Array[Float] = [];
+    var i = from;
+    while i < to {
+        std::array::push(out, xs[i]);
+        var slot = std::array::len(out) - 1;
+        while slot > 0 && out[slot - 1] > out[slot] {
+            let held = out[slot];
+            out[slot] = out[slot - 1];
+            out[slot - 1] = held;
+            slot = slot - 1;
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// The medians of the groups of five of `xs`, in order; the last group is
+/// whatever is left over, and an even group gives its lower median.
+fn middles(in xs: Array[Float]) -> Array[Float] {
+    let n = std::array::len(xs);
+    var out: Array[Float] = [];
+    var start = 0;
+    while start < n {
+        let end = std::core::min(start + 5, n);
+        let group = sorted_part(xs, start, end);
+        std::array::push(out, group[(end - start - 1) / 2]);
+        start = start + 5;
+    }
+    out
+}
+
+/// The value of index `k` in the sorted order of `xs`, which is only read.
+/// The caller guarantees `0 <= k < len(xs)` and no NaN.
+///
+/// Running time: O(n) time and extra space in the worst case, however many
+/// values repeat, because those equal to the median of medians are counted
+/// rather than kept. Invariant of the split: `below` holds the values
+/// seen so far that are less than the pivot, `above` the greater ones, and
+/// `equal` counts the rest.
+fn nth_float(in xs: Array[Float], take k: Int) -> Float {
+    let n = std::array::len(xs);
+    if n <= 5 {
+        let few = sorted_part(xs, 0, n);
+        return few[k];
+    }
+    let medians = middles(xs);
+    let pivot = nth_float(medians, (std::array::len(medians) - 1) / 2);
+    var below: Array[Float] = [];
+    var above: Array[Float] = [];
+    var equal = 0;
+    for x in xs {
+        if x < pivot {
+            std::array::push(below, x);
+        } else if x > pivot {
+            std::array::push(above, x);
+        } else {
+            equal = equal + 1;
+        }
+    }
+    let first = std::array::len(below);
+    if k < first {
+        nth_float(below, k)
+    } else if k < first + equal {
+        pivot
+    } else {
+        nth_float(above, k - first - 1)
+    }
+}
+
+/// The rank at which `nth_float` first disagrees with sorting all of `xs`,
+/// or -1 when every rank agrees.
+fn first_wrong_rank(in xs: Array[Float]) -> Int {
+    let n = std::array::len(xs);
+    let sorted = sorted_part(xs, 0, n);
+    var k = 0;
+    while k < n {
+        if nth_float(xs, k) != sorted[k] {
+            return k;
+        }
+        k = k + 1;
+    }
+    -1
+}
+
+/// The length, at most `limit`, up to which every prefix of a scrambled
+/// series of quarter steps passes `first_wrong_rank`. The steps are all
+/// different for the first 53.
+fn clean_up_to(take limit: Int) -> Int {
+    var xs: Array[Float] = [];
+    while std::array::len(xs) < limit {
+        let i = std::array::len(xs);
+        std::array::push(xs, (i * 20 % 53) as Float / 4.0 - 5.0);
+        if first_wrong_rank(xs) != -1 {
+            return i;
+        }
+    }
+    limit
+}
+
+spec nth_float {
+    when let xs: Array[Float] = [2.5, -1.0, 7.25, 0.5, 1.5, 9.0, -3.5];
+    then nth_float(xs, 0) == -3.5;
+    then nth_float(xs, 3) == 1.5;
+    then nth_float(xs, 6) == 9.0;
+    then xs[0] == 2.5;
+    then clean_up_to(12) == 12;
+    then clean_up_to(33) == 33;
+}
+
+spec "nth_float with repeated readings" {
+    when let xs: Array[Float] = [1.5, 0.5, 1.5, 2.5, 1.5, 2.5, 0.5, 1.5, 3.5, 3.5, 2.5];
+    then nth_float(xs, 1) == 0.5;
+    then nth_float(xs, 5) == 1.5;
+    then nth_float(xs, 6) == 2.5;
+    then nth_float(xs, 7) == 2.5;
+    then first_wrong_rank(xs) == -1;
+    then nth_float(std::array::filled(14, 0.25), 13) == 0.25;
+}
+
+spec "nth_float on one to five values" {
+    then nth_float([6.5], 0) == 6.5;
+    then nth_float([6.5, -6.5], 0) == -6.5;
+    then nth_float([6.5, -6.5], 1) == 6.5;
+    then nth_float([5.0, 4.0, 3.0, 2.0, 1.0], 2) == 3.0;
+}
+
+spec middles {
+    when let ms = middles([4.0, 3.0, 2.0, 1.0, 0.0, 5.0, 6.0, 7.0, 8.0, 9.0, 11.5, 10.5]);
+    then std::array::len(ms) == 3;
+    then ms[0] == 2.0;
+    then ms[1] == 7.0;
+    then ms[2] == 10.5;
+}
+
+spec sorted_part {
+    when let part = sorted_part([9.0, 3.0, 1.0, 2.0, 0.0], 1, 4);
+    then std::array::len(part) == 3;
+    then part[0] == 1.0;
+    then part[1] == 2.0;
+    then part[2] == 3.0;
+    then std::array::len(sorted_part([], 0, 0)) == 0;
+}
+
+spec first_wrong_rank {
+    then first_wrong_rank([]) == -1;
+    then first_wrong_rank([0.5, 0.25]) == -1;
+}
+
+spec clean_up_to {
+    then clean_up_to(0) == 0;
+    then clean_up_to(1) == 1;
+}

@@ -1,0 +1,26 @@
+task = """
+Work out what the `k` cheapest items on a price list cost together, in \
+worst-case linear time and without sorting the list. \
+`cost_of_cheapest(in prices: Array[Int], take k: Int) -> Int` returns 0 for \
+an empty list or `k <= 0`, and the total of everything when `k` is at least \
+the length. It relies on `split_run(mut xs: Array[Int], take start: Int, \
+take count: Int, take k: Int) -> ()`, a form of the median-of-medians \
+algorithm that rearranges `count` elements from `start` so that the `k` \
+smallest come first, in no particular order, and does nothing when `k <= 0` \
+or `k >= count`. It splits the group medians into a lower and an upper half \
+by calling itself; the greatest of the lower half is the pivot. \
+`sort_run(mut xs: Array[Int], take start: Int, take count: Int) -> ()` \
+selection-sorts a group of up to five and `trade(mut xs: Array[Int], take \
+i: Int, take j: Int) -> ()` exchanges two elements. `is_split(in xs: \
+Array[Int], take k: Int) -> Bool` checks the postcondition: no element of \
+the first `k` exceeds a later one, trivially true if either part is empty. \
+For the specs, `price_list(take n: Int) -> Array[Int]` is `100 + (i * 34 + \
+60) % 89`, and `every_cost(in prices: Array[Int], in sorted: Array[Int]) -> \
+Bool` compares every `k` with the running totals of `sorted`."""
+notes = """
+`split_run` returns `()`: its result is the new order of the caller's \
+array, reached through `mut`. That lets it end with two plain calls, one \
+for each side of the pivot, because the guard on `k` makes the call for the \
+side that is not cut return at once."""
+tier = "executable"
+difficulty = 4

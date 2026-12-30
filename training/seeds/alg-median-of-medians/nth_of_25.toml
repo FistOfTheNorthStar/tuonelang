@@ -1,0 +1,24 @@
+task = """
+Select from a fixed array of exactly 25 readings with the median-of-medians \
+method and no recursion at all: five groups of five give five medians, and \
+those are one more group to sort. `nth_of_25(take readings: [Int; 25], \
+take k: Int) -> Int` returns the reading of rank `k`, 0 the smallest and 24 \
+the largest; the array cannot be empty, and a `k` outside `0..=24` is a \
+caller error. It works on a copy. `middle_of_middles(mut xs: [Int; 25], \
+take lo: Int, take hi: Int) -> Int` returns the pivot for the non-empty \
+slots `lo..=hi`, counting a short last group, and `sort_slots(mut xs: [Int; \
+25], take lo: Int, take hi: Int) -> ()` is the insertion sort for a group. \
+Write for the specs `stepped(take start: Int, take step: Int, take modulus: \
+Int) -> [Int; 25]` (slot i holds `(start + i * step) % modulus`), \
+`all_ranks(in xs: [Int; 25], in sorted: Array[Int]) -> Bool`, `listed(in \
+xs: [Int; 25]) -> Array[Int]` (the same readings, growable) and \
+`count_below(in xs: [Int; 25], take v: Int) -> Int`. `main` exits with the \
+median of `stepped(20, 41, 97)`, 46."""
+notes = """
+A `[Int; 25]` is a `Copy` value: `var xs = readings;` is the whole copy, \
+and the caller's array is untouched. It is not an `Array[Int]`, so the \
+library's sort cannot take it, and `listed` pushes the slots into one \
+first."""
+run_exit = 46
+tier = "executable"
+difficulty = 3

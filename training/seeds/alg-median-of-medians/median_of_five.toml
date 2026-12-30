@@ -1,0 +1,21 @@
+task = """
+Write the group step of the median-of-medians algorithm. \
+`median_of_five(mut xs: Array[Int], take lo: Int, take hi: Int) -> Int` \
+sorts the one to five elements of `xs[lo..=hi]` by insertion, touches \
+nothing outside them, and returns the middle one; two or four elements \
+have two middle ones and the lower is returned. An empty range is a caller \
+error, since there is no middle to return. `group_medians(mut xs: \
+Array[Int]) -> Array[Int]` applies it to consecutive groups of five and \
+collects their medians in order; a shorter group at the end counts too, \
+and an empty array gives an empty result. Check the first function \
+exhaustively with `right_on_all_groups(take width: Int) -> Bool`, which \
+tries every group of `width` digits (1 to 5) drawn from `0..width` and \
+tells whether `is_lower_middle(in xs: Array[Int], take m: Int) -> Bool` \
+accepts each result by counting the smaller and equal elements."""
+notes = """
+In a spec, a call that changes its argument belongs in a `when` step: \
+`when let m = median_of_five(xs, 0, 4);` leaves `xs` sorted for the \
+assertions that follow, while a change made inside a `then` is not seen by \
+the next one."""
+tier = "executable"
+difficulty = 2

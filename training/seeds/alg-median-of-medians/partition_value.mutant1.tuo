@@ -1,0 +1,132 @@
+module app;
+
+/// The first index in `lo..=hi` where `xs` holds `value`, or `None`.
+fn find_in(in xs: Array[Int], take lo: Int, take hi: Int, take value: Int) -> Option[Int] {
+    var i = lo;
+    while i <= hi {
+        if xs[i] == value {
+            return Some { value: i };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// Partitions `xs[lo..=hi]` around `value`: elements `<= value` first, then
+/// the greater ones, with one occurrence of `value` exactly between them.
+/// Returns that occurrence's index, or `None`, with nothing moved, when the
+/// range does not contain `value`; an empty range (`lo > hi`) contains
+/// nothing.
+///
+/// Running time: O(n), one search and one scan. Invariant of the scan, with
+/// `value` parked at `xs[hi]`: `xs[lo..next]` is `<= value` and
+/// `xs[next..i]` is greater.
+fn partition_value(mut xs: Array[Int], take lo: Int, take hi: Int, take value: Int) -> Option[Int] {
+    match find_in(xs, lo, hi, value) {
+        None => None,
+        Some { value: at } => {
+            var next = lo;
+            var i = lo;
+            while i < hi {
+                let x = xs[i];
+                if x <= value {
+                    xs[i] = xs[next];
+                    xs[next] = x;
+                    next = next + 1;
+                }
+                i = i + 1;
+            }
+            xs[hi] = xs[next];
+            xs[next] = value;
+            Some { value: next }
+        },
+    }
+}
+
+/// True when index `p` lies in `lo..=hi`, every element of `xs[lo..p]` is
+/// at most `xs[p]` and every element of `xs[p + 1..=hi]` is greater.
+fn splits_at(in xs: Array[Int], take lo: Int, take hi: Int, take p: Int) -> Bool {
+    if p < lo || p > hi {
+        return false;
+    }
+    var i = lo;
+    while i <= hi {
+        if (i < p && xs[i] > xs[p]) || (i > p && xs[i] <= xs[p]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec partition_value {
+    when var xs: Array[Int] = [14, 3, 27, 9, 14, 30, 6, 21];
+    when let at = std::core::unwrap_or(partition_value(xs, 0, 7, 21), -1);
+    then at == 5;
+    then xs[5] == 21;
+    then splits_at(xs, 0, 7, at);
+    then std::collections::sum(xs) == 124;
+    when let tied = std::core::unwrap_or(partition_value(xs, 0, 7, 14), -1);
+    then tied == 4;
+    then xs[3] <= 14;
+    then splits_at(xs, 0, 7, tied);
+}
+
+spec "partition_value leaves the array alone when the value is absent" {
+    when var xs: Array[Int] = [5, 1, 9, 4];
+    when let missing = partition_value(xs, 0, 3, 6);
+    then std::core::is_none(missing);
+    then xs[0] == 5;
+    then xs[1] == 1;
+    then xs[2] == 9;
+    then xs[3] == 4;
+    when let outside = partition_value(xs, 1, 2, 5);
+    then std::core::is_none(outside);
+    then xs[1] == 1;
+    then xs[2] == 9;
+    when var empty: Array[Int] = [];
+    then std::core::is_none(partition_value(empty, 0, -1, 0));
+}
+
+spec "partition_value at the ends, on equal elements and inside a range" {
+    when var down: Array[Int] = [5, 4, 3, 2, 1];
+    then std::core::unwrap_or(partition_value(down, 0, 4, 1), -1) == 0;
+    then std::core::unwrap_or(partition_value(down, 0, 4, 5), -1) == 4;
+    when var same: Array[Int] = [8, 8, 8, 8];
+    then std::core::unwrap_or(partition_value(same, 0, 3, 8), -1) == 3;
+    when var one: Array[Int] = [2];
+    then std::core::unwrap_or(partition_value(one, 0, 0, 2), -1) == 0;
+    when var framed: Array[Int] = [0, 7, 3, 5, 6, 0];
+    when let at = std::core::unwrap_or(partition_value(framed, 1, 4, 5), -1);
+    then at == 2;
+    then splits_at(framed, 1, 4, 2);
+    then framed[0] == 0;
+    then framed[5] == 0;
+}
+
+spec find_in {
+    then std::core::unwrap_or(find_in([4, 7, 7, 1], 0, 3, 7), -1) == 1;
+    then std::core::unwrap_or(find_in([4, 7, 7, 1], 2, 3, 7), -1) == 2;
+    then std::core::is_none(find_in([4, 7, 7, 1], 1, 2, 4));
+}
+
+spec splits_at {
+    then splits_at([2, 1, 3, 9, 4], 0, 4, 2);
+    then splits_at([5, 5, 6], 0, 2, 1);
+    then splits_at([1, 2], 0, 1, 0);
+    then splits_at([1, 2], 0, 1, 1);
+    then !splits_at([3, 9, 1], 0, 2, 0);
+    then !splits_at([5, 5, 6], 0, 2, 0);
+    then !splits_at([4, 3, 9], 0, 2, 1);
+    then !splits_at([1, 2], 0, 1, 2);
+}
+
+/// Partitions ten parcel weights around the pivot 24 and exits with ten
+/// times the index it lands on plus the number of heavier parcels, 63.
+fn main() -> Int {
+    var weights: Array[Int] = [31, 12, 24, 45, 8, 19, 27, 3, 24, 16];
+    match partition_value(weights, 0, 9, 24) {
+        Some { value } => 10 * value + (9 - value),
+        None => 0,
+    }
+}

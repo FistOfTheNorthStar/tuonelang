@@ -1,0 +1,264 @@
+module app;
+
+/// A tram stop: its distance along the line and how many people board
+/// there.
+struct Stop {
+    at: Int,
+    people: Int,
+}
+
+/// Exchanges the stops at indices `i` and `j`.
+fn exchange(mut stops: Array[Stop], take i: Int, take j: Int) -> () {
+    let held = stops[i];
+    stops[i] = stops[j];
+    stops[j] = held;
+}
+
+/// Puts `stops[lo..=hi]`, at most five stops, in order along the line.
+fn arrange(mut stops: Array[Stop], take lo: Int, take hi: Int) -> () {
+    var k = lo + 1;
+    while k <= hi {
+        var j = k;
+        while j > lo && stops[j].at < stops[j - 1].at {
+            exchange(stops, j, j - 1);
+            j = j - 1;
+        }
+        k = k + 1;
+    }
+}
+
+/// The position along the line by which `need` people have boarded,
+/// counting only the stops in `stops[lo..=hi]` from the start of the line
+/// on. The caller guarantees `lo <= hi` and that `need` is between 1 and
+/// the number of people at those stops. Rearranges the range.
+///
+/// Running time: O(n) in the worst case, however the people are spread.
+/// The pivot is the median position of the medians of groups of five; it is
+/// found by this same function, with one person at each median. Invariant
+/// of the partition loop: `stops[lo..near]` lie before the pivot with
+/// `before` people, `stops[near..i]` lie at it with `there` people, and
+/// `stops[far + 1..=hi]` lie after it.
+fn boarded_by(mut stops: Array[Stop], take lo: Int, take hi: Int, take need: Int) -> Int {
+    if hi - lo < 5 {
+        arrange(stops, lo, hi);
+        var i = lo;
+        var boarded = stops[lo].people;
+        while boarded < need && i < hi {
+            i = i + 1;
+            boarded = boarded + stops[i].people;
+        }
+        return stops[i].at;
+    }
+    var medians: Array[Stop] = [];
+    var first = lo;
+    while first <= hi {
+        let last = std::core::min(first + 4, hi);
+        arrange(stops, first, last);
+        std::array::push(medians, Stop { at: stops[first + (last - first) / 2].at, people: 1 });
+        first = last + 1;
+    }
+    let count = std::array::len(medians);
+    let pivot = boarded_by(medians, 0, count - 1, (count + 1) / 2);
+    var before = 0;
+    var there = 0;
+    var near = lo;
+    var far = hi;
+    var i = lo;
+    while i <= far {
+        let stop = stops[i];
+        if stop.at < pivot {
+            before = before + stop.people;
+            exchange(stops, i, near);
+            near = near + 1;
+            i = i + 1;
+        } else if stop.at > pivot {
+            exchange(stops, i, far);
+            far = far - 1;
+        } else {
+            there = there + stop.people;
+            i = i + 1;
+        }
+    }
+    if need <= before {
+        return boarded_by(stops, lo, near - 1, need);
+    }
+    if need <= before + there {
+        return pivot;
+    }
+    boarded_by(stops, far + 1, hi, need - before - there)
+}
+
+/// The stop position where everybody should meet so that the distances all
+/// of them travel add up to the least; the one nearest the start of the
+/// line when several are equally good. `None` when nobody boards anywhere
+/// or a stop has a negative number of people.
+fn meeting_point(in stops: Array[Stop]) -> Option[Int] {
+    var copy: Array[Stop] = [];
+    var total = 0;
+    for stop in stops {
+        if stop.people < 0 {
+            return None;
+        }
+        total = total + stop.people;
+        std::array::push(copy, stop);
+    }
+    if total == 0 {
+        return None;
+    }
+    Some { value: boarded_by(copy, 0, std::array::len(copy) - 1, (total + 1) / 2) }
+}
+
+/// The distances everybody travels to a meeting at `at`, added up.
+fn travel(in stops: Array[Stop], take at: Int) -> Int {
+    var total = 0;
+    for stop in stops {
+        total = total + stop.people * std::core::abs(stop.at - at);
+    }
+    total
+}
+
+/// The best meeting position by trying every stop, O(n^2): the smallest
+/// position with the least travel. -1 without stops.
+fn by_trial(in stops: Array[Stop]) -> Int {
+    var best = -1;
+    for stop in stops {
+        let cost = travel(stops, stop.at);
+        if best == -1 || cost < travel(stops, best) || (cost == travel(stops, best) && stop.at < best) {
+            best = stop.at;
+        }
+    }
+    best
+}
+
+/// A line of `n` stops visited out of order, with 1 to 7 people at each.
+fn tram_line(take n: Int) -> Array[Stop] {
+    var out: Array[Stop] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(out, Stop { at: i * 44 % 71, people: 1 + i * i % 7 });
+        i = i + 1;
+    }
+    out
+}
+
+/// True when the best meeting point of `tram_line(n)` is the one found by
+/// trial.
+fn meets_well(take n: Int) -> Bool {
+    let stops = tram_line(n);
+    std::core::unwrap_or(meeting_point(stops), -2) == by_trial(stops)
+}
+
+/// True when, with one person at each of `places`, the first k + 1 people
+/// have boarded by `sorted[k]`, for every k.
+fn one_each(in places: Array[Int], in sorted: Array[Int]) -> Bool {
+    let n = std::array::len(places);
+    var need = 1;
+    while need <= n {
+        var stops: Array[Stop] = [];
+        for p in places {
+            std::array::push(stops, Stop { at: p, people: 1 });
+        }
+        if boarded_by(stops, 0, n - 1, need) != sorted[need - 1] {
+            return false;
+        }
+        need = need + 1;
+    }
+    true
+}
+
+spec meeting_point {
+    when let stops: Array[Stop] = [Stop { at: 9, people: 2 }, Stop { at: 0, people: 4 }, Stop { at: 14, people: 3 }, Stop { at: 5, people: 1 }, Stop { at: 20, people: 5 }];
+    then std::core::unwrap_or(meeting_point(stops), -1) == 14;
+    then travel(stops, 14) == 105;
+    then travel(stops, 9) == 110;
+    then meets_well(6);
+    then meets_well(11);
+    then meets_well(29);
+    then meets_well(48);
+}
+
+spec "meeting_point with ties, one stop and nobody to meet" {
+    then std::core::unwrap_or(meeting_point([Stop { at: 8, people: 1 }, Stop { at: 3, people: 1 }]), -1) == 3;
+    then std::core::unwrap_or(meeting_point([Stop { at: 6, people: 9 }]), -1) == 6;
+    then std::core::unwrap_or(meeting_point([Stop { at: 1, people: 0 }, Stop { at: 2, people: 0 }, Stop { at: 7, people: 2 }]), -1) == 7;
+    then std::core::is_none(meeting_point([]));
+    then std::core::is_none(meeting_point([Stop { at: 4, people: 0 }]));
+    then std::core::is_none(meeting_point([Stop { at: 4, people: 3 }, Stop { at: 5, people: -1 }]));
+}
+
+spec boarded_by {
+    then one_each([13], [13]);
+    then one_each([13, 4], [4, 13]);
+    then one_each([13, 4, 22], [4, 13, 22]);
+    then one_each([13, 4, 22, 9], [4, 9, 13, 22]);
+    then one_each([13, 4, 22, 9, 17], [4, 9, 13, 17, 22]);
+    then one_each([13, 4, 22, 9, 17, 1], [1, 4, 9, 13, 17, 22]);
+    then one_each([13, 4, 22, 9, 17, 1, 25], [1, 4, 9, 13, 17, 22, 25]);
+    then one_each([13, 4, 22, 9, 17, 1, 25, 6], [1, 4, 6, 9, 13, 17, 22, 25]);
+    then one_each([13, 4, 22, 9, 17, 1, 25, 6, 11], [1, 4, 6, 9, 11, 13, 17, 22, 25]);
+    then one_each([13, 4, 22, 9, 17, 1, 25, 6, 11, 28], [1, 4, 6, 9, 11, 13, 17, 22, 25, 28]);
+    then one_each([13, 4, 22, 9, 17, 1, 25, 6, 11, 28, 2], [1, 2, 4, 6, 9, 11, 13, 17, 22, 25, 28]);
+    then one_each([13, 4, 22, 9, 17, 1, 25, 6, 11, 28, 2, 19], [1, 2, 4, 6, 9, 11, 13, 17, 19, 22, 25, 28]);
+}
+
+spec "boarded_by with shared positions and a longer line" {
+    then one_each([7, 2, 7, 7, 2, 5, 7, 5], std::collections::sorted_ascending([7, 2, 7, 7, 2, 5, 7, 5]));
+    then one_each([54, 8, 31, 77, 19, 62, 3, 46, 90, 25, 70, 12, 38, 85, 57, 16], std::collections::sorted_ascending([54, 8, 31, 77, 19, 62, 3, 46, 90, 25, 70, 12, 38, 85, 57, 16]));
+    when var stops: Array[Stop] = [Stop { at: 10, people: 1 }, Stop { at: 20, people: 6 }, Stop { at: 30, people: 1 }];
+    then boarded_by(stops, 0, 2, 1) == 10;
+    then boarded_by(stops, 0, 2, 2) == 20;
+    then boarded_by(stops, 0, 2, 7) == 20;
+    then boarded_by(stops, 0, 2, 8) == 30;
+}
+
+spec arrange {
+    when var stops: Array[Stop] = [Stop { at: 9, people: 1 }, Stop { at: 7, people: 2 }, Stop { at: 8, people: 3 }, Stop { at: 2, people: 4 }];
+    when arrange(stops, 0, 2);
+    then stops[0].people == 2;
+    then stops[1].people == 3;
+    then stops[2].people == 1;
+    then stops[3].at == 2;
+}
+
+spec exchange {
+    when var stops: Array[Stop] = [Stop { at: 1, people: 10 }, Stop { at: 2, people: 20 }];
+    when exchange(stops, 0, 1);
+    then stops[0].people == 20;
+    then stops[1].at == 1;
+}
+
+spec travel {
+    then travel([Stop { at: 2, people: 3 }, Stop { at: 9, people: 1 }], 5) == 13;
+    then travel([], 5) == 0;
+}
+
+spec by_trial {
+    then by_trial([Stop { at: 8, people: 1 }, Stop { at: 3, people: 1 }]) == 3;
+    then by_trial([Stop { at: 0, people: 1 }, Stop { at: 4, people: 5 }]) == 4;
+    then by_trial([]) == -1;
+}
+
+spec tram_line {
+    when let stops = tram_line(3);
+    then std::array::len(stops) == 3;
+    then stops[1].at == 44;
+    then stops[1].people == 2;
+    then stops[2].at == 17;
+    then stops[2].people == 5;
+}
+
+spec meets_well {
+    then meets_well(1);
+    then meets_well(2);
+}
+
+spec one_each {
+    then one_each([2, 1], [1, 2]);
+    then !one_each([2, 1], [2, 1]);
+}
+
+/// Finds the meeting point for a line of 60 stops and exits with its
+/// position, 36.
+fn main() -> Int {
+    std::core::unwrap_or(meeting_point(tram_line(60)), 0)
+}
