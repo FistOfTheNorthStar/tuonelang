@@ -1,0 +1,130 @@
+module app;
+
+/// One link of a chain: an item, and the links after it.
+struct Link {
+    item: Int,
+    after: Option[Box[Link]],
+}
+
+/// The items of `xs` as a linked list in the same order.
+///
+/// Running time: O(n), one pop and one new link per item. Loop invariant:
+/// `list` holds the items already popped, in their array order, and `left`
+/// holds the items ahead of them.
+fn list_of(take xs: Array[Int]) -> Option[Box[Link]] {
+    var left = xs;
+    var list: Option[Box[Link]] = None;
+    loop {
+        match std::array::pop(left) {
+            Some { value } => list = Some { value: std::boxed::new(Link { item: value, after: list }) },
+            None => break,
+        }
+    }
+    list
+}
+
+/// The items of `list` as an array in the same order. Time O(n), amortized
+/// over the array's growth. Loop invariant: `out` holds the items of the
+/// links already opened, and `rest` is the unopened remainder.
+fn array_of(take list: Option[Box[Link]]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var rest = list;
+    loop {
+        match rest {
+            Some { value } => {
+                let link = std::boxed::into(value);
+                std::array::push(out, link.item);
+                rest = link.after;
+            },
+            None => break,
+        }
+    }
+    out
+}
+
+/// Whether `a` and `b` have the same length and the same item at every
+/// index.
+fn same(in a: Array[Int], in b: Array[Int]) -> Bool {
+    if std::array::len(a) != std::array::len(b) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(a) {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The values `n`, `n - 1` and so on down to 1.
+fn countdown(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var v = n;
+    while v > 0 {
+        std::array::push(out, v);
+        v = v - 1;
+    }
+    out
+}
+
+spec "a round trip through the list preserves order" {
+    then same(array_of(list_of([4, 9, 2, 9])), [4, 9, 2, 9]);
+    then same(array_of(list_of([-1, 0, 1])), [-1, 0, 1]);
+    then same(array_of(list_of(countdown(20))), countdown(20));
+}
+
+spec "empty and single round trips" {
+    then std::array::len(array_of(None)) == 0;
+    then same(array_of(list_of([])), []);
+    then same(array_of(list_of([77])), [77]);
+}
+
+spec list_of {
+    when let first = match list_of([6, 5]) {
+        Some { value } => std::boxed::into(value),
+        None => Link { item: 0, after: None },
+    };
+    then first.item == 6;
+    when let second = match first.after {
+        Some { value } => std::boxed::into(value),
+        None => Link { item: 0, after: None },
+    };
+    then second.item == 5;
+    then std::array::len(array_of(second.after)) == 0;
+}
+
+spec array_of {
+    when let tail = Some { value: std::boxed::new(Link { item: 8, after: None }) };
+    when let both = Some { value: std::boxed::new(Link { item: 3, after: tail }) };
+    then same(array_of(both), [3, 8]);
+}
+
+spec same {
+    then same([1, 2], [1, 2]);
+    then same([], []);
+    then !same([1, 2], [2, 1]);
+    then !same([1, 2], [3, 2]);
+    then !same([1, 2, 3], [1, 9, 3]);
+    then !same([1, 2], [1, 2, 3]);
+    then !same([1], []);
+}
+
+spec countdown {
+    then same(countdown(3), [3, 2, 1]);
+    then same(countdown(1), [1]);
+    then same(countdown(0), []);
+    then same(countdown(-2), []);
+}
+
+/// Sends the values 500 down to 1 through a list and back, and exits with
+/// 1 when the array that comes out equals the one that went in, 0 if not.
+fn main() -> Int {
+    let back = array_of(list_of(countdown(500)));
+    if same(back, countdown(500)) {
+        1
+    } else {
+        0
+    }
+}

@@ -1,0 +1,23 @@
+task = """
+Keep a singly linked list of records sorted by whatever order the caller \
+passes in. A record is `struct Job { id: Int, urgency: Int, minutes: Int }` \
+and a cell is `struct Entry { job: Job, next: Option[Box[Entry]] }`. Write \
+`insert_by(take list: Option[Box[Entry]], take job: Job, take precedes: \
+fn(in Job, in Job) -> Bool) -> Option[Box[Entry]]`: the new job goes ahead \
+of the first listed job it precedes, so jobs that tie stay in arrival order, \
+and into the empty list it simply goes. Supply two orders, `more_urgent(in \
+a: Job, in b: Job) -> Bool` (higher `urgency` first) and `shorter(in a: Job, \
+in b: Job) -> Bool` (fewer `minutes` first), and `agenda(take precedes: \
+fn(in Job, in Job) -> Bool) -> Option[Box[Entry]]`, which inserts jobs 1 to \
+4 with urgency 2, 5, 2, 9 and minutes 30, 10, 5, 10 in that order. `ids(in \
+list: Option[Box[Entry]], take before: Int) -> Int` reads the ids as decimal \
+digits behind `before`. The helpers for one cell are `goes_before(in job: \
+Job, in entry: Entry, take precedes: fn(in Job, in Job) -> Bool) -> Bool` \
+and `ids_from(in entry: Entry, take before: Int) -> Int`. No `main`."""
+notes = """
+An order is passed as a bare function name, `insert_by(list, job, shorter)`: \
+a function value captures nothing, so its type `fn(in Job, in Job) -> Bool` \
+says everything about it. The parameter modes are part of that type, and \
+`in` lets one job be compared again and again before it moves into its cell."""
+tier = "executable"
+difficulty = 3

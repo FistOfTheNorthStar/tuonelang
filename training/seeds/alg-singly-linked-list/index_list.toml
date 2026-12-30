@@ -1,0 +1,24 @@
+task = """
+Implement a singly linked list without boxes, in an index arena: `struct \
+Chain { values: Array[Int], nexts: Array[Int], head: Int, free: Int }`. Slot \
+`i` holds `values[i]` and is followed by slot `nexts[i]`; the constant \
+`END`, -1, means no slot. Slots taken out of the list form a second chain \
+that starts at `free` and must be used again before the arrays grow. Write \
+`chain_of(in xs: Array[Int]) -> Chain`; `claim(mut c: Chain, take value: \
+Int, take next: Int) -> Int`, which fills a free or new slot and returns it; \
+`insert_after(mut c: Chain, take slot: Int, take value: Int) -> Int` and \
+`remove_after(mut c: Chain, take slot: Int) -> Option[Int]`, both O(1), \
+where `slot` is a slot of the list or `END` for the place ahead of the head; \
+and `values_of(in c: Chain) -> Array[Int]`, front to back. `insert_after` \
+returns the new slot. `remove_after` returns the removed value, or `None` \
+when nothing follows `slot`. `main` walks a chain of 1 to 20 removing every \
+second value, inserts ten more after the head, and exits with the number of \
+slots plus the number of values, 40."""
+notes = """
+A slot number is a plain `Int`, so the caller can hold on to a position in \
+the list while the list changes, which no borrow of a `Box` allows. The \
+price is that the compiler cannot tell a stale slot from a live one: the \
+free chain is an invariant the program keeps by itself."""
+run_exit = 40
+tier = "executable"
+difficulty = 4

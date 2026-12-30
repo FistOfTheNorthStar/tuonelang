@@ -1,0 +1,118 @@
+module app;
+
+/// What can be wrong with an arena of linked slots, or `Sound`.
+enum Fault {
+    Sound,
+    BadLink,
+    Twice,
+    Lost,
+}
+
+/// Follows the chain from `start` until it ends, marking every slot in
+/// `seen`. Stops with `BadLink` at a link that is no slot and with `Twice`
+/// at a slot already marked. `seen` has one entry per slot. Time O(length
+/// of the chain), and at most one step per slot even on a cycle.
+fn trace(in nexts: Array[Int], take start: Int, mut seen: Array[Bool]) -> Fault {
+    var slot = start;
+    while slot != -1 {
+        if slot < 0 || slot >= std::array::len(nexts) {
+            return Fault::BadLink;
+        }
+        if seen[slot] {
+            return Fault::Twice;
+        }
+        seen[slot] = true;
+        slot = nexts[slot];
+    }
+    Fault::Sound
+}
+
+/// The first fault of the arena whose list starts at `head` and whose
+/// unused slots start at `free`, or `Sound`.
+///
+/// Running time: O(n) for n slots. Invariant: a slot is marked once a chain
+/// has passed it, so after both walks the unmarked slots are exactly those
+/// that no chain reaches.
+fn chain_fault(in nexts: Array[Int], take head: Int, take free: Int) -> Fault {
+    var seen = std::array::filled(std::array::len(nexts), false);
+    let in_list = trace(nexts, head, seen);
+    if fault_code(in_list) != 0 {
+        return in_list;
+    }
+    let unused = trace(nexts, free, seen);
+    if fault_code(unused) != 0 {
+        return unused;
+    }
+    for reached in seen {
+        if !reached {
+            return Fault::Lost;
+        }
+    }
+    Fault::Sound
+}
+
+/// A fault as a number: 0 `Sound`, 1 `BadLink`, 2 `Twice`, 3 `Lost`.
+fn fault_code(in f: Fault) -> Int {
+    match f {
+        Fault::Sound => 0,
+        Fault::BadLink => 1,
+        Fault::Twice => 2,
+        Fault::Lost => 3,
+    }
+}
+
+spec "sound arenas are accepted" {
+    then fault_code(chain_fault([], -1, -1)) == 0;
+    then fault_code(chain_fault([-1], 0, -1)) == 0;
+    then fault_code(chain_fault([-1], -1, 0)) == 0;
+    then fault_code(chain_fault([1, 2, -1], 0, -1)) == 0;
+    then fault_code(chain_fault([3, -1, 0, -1, 1], 2, 4)) == 0;
+}
+
+spec chain_fault {
+    then fault_code(chain_fault([1, 7, -1], 0, 2)) == 1;
+    then fault_code(chain_fault([1, -2, -1], 0, 2)) == 1;
+    then fault_code(chain_fault([1, 2, 0], 0, -1)) == 2;
+    then fault_code(chain_fault([2, 2, -1], 0, 1)) == 2;
+    then fault_code(chain_fault([1, -1, -1], 0, -1)) == 3;
+    then fault_code(chain_fault([-1, -1, 1], 0, 1)) == 3;
+}
+
+spec "faults at the starting links and in tiny arenas" {
+    then fault_code(chain_fault([], 0, -1)) == 1;
+    then fault_code(chain_fault([-1], 0, 1)) == 1;
+    then fault_code(chain_fault([0], 0, -1)) == 2;
+    then fault_code(chain_fault([-1], 0, 0)) == 2;
+    then fault_code(chain_fault([-1], -1, -1)) == 3;
+}
+
+spec trace {
+    when var seen: Array[Bool] = [false, false, false];
+    when let walked = trace([2, -1, -1], 0, seen);
+    then fault_code(walked) == 0;
+    then seen[0];
+    then !seen[1];
+    then seen[2];
+    when let again = trace([2, -1, -1], 2, seen);
+    then fault_code(again) == 2;
+    when let nowhere = trace([2, -1, -1], -1, seen);
+    then fault_code(nowhere) == 0;
+    then !seen[1];
+}
+
+spec fault_code {
+    then fault_code(Fault::Sound) == 0;
+    then fault_code(Fault::BadLink) == 1;
+    then fault_code(Fault::Twice) == 2;
+    then fault_code(Fault::Lost) == 3;
+}
+
+/// Checks a sound arena, one with a bad link, one with a cycle and one with
+/// a lost slot, and exits with their codes as decimal digits: 0123.
+fn main() -> Int {
+    let sound = fault_code(chain_fault([1, -1, -1], 0, 2));
+    let bad = fault_code(chain_fault([1, 3, -1], 0, 2));
+    let cycle = fault_code(chain_fault([1, 0, -1], 0, 2));
+    let lost = fault_code(chain_fault([1, -1, -1], 0, -1));
+    ((sound * 10 + bad) * 10 + cycle) * 10 + lost
+}

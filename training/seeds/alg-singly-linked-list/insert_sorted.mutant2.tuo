@@ -1,0 +1,174 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// A list cut in two, both parts in their original order.
+struct Cut {
+    low: Option[Box[Node]],
+    high: Option[Box[Node]],
+}
+
+/// Cuts `list` ahead of its first cell that is not smaller than `value`.
+/// Time O(p) for a cut after p cells: `high` is never walked.
+fn cut_at(take list: Option[Box[Node]], take value: Int) -> Cut {
+    match list {
+        None => Cut { low: None, high: None },
+        Some { value: boxed } => {
+            let Node { value: here, next } = std::boxed::into(boxed);
+            if here < value {
+                let Cut { low, high } = cut_at(next, value);
+                Cut { low: Some { value: std::boxed::new(Node { value: here, next: low }) }, high }
+            } else {
+                Cut { low: None, high: Some { value: std::boxed::new(Node { value: here, next }) } }
+            }
+        },
+    }
+}
+
+/// The cells of `front` followed by the cells of `back`. Time O(p) for the
+/// p cells of `front`.
+fn join(take front: Option[Box[Node]], take back: Option[Box[Node]]) -> Option[Box[Node]] {
+    match front {
+        None => back,
+        Some { value: boxed } => {
+            let Node { value, next } = std::boxed::into(boxed);
+            Some { value: std::boxed::new(Node { value, next: join(next, back) }) }
+        },
+    }
+}
+
+/// The ascending `list` with `value` added in its place.
+///
+/// Running time: O(n) in the worst case, when `value` is larger than all n
+/// cells. Invariant: everything in `low` is smaller than `value` and
+/// nothing in `high` is, so low, value, high is ascending when `list` was.
+fn insert_sorted(take list: Option[Box[Node]], take value: Int) -> Option[Box[Node]] {
+    let Cut { low, high } = cut_at(list, value);
+    join(low, Some { value: std::boxed::new(Node { value, next: None }) })
+}
+
+/// Whether the value of `cell` is `floor` or more.
+fn at_least(in cell: Node, take floor: Int) -> Bool {
+    cell.value >= floor
+}
+
+/// Whether the values never go down from `cell` to the end.
+fn climbs(in cell: Node) -> Bool {
+    match cell.next {
+        None => true,
+        Some { value } => at_least(std::boxed::get(value), cell.value) && climbs(std::boxed::get(value)),
+    }
+}
+
+/// Whether the values of `list` never go down.
+fn ascending(in list: Option[Box[Node]]) -> Bool {
+    match list {
+        None => true,
+        Some { value } => climbs(std::boxed::get(value)),
+    }
+}
+
+/// The digits of `acc` followed by the value of `cell` and those after it.
+fn packed_from(in cell: Node, take acc: Int) -> Int {
+    packed(cell.next, acc * 10 + cell.value)
+}
+
+/// The values of `list` read as decimal digits behind the digits of `acc`.
+fn packed(in list: Option[Box[Node]], take acc: Int) -> Int {
+    match list {
+        None => acc,
+        Some { value } => packed_from(std::boxed::get(value), acc),
+    }
+}
+
+spec insert_sorted {
+    when let base = insert_sorted(insert_sorted(insert_sorted(None, 7), 3), 5);
+    then packed(base, 0) == 357;
+    when let head = insert_sorted(base, 2);
+    then packed(head, 0) == 2357;
+    when let middle = insert_sorted(head, 6);
+    then packed(middle, 0) == 23567;
+    when let tail = insert_sorted(middle, 9);
+    then packed(tail, 0) == 235679;
+    when let again = insert_sorted(tail, 5);
+    then packed(again, 0) == 2355679;
+    then ascending(again);
+}
+
+spec "insert_sorted into empty and single lists" {
+    then packed(insert_sorted(None, 4), 0) == 4;
+    then packed(insert_sorted(insert_sorted(None, 4), 1), 0) == 14;
+    then packed(insert_sorted(insert_sorted(None, 4), 8), 0) == 48;
+    then packed(insert_sorted(insert_sorted(None, 4), 4), 0) == 44;
+}
+
+spec cut_at {
+    when let list = insert_sorted(insert_sorted(insert_sorted(None, 6), 4), 2);
+    when let inside = cut_at(list, 4);
+    then packed(inside.low, 0) == 2;
+    then packed(inside.high, 0) == 46;
+    when let above = cut_at(insert_sorted(None, 5), 9);
+    then packed(above.low, 0) == 5;
+    then packed(above.high, 0) == 0;
+    when let nothing = cut_at(None, 1);
+    then packed(nothing.low, 7) == 7;
+    then packed(nothing.high, 7) == 7;
+}
+
+spec join {
+    when let front = insert_sorted(insert_sorted(None, 9), 8);
+    when let back = insert_sorted(insert_sorted(None, 2), 1);
+    when let both = join(front, back);
+    then packed(both, 0) == 8912;
+    then packed(join(both, None), 0) == 8912;
+    then packed(join(None, insert_sorted(None, 3)), 0) == 3;
+    then packed(join(None, None), 1) == 1;
+}
+
+spec ascending {
+    then ascending(None);
+    then ascending(insert_sorted(None, -4));
+    then ascending(insert_sorted(insert_sorted(None, 2), 2));
+    then !ascending(join(insert_sorted(None, 2), insert_sorted(None, 1)));
+}
+
+spec climbs {
+    then climbs(Node { value: 3, next: None });
+    then climbs(Node { value: 3, next: insert_sorted(None, 4) });
+    then !climbs(Node { value: 3, next: insert_sorted(None, 1) });
+    then !climbs(Node { value: 0, next: join(insert_sorted(None, 2), insert_sorted(None, 1)) });
+}
+
+spec at_least {
+    then at_least(Node { value: 3, next: None }, 3);
+    then !at_least(Node { value: 3, next: None }, 4);
+}
+
+spec packed_from {
+    then packed_from(Node { value: 2, next: insert_sorted(None, 5) }, 1) == 125;
+}
+
+spec packed {
+    then packed(None, 0) == 0;
+    then packed(None, 12) == 12;
+    then packed(insert_sorted(None, 3), 12) == 123;
+}
+
+/// Inserts 5, 1, 4, 1 and 3, checks the order, and exits with the packed
+/// list 11345 modulo 251, which is 50, or with 255 if the list is out of
+/// order.
+fn main() -> Int {
+    var list: Option[Box[Node]] = None;
+    let arrivals: [Int; 5] = [5, 1, 4, 1, 3];
+    for v in arrivals {
+        list = insert_sorted(list, v);
+    }
+    if !ascending(list) {
+        return 255;
+    }
+    packed(list, 0) % 251
+}

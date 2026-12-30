@@ -1,0 +1,128 @@
+module app;
+
+/// A piece of work: who it is, how urgent, and how long it takes.
+struct Job {
+    id: Int,
+    urgency: Int,
+    minutes: Int,
+}
+
+/// One cell of a linked list of jobs.
+struct Entry {
+    job: Job,
+    next: Option[Box[Entry]],
+}
+
+/// Whether `job` precedes the job in `entry`. The entry is lent, so asking
+/// copies neither it nor the cells behind it.
+fn goes_before(in job: Job, in entry: Entry, take precedes: fn(in Job, in Job) -> Bool) -> Bool {
+    !precedes(entry.job, job)
+}
+
+/// `list` with `job` put ahead of the first listed job that it precedes,
+/// or at the end when it precedes none.
+///
+/// Running time: O(n) calls of `precedes`. Recursion invariant: `job`
+/// precedes none of the cells passed so far, so when `list` is in order by
+/// `precedes` the result is too, and `job` comes after its equals.
+fn insert_by(take list: Option[Box[Entry]], take job: Job, take precedes: fn(in Job, in Job) -> Bool) -> Option[Box[Entry]] {
+    match list {
+        None => Some { value: std::boxed::new(Entry { job, next: None }) },
+        Some { value: boxed } => {
+            if goes_before(job, std::boxed::get(boxed), precedes) {
+                return Some { value: std::boxed::new(Entry { job, next: Some { value: boxed } }) };
+            }
+            let Entry { job: earlier, next } = std::boxed::into(boxed);
+            Some { value: std::boxed::new(Entry { job: earlier, next: insert_by(next, job, precedes) }) }
+        },
+    }
+}
+
+/// Whether `a` is strictly more urgent than `b`.
+fn more_urgent(in a: Job, in b: Job) -> Bool {
+    a.urgency > b.urgency
+}
+
+/// Whether `a` takes strictly less time than `b`.
+fn shorter(in a: Job, in b: Job) -> Bool {
+    a.minutes < b.minutes
+}
+
+/// Four fixed jobs inserted one after another in the order `precedes`.
+fn agenda(take precedes: fn(in Job, in Job) -> Bool) -> Option[Box[Entry]] {
+    var list = insert_by(None, Job { id: 1, urgency: 2, minutes: 30 }, precedes);
+    list = insert_by(list, Job { id: 2, urgency: 5, minutes: 10 }, precedes);
+    list = insert_by(list, Job { id: 3, urgency: 2, minutes: 5 }, precedes);
+    insert_by(list, Job { id: 4, urgency: 9, minutes: 10 }, precedes)
+}
+
+/// The ids of the jobs in `list`, first to last, as decimal digits written
+/// behind those of `before`.
+fn ids(in list: Option[Box[Entry]], take before: Int) -> Int {
+    match list {
+        None => before,
+        Some { value } => ids_from(std::boxed::get(value), before),
+    }
+}
+
+/// The digits of `before`, then the id of `entry` and those behind it.
+fn ids_from(in entry: Entry, take before: Int) -> Int {
+    ids(entry.next, before * 10 + entry.job.id)
+}
+
+spec insert_by {
+    then ids(agenda(more_urgent), 0) == 4213;
+    then ids(agenda(shorter), 0) == 3241;
+    when let head = insert_by(agenda(more_urgent), Job { id: 5, urgency: 10, minutes: 1 }, more_urgent);
+    then ids(head, 0) == 54213;
+    when let middle = insert_by(agenda(more_urgent), Job { id: 5, urgency: 4, minutes: 1 }, more_urgent);
+    then ids(middle, 0) == 42513;
+    when let end = insert_by(agenda(more_urgent), Job { id: 5, urgency: 0, minutes: 1 }, more_urgent);
+    then ids(end, 0) == 42135;
+}
+
+spec "insert_by on empty and single lists, and ties" {
+    when let one = insert_by(None, Job { id: 7, urgency: 3, minutes: 3 }, shorter);
+    then ids(one, 0) == 7;
+    when let tied = insert_by(one, Job { id: 8, urgency: 1, minutes: 3 }, shorter);
+    then ids(tied, 0) == 78;
+    when let third = insert_by(tied, Job { id: 9, urgency: 2, minutes: 3 }, shorter);
+    then ids(third, 0) == 789;
+}
+
+spec more_urgent {
+    when let calm = Job { id: 1, urgency: 1, minutes: 9 };
+    when let pressing = Job { id: 2, urgency: 8, minutes: 9 };
+    then more_urgent(pressing, calm);
+    then !more_urgent(calm, pressing);
+    then !more_urgent(calm, calm);
+}
+
+spec shorter {
+    when let quick = Job { id: 1, urgency: 1, minutes: 2 };
+    when let slow = Job { id: 2, urgency: 1, minutes: 90 };
+    then shorter(quick, slow);
+    then !shorter(slow, quick);
+    then !shorter(slow, slow);
+}
+
+spec agenda {
+    then ids(agenda(more_urgent), 0) != ids(agenda(shorter), 0);
+    then ids(agenda(shorter), 0) % 10 == 1;
+}
+
+spec goes_before {
+    when let entry = Entry { job: Job { id: 1, urgency: 5, minutes: 5 }, next: None };
+    then goes_before(Job { id: 2, urgency: 6, minutes: 6 }, entry, more_urgent);
+    then !goes_before(Job { id: 2, urgency: 6, minutes: 6 }, entry, shorter);
+}
+
+spec ids_from {
+    then ids_from(Entry { job: Job { id: 4, urgency: 0, minutes: 0 }, next: agenda(shorter) }, 0) == 43241;
+}
+
+spec ids {
+    then ids(None, 0) == 0;
+    then ids(None, 6) == 6;
+    then ids(insert_by(None, Job { id: 5, urgency: 0, minutes: 0 }, shorter), 6) == 65;
+}

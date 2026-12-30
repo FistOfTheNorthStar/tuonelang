@@ -1,0 +1,113 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// Moves `ahead` and `behind` along together until `ahead` is on the last
+/// cell, and returns the value `behind` has reached. `behind` must not be
+/// nearer to the end than `ahead`.
+fn close_in(in ahead: Node, in behind: Node) -> Int {
+    match ahead.next {
+        None => behind.value,
+        Some { value: front } => match behind.next {
+            None => behind.value,
+            Some { value: back } => close_in(std::boxed::get(front), std::boxed::get(back)),
+        },
+    }
+}
+
+/// Moves `ahead` on by `gap` cells and then closes in from `start`. `None`
+/// when the list ends first.
+fn open_gap(in ahead: Node, in start: Node, take gap: Int) -> Option[Int] {
+    if gap == 0 {
+        return Some { value: close_in(ahead, start) };
+    }
+    match ahead.next {
+        None => None,
+        Some { value } => open_gap(std::boxed::get(value), start, gap - 1),
+    }
+}
+
+/// The `k`-th value of `list` counted from its end, the last one being
+/// k = 1, or `None` when there is no such value.
+///
+/// Running time: O(n) for n cells, with one pass of the leading cursor.
+/// Invariant: once the gap is open the leading cursor is exactly `k - 1`
+/// cells past the trailing one, so when it is on the last cell the trailing
+/// one is on the `k`-th from the end.
+fn from_end(in list: Option[Box[Node]], take k: Int) -> Option[Int] {
+    if k < 1 {
+        return None;
+    }
+    match list {
+        None => None,
+        Some { value } => open_gap(std::boxed::get(value), std::boxed::get(value), k - 1),
+    }
+}
+
+/// The list of the ten values from `tens * 10` up.
+fn decade(take tens: Int) -> Option[Box[Node]] {
+    var list: Option[Box[Node]] = None;
+    for digit in [9, 8, 7, 6, 5, 4, 3, 2, 1, 0] {
+        list = Some { value: std::boxed::new(Node { value: tens * 10 + digit, next: list }) };
+    }
+    list
+}
+
+spec from_end {
+    when let list = decade(2);
+    then std::core::unwrap_or(from_end(list, 1), -1) == 29;
+    then std::core::unwrap_or(from_end(list, 2), -1) == 28;
+    then std::core::unwrap_or(from_end(list, 7), -1) == 23;
+    then std::core::unwrap_or(from_end(list, 10), -1) == 20;
+}
+
+spec "from_end outside the list" {
+    then std::core::is_none(from_end(decade(2), 11));
+    then std::core::is_none(from_end(decade(2), 0));
+    then std::core::is_none(from_end(decade(2), -1));
+    then std::core::is_none(from_end(None, 1));
+    then std::core::is_none(from_end(None, 0));
+}
+
+spec "from_end on a list of one" {
+    when let one = Some { value: std::boxed::new(Node { value: 5, next: None }) };
+    then std::core::unwrap_or(from_end(one, 1), -1) == 5;
+    then std::core::is_none(from_end(one, 2));
+}
+
+spec open_gap {
+    when let lead = Node { value: 1, next: decade(0) };
+    when let start = Node { value: 2, next: decade(3) };
+    then std::core::unwrap_or(open_gap(lead, start, 0), -1) == 39;
+    then std::core::unwrap_or(open_gap(lead, start, 4), -1) == 35;
+    then std::core::unwrap_or(open_gap(lead, start, 10), -1) == 2;
+    then std::core::is_none(open_gap(lead, start, 11));
+}
+
+spec close_in {
+    when let long = Node { value: 7, next: decade(3) };
+    when let short = Node { value: 1, next: Some { value: std::boxed::new(Node { value: 4, next: None }) } };
+    then close_in(short, long) == 30;
+    then close_in(long, long) == 39;
+    then close_in(Node { value: 0, next: None }, long) == 7;
+}
+
+spec decade {
+    then std::core::unwrap_or(from_end(decade(7), 10), -1) == 70;
+    then std::core::unwrap_or(from_end(decade(7), 9), -1) == 71;
+    then std::core::unwrap_or(from_end(decade(7), 8), -1) == 72;
+    then std::core::unwrap_or(from_end(decade(7), 6), -1) == 74;
+    then std::core::unwrap_or(from_end(decade(7), 4), -1) == 76;
+    then std::core::unwrap_or(from_end(decade(7), 3), -1) == 77;
+    then std::core::unwrap_or(from_end(decade(7), 1), -1) == 79;
+    then std::core::is_none(from_end(decade(7), 11));
+}
+
+/// Exits with the third value from the end of 40 to 49, which is 47.
+fn main() -> Int {
+    std::core::unwrap_or(from_end(decade(4), 3), 0)
+}

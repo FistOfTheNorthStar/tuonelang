@@ -1,0 +1,101 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// Moves the cells of `from`, first to last, to the front of `onto`. The
+/// result is `from` reversed, followed by `onto` as it was. Time O(n) for
+/// the n cells of `from`, whatever the length of `onto`.
+fn pour(take from: Option[Box[Node]], take onto: Option[Box[Node]]) -> Option[Box[Node]] {
+    var left = from;
+    var out = onto;
+    loop {
+        match left {
+            None => break,
+            Some { value: boxed } => {
+                let Node { value, next } = std::boxed::into(boxed);
+                out = Some { value: std::boxed::new(Node { value, next: out }) };
+                left = next;
+            },
+        }
+    }
+    out
+}
+
+/// The list with `value` in a new cell behind all the others.
+///
+/// Running time: O(n), because every cell is opened and rebuilt twice.
+/// Invariant of the second pour: the cells already moved are the end of
+/// the old list in its old order, with `value` behind them.
+fn push_back(take list: Option[Box[Node]], take value: Int) -> Option[Box[Node]] {
+    let flipped = pour(list, None);
+    let last = Some { value: std::boxed::new(Node { value, next: None }) };
+    pour(flipped, last)
+}
+
+/// The values of `list` front to back, separated by single spaces. Uses the
+/// list up. Time O(n). Loop invariant: `out` holds the values of the cells
+/// already opened.
+fn written(take list: Option[Box[Node]]) -> String {
+    var out = std::string::empty();
+    var left = list;
+    loop {
+        match left {
+            None => break,
+            Some { value: boxed } => {
+                let Node { value, next } = std::boxed::into(boxed);
+                if std::string::len(out) > 0 {
+                    std::string::push_byte(out, 32);
+                }
+                std::str::push_int(out, value);
+                left = next;
+            },
+        }
+    }
+    out
+}
+
+spec push_back {
+    when let three = push_back(push_back(push_back(None, 4), 7), 1);
+    then std::string::as_str(written(three)) == "4 7 1";
+    when let more = push_back(push_back(push_back(push_back(None, 4), 7), 1), 7);
+    then std::string::as_str(written(more)) == "4 7 1 7";
+}
+
+spec "push_back starts a list and keeps a tail it did not build" {
+    then std::string::as_str(written(push_back(None, 5))) == "5";
+    then std::string::as_str(written(push_back(push_back(None, 5), 3))) == "5 3";
+    when let tail = Some { value: std::boxed::new(Node { value: -2, next: None }) };
+    when let pair = Some { value: std::boxed::new(Node { value: -1, next: tail }) };
+    then std::string::as_str(written(push_back(pair, -3))) == "-1 -2 -3";
+}
+
+spec pour {
+    when let left = push_back(push_back(push_back(None, 1), 2), 3);
+    when let right = push_back(push_back(None, 8), 9);
+    then std::string::as_str(written(pour(left, right))) == "3 2 1 8 9";
+    then std::string::len(written(pour(None, None))) == 0;
+    then std::string::as_str(written(pour(None, push_back(None, 6)))) == "6";
+    then std::string::as_str(written(pour(push_back(None, 6), None))) == "6";
+}
+
+spec written {
+    then std::string::len(written(None)) == 0;
+    then std::string::as_str(written(push_back(None, -15))) == "-15";
+    then std::string::as_str(written(push_back(push_back(None, 0), 22))) == "0 22";
+}
+
+/// Appends 1, 4, 9, 16 and 25 in turn and exits with the length of
+/// "1 4 9 16 25", which is 11 bytes.
+fn main() -> Int {
+    var squares: Option[Box[Node]] = None;
+    var i = 1;
+    while i <= 5 {
+        squares = push_back(squares, i * i);
+        i = i + 1;
+    }
+    std::string::len(written(squares))
+}

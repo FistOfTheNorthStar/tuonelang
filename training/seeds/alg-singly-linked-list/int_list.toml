@@ -1,0 +1,25 @@
+task = """
+Implement the basic singly linked list of integers. A list is an \
+`Option[Box[Node]]`, `None` when it is empty, over `struct Node { value: \
+Int, next: Option[Box[Node]] }`. Write `push_front(take list: \
+Option[Box[Node]], take value: Int) -> Option[Box[Node]]` in O(1); \
+`length(in list: Option[Box[Node]]) -> Int`; `contains(in list: \
+Option[Box[Node]], take value: Int) -> Bool`; `nth(in list: \
+Option[Box[Node]], take index: Int) -> Option[Int]`, which counts from zero \
+and answers `None` for a negative index or one past the end; and `sum(in \
+list: Option[Box[Node]]) -> Int`. The empty list has length 0 and sum 0 and \
+contains nothing. Each of the four readers hands the first cell to a helper \
+that starts there: `length_from(in cell: Node) -> Int`, `found_from(in cell: \
+Node, take value: Int) -> Bool`, `nth_from(in cell: Node, take index: Int) \
+-> Option[Int]` and `sum_from(in cell: Node) -> Int`. `main` pushes 1 to 10 \
+and exits with the sum, the length, and the first and last values added up, \
+76."""
+notes = """
+`std::boxed::get(value)` lends the cell only when it is passed straight to \
+an `in` parameter, with no `mut` argument beside it. `let cell = \
+std::boxed::get(value);` copies the cell with its whole tail, and doing that \
+at every step makes a walk quadratic. That is why each reader is a pair of \
+functions, one for the link and one for the cell."""
+run_exit = 76
+tier = "executable"
+difficulty = 2

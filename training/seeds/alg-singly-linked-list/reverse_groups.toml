@@ -1,0 +1,29 @@
+task = """
+Reverse a singly linked list in groups of k: the first k cells are reversed \
+among themselves, then the next k, and so on, while a last group with fewer \
+than k cells keeps its order. Cells are `struct Node { value: Int, next: \
+Option[Box[Node]] }` and `struct Group { cells: Option[Box[Node]], size: \
+Int, rest: Option[Box[Node]] }` is a group cut from the front of a list. \
+Write `cut_group(take list: Option[Box[Node]], take k: Int) -> Group` (up to \
+k cells in their order, and what follows them), `flip_onto(take cells: \
+Option[Box[Node]], take onto: Option[Box[Node]]) -> Option[Box[Node]]` (the \
+cells reversed, then `onto`) and `reverse_groups(take list: \
+Option[Box[Node]], take k: Int) -> Option[Box[Node]]`; for k below 2 and for \
+the empty list nothing changes. To verify results independently, write \
+`numbered(take n: Int) -> Option[Box[Node]]`, the list 0, ..., n - 1; \
+`expected_at(take i: Int, take n: Int, take k: Int) -> Int`, the value that \
+belongs at position i of `reverse_groups(numbered(n), k)`, by arithmetic \
+alone; and `agrees(in list: Option[Box[Node]], take i: Int, take n: Int, \
+take k: Int) -> Bool`, whether the list holds exactly the values expected at \
+positions i to n - 1, with `cell_agrees(in cell: Node, take i: Int, take n: \
+Int, take k: Int) -> Bool` for one cell and those after it. `main` checks \
+every n from 0 to 14 against every k from 1 to 15 and exits with the number \
+of combinations that agree, 225 when all do."""
+notes = """
+`cut_group` returns owned lists, so both arms of `reverse_groups` must \
+settle what happens to `rest`: the short-group arm moves it into `nothing`, \
+because moving it on one path only is O0008. `main` can then compare the \
+result with `expected_at`, which shares no code with the relinking."""
+run_exit = 225
+tier = "executable"
+difficulty = 5

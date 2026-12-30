@@ -1,0 +1,27 @@
+task = """
+Insert into an ascending singly linked list by cutting it in two at the \
+right place. With `struct Node { value: Int, next: Option[Box[Node]] }` and \
+`struct Cut { low: Option[Box[Node]], high: Option[Box[Node]] }`, write \
+`cut_at(take list: Option[Box[Node]], take value: Int) -> Cut`, where `low` \
+is the leading run of cells smaller than `value` and `high` is the rest; \
+`join(take front: Option[Box[Node]], take back: Option[Box[Node]]) -> \
+Option[Box[Node]]`, the cells of `front` followed by those of `back`; and \
+`insert_sorted(take list: Option[Box[Node]], take value: Int) -> \
+Option[Box[Node]]`. The input list must be ascending, equal values allowed; \
+inserting into the empty list gives one cell. Also write `ascending(in list: \
+Option[Box[Node]]) -> Bool` (true for fewer than two cells) over `climbs(in \
+cell: Node) -> Bool`, the same from one cell on, and `at_least(in cell: \
+Node, take floor: Int) -> Bool`, a test of one value; and `packed(in list: \
+Option[Box[Node]], take acc: Int) -> Int`, which reads the values as decimal \
+digits after `acc`, so a list 3, 5 with `acc` 0 gives 35, with \
+`packed_from(in cell: Node, take acc: Int) -> Int` for one cell and what \
+follows. `main` inserts 5, 1, 4, 1 and 3 one by one and exits with the \
+packed list modulo 251."""
+notes = """
+`cut_at` must hand back two lists, and a function returns one value, so the \
+pair travels in a struct that the caller takes apart with `let Cut { low, \
+high } = ...`. Both halves are owned: no cell is in both, and the compiler \
+would refuse a program that tried."""
+run_exit = 50
+tier = "executable"
+difficulty = 3

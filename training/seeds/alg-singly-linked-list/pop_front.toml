@@ -1,0 +1,22 @@
+task = """
+Taking the head off an owned singly linked list yields two things, so return \
+them in a struct. Over `struct Node { value: Int, next: Option[Box[Node]] }` \
+and `struct Popped { value: Option[Int], rest: Option[Box[Node]] }`, write \
+`pop_front(take list: Option[Box[Node]]) -> Popped`; an empty list pops to \
+`None` and an empty rest. Build two uses on top of it and nothing else: \
+`same_list(take a: Option[Box[Node]], take b: Option[Box[Node]]) -> Bool`, \
+which pops both lists in step to compare them (two empty lists are the \
+same), and `drop_front(take list: Option[Box[Node]], take count: Int) -> \
+Option[Box[Node]]`, which pops up to `count` values away, all of them when \
+the list is shorter and none when `count` is not positive. `up_to(take n: \
+Int) -> Option[Box[Node]]` is the list 1, 2, ..., n, empty for n below 1. \
+`main` drops 36 values from `up_to(40)`, pops twice, checks that 39 and 40 \
+are what is left, and exits with the two popped values and 100 added up, \
+175."""
+notes = """
+`Popped` owns the remainder, and the caller moves it on with `rest = \
+popped.rest;`. After that move `popped.value` can still be read, because an \
+`Option[Int]` was copied, not moved: ownership is tracked field by field."""
+run_exit = 175
+tier = "executable"
+difficulty = 2

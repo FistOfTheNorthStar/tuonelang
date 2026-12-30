@@ -1,0 +1,23 @@
+task = """
+Remove every occurrence of a value from a singly linked list in a single \
+loop, and report how many cells went. The list is `Option[Box[Node]]` over \
+`struct Node { value: Int, next: Option[Box[Node]] }`, and the answer is \
+`struct Purged { list: Option[Box[Node]], removed: Int }`. Write \
+`remove_all(take list: Option[Box[Node]], take value: Int) -> Purged`: the \
+other values keep their order, an absent value removes nothing, and the \
+empty list gives an empty list and 0. Write also `turned(take list: \
+Option[Box[Node]]) -> Option[Box[Node]]`, the list in the opposite order; \
+`three(take a: Int, take b: Int, take c: Int) -> Option[Box[Node]]`, a list \
+of three values; and `at(in list: Option[Box[Node]], take index: Int) -> \
+Int`, the value at a zero-based position or -1 past the end, by way of \
+`ahead_of(in cell: Node, take steps: Int) -> Int`, which starts from a cell. \
+Values in the list are never negative. `main` builds a list of `i % 7` for i \
+from 0 to 99, removes every 3, and exits with the number removed, 14."""
+notes = """
+A loop that opens cells front to back can only stack the survivors, so they \
+come out reversed and one more pass turns them round. A dropped cell needs \
+no `free`: `std::boxed::into` used up its box, and nothing else owns the \
+cell, so it ends with the block."""
+run_exit = 14
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,137 @@
+module app;
+
+/// One cell of a singly linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// The outcome of a pop: the value that was at the head, if there was one,
+/// and the list behind it.
+struct Popped {
+    value: Option[Int],
+    rest: Option[Box[Node]],
+}
+
+/// Splits `list` into its first value and the remaining list.
+///
+/// Running time: O(1), only the first box is opened. Invariant: putting
+/// the value back in front of `rest` would give `list` again.
+fn pop_front(take list: Option[Box[Node]]) -> Popped {
+    match list {
+        None => Popped { value: None, rest: None },
+        Some { value: boxed } => {
+            let Node { value, next } = std::boxed::into(boxed);
+            Popped { value: Some { value }, rest: next }
+        },
+    }
+}
+
+/// Whether `a` and `b` hold the same values in the same order. Both are
+/// popped in step until they differ or run out, so the time is O(length of
+/// the shorter list).
+fn same_list(take a: Option[Box[Node]], take b: Option[Box[Node]]) -> Bool {
+    var left = a;
+    var right = b;
+    loop {
+        let x = pop_front(left);
+        let y = pop_front(right);
+        if std::core::is_none(x.value) || std::core::is_none(y.value) {
+            return std::core::is_none(x.value) || std::core::is_none(y.value);
+        }
+        if std::core::unwrap_or(x.value, 0) != std::core::unwrap_or(y.value, 0) {
+            return false;
+        }
+        left = x.rest;
+        right = y.rest;
+    }
+}
+
+/// `list` after popping `count` values, or the empty list when it has no
+/// more than that many. Time O(count).
+fn drop_front(take list: Option[Box[Node]], take count: Int) -> Option[Box[Node]] {
+    var rest = list;
+    var i = 0;
+    while i < count {
+        let popped = pop_front(rest);
+        rest = popped.rest;
+        if std::core::is_none(popped.value) {
+            break;
+        }
+        i = i + 1;
+    }
+    rest
+}
+
+/// The list 1, 2, ..., `n`, built from its last cell to its first.
+fn up_to(take n: Int) -> Option[Box[Node]] {
+    var list: Option[Box[Node]] = None;
+    var v = n;
+    while v > 0 {
+        list = Some { value: std::boxed::new(Node { value: v, next: list }) };
+        v = v - 1;
+    }
+    list
+}
+
+spec pop_front {
+    when let a = pop_front(up_to(3));
+    then std::core::unwrap_or(a.value, 0) == 1;
+    when let b = pop_front(a.rest);
+    then std::core::unwrap_or(b.value, 0) == 2;
+    when let c = pop_front(b.rest);
+    then std::core::unwrap_or(c.value, 0) == 3;
+    when let d = pop_front(c.rest);
+    then std::core::is_none(d.value);
+}
+
+spec "popping an empty or single list leaves the empty list" {
+    when let nothing = pop_front(None);
+    then std::core::is_none(nothing.value);
+    then same_list(nothing.rest, None);
+    when let only = pop_front(up_to(1));
+    then std::core::unwrap_or(only.value, 0) == 1;
+    then same_list(only.rest, None);
+}
+
+spec same_list {
+    then same_list(None, None);
+    then same_list(up_to(1), up_to(1));
+    then same_list(up_to(6), up_to(6));
+    then !same_list(up_to(3), up_to(4));
+    then !same_list(up_to(4), up_to(3));
+    then !same_list(None, up_to(1));
+    then !same_list(up_to(2), drop_front(up_to(3), 1));
+}
+
+spec drop_front {
+    when let four = pop_front(drop_front(up_to(5), 3));
+    then std::core::unwrap_or(four.value, 0) == 4;
+    then same_list(drop_front(up_to(5), 0), up_to(5));
+    then same_list(drop_front(up_to(5), -2), up_to(5));
+    then same_list(drop_front(up_to(5), 5), None);
+    then same_list(drop_front(up_to(1), 9), None);
+    then same_list(drop_front(None, 2), None);
+}
+
+spec up_to {
+    then same_list(up_to(0), None);
+    then same_list(up_to(-3), None);
+    when let pair = pop_front(up_to(2));
+    then std::core::unwrap_or(pair.value, 0) == 1;
+    when let last = pop_front(pair.rest);
+    then std::core::unwrap_or(last.value, 0) == 2;
+}
+
+/// Drops 36 of the values 1 to 40, pops the next two, 37 and 38, and exits
+/// with their sum plus 100 when the list 39, 40 is what remains: 175.
+fn main() -> Int {
+    let first = pop_front(drop_front(up_to(40), 36));
+    let second = pop_front(first.rest);
+    let both = std::core::unwrap_or(first.value, 0) + std::core::unwrap_or(second.value, 0);
+    if same_list(second.rest, drop_front(up_to(40), 38)) {
+        both + 100
+    } else {
+        both
+    }
+}

@@ -1,0 +1,26 @@
+task = """
+Store a sparse polynomial as a singly linked list of its non-zero terms, \
+highest power first, and add two of them by walking both lists together. A \
+term is `struct Term { factor: Float, power: Int }`, a cell is `struct Cell \
+{ term: Term, next: Option[Box[Cell]] }`, and the zero polynomial is `None`. \
+Write `with_term(take factor: Float, take power: Int, take rest: \
+Option[Box[Cell]]) -> Option[Box[Cell]]`, which puts a term in front of \
+`rest` but returns `rest` alone for a factor of 0.0; `add_polynomials(take \
+a: Option[Box[Cell]], take b: Option[Box[Cell]]) -> Option[Box[Cell]]`, \
+which combines terms of equal power and drops those that cancel; \
+`value_at(in p: Option[Box[Cell]], take x: Float) -> Float` (0.0 for the \
+zero polynomial); its helper `raised(take x: Float, take n: Int) -> Float`, \
+x to the n for n >= 0; and `terms(in p: Option[Box[Cell]]) -> Int`. Read a \
+cell through `power_of(in cell: Cell) -> Int`, `value_from(in cell: Cell, \
+take x: Float) -> Float` and `terms_from(in cell: Cell) -> Int`. Powers are \
+never negative and strictly decrease along a list. `main` adds 2x^3 + x + \
+0.5 and -2x^3 + 4x^2 + 0.5 and exits with the value of the sum at 5 plus its \
+number of terms, 109."""
+notes = """
+The element is a record struct with a `Float` field, held in the cell by \
+value: only the link needs a `Box`. The specs compare floats with `==`, \
+which is sound here because every factor and point is a small binary \
+fraction, so the arithmetic is exact."""
+run_exit = 109
+tier = "executable"
+difficulty = 4

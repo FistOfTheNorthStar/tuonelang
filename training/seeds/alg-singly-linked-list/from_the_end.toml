@@ -1,0 +1,22 @@
+task = """
+Find the k-th value from the end of a singly linked list in one pass, \
+without counting the cells first, by moving two positions along the list k - \
+1 cells apart. The list is an `Option[Box[Node]]` over `struct Node { value: \
+Int, next: Option[Box[Node]] }` and is only borrowed. Write `from_end(in \
+list: Option[Box[Node]], take k: Int) -> Option[Int]`, where k = 1 is the \
+last value; k below 1 or above the length gives `None`, as does the empty \
+list. Split the work into `open_gap(in ahead: Node, in start: Node, take \
+gap: Int) -> Option[Int]`, which moves `ahead` on by `gap` cells and is \
+`None` when the list ends first, and `close_in(in ahead: Node, in behind: \
+Node) -> Int`, which moves both until `ahead` is the last cell and answers \
+with the value at `behind`. `decade(take tens: Int) -> Option[Box[Node]]` \
+builds the ten values `tens * 10` to `tens * 10 + 9`. `main` exits with the \
+third value from the end of the decade of 4, 47."""
+notes = """
+There is no variable that holds a borrow and is moved along the list, so the \
+two cursors are `in` parameters and each step is a call that lends the next \
+cells. Any number of `in` borrows of one list may be live at once, which is \
+what lets both cursors point into it."""
+run_exit = 47
+tier = "executable"
+difficulty = 4

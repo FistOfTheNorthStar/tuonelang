@@ -1,0 +1,161 @@
+module app;
+
+/// One cell of a linked list of words. The cell owns its text.
+struct Entry {
+    word: String,
+    next: Option[Box[Entry]],
+}
+
+/// `list` with a copy of `word` at its head. Time O(length of `word`).
+fn add_word(take list: Option[Box[Entry]], in word: Str) -> Option[Box[Entry]] {
+    Some { value: std::boxed::new(Entry { word: std::string::from_str(word), next: list }) }
+}
+
+/// Whether `list` has a cell with exactly the text `word`. Time O(n) text
+/// comparisons.
+fn has_word(in list: Option[Box[Entry]], in word: Str) -> Bool {
+    match list {
+        None => false,
+        Some { value } => entry_has(std::boxed::get(value), word),
+    }
+}
+
+/// Whether `entry` or a cell behind it has the text `word`.
+fn entry_has(in entry: Entry, in word: Str) -> Bool {
+    if std::string::as_str(entry.word) == word {
+        true
+    } else {
+        has_word(entry.next, word)
+    }
+}
+
+/// `list` without its first cell whose text is `word`, or `list` unchanged
+/// when there is none.
+///
+/// Running time: O(n) text comparisons; the kept words are moved, never
+/// copied. Recursion invariant: the cells passed so far differ from `word`
+/// and are put back in front, in order.
+fn remove_word(take list: Option[Box[Entry]], in word: Str) -> Option[Box[Entry]] {
+    match list {
+        None => None,
+        Some { value } => {
+            let Entry { word: word_here, next } = std::boxed::into(value);
+            if std::string::as_str(word_here) == word {
+                let gone = word_here;
+                next
+            } else {
+                Some { value: std::boxed::new(Entry { word: word_here, next: remove_word(next, word) }) }
+            }
+        },
+    }
+}
+
+/// The number of bytes in all the words of `list` together.
+fn letters(in list: Option[Box[Entry]]) -> Int {
+    match list {
+        None => 0,
+        Some { value } => letters_from(std::boxed::get(value)),
+    }
+}
+
+/// The number of bytes in the word of `entry` and in those behind it.
+fn letters_from(in entry: Entry) -> Int {
+    std::string::len(entry.word) + letters(entry.next)
+}
+
+/// The words of `list` from the head on, with single spaces between them.
+/// Uses the list up. Time O(n) appends.
+fn sentence(take list: Option[Box[Entry]]) -> String {
+    var out = std::string::empty();
+    var left = list;
+    var first = true;
+    loop {
+        match left {
+            None => break,
+            Some { value } => {
+                let entry = std::boxed::into(value);
+                if !first {
+                    std::string::append(out, " ");
+                }
+                std::string::append(out, std::string::as_str(entry.word));
+                first = false;
+                left = entry.next;
+            },
+        }
+    }
+    out
+}
+
+/// The list "red", "green", "blue", "green", for the specs.
+fn colours() -> Option[Box[Entry]] {
+    add_word(add_word(add_word(add_word(None, "green"), "blue"), "green"), "red")
+}
+
+spec remove_word {
+    then std::string::as_str(sentence(remove_word(colours(), "red"))) == "green blue green";
+    then std::string::as_str(sentence(remove_word(colours(), "blue"))) == "red green green";
+    then std::string::as_str(sentence(remove_word(colours(), "green"))) == "red blue green";
+    then std::string::as_str(sentence(remove_word(colours(), "pink"))) == "red green blue green";
+    when let tail = add_word(add_word(None, "last"), "first");
+    then std::string::as_str(sentence(remove_word(tail, "last"))) == "first";
+}
+
+spec "remove_word on empty and single lists" {
+    then std::string::as_str(sentence(remove_word(None, "red"))) == "";
+    then std::string::as_str(sentence(remove_word(add_word(None, "red"), "red"))) == "";
+    then std::string::as_str(sentence(remove_word(add_word(None, "red"), "re"))) == "red";
+}
+
+spec add_word {
+    then std::string::as_str(sentence(add_word(None, "solo"))) == "solo";
+    then std::string::as_str(sentence(add_word(colours(), "black"))) == "black red green blue green";
+}
+
+spec has_word {
+    then has_word(colours(), "red");
+    then has_word(colours(), "blue");
+    then !has_word(colours(), "Red");
+    then !has_word(colours(), "gree");
+    then !has_word(None, "red");
+    then has_word(add_word(None, "red"), "red");
+}
+
+spec entry_has {
+    then entry_has(Entry { word: std::string::from_str("x"), next: None }, "x");
+    then !entry_has(Entry { word: std::string::from_str("x"), next: None }, "y");
+    then entry_has(Entry { word: std::string::from_str("x"), next: add_word(None, "y") }, "y");
+}
+
+spec letters {
+    then letters(None) == 0;
+    then letters(add_word(None, "seven")) == 5;
+    then letters(colours()) == 17;
+}
+
+spec letters_from {
+    then letters_from(Entry { word: std::string::from_str("abc"), next: None }) == 3;
+    then letters_from(Entry { word: std::string::from_str("abc"), next: add_word(None, "de") }) == 5;
+}
+
+spec sentence {
+    then std::string::as_str(sentence(None)) == "";
+    then std::string::as_str(sentence(add_word(None, "one"))) == "one";
+    then std::string::as_str(sentence(add_word(add_word(None, "two"), "one"))) == "one two";
+}
+
+spec colours {
+    then std::string::as_str(sentence(colours())) == "red green blue green";
+}
+
+/// Builds "the quick brown fox", removes "quick", and exits with the 11
+/// letters left times ten plus the 2 spaces of "the brown fox": 112.
+fn main() -> Int {
+    let all = add_word(add_word(add_word(add_word(None, "fox"), "brown"), "quick"), "the");
+    let fewer = remove_word(all, "quick");
+    if has_word(fewer, "quick") {
+        return 0;
+    }
+    let count = letters(fewer);
+    let spaces = std::string::len(sentence(fewer)) - count;
+    count * 10 + spaces
+}

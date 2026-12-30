@@ -1,0 +1,21 @@
+task = """
+Collapse runs of equal values in a sorted singly linked list so that each \
+value appears once. With `struct Cell { value: Int, rest: Option[Box[Cell]] \
+}` write `skip_run(take list: Option[Box[Cell]], take value: Int) -> \
+Option[Box[Cell]]`, which drops cells from the front while they hold \
+`value`, and `dedup_sorted(take list: Option[Box[Cell]]) -> \
+Option[Box[Cell]]`, which keeps the first cell of each run. The input must \
+be ascending; the empty list stays empty. For the specs, `runs(take first: \
+Int, take last: Int, take each: Int) -> Option[Box[Cell]]` lists every value \
+from `first` to `last`, each repeated `each` times (empty when `first > \
+last` or `each < 1`), and `matches_range(in list: Option[Box[Cell]], take \
+first: Int, take last: Int) -> Bool` says whether the list is exactly \
+`first`, `first + 1`, ..., `last`. Read single cells through `holds(in cell: \
+Cell, take value: Int) -> Bool` and `opens_range(in cell: Cell, take first: \
+Int, take last: Int) -> Bool`. No `main`."""
+notes = """
+`skip_run` first lends the head to `holds` with `std::boxed::get(boxed)`, \
+and opens the box only when the cell is to be dropped. A cell that stays is \
+returned in the box it came in, so nothing is allocated for it."""
+tier = "executable"
+difficulty = 3
