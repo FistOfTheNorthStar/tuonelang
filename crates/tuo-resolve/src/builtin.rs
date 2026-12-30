@@ -40,6 +40,12 @@ pub enum Builtin {
     /// for the call); returns bytes written, or a negative value on host
     /// error. Never traps. **Effectful.** (ADR-0009.)
     RtWriteString,
+    /// `std::rt::read_into(take fd: Int, mut into: String, take max: Int) ->
+    /// Int` — append the bytes of one host read, at most `max`, to `into`;
+    /// returns how many arrived (`0` only when `max < 1`), `-1` on end of
+    /// input, or another negative value on host error, exactly
+    /// [`Self::RtReadByte`]'s codes. Never traps. **Effectful.** (ADR-0052.)
+    RtReadInto,
     /// `std::rt::par_map(take f: fn(take Int) -> Int, in tasks: Array[Int],
     /// take workers: Int) -> Array[Int]` — apply the non-capturing function
     /// value `f` to every task, distributing the tasks round-robin over
@@ -393,11 +399,12 @@ impl BuiltinParamMode {
 
 impl Builtin {
     /// Every builtin, in a fixed installation order.
-    pub const ALL: [Self; 74] = [
+    pub const ALL: [Self; 75] = [
         Self::RtWrite,
         Self::RtReadByte,
         Self::RtExit,
         Self::RtWriteString,
+        Self::RtReadInto,
         Self::RtParMap,
         Self::RtNowNanos,
         Self::RtRandomByte,
@@ -478,6 +485,7 @@ impl Builtin {
             | Self::RtReadByte
             | Self::RtExit
             | Self::RtWriteString
+            | Self::RtReadInto
             | Self::RtParMap
             | Self::RtNowNanos
             | Self::RtRandomByte
@@ -555,6 +563,7 @@ impl Builtin {
             Self::RtReadByte => "read_byte",
             Self::RtExit => "exit",
             Self::RtWriteString => "write_string",
+            Self::RtReadInto => "read_into",
             Self::RtParMap => "par_map",
             Self::RtNowNanos => "now_nanos",
             Self::RtRandomByte => "random_byte",
@@ -628,6 +637,7 @@ impl Builtin {
             Self::RtReadByte => "std::rt::read_byte",
             Self::RtExit => "std::rt::exit",
             Self::RtWriteString => "std::rt::write_string",
+            Self::RtReadInto => "std::rt::read_into",
             Self::RtParMap => "std::rt::par_map",
             Self::RtNowNanos => "std::rt::now_nanos",
             Self::RtRandomByte => "std::rt::random_byte",
@@ -713,6 +723,7 @@ impl Builtin {
                 | Self::RtReadByte
                 | Self::RtExit
                 | Self::RtWriteString
+                | Self::RtReadInto
                 | Self::RtParMap
                 | Self::RtNowNanos
                 | Self::RtRandomByte
@@ -838,6 +849,7 @@ impl Builtin {
             Self::RtWrite => &[Take, In],
             Self::RtReadByte | Self::RtExit => &[Take],
             Self::RtWriteString => &[Take, In],
+            Self::RtReadInto => &[Take, Mut, Take],
             Self::RtParMap => &[Take, In, Take],
             Self::RtNowNanos | Self::RtArgCount | Self::RtRandomByte => &[],
             Self::RtArgByte => &[Take, Take],

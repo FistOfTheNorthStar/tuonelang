@@ -3075,6 +3075,28 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
                 let result = call.try_as_basic_value().unwrap_basic();
                 self.write_place(dest, result)
             }
+            // `read_into(fd, max, mut into: String)` (ADR-0052): the runtime
+            // appends through the header's address.
+            EffectOp::ReadInto => {
+                let [fd, max, Arg::BorrowMut(into)] = args else {
+                    return Err(CodegenError::backend(
+                        "read_into expects two operands and a `mut` String",
+                    ));
+                };
+                let fd = self.lower_operand(&value_arg(fd)?)?;
+                let max = self.lower_operand(&value_arg(max)?)?;
+                let header = self.borrow_address(into)?;
+                let call = self
+                    .builder
+                    .build_call(
+                        self.effect_function(op),
+                        &[fd.into(), header.into(), max.into()],
+                        "rt_read_into",
+                    )
+                    .map_err(builder_err("calling the read_into effect"))?;
+                let result = call.try_as_basic_value().unwrap_basic();
+                self.write_place(dest, result)
+            }
             EffectOp::Exit => {
                 let [code] = args else {
                     return Err(CodegenError::backend("exit expects exactly 1 argument"));
@@ -3406,6 +3428,10 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
             EffectOp::ReadByte => (
                 effect::READ_BYTE_SYMBOL,
                 i64_ty.fn_type(&[i64_ty.into()], false),
+            ),
+            EffectOp::ReadInto => (
+                effect::READ_INTO_SYMBOL,
+                i64_ty.fn_type(&[i64_ty.into(), self.ptr_ty.into(), i64_ty.into()], false),
             ),
             EffectOp::Exit => (
                 effect::EXIT_SYMBOL,

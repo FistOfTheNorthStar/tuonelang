@@ -321,6 +321,9 @@ std::math
   fn ceil(take x: Float) -> Float
   fn round(take x: Float) -> Float
   fn sqrt(take x: Float) -> Float
+  fn sin(take x: Float) -> Float
+  fn cos(take x: Float) -> Float
+  fn atan2(take y: Float, take x: Float) -> Float
 
 std::bits
   fn mask32() -> Int

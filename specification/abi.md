@@ -1,7 +1,7 @@
 # The tuonelang runtime ABI (v0)
 
 - **Status:** accepted (unstable — versioned, not yet frozen)
-- **ABI version:** `14` (see `tuo_runtime::abi::ABI_VERSION`)
+- **ABI version:** `17` (see `tuo_runtime::abi::ABI_VERSION`)
 - **Companion crate:** [`tuo-runtime`](../crates/tuo-runtime), which is the
   single normative *implementation* of this document. Where prose and crate
   disagree, the crate's `abi` module — and the tests that pin it — win, and
@@ -519,6 +519,8 @@ long long tuo_rt_write(long long fd, const unsigned char *ptr, unsigned long lon
                                        /* total bytes written, or -1 on host error */
 long long tuo_rt_read_byte(long long fd);
                                        /* 0..=255; -1 on EOF; -2 on host error */
+long long tuo_rt_read_into(long long fd, long long *hdr, long long max);
+                                       /* ADR-0052: bytes appended; -1 on EOF; -2 on host error */
 _Noreturn void tuo_rt_exit(long long code);
                                        /* terminates with (code & 0xff); never returns */
 void tuo_rt_par_map(long long f, const long long *tasks, long long n,
@@ -533,6 +535,15 @@ void tuo_rt_par_map(long long f, const long long *tasks, long long n,
 - `tuo_rt_read_byte` reads one byte from `fd` (retrying `EINTR`), returning
   it (`0..=255`), `-1` on end of input, or `-2` on any other host error. It
   never traps.
+- `tuo_rt_read_into` (ADR-0052) appends the bytes of **one** host read to the
+  `String` whose `{ptr, len, cap}` header is at `hdr`, and returns how many
+  arrived, which may be fewer than asked for. It asks for at most `max` bytes,
+  and never more than 1 MiB, since the buffer is grown to fit the request
+  before the host says how much there is; `max < 1` returns `0` and reads
+  nothing. End of input and a host error are `tuo_rt_read_byte`'s `-1` and
+  `-2`, and leave the contents unchanged (the capacity, which no program can
+  observe, may have grown). Growth is through `tuo_rt_alloc`/`tuo_rt_dealloc`
+  by the backends' own rule. It never traps, short of running out of memory.
 - `tuo_rt_exit` terminates the process with `code & 0xff` as the exit status.
   Like `tuo_rt_trap` it **never returns** — but it is a *normal* exit path
   (the program asked for it), not a trap: it writes nothing to stderr and
@@ -905,7 +916,7 @@ drop point — there are no runtime drop flags.
 
 ## Versioning
 
-`ABI_VERSION` is `14`. Any change that alters a layout, an offset, a
+`ABI_VERSION` is `17`. Any change that alters a layout, an offset, a
 discriminant numbering, a calling-convention rule, or the meaning of a runtime
 symbol **must** increment it, in the same commit that changes the tests pinning
 the affected layout. Additive, non-layout-affecting clarifications do not bump
@@ -953,11 +964,15 @@ out-of-line function per pointee type — and added the stack-overflow trap
 (`TrapCode` `6`, raised by the runtime's guard-page handler, see "Panic / trap
 behavior") with the `tuo_rt_thread_guard`/`tuo_rt_thread_unguard` symbols
 every runtime thread arms it with; `par_map` workers also get an 8 MiB stack.
+Version `15` (ADR-0028) niche-packed `Option[Box[T]]`: `None` is the null
+pointer and `Some(b)` is `b`, one pointer word with no discriminant.
 Version `16` (ADR-0023 Stage B2.2) admitted the owned `String` map value: a
 24-byte value slot (`STRING_VALUE_STRIDE`), a four-word `{found, value}` out
 buffer, and `tuo_rt_map_drop` changing from `(hdr, stride)` to
 `(hdr, key_size, vs, drop_value)`, running the value's drop glue on every live
 entry. A `Map[_, Int]` drop now passes a null `drop_value`; nothing else on
-that path changed.
+that path changed. Version `17` (ADR-0052) added `tuo_rt_read_into`; no layout
+changed, but the shim now grows a `String`'s buffer itself, so the header and
+the size it was allocated with are a contract with the runtime too.
 The version is asserted by the crate's tests so a silent reinterpretation of
 bytes is impossible.

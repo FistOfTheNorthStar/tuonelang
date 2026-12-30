@@ -2811,6 +2811,23 @@ impl<'a> Lowering<'a> {
                 let result = self.builder.inst_results(call)[0];
                 self.write_place(dest, result)
             }
+            // `read_into(fd, max, mut into: String)` (ADR-0052): the runtime
+            // appends through the header's address, exactly as `par_map`
+            // writes its result's.
+            EffectOp::ReadInto => {
+                let [fd, max, Arg::BorrowMut(into)] = args else {
+                    return Err(CodegenError::backend(
+                        "read_into expects two operands and a `mut` String",
+                    ));
+                };
+                let fd = self.lower_operand(&value_arg(fd)?)?;
+                let max = self.lower_operand(&value_arg(max)?)?;
+                let header = self.borrow_address(into)?;
+                let func_ref = self.effect_func_ref(op);
+                let call = self.builder.ins().call(func_ref, &[fd, header, max]);
+                let result = self.builder.inst_results(call)[0];
+                self.write_place(dest, result)
+            }
             EffectOp::Exit => {
                 let [code] = args else {
                     return Err(CodegenError::backend("exit expects exactly 1 argument"));
@@ -3072,6 +3089,13 @@ impl<'a> Lowering<'a> {
                 signature.params.push(AbiParam::new(types::I64));
                 signature.returns.push(AbiParam::new(types::I64));
                 effect::READ_BYTE_SYMBOL
+            }
+            EffectOp::ReadInto => {
+                signature.params.push(AbiParam::new(types::I64));
+                signature.params.push(AbiParam::new(self.pointer_type));
+                signature.params.push(AbiParam::new(types::I64));
+                signature.returns.push(AbiParam::new(types::I64));
+                effect::READ_INTO_SYMBOL
             }
             EffectOp::Exit => {
                 signature.params.push(AbiParam::new(types::I64));

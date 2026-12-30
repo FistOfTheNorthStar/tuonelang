@@ -459,6 +459,8 @@ fn builtin_signature(builtin: Builtin) -> (Vec<Ty>, Ty) {
         Builtin::RtWrite => (vec![Ty::int(), Ty::Str], Ty::int()),
         Builtin::RtReadByte | Builtin::RtExit => (vec![Ty::int()], Ty::int()),
         Builtin::RtWriteString => (vec![Ty::int(), Ty::String], Ty::int()),
+        // ADR-0052: the bulk read, appending to a `mut` `String`.
+        Builtin::RtReadInto => (vec![Ty::int(), Ty::String, Ty::int()], Ty::int()),
         // ADR-0007: the structured fork-join primitive. The task function is
         // a non-capturing `fn(take Int) -> Int` value (ADR-0008 Tier 1) — the
         // only callable that may cross a thread boundary in v0.

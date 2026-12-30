@@ -269,6 +269,9 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   `UnOp::Sqrt`: Cranelift's `sqrt`, LLVM's `llvm.sqrt`, the interpreter's
   `f64::sqrt`, agreeing bit for bit; `std::math::sqrt` delegates to it, having
   been a twenty-step Newton loop that was both slow and, far from 1, wrong);
+  and — since ADR-0052 — the **bulk read** `std::rt::read_into` (one host read
+  appended to a `mut` `String`, the first effect with an `Arg::BorrowMut`;
+  ABI v17), on which `std::fs::read` stopped costing a system call per byte;
   and — since ADR-0030 — **scratch buffers**: indexed assignment `xs[i] = v`
   on a fixed or growable array in a mutable place (bounds-checked like a
   read, with an index of any integer type since ADR-0035; `Copy` elements
@@ -1045,7 +1048,7 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   `Option[Box[T]]` as a nullable pointer, read through `abi::tag_repr`) carry no
   Cranelift or LLVM type: a backend *consults* them, never defines its own, so the two
   backends and the interpreter cannot drift into incompatible memory models. The ABI
-  carries an explicit `abi::ABI_VERSION` (currently `15`), bumped on any
+  carries an explicit `abi::ABI_VERSION` (currently `17`), bumped on any
   layout-affecting change in the same commit that moves the pinning tests. The heap
   allocator is one swappable seam — the C-ABI `tuo_rt_alloc`/`tuo_rt_dealloc`
   (`alloc_runtime_c_source`, OOM traps, never returns null) — through which every
@@ -1252,7 +1255,7 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   somewhere equally wrong costs a round trip and is worse than silence
   (pinned by `crates/tuo-types/tests/wrong_module.rs`, whose negative cases
   are as load-bearing as its positive ones). Note the ambiguity is in the
-  **builtins**, not the catalog: 440 of the catalog's 501 public functions
+  **builtins**, not the catalog: 443 of the catalog's 504 public functions
   have globally unique names and only 61 collide (28 shared names, most of
   them field-arithmetic vocabulary such as `add`/`mul`/`zero` inside the
   crypto stack), so the twenty-four-module split is not what makes a name

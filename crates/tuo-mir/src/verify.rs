@@ -410,8 +410,9 @@ impl Verifier<'_> {
     /// Type-check an `Effect` statement: exactly the op's argument count,
     /// each argument of its fixed kind and type, and an `I64` destination
     /// (`specification/mir.md` §4.2). `WriteString`'s `String` must be an
-    /// `Arg::Borrow` place; every other effect argument must be an
-    /// `Arg::Value` operand.
+    /// `Arg::Borrow` place and `ReadInto`'s an `Arg::BorrowMut` one; every
+    /// other effect argument but `ParMap`'s tasks must be an `Arg::Value`
+    /// operand.
     fn check_effect_types(&mut self, block: usize, op: EffectOp, args: &[Arg], dest: &Place) {
         let name = self.fn_name().to_owned();
         if args.len() != op.arg_count() {
@@ -426,18 +427,25 @@ impl Verifier<'_> {
             );
             return;
         }
-        // Per-argument expected (kind, type): `true` means a by-value
-        // operand, `false` a read-only borrow place.
-        let expected: Vec<(bool, Ty)> = match op {
-            EffectOp::Write => vec![(true, Ty::int()), (true, Ty::Str)],
-            EffectOp::ReadByte | EffectOp::Exit => vec![(true, Ty::int())],
-            EffectOp::WriteString => vec![(true, Ty::int()), (false, Ty::String)],
+        let expected: Vec<(EffectArg, Ty)> = match op {
+            EffectOp::Write => vec![(EffectArg::Value, Ty::int()), (EffectArg::Value, Ty::Str)],
+            EffectOp::ReadByte | EffectOp::Exit => vec![(EffectArg::Value, Ty::int())],
+            EffectOp::WriteString => vec![
+                (EffectArg::Value, Ty::int()),
+                (EffectArg::Borrow, Ty::String),
+            ],
+            // ADR-0052: operands first, then the `String` it appends to.
+            EffectOp::ReadInto => vec![
+                (EffectArg::Value, Ty::int()),
+                (EffectArg::Value, Ty::int()),
+                (EffectArg::BorrowMut, Ty::String),
+            ],
             // ADR-0007: the two by-value operands (the `fn(take I64) -> I64`
             // task function, the worker count) then the borrowed tasks array,
             // matching the lowering's operands-then-borrow convention.
             EffectOp::ParMap => vec![
                 (
-                    true,
+                    EffectArg::Value,
                     Ty::Fn(Box::new(tuo_types::FnTy {
                         params: vec![tuo_types::FnParam {
                             mode: tuo_types::ParamMode::Take,
@@ -446,51 +454,58 @@ impl Verifier<'_> {
                         ret: Ty::int(),
                     })),
                 ),
-                (true, Ty::int()),
-                (false, Ty::Array(Box::new(Ty::int()))),
+                (EffectArg::Value, Ty::int()),
+                (EffectArg::Borrow, Ty::Array(Box::new(Ty::int()))),
             ],
             // ADR-0013: the OS-boundary effects — all by-value operands.
             EffectOp::NowNanos | EffectOp::ArgCount | EffectOp::RandomByte => Vec::new(),
-            EffectOp::ArgByte => vec![(true, Ty::int()), (true, Ty::int())],
-            EffectOp::Open => vec![(true, Ty::Str), (true, Ty::int())],
-            EffectOp::Close => vec![(true, Ty::int())],
-            EffectOp::RemoveFile => vec![(true, Ty::Str)],
+            EffectOp::ArgByte => vec![(EffectArg::Value, Ty::int()), (EffectArg::Value, Ty::int())],
+            EffectOp::Open => vec![(EffectArg::Value, Ty::Str), (EffectArg::Value, Ty::int())],
+            EffectOp::Close => vec![(EffectArg::Value, Ty::int())],
+            EffectOp::RemoveFile => vec![(EffectArg::Value, Ty::Str)],
             // ADR-0014: the socket effects — all by-value operands.
             EffectOp::Listen | EffectOp::BoundPort | EffectOp::Accept => {
-                vec![(true, Ty::int())]
+                vec![(EffectArg::Value, Ty::int())]
             }
-            EffectOp::Connect => vec![(true, Ty::Str), (true, Ty::int())],
+            EffectOp::Connect => vec![(EffectArg::Value, Ty::Str), (EffectArg::Value, Ty::int())],
             // ADR-0017: the bounded-wait forms take the same operands plus a
             // trailing millisecond deadline.
             EffectOp::AcceptTimeout | EffectOp::ReadByteTimeout => {
-                vec![(true, Ty::int()), (true, Ty::int())]
+                vec![(EffectArg::Value, Ty::int()), (EffectArg::Value, Ty::int())]
             }
-            EffectOp::Listen6 | EffectOp::PeerFamily => vec![(true, Ty::int())],
-            EffectOp::UdpBind | EffectOp::UdpPeerPort => vec![(true, Ty::int())],
+            EffectOp::Listen6 | EffectOp::PeerFamily => vec![(EffectArg::Value, Ty::int())],
+            EffectOp::UdpBind | EffectOp::UdpPeerPort => vec![(EffectArg::Value, Ty::int())],
             EffectOp::UdpRecv | EffectOp::UdpByteAt => {
-                vec![(true, Ty::int()), (true, Ty::int())]
+                vec![(EffectArg::Value, Ty::int()), (EffectArg::Value, Ty::int())]
             }
             EffectOp::UdpSend => vec![
-                (true, Ty::int()),
-                (true, Ty::Str),
-                (true, Ty::int()),
-                (true, Ty::Str),
+                (EffectArg::Value, Ty::int()),
+                (EffectArg::Value, Ty::Str),
+                (EffectArg::Value, Ty::int()),
+                (EffectArg::Value, Ty::Str),
             ],
             EffectOp::ConnectTimeout => {
-                vec![(true, Ty::Str), (true, Ty::int()), (true, Ty::int())]
+                vec![
+                    (EffectArg::Value, Ty::Str),
+                    (EffectArg::Value, Ty::int()),
+                    (EffectArg::Value, Ty::int()),
+                ]
             }
             // ADR-0015: channels and mutexes — all by-value operands.
             EffectOp::ChanNew | EffectOp::MutexNew => Vec::new(),
-            EffectOp::ChanSend => vec![(true, Ty::int()), (true, Ty::int())],
+            EffectOp::ChanSend => {
+                vec![(EffectArg::Value, Ty::int()), (EffectArg::Value, Ty::int())]
+            }
             EffectOp::ChanRecv
             | EffectOp::ChanClose
             | EffectOp::MutexLock
-            | EffectOp::MutexUnlock => vec![(true, Ty::int())],
+            | EffectOp::MutexUnlock => vec![(EffectArg::Value, Ty::int())],
         };
-        for (position, (arg, (want_value, want_ty))) in args.iter().zip(&expected).enumerate() {
-            let ty = match (arg, want_value) {
-                (Arg::Value(operand), true) => self.operand_ty(operand),
-                (Arg::Borrow(place), false) => self.place_ty(place),
+        for (position, (arg, (want, want_ty))) in args.iter().zip(&expected).enumerate() {
+            let ty = match (arg, want) {
+                (Arg::Value(operand), EffectArg::Value) => self.operand_ty(operand),
+                (Arg::Borrow(place), EffectArg::Borrow)
+                | (Arg::BorrowMut(place), EffectArg::BorrowMut) => self.place_ty(place),
                 _ => {
                     self.error(
                         code::EFFECT,
@@ -498,10 +513,10 @@ impl Verifier<'_> {
                             "fn `{name}`: bb{block} passes a wrong-kind argument {position} to \
                              effect `{}` (expected {})",
                             op.name(),
-                            if *want_value {
-                                "a by-value operand"
-                            } else {
-                                "a read-only borrow place"
+                            match want {
+                                EffectArg::Value => "a by-value operand",
+                                EffectArg::Borrow => "a read-only borrow place",
+                                EffectArg::BorrowMut => "a mutable borrow place",
                             }
                         ),
                     );
@@ -1571,6 +1586,17 @@ impl Verifier<'_> {
     }
 }
 
+/// The form an effect argument must take.
+#[derive(Clone, Copy)]
+enum EffectArg {
+    /// A by-value operand.
+    Value,
+    /// A read-only borrow of a place.
+    Borrow,
+    /// A mutable borrow of a place.
+    BorrowMut,
+}
+
 /// How a read consumes the local it names.
 #[derive(Clone, Copy)]
 enum ReadKind {
@@ -2586,6 +2612,36 @@ mod tests {
             Ty::int(),
         );
         assert_eq!(codes(&program), vec![super::code::USE_UNINIT]);
+    }
+
+    /// `read_into` (ADR-0052) appends to its `String`, so the verifier wants a
+    /// mutable borrow there: lending it read-only, or a non-`String`, is not
+    /// verified MIR.
+    #[test]
+    fn read_into_takes_a_mutable_borrow_of_a_string() {
+        let program = |buffer: Ty, arg: Arg| {
+            func(
+                vec![PassMode::Value],
+                vec![local(buffer), local(Ty::int())],
+                vec![BasicBlock {
+                    statements: vec![Statement::Effect {
+                        op: EffectOp::ReadInto,
+                        args: vec![Arg::Value(int(0)), Arg::Value(int(64)), arg],
+                        dest: Place::local(LocalId(1)),
+                    }],
+                    terminator: Terminator::Return(Operand::Copy(Place::local(LocalId(1)))),
+                }],
+                Ty::int(),
+            )
+        };
+        let buffer = || Place::local(LocalId(0));
+        let effect = vec![super::code::EFFECT];
+        assert!(codes(&program(Ty::String, Arg::BorrowMut(buffer()))).is_empty());
+        assert_eq!(codes(&program(Ty::String, Arg::Borrow(buffer()))), effect);
+        assert_eq!(
+            codes(&program(int_array(), Arg::BorrowMut(buffer()))),
+            effect
+        );
     }
 
     // ----- ADR-0009 Stage A: HeapOp rvalues, HeapMutate, WriteString -----

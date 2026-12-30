@@ -2086,6 +2086,7 @@ impl FnLower<'_> {
             | Builtin::RtReadByte
             | Builtin::RtExit
             | Builtin::RtWriteString
+            | Builtin::RtReadInto
             | Builtin::RtParMap
             | Builtin::RtNowNanos
             | Builtin::RtRandomByte
@@ -2119,6 +2120,7 @@ impl FnLower<'_> {
                     Builtin::RtWrite => EffectOp::Write,
                     Builtin::RtReadByte => EffectOp::ReadByte,
                     Builtin::RtExit => EffectOp::Exit,
+                    Builtin::RtReadInto => EffectOp::ReadInto,
                     Builtin::RtParMap => EffectOp::ParMap,
                     Builtin::RtNowNanos => EffectOp::NowNanos,
                     Builtin::RtRandomByte => EffectOp::RandomByte,
@@ -2152,10 +2154,14 @@ impl FnLower<'_> {
                 };
                 // Effect arguments are call-style: operands pass by value,
                 // and `write_string`'s `String` (and `par_map`'s tasks
-                // array) is a read-only borrow, appended after the operands.
+                // array) is a read-only borrow, appended after the operands,
+                // as is `read_into`'s `mut` `String`.
                 let mut effect_args: Vec<Arg> = operands.into_iter().map(Arg::Value).collect();
                 if let Some(place) = first_borrow {
                     effect_args.push(Arg::Borrow(place));
+                }
+                if let Some(place) = first_mut {
+                    effect_args.push(Arg::BorrowMut(place));
                 }
                 Statement::Effect {
                     op,

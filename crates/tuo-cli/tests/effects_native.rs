@@ -689,3 +689,60 @@ fn channels_distribute_work_across_par_map_threads() {
         );
     }
 }
+
+/// `std::rt::read_into` (ADR-0052) appends: what the `String` held survives,
+/// `max` bounds each read, a `max` below 1 reads nothing, and the end of input
+/// and a bad descriptor are `read_byte`'s `-1` and another negative value,
+/// neither touching the contents. Both backends; a nonzero exit names the
+/// step that failed.
+#[test]
+fn read_into_appends_at_most_max_bytes_and_reports_the_end() {
+    let dir = workspace("read_into");
+    let source = "\
+fn main() -> Int {
+    var s = std::string::from_str(\"ab\");
+    if std::rt::read_into(0, s, 0) != 0 { return 1; }
+    if std::rt::read_into(0, s, 0 - 5) != 0 { return 2; }
+    if std::rt::read_into(0, s, 3) != 3 { return 3; }
+    if std::string::as_str(s) != \"abcde\" { return 4; }
+    var count = 1;
+    while count > 0 {
+        count = std::rt::read_into(0, s, 9223372036854775807);
+    }
+    if count != 0 - 1 { return 5; }
+    if std::string::as_str(s) != \"abcdefgh\" { return 6; }
+    let failed = std::rt::read_into(0 - 1, s, 4);
+    if failed >= 0 || failed == 0 - 1 { return 7; }
+    if std::string::len(s) != 8 { return 8; }
+    std::string::push_byte(s, 33);
+    if std::string::as_str(s) != \"abcdefgh!\" { return 9; }
+    0
+}
+";
+    for release in [false, true] {
+        let output = run_program_with_stdin(&dir, "read_into.tuo", source, release, b"cdefgh");
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}: stderr:\n{}",
+            backend_name(release),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+/// `read_into` needs a mutable `String`, like every other `mut` argument.
+#[test]
+fn read_into_refuses_an_immutable_string() {
+    let dir = workspace("read_into_immutable");
+    let source = "\
+fn main() -> Int {
+    let s = std::string::empty();
+    std::rt::read_into(0, s, 1)
+}
+";
+    let output = run_program(&dir, "immutable.tuo", source, false);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("O0004"), "stderr:\n{stderr}");
+}

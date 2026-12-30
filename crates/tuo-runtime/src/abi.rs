@@ -120,7 +120,12 @@ use tuo_types::{FloatKind, IntKind, Ty, TypeckResult, WrapperKind};
 /// every live entry's value slot before freeing the block, and is passed null
 /// for a value that owns nothing. A new value stride and a changed runtime
 /// symbol signature are both layout-affecting, so the version bumps.
-pub const ABI_VERSION: u32 = 16;
+///
+/// `17` — adds the bulk-read effect symbol `tuo_rt_read_into` (ADR-0052). No
+/// layout changes, but the runtime now grows a `String`'s buffer itself, so
+/// its header and allocation size are a contract with the shim and not only
+/// between the two backends.
+pub const ABI_VERSION: u32 = 17;
 
 /// The pointer width, in bytes, of the ABI's supported hosts.
 ///
@@ -573,7 +578,7 @@ mod tests {
         // Version 16 added the owned `String` map value and its
         // per-live-entry `drop_value` callback to `tuo_rt_map_drop`
         // (ADR-0023 Stage B2.2).
-        assert_eq!(ABI_VERSION, 16);
+        assert_eq!(ABI_VERSION, 17);
     }
 
     #[test]

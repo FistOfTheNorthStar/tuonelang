@@ -406,6 +406,7 @@ normal call checking — resolved per §2.4.
 | `fn write(take fd: Int, in text: Str) -> Int` | Writes `text`'s bytes to file descriptor `fd`. Returns the number of bytes written, or a negative value on host error. **Never traps.** |
 | `fn read_byte(take fd: Int) -> Int` | Reads one byte from `fd`. Returns `0..=255`, or `-1` on end of input, or another negative value on host error. **Never traps.** |
 | `fn exit(take code: Int) -> Int` | Terminates the process with `code & 0xff` as the exit status. Declared as returning `Int` so it composes in expression position, but it **never returns**. |
+| `fn read_into(take fd: Int, mut into: String, take max: Int) -> Int` | (ADR-0052) Appends the bytes of one host read, at most `max`, to `into`. Returns how many arrived — possibly fewer than `max`, and `0` only when `max < 1` — or `read_byte`'s negative values: `-1` on end of input, another on host error, either leaving `into` unchanged. **Never traps.** |
 | `fn write_string(take fd: Int, in s: String) -> Int` | (ADR-0009) Writes the owned `String`'s bytes to `fd` — the `String` is lent read-only for the call, so no `String`→`Str` view is needed (Q-0012 stays deferred). Same contract as `write`: bytes written or a negative host-error value. **Never traps.** |
 | `fn par_map(take f: fn(take Int) -> Int, in tasks: Array[Int], take workers: Int) -> Array[Int]` | (ADR-0007) Applies the non-capturing function value `f` to every task on `workers` OS threads (round-robin: task `i` on thread `i % workers`; below 1 behaves as 1), joining every thread before returning, and yields the results **in task order**. Structured fork-join: nothing outlives the call, the tasks array is lent read-only, and only `Copy` values and disjoint result slots cross a thread boundary — no data race is expressible through it. Deterministic in its result whenever `f` is pure. **Never traps.** Spawning is an effect: a spec that could reach it is `R0007`. |
 | `fn now_nanos() -> Int` | (ADR-0013) The monotonic clock, in nanoseconds since an arbitrary process-local epoch; only differences are meaningful. Effectful because non-deterministic. **Never traps.** |
@@ -457,7 +458,8 @@ This turns the spec sandbox's honesty split (the interpreter performs no I/O,
 ever — [`mir.md`](mir.md) §8) into a *checked* property: `tuo check`, `tuo
 spec`, and `tuo verify` all refuse such a spec as a front-end error. The rule
 applies to direct calls, transitive calls, and `std::rt::exit` alike —
-and, since ADR-0009, to `std::rt::write_string`.
+and, since ADR-0009, to `std::rt::write_string`, and, since ADR-0052, to
+`std::rt::read_into`.
 
 ### 3.7 The allocator-core builtins (`[EXPERIMENTAL]`, ADR-0009 Stage A)
 
