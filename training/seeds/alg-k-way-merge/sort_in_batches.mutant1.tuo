@@ -1,0 +1,218 @@
+module app;
+
+/// Copies `input` to a file of sorted runs: every `batch` consecutive
+/// values are sorted on their own, the last run possibly shorter. Each
+/// value is inserted into place as it arrives, so no more than one run is
+/// ever being worked on.
+fn write_runs(in input: Array[Int], take batch: Int) -> Array[Int] {
+    var file: Array[Int] = [];
+    for x in input {
+        var at = std::array::len(file);
+        let run_start = at - at % batch;
+        std::array::push(file, x);
+        while at > run_start && file[at - 1] > x {
+            file[at] = file[at - 1];
+            at = at - 1;
+        }
+        file[at] = x;
+    }
+    file
+}
+
+/// Whether the cursor `p` is read before the cursor `q`: smaller value
+/// first, and the lower position on a tie, which is the earlier run.
+fn read_first(in file: Array[Int], take p: Int, take q: Int) -> Bool {
+    file[p] < file[q] || (file[p] == file[q] && p < q)
+}
+
+/// Lets the cursor at the root of `heap` sink to its place.
+fn sink_root(mut heap: Array[Int], in file: Array[Int]) -> () {
+    var i = 0;
+    loop {
+        var best = i;
+        for child in [2 * i + 1, 2 * i + 2] {
+            if child < std::array::len(heap) && read_first(file, heap[child], heap[best]) {
+                best = child;
+            }
+        }
+        if best == i {
+            return;
+        }
+        let cursor = heap[i];
+        heap[i] = heap[best];
+        heap[best] = cursor;
+        i = best;
+    }
+}
+
+/// Whether a run of `batch` values, or the file, ends just before `at`.
+fn at_run_end(in file: Array[Int], take batch: Int, take at: Int) -> Bool {
+    at == std::array::len(file)
+}
+
+/// Merges all runs of the file in one pass. A cursor is just a position in
+/// the file: which run it reads, and where that run ends, follow from the
+/// position and `batch`.
+///
+/// Loop invariant: `output` is ascending, and `heap` holds the position of
+/// the next unread value of every run that has one.
+fn merge_pass(in file: Array[Int], take batch: Int) -> Array[Int] {
+    var heap: Array[Int] = [];
+    var start = 0;
+    while start < std::array::len(file) {
+        std::array::push(heap, start);
+        var i = std::array::len(heap) - 1;
+        while i > 0 && read_first(file, heap[i], heap[(i - 1) / 2]) {
+            heap[i] = heap[(i - 1) / 2];
+            heap[(i - 1) / 2] = start;
+            i = (i - 1) / 2;
+        }
+        start = start + batch;
+    }
+    var output: Array[Int] = [];
+    while std::array::len(heap) > 0 {
+        std::array::push(output, file[heap[0]]);
+        heap[0] = heap[0] + 1;
+        if at_run_end(file, batch, heap[0]) {
+            heap[0] = heap[std::array::len(heap) - 1];
+            let closed = std::array::pop(heap);
+        }
+        if std::array::len(heap) > 1 {
+            sink_root(heap, file);
+        }
+    }
+    output
+}
+
+/// Sorts `input` the way a database sorts a table that does not fit in
+/// memory: write sorted runs of `batch` values, then merge every run in a
+/// single pass. `None` when `batch` is below 1.
+///
+/// Running time: O(n * batch) to write the runs by insertion, plus
+/// O(n log k) to merge k = ceil(n / batch) runs. Invariant between the two
+/// phases: every stretch of `batch` values in the file is ascending and
+/// holds the same values as that stretch of `input`.
+fn sort_in_batches(in input: Array[Int], take batch: Int) -> Option[Array[Int]] {
+    if batch < 1 {
+        return None;
+    }
+    let file = write_runs(input, batch);
+    Some { value: merge_pass(file, batch) }
+}
+
+/// `n` account numbers in a scrambled order with some repeats.
+fn accounts(take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var x = 7;
+    while std::array::len(out) < n {
+        x = (x * 31 + 11) % 101;
+        std::array::push(out, x % 40);
+    }
+    out
+}
+
+/// How many positions of the sorted result differ from the library's sort,
+/// counting a wrong length as one more; -1 when there is no result.
+fn errors_in(in result: Option[Array[Int]], in input: Array[Int]) -> Int {
+    match result {
+        None => -1,
+        Some { value } => {
+            let expected = std::collections::sorted_ascending(input);
+            let n = std::array::len(expected);
+            var wrong = if std::array::len(value) == n {
+                0
+            } else {
+                1
+            };
+            var i = 0;
+            while i < n && i < std::array::len(value) {
+                if value[i] != expected[i] {
+                    wrong = wrong + 1;
+                }
+                i = i + 1;
+            }
+            wrong
+        },
+    }
+}
+
+spec sort_in_batches {
+    then errors_in(sort_in_batches([9, 4, 7, 1, 8, 2, 6, 3], 3), [9, 4, 7, 1, 8, 2, 6, 3]) == 0;
+    then errors_in(sort_in_batches(accounts(25), 4), accounts(25)) == 0;
+    then errors_in(sort_in_batches(accounts(24), 4), accounts(24)) == 0;
+    then errors_in(sort_in_batches([5, -5, 0, 5, -5], 2), [5, -5, 0, 5, -5]) == 0;
+}
+
+spec "sort_in_batches on boundary inputs" {
+    then errors_in(sort_in_batches([], 3), []) == 0;
+    then errors_in(sort_in_batches([8], 3), [8]) == 0;
+    then errors_in(sort_in_batches([9, 8, 7, 6, 5, 4, 3, 2, 1], 1), [9, 8, 7, 6, 5, 4, 3, 2, 1]) == 0;
+    then errors_in(sort_in_batches(accounts(17), 1), accounts(17)) == 0;
+    then errors_in(sort_in_batches([3, 1, 2], 3), [3, 1, 2]) == 0;
+    then errors_in(sort_in_batches([3, 1, 2], 50), [3, 1, 2]) == 0;
+    then errors_in(sort_in_batches([3, 1, 2], 0), [3, 1, 2]) == -1;
+    then errors_in(sort_in_batches([], -4), []) == -1;
+}
+
+spec write_runs {
+    when let file = write_runs([9, 4, 7, 1, 8, 2, 6, 3], 3);
+    then std::array::len(file) == 8;
+    then file[0] == 4;
+    then file[2] == 9;
+    then file[3] == 1;
+    then file[5] == 8;
+    then file[6] == 3;
+    then file[7] == 6;
+}
+
+spec merge_pass {
+    when let output = merge_pass([2, 8, 1, 9, 0], 2);
+    then std::array::len(output) == 5;
+    then output[0] == 0;
+    then output[1] == 1;
+    then output[2] == 2;
+    then output[4] == 9;
+}
+
+spec sink_root {
+    when var heap: Array[Int] = [0, 1, 2];
+    when sink_root(heap, [7, 5, 4]);
+    then heap[0] == 2;
+    then heap[2] == 0;
+}
+
+spec read_first {
+    then read_first([4, 3], 1, 0);
+    then read_first([4, 4], 0, 1);
+    then !read_first([4, 4], 1, 0);
+}
+
+spec at_run_end {
+    then at_run_end([1, 2, 3, 4, 5], 2, 4);
+    then at_run_end([1, 2, 3, 4, 5], 2, 5);
+    then !at_run_end([1, 2, 3, 4, 5], 2, 3);
+}
+
+spec accounts {
+    then std::array::len(accounts(0)) == 0;
+    then accounts(2)[0] == 26;
+    then accounts(2)[1] == 9;
+}
+
+spec errors_in {
+    then errors_in(Some { value: [1, 2] }, [2, 1]) == 0;
+    then errors_in(Some { value: [2, 1] }, [2, 1]) == 2;
+    then errors_in(Some { value: [1] }, [2, 1]) == 1;
+    then errors_in(None, []) == -1;
+}
+
+/// Sorts 90 account numbers in batches of 8, so 12 runs are merged at
+/// once. Exits with 90 when the result matches the library's sort, and with
+/// 200 otherwise.
+fn main() -> Int {
+    let input = accounts(90);
+    if errors_in(sort_in_batches(input, 8), input) != 0 {
+        return 200;
+    }
+    std::array::len(input)
+}

@@ -1,0 +1,30 @@
+task = """
+Merge many sorted runs in two independent ways and compare the answers. \
+Runs lie back to back in `data`, run `r` beginning at `starts[r]` and ending \
+where the next begins or, for the last, with the data; `starts` is assumed \
+valid and each run ascending. \
+`heap_merge(in data: Array[Int], in starts: Array[Int]) -> Array[Int]` uses \
+a min-heap in two parallel arrays, \
+`struct Fronts { value: Array[Int], run: Array[Int] }`, built bottom up and \
+advanced by replacing its root, with \
+`above(in heap: Fronts, take i: Int, take j: Int) -> Bool` (value, then run), \
+`sink(mut heap: Fronts, take start: Int) -> ()` and \
+`drop_root(mut heap: Fronts) -> ()`. The oracle \
+`fold_merge(in data: Array[Int], in starts: Array[Int]) -> Array[Int]` folds \
+the runs into an accumulator by repeated two-way merging with \
+`merge_into(in acc: Array[Int], in data: Array[Int], take lo: Int, take hi: Int) -> Array[Int]`. \
+Both return an empty array for no runs. \
+`stop_of(in starts: Array[Int], take total: Int, take r: Int) -> Int` is the \
+end of run `r`, `first_difference(in a: Array[Int], in b: Array[Int]) -> Int` \
+the first index where two arrays differ (the shorter length for a prefix, -1 \
+when equal), and `fold_agrees(in data: Array[Int], in starts: Array[Int]) -> Int` \
+that index for the two merges. `main` checks eleven values in five runs and \
+returns the merged length, 11, or 100 plus the first difference."""
+notes = """
+A `mut heap: Fronts` parameter lends the whole struct, and \
+`heap.value[i] = v` writes through it straight into the array field of the \
+caller. One parameter thus keeps the two parallel arrays together, and no \
+helper can be given the values of one heap and the runs of another."""
+run_exit = 11
+tier = "executable"
+difficulty = 3

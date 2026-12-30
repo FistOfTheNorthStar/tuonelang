@@ -1,0 +1,31 @@
+task = """
+Write a program that stress-tests a k-way merge built on a four-way heap, \
+where slot `i` has the children `4 * i + 1` to `4 * i + 4`. \
+`step(take state: Int) -> Int` is `(state * 1103515245 + 12345) % 2^31`. \
+`make_batch(take k: Int, take longest: Int, take seed: Int) -> Batch` returns \
+`struct Batch { data: Array[Int], starts: Array[Int] }` with `k` random \
+ascending runs: beginning from `step(seed)`, step before every draw, each \
+draw being `state / 65536`; a run draws its length modulo `longest + 1`, its \
+first value as modulo 40 minus 20, and after each stored value a climb \
+modulo 4. \
+`quad_merge(in data: Array[Int], in starts: Array[Int]) -> Array[Int]` merges \
+such runs (valid starts assumed, nothing for no runs) with \
+`struct QuadHeap { value: Array[Int], run: Array[Int] }` and \
+`quad_sink(mut heap: QuadHeap, take i: Int) -> ()`, the smaller value and then \
+the earlier run on top. \
+`same_values(in xs: Array[Int], in ys: Array[Int]) -> Bool` compares two \
+arrays as multisets with a map of counts. \
+`audit(take k: Int, take longest: Int, take seed: Int) -> Int` merges one \
+batch and returns 0 when all is well, 1 if the result is not ascending, 2 if \
+its values are not those of the batch. `main` audits 0, 1, 2, 5, 40 and 300 \
+runs of up to 25 values with seed `700 + k`; it returns 60 when all are clean, \
+otherwise 100 plus ten per clean audit before the failure plus its code."""
+notes = """
+The checks never look at how the merge works: order comes from \
+`std::collections::is_sorted`, and equality as multisets from \
+`std::collections::counts`, whose `Map[Int, Int]` is then counted down. \
+`std::map::get` returns an `Option`, so a value the batch never held shows up \
+as an absent key instead of a trap."""
+run_exit = 60
+tier = "executable"
+difficulty = 5

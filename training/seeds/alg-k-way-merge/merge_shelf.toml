@@ -1,0 +1,29 @@
+task = """
+Write a program that merges any number of ascending boxed linked lists by \
+divide and conquer, relinking cells instead of copying values into arrays. \
+Declare `struct Node { value: Int, next: Option[Box[Node]] }` and, for a list \
+of lists, `struct Shelf { list: Option[Box[Node]], rest: Option[Box[Shelf]] }`. \
+`merge_shelf(take shelf: Option[Box[Shelf]]) -> Option[Box[Node]]` returns \
+the k-way merge, `None` for an empty shelf or only empty lists. While more \
+than one list is left it applies \
+`merge_neighbours(take shelf: Option[Box[Shelf]]) -> Option[Box[Shelf]]`, \
+which merges lists two by two and keeps an odd last one. \
+`merge_two(take a: Option[Box[Node]], take b: Option[Box[Node]]) -> Option[Box[Node]]` \
+takes from `a` on a tie, decided by \
+`right_wins(in a: Node, in b: Node) -> Bool` (true when `b` is strictly \
+smaller). Build inputs with `list_of(in xs: Array[Int]) -> Option[Box[Node]]` \
+and `put(take list: Option[Box[Node]], take shelf: Option[Box[Shelf]]) -> Option[Box[Shelf]]`, \
+which adds a list in front; inspect them with \
+`read(in list: Option[Box[Node]], take so_far: Int) -> Int`, appending the \
+values as decimal digits to `so_far`, and \
+`places(in shelf: Option[Box[Shelf]]) -> Int`, the number of lists. `main` \
+merges 1 5, 0 2 and 2 and returns the digits modulo 250, 225."""
+notes = """
+`std::boxed::get(left)` passed to an `in` parameter lends the cell without \
+copying it, so the two fronts can be compared while both lists stay boxed. \
+Only the winner is opened with `std::boxed::into`, and the loser moves on \
+whole. A box that is moved on one path of a `match` or `if` must be moved on \
+all of them (`O0008` otherwise), since the language has no hidden drop flags."""
+run_exit = 225
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,27 @@
+task = """
+Build a merge of sorted word lists that hands out one word at a time, so a \
+caller can stop early. The lists sit back to back in `words`, each starting \
+at its entry of `starts` (assumed valid) and sorted by bytes. \
+`struct WordMerge { next: Array[Int], end: Array[Int], heap: Array[Int] }` \
+is the paused state with a min-heap of list numbers. \
+`open_merge(in words: Array[Str], in starts: Array[Int]) -> WordMerge` \
+prepares it, `next_word(in words: Array[Str], mut m: WordMerge) -> Option[Str]` \
+returns the next word or `None` at the end, and \
+`merge_words(in words: Array[Str], in starts: Array[Int]) -> Array[Str]` \
+collects the entire k-way merge, repeats included, empty for no lists. Keep \
+the heap with the recursive `rise(in words: Array[Str], mut m: WordMerge, take i: Int) -> ()` \
+and `fall(in words: Array[Str], mut m: WordMerge, take i: Int) -> ()`, ordered by \
+`hands_out_first(in words: Array[Str], in m: WordMerge, take a: Int, take b: Int) -> Bool`, \
+which prefers the earlier list for the same word. \
+`compare_from(in a: Str, in b: Str, take i: Int) -> Int` compares bytes from \
+`i` on and returns -1, 0 or 1, a prefix sorting first. `main` reads only two \
+words from the lists cherry plum, apple fig and banana and returns the length \
+of the second, 6."""
+notes = """
+`==` works on `Str` but `<` does not, so the order is written over \
+`std::str::byte_at`. A `Str` is a borrowed view and `Copy`, which lets the \
+heap refer to words by list number and `next_word` return one without \
+allocating."""
+run_exit = 6
+tier = "executable"
+difficulty = 4

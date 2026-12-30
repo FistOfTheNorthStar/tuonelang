@@ -1,0 +1,274 @@
+module app;
+
+/// Why the input is not a set of ascending runs.
+enum MergeError {
+    StartOutOfRange { run: Int },
+    StartsDecrease { run: Int },
+    Uncovered { count: Int },
+    RunNotAscending { run: Int, at: Int },
+}
+
+/// The first problem with the run boundaries: a start outside
+/// `0..=total`, a start below the one before it, or values before the
+/// first start, which belong to no run. `None` when the boundaries are
+/// fine.
+fn starts_error(in starts: Array[Int], take total: Int) -> Option[MergeError] {
+    var run = 0;
+    var previous = 0;
+    for start in starts {
+        if start < 0 || start > total {
+            return Some { value: MergeError::StartOutOfRange { run } };
+        }
+        if start < previous {
+            return Some { value: MergeError::StartsDecrease { run } };
+        }
+        previous = start;
+        run = run + 1;
+    }
+    let covered_from = if run == 0 {
+        total
+    } else {
+        starts[0]
+    };
+    if covered_from > 0 {
+        return Some { value: MergeError::Uncovered { count: covered_from } };
+    }
+    None
+}
+
+/// The first value that is smaller than the one before it in the same run,
+/// or `None` when every run is ascending. The boundaries must be valid.
+fn order_error(in data: Array[Int], in starts: Array[Int]) -> Option[MergeError] {
+    var run = 0;
+    while run < std::array::len(starts) {
+        let end = if run + 1 < std::array::len(starts) {
+            starts[run + 1]
+        } else {
+            std::array::len(data)
+        };
+        var at = starts[run] + 1;
+        while at < end {
+            if data[at] < data[at - 1] {
+                return Some { value: MergeError::RunNotAscending { run, at } };
+            }
+            at = at + 1;
+        }
+        run = run + 1;
+    }
+    None
+}
+
+/// Whether pair `i` of the flat heap goes out before pair `j`. Pair `i`
+/// is the value at slot `2 * i` and its run at slot `2 * i + 1`.
+fn pair_first(in heap: Array[Int], take i: Int, take j: Int) -> Bool {
+    heap[2 * i] < heap[2 * j] || (heap[2 * i] == heap[2 * j] && heap[2 * i + 1] < heap[2 * j + 1])
+}
+
+/// Exchanges pairs `i` and `j` of the flat heap.
+fn swap_pairs(mut heap: Array[Int], take i: Int, take j: Int) -> () {
+    for side in [0, 1] {
+        let kept = heap[2 * i + side];
+        heap[2 * i + side] = heap[2 * j + side];
+        heap[2 * j + side] = kept;
+    }
+}
+
+/// Adds the pair `value`, `run` to the flat heap.
+fn push_pair(mut heap: Array[Int], take value: Int, take run: Int) -> () {
+    var i = std::array::len(heap) / 2;
+    std::array::push(heap, value);
+    std::array::push(heap, run);
+    while i > 0 && pair_first(heap, i, (i - 1) / 2) {
+        swap_pairs(heap, i, (i - 1) / 2);
+        i = (i - 1) / 2;
+    }
+}
+
+/// Removes the root pair of a non-empty flat heap and returns its run.
+fn pop_run(mut heap: Array[Int]) -> Int {
+    let run = heap[1];
+    let pairs = std::array::len(heap) / 2 - 1;
+    swap_pairs(heap, 0, pairs);
+    let old_run = std::array::pop(heap);
+    let old_value = std::array::pop(heap);
+    var i = 0;
+    var settled = false;
+    while !settled {
+        var first = i;
+        if 2 * i + 1 < pairs && pair_first(heap, 2 * i + 1, first) {
+            first = 2 * i + 1;
+        }
+        if 2 * i + 2 < pairs && pair_first(heap, 2 * i + 2, first) {
+            first = 2 * i + 2;
+        }
+        settled = first == i;
+        if !settled {
+            swap_pairs(heap, i, first);
+            i = first;
+        }
+    }
+    run
+}
+
+/// Merges the ascending runs of `data` that begin at `starts`, or says
+/// what is wrong with them. No input makes it trap: the boundaries are
+/// checked before anything is read through them, and the order of every run
+/// before the merge relies on it. No runs over no data give an empty array.
+///
+/// Running time: O(n + n log k) for n values in k runs, the first term
+/// being the checks. Loop invariant: `out` is ascending, and the heap holds
+/// the next value of every run that is not used up.
+fn try_merge(in data: Array[Int], in starts: Array[Int]) -> Result[Array[Int], MergeError] {
+    match starts_error(starts, std::array::len(data)) {
+        Some { value } => return Err { error: value },
+        None => {},
+    }
+    match order_error(data, starts) {
+        Some { value } => return Err { error: value },
+        None => {},
+    }
+    let ends = std::collections::concat(starts, [std::array::len(data)]);
+    var next = std::array::filled(std::array::len(starts), 0);
+    var heap: Array[Int] = [];
+    var run = 0;
+    while run < std::array::len(starts) {
+        next[run] = starts[run];
+        if next[run] < ends[run + 1] {
+            push_pair(heap, data[next[run]], run);
+        }
+        run = run + 1;
+    }
+    var out: Array[Int] = [];
+    while std::array::len(heap) > 0 {
+        let from = pop_run(heap);
+        std::array::push(out, data[next[from]]);
+        next[from] = next[from] + 1;
+        if next[from] < ends[from + 1] {
+            push_pair(heap, data[next[from]], from);
+        }
+    }
+    Ok { value: out }
+}
+
+/// A result as one number: the merged single-digit values read as a decimal
+/// number, or a negative code. A start out of range in run r is -10 - r, a
+/// decreasing start -20 - r, c uncovered values -30 - c, and an unsorted run
+/// -100 * (r + 1) - at.
+fn summary(in result: Result[Array[Int], MergeError]) -> Int {
+    match result {
+        Ok { value } => {
+            var number = 0;
+            for x in value {
+                number = number * 10 + x;
+            }
+            number
+        },
+        Err { error } => error_number(error),
+    }
+}
+
+/// The negative code of an error, as `summary` describes it.
+fn error_number(in error: MergeError) -> Int {
+    match error {
+        MergeError::StartOutOfRange { run } => -10 - run,
+        MergeError::StartsDecrease { run } => -20 - run,
+        MergeError::Uncovered { count } => -30 - count,
+        MergeError::RunNotAscending { run, at } => -100 * (run + 1) - at,
+    }
+}
+
+spec try_merge {
+    then summary(try_merge([2, 5, 8, 1, 5, 9, 3], [0, 3, 6])) == 1235589;
+    then summary(try_merge([4, 6, 1, 2, 3, 7, 8], [0, 2, 2])) == 1234678;
+    then summary(try_merge([9, 8, 7, 6, 5, 4, 3, 2, 1], [0, 1, 2, 3, 4, 5, 6, 7, 8])) == 123456789;
+    then summary(try_merge([2, 9, 1, 6, 5, 3, 8, 4, 7], [0, 2, 4, 5, 7, 8])) == 123456789;
+}
+
+spec "try_merge reports invalid input" {
+    then summary(try_merge([1, 2, 3], [0, 2, 1])) == -22;
+    then summary(try_merge([1, 2, 3], [0, 4])) == -11;
+    then summary(try_merge([1, 2, 3], [-1, 2])) == -10;
+    then summary(try_merge([1, 2, 3], [2])) == -32;
+    then summary(try_merge([1, 2, 3], [])) == -33;
+    then summary(try_merge([1, 2, 7, 3, 9], [0, 2])) == -203;
+    then summary(try_merge([3, 1], [0])) == -101;
+}
+
+spec "try_merge on boundary inputs" {
+    then summary(try_merge([], [])) == 0;
+    then summary(try_merge([], [0, 0])) == 0;
+    then summary(try_merge([3, 3, 4], [0])) == 334;
+    then summary(try_merge([5, 7, 6], [0, 0, 2, 3])) == 567;
+}
+
+spec starts_error {
+    then match starts_error([0, 2, 2, 5], 5) {
+        Some { value } => false,
+        None => true,
+    };
+    then match starts_error([0, 3, 2], 5) {
+        Some { value } => error_number(value) == -22,
+        None => false,
+    };
+    then match starts_error([0, 6], 5) {
+        Some { value } => error_number(value) == -11,
+        None => false,
+    };
+}
+
+spec order_error {
+    then match order_error([1, 5, 2, 6], [0, 2]) {
+        Some { value } => false,
+        None => true,
+    };
+    then match order_error([1, 5, 2, 6], [0, 1]) {
+        Some { value } => error_number(value) == -202,
+        None => false,
+    };
+}
+
+spec pair_first {
+    then pair_first([3, 1, 5, 0], 0, 1);
+    then pair_first([5, 1, 5, 0], 1, 0);
+    then !pair_first([5, 1, 5, 0], 0, 1);
+}
+
+spec swap_pairs {
+    when var heap: Array[Int] = [1, 2, 3, 4];
+    when swap_pairs(heap, 0, 1);
+    then heap[0] == 3;
+    then heap[1] == 4;
+    then heap[2] == 1;
+    then heap[3] == 2;
+}
+
+spec push_pair {
+    when var heap: Array[Int] = [];
+    when push_pair(heap, 8, 0);
+    when push_pair(heap, 5, 1);
+    then heap[0] == 5;
+    then heap[1] == 1;
+    then heap[2] == 8;
+    then heap[3] == 0;
+}
+
+spec pop_run {
+    when var heap: Array[Int] = [2, 3, 4, 1, 4, 0];
+    when let first = pop_run(heap);
+    when let second = pop_run(heap);
+    when let third = pop_run(heap);
+    then first == 3;
+    then second == 0;
+    then third == 1;
+    then std::array::len(heap) == 0;
+}
+
+spec summary {
+    then summary(Ok { value: [4, 2] }) == 42;
+    then summary(Err { error: MergeError::Uncovered { count: 1 } }) == -31;
+}
+
+spec error_number {
+    then error_number(MergeError::StartOutOfRange { run: 2 }) == -12;
+    then error_number(MergeError::RunNotAscending { run: 0, at: 7 }) == -107;
+}

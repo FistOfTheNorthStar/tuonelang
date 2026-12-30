@@ -1,0 +1,26 @@
+task = """
+Several trading venues each deliver a list of trades in time order; combine \
+them stably. A trade is `struct Trade { second: Int, ticket: Int }` and only \
+`second` counts for the order. \
+`merge_trades(in trades: Array[Trade], in starts: Array[Int]) -> Array[Trade]` \
+gets the lists one after another, venue `v` starting at `starts[v]` (valid \
+starts assumed), and returns every trade by time; within one second lower \
+venues come first and a venue's own trades keep their order. No venues give \
+an empty array. Do the k-way merge with a sorted waiting line of venue \
+numbers instead of a heap, the next venue at the end where \
+`std::array::pop` finds it. \
+`stand_in_line(mut line: Array[Int], in trades: Array[Trade], in next: Array[Int], take venue: Int) -> ()` \
+inserts by binary search, and \
+`sooner(in trades: Array[Trade], in next: Array[Int], take a: Int, take b: Int) -> Bool` \
+compares the trades at `next[a]` and `next[b]`, the lower venue on a tie. \
+Specs need `trades_of(in seconds: Array[Int], in tickets: Array[Int]) -> Array[Trade]`, \
+`ticket_digits(in trades: Array[Trade]) -> Int` (single-digit tickets as one \
+decimal number) and `in_time_order(in trades: Array[Trade]) -> Bool`. No \
+`main` is needed."""
+notes = """
+With plain integers a stable and an unstable merge look the same. The record \
+carries a `ticket` that the order ignores, so a spec can read the tickets \
+back and see which venue went first. Specs compare scalars only, which is \
+why `ticket_digits` folds the array of structs into one `Int`."""
+tier = "executable"
+difficulty = 3

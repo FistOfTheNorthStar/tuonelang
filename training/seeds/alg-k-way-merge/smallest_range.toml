@@ -1,0 +1,28 @@
+task = """
+Given k ascending lists, find the narrowest closed range that includes at \
+least one number from every list. The lists are stored one after another: \
+list `r` is `data[starts[r]..starts[r + 1]]` and the last one reaches the \
+end of `data` (assume valid `starts`). \
+`smallest_range(in data: Array[Int], in starts: Array[Int]) -> Option[Span]` \
+returns `struct Span { lo: Int, hi: Int }`, the smallest `lo` among equally \
+narrow ranges, and `None` when there are no lists or one of them is empty. \
+Solve it with the heap of a k-way merge: one \
+`struct Pointer { value: Int, at: Int, end: Int }` per list, the largest \
+pointed-at value tracked on the side, and the smallest pointer advanced \
+until its list ends. \
+`point_at_fronts(in data: Array[Int], in starts: Array[Int]) -> Option[Array[Pointer]]` \
+builds the heap (`None` for an empty list) and \
+`settle(mut heap: Array[Pointer], take i: Int) -> ()` restores it below slot \
+`i`. `low_end(in found: Option[Span]) -> Int` and \
+`high_end(in found: Option[Span]) -> Int` read a result, -1 when absent. \
+`main` uses 4 10 15 24 26, 0 9 12 20 and 5 18 22 30, whose range is 20 to \
+24, and returns `lo * 10 + (hi - lo)`, 204."""
+notes = """
+`None => return None` inside a `match` lets a function give up early while \
+the other arm supplies the value of the `let`, so an absent heap needs no \
+nesting. The comparison with the best width is strict because the low ends \
+only rise: the first of several equally narrow ranges already has the \
+smallest `lo`."""
+run_exit = 204
+tier = "executable"
+difficulty = 4

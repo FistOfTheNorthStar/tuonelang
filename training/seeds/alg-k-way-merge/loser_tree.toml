@@ -1,0 +1,28 @@
+task = """
+Implement multiway merging with a tree of losers, a tournament that stores \
+at every match who lost it. \
+`loser_tree(in data: Array[Int], in starts: Array[Int]) -> Array[Int]` \
+merges ascending runs; the run numbered `r` spans `starts[r]` up to the \
+following start, or up to the data's end for the final one. Valid starts are \
+a precondition, and zero runs yield an empty array. The state is \
+`struct Tournament { next: Array[Int], stop: Array[Int], loser: Array[Int] }`: \
+`loser[0]` is the winning run, `loser[i]` the run beaten at inner node `i`, \
+and run `r` sits at leaf `k + r` with parent `(k + r) / 2`. \
+`open_tournament(in data: Array[Int], in starts: Array[Int]) -> Tournament` \
+plays all matches for at least one run, \
+`advance_winner(in data: Array[Int], mut t: Tournament) -> ()` steps the \
+winner forward and replays its path, and \
+`beats(in data: Array[Int], in t: Tournament, take a: Int, take b: Int) -> Bool` \
+ranks a run with values left over a finished one, then by next value, then by \
+run number. `misplaced(in data: Array[Int], in starts: Array[Int]) -> Int` \
+counts differences from the library's sort, -1 for a different length. \
+`main` merges 11 24, 5 17 42, 8, 2 30 36 and 19 and returns the sum of the \
+values at odd output positions, 107."""
+notes = """
+`advance_winner` borrows the whole `Tournament` as `mut`, yet it can still \
+lend it as `in` to `beats` between two writes, because each borrow lasts \
+only for its call. A finished run loses every match, so no sentinel value \
+has to be reserved and any `Int` may occur in the data."""
+run_exit = 107
+tier = "executable"
+difficulty = 4

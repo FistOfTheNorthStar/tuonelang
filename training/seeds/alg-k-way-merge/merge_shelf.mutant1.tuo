@@ -1,0 +1,182 @@
+module app;
+
+/// One cell of a linked list of integers.
+struct Node {
+    value: Int,
+    next: Option[Box[Node]],
+}
+
+/// A linked list whose cells each own a whole list of integers.
+struct Shelf {
+    list: Option[Box[Node]],
+    rest: Option[Box[Shelf]],
+}
+
+/// Whether cell `b` must go before cell `a`: only when it is strictly
+/// smaller, so the list on the left wins a tie.
+fn right_wins(in a: Node, in b: Node) -> Bool {
+    b.value < a.value
+}
+
+/// Merges two ascending lists by relinking. Both fronts are compared
+/// through a borrow, and only the winner is taken out of its box; the other
+/// list is passed on untouched.
+fn merge_two(take a: Option[Box[Node]], take b: Option[Box[Node]]) -> Option[Box[Node]] {
+    match a {
+        None => b,
+        Some { value: left } => match b {
+            None => Some { value: left },
+            Some { value: right } => {
+                if right_wins(std::boxed::get(left), std::boxed::get(right)) {
+                    let Node { value, next } = std::boxed::into(right);
+                    let tail = merge_two(Some { value: left }, next);
+                    Some { value: std::boxed::new(Node { value, next: tail }) }
+                } else {
+                    let Node { value, next } = std::boxed::into(left);
+                    let tail = merge_two(next, Some { value: right });
+                    Some { value: std::boxed::new(Node { value, next: tail }) }
+                }
+            },
+        },
+    }
+}
+
+/// Merges neighbouring lists of the shelf two by two, which halves the
+/// number of lists; an odd last list stays as it is.
+fn merge_neighbours(take shelf: Option[Box[Shelf]]) -> Option[Box[Shelf]] {
+    match shelf {
+        None => None,
+        Some { value: here } => {
+            let Shelf { list: first, rest } = std::boxed::into(here);
+            match rest {
+                None => Some { value: std::boxed::new(Shelf { list: first, rest: None }) },
+                Some { value: after } => {
+                    let Shelf { list: second, rest: others } = std::boxed::into(after);
+                    let list = merge_two(first, second);
+                    Some { value: std::boxed::new(Shelf { list, rest: None }) }
+                },
+            }
+        },
+    }
+}
+
+/// Merges all the ascending lists on the shelf into one ascending list,
+/// reusing their values cell by cell. An empty shelf, or one with only
+/// empty lists, gives an empty list.
+///
+/// Running time: O(n log k) for n cells in k lists: each call halves the
+/// number of lists and touches every cell at most once. Invariant of the
+/// recursion: the shelf passed on holds the same values, in ascending
+/// lists, on half as many places, rounded up.
+fn merge_shelf(take shelf: Option[Box[Shelf]]) -> Option[Box[Node]] {
+    match shelf {
+        None => None,
+        Some { value } => {
+            let Shelf { list, rest } = std::boxed::into(value);
+            match rest {
+                None => list,
+                Some { value: more } => {
+                    let whole = std::boxed::new(Shelf { list, rest: Some { value: more } });
+                    merge_shelf(merge_neighbours(Some { value: whole }))
+                },
+            }
+        },
+    }
+}
+
+/// The values of `xs` as a linked list, in the same order.
+fn list_of(in xs: Array[Int]) -> Option[Box[Node]] {
+    var list: Option[Box[Node]] = None;
+    var i = std::array::len(xs) - 1;
+    while i >= 0 {
+        list = Some { value: std::boxed::new(Node { value: xs[i], next: list }) };
+        i = i - 1;
+    }
+    list
+}
+
+/// The shelf with `list` placed in front of what is on it.
+fn put(take list: Option[Box[Node]], take shelf: Option[Box[Shelf]]) -> Option[Box[Shelf]] {
+    Some { value: std::boxed::new(Shelf { list, rest: shelf }) }
+}
+
+/// The single-digit values of `list` appended to the decimal number
+/// `so_far`, so `1 -> 4 -> 4` after 0 reads 144.
+fn read(in list: Option[Box[Node]], take so_far: Int) -> Int {
+    match list {
+        None => so_far,
+        Some { value } => {
+            let node = std::boxed::get(value);
+            read(node.next, so_far * 10 + node.value)
+        },
+    }
+}
+
+/// How many lists stand on the shelf, empty ones included.
+fn places(in shelf: Option[Box[Shelf]]) -> Int {
+    match shelf {
+        None => 0,
+        Some { value } => 1 + places(std::boxed::get(value).rest),
+    }
+}
+
+spec merge_shelf {
+    when let three = put(list_of([1, 4, 7]), put(list_of([2, 5]), put(list_of([3, 6, 8, 9]), None)));
+    then read(merge_shelf(three), 0) == 123456789;
+    when let five = put(list_of([5]), put(list_of([4, 6]), put(list_of([1, 6]), put(list_of([9]), put(list_of([2, 3]), None)))));
+    then read(merge_shelf(five), 0) == 12345669;
+}
+
+spec "merge_shelf on boundary inputs" {
+    then read(merge_shelf(None), 0) == 0;
+    then read(merge_shelf(put(None, put(None, None))), 7) == 7;
+    then read(merge_shelf(put(list_of([2, 2, 5]), None)), 0) == 225;
+    then read(merge_shelf(put(None, put(list_of([3, 8]), put(None, put(list_of([1]), None))))), 0) == 138;
+}
+
+spec merge_neighbours {
+    when let shelf = put(list_of([6]), put(list_of([2]), put(list_of([9]), None)));
+    then places(merge_neighbours(shelf)) == 2;
+    then places(merge_neighbours(None)) == 0;
+}
+
+spec merge_two {
+    then read(merge_two(list_of([1, 3, 3]), list_of([2, 3, 4])), 0) == 123334;
+    then read(merge_two(None, list_of([5])), 0) == 5;
+    then read(merge_two(list_of([5]), None), 0) == 5;
+}
+
+spec right_wins {
+    then right_wins(Node { value: 4, next: None }, Node { value: 3, next: None });
+    then !right_wins(Node { value: 4, next: None }, Node { value: 4, next: None });
+    then !right_wins(Node { value: 3, next: None }, Node { value: 4, next: None });
+}
+
+spec list_of {
+    then read(list_of([7, 0, 7]), 0) == 707;
+    then read(list_of([]), 5) == 5;
+}
+
+spec put {
+    then places(put(None, put(None, None))) == 2;
+}
+
+spec read {
+    then read(list_of([1, 2]), 9) == 912;
+}
+
+spec places {
+    then places(None) == 0;
+    then places(put(list_of([1, 2, 3]), None)) == 1;
+}
+
+/// Merges the lists 1 5, 0 2 and 2 and exits with the merged digits,
+/// 01225, modulo 250: 225.
+fn main() -> Int {
+    let shelf = put(list_of([1, 5]), put(list_of([0, 2]), put(list_of([2]), None)));
+    read(merge_shelf(shelf), 0) % 250
+}
+
+spec main {
+    then main() == 225;
+}

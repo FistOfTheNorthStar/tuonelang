@@ -1,0 +1,176 @@
+module app;
+
+/// The front of a run in the heap: its value and the run's number.
+struct Front {
+    value: Int,
+    run: Int,
+}
+
+/// Largest first.
+fn descending(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// Closest to zero first, so -3 and 3 are equal in this order.
+fn nearer_zero(take a: Int, take b: Int) -> Bool {
+    std::core::abs(a) < std::core::abs(b)
+}
+
+/// Whether `a` goes out before `b`. `before` decides, and when it puts
+/// neither value before the other the earlier run goes first.
+fn outranks(take before: fn(take Int, take Int) -> Bool, in a: Front, in b: Front) -> Bool {
+    !before(b.value, a.value)
+}
+
+/// Writes `front` into the heap at slot `i` or below it: children that
+/// outrank it move up until it finds its place.
+fn place(mut heap: Array[Front], take before: fn(take Int, take Int) -> Bool, take i: Int, take front: Front) -> () {
+    let n = std::array::len(heap);
+    var child = 2 * i + 1;
+    if child + 1 < n && outranks(before, heap[child + 1], heap[child]) {
+        child = child + 1;
+    }
+    if child >= n || outranks(before, front, heap[child]) {
+        heap[i] = front;
+        return;
+    }
+    heap[i] = heap[child];
+    place(heap, before, child, front);
+}
+
+/// Merges runs that are each ordered by `before` into one array in that
+/// order. `before(a, b)` says whether `a` must come before `b` and has to
+/// be a strict order; values it does not separate come out in run order.
+/// Run `r` begins at `starts[r]` and ends where the next one begins, the
+/// last one at the end of `data`.
+///
+/// Running time: O(n log k) calls of `before` for n values in k runs. Loop
+/// invariant: `out` is ordered by `before`, and the heap holds the front of
+/// every run that has values left, none of which belongs before the last
+/// value of `out`.
+fn merge_by(in data: Array[Int], in starts: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Array[Int] {
+    let bounds = std::collections::concat(starts, [std::array::len(data)]);
+    var taken = std::array::filled(std::array::len(starts), 0);
+    var heap: Array[Front] = [];
+    var run = 0;
+    for start in starts {
+        if start < bounds[run + 1] {
+            std::array::push(heap, Front { value: data[start], run });
+        }
+        run = run + 1;
+    }
+    var slot = std::array::len(heap) / 2;
+    while slot > 0 {
+        slot = slot - 1;
+        let front = heap[slot];
+        place(heap, before, slot, front);
+    }
+    var out: Array[Int] = [];
+    while std::array::len(heap) > 0 {
+        let Front { value, run: from } = heap[0];
+        std::array::push(out, value);
+        taken[from] = taken[from] + 1;
+        let at = starts[from] + taken[from];
+        if at < bounds[from + 1] {
+            place(heap, before, 0, Front { value: data[at], run: from });
+        } else {
+            match std::array::pop(heap) {
+                Some { value: last } => {
+                    if std::array::len(heap) > 0 {
+                        place(heap, before, 0, last);
+                    }
+                },
+                None => {},
+            }
+        }
+    }
+    out
+}
+
+/// How many neighbours in `xs` are in the wrong order under `before`.
+fn wrong_pairs(in xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Int {
+    var wrong = 0;
+    var i = 1;
+    while i < std::array::len(xs) {
+        if before(xs[i], xs[i - 1]) {
+            wrong = wrong + 1;
+        }
+        i = i + 1;
+    }
+    wrong
+}
+
+spec merge_by {
+    when let falling: Array[Int] = [9, 6, 6, 1, 8, 2, 14, 7, 6, 0, -5];
+    when let out = merge_by(falling, [0, 4, 6], descending);
+    then std::array::len(out) == 11;
+    then wrong_pairs(out, descending) == 0;
+    then std::collections::sum(out) == 54;
+    then out[0] == 14;
+    then out[1] == 9;
+    then out[3] == 7;
+    then out[4] == 6;
+    then out[6] == 6;
+    then out[10] == -5;
+}
+
+spec "merge_by keeps run order among values the order calls equal" {
+    when let out = merge_by([1, -3, 4, 3, -4, 0, -3, 3], [0, 3, 5], nearer_zero);
+    then std::array::len(out) == 8;
+    then out[0] == 0;
+    then out[1] == 1;
+    then out[2] == -3;
+    then out[3] == 3;
+    then out[4] == -3;
+    then out[5] == 3;
+    then out[6] == 4;
+    then out[7] == -4;
+}
+
+spec "merge_by on boundary inputs" {
+    then std::array::len(merge_by([], [], descending)) == 0;
+    then std::array::len(merge_by([], [0, 0], descending)) == 0;
+    when let single = merge_by([5, 4, 4], [0], descending);
+    then std::array::len(single) == 3;
+    then single[0] == 5;
+    then single[2] == 4;
+    when let singles = merge_by([1, 2, 3, 4, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 6, 7], descending);
+    then std::array::len(singles) == 8;
+    then wrong_pairs(singles, descending) == 0;
+    then singles[0] == 8;
+    when let gaps = merge_by([3, 7, 1], [0, 0, 1, 1, 3], descending);
+    then std::array::len(gaps) == 3;
+    then gaps[0] == 7;
+    then gaps[1] == 3;
+    then gaps[2] == 1;
+}
+
+spec place {
+    when var heap: Array[Front] = [Front { value: 0, run: 0 }, Front { value: 5, run: 1 }, Front { value: 9, run: 2 }];
+    when place(heap, descending, 0, Front { value: 3, run: 7 });
+    then heap[0].value == 9;
+    then heap[1].value == 5;
+    then heap[2].run == 7;
+}
+
+spec outranks {
+    then outranks(descending, Front { value: 5, run: 3 }, Front { value: 4, run: 0 });
+    then outranks(nearer_zero, Front { value: 4, run: 0 }, Front { value: -4, run: 1 });
+    then !outranks(nearer_zero, Front { value: -4, run: 1 }, Front { value: 4, run: 0 });
+    then !outranks(descending, Front { value: 4, run: 0 }, Front { value: 5, run: 3 });
+}
+
+spec descending {
+    then descending(2, 1);
+    then !descending(1, 1);
+}
+
+spec nearer_zero {
+    then nearer_zero(-1, 2);
+    then !nearer_zero(-2, 2);
+}
+
+spec wrong_pairs {
+    then wrong_pairs([3, 2, 2, 1], descending) == 0;
+    then wrong_pairs([3, 4, 1, 2], descending) == 2;
+}

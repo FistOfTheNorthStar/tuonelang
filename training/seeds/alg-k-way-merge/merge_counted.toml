@@ -1,0 +1,28 @@
+task = """
+Measure how many comparisons a binary heap spends on a k-way merge and hold \
+it to the theoretical limit. \
+`merge_counted(in data: Array[Int], in starts: Array[Int]) -> Counted` merges \
+the ascending runs that begin at `starts` (trusted) and returns \
+`struct Counted { values: Array[Int], compares: Int }`, where comparing two \
+heap entries costs one, tie-break included. No runs give no values and 0. \
+Entries are `struct Item { value: Int, run: Int }`; \
+`counted_before(in heap: Array[Item], take i: Int, take j: Int, mut compares: Int) -> Bool` \
+compares two slots and counts, \
+`swap_items(mut heap: Array[Item], take i: Int, take j: Int) -> ()` exchanges \
+them, and `push_item(mut heap: Array[Item], take item: Item, mut compares: Int) -> ()` \
+and `pop_item(mut heap: Array[Item], mut compares: Int) -> Item` (heap not \
+empty) do one push and one pop per value. \
+`compare_limit(take n: Int, take k: Int) -> Int` is \
+`3 * n * floor(log2(k))` for k non-empty runs, 0 when k is 1. Inputs come \
+from `even_starts(take k: Int, take each: Int) -> Array[Int]`, the starts of \
+`k` runs of `each` values, and `dealt(take k: Int, take each: Int) -> Array[Int]`, \
+in which run `r` holds `r, r + k, r + 2 * k, ...`. \
+`dealt_compares(take k: Int, take each: Int) -> Int` is the count for such an \
+input, or -1 if it was merged wrongly. No `main` is needed."""
+notes = """
+A plain `Int` can be a `mut` parameter: the counter is lent down through \
+push, pop and comparison, and every increment lands in the one `var` of the \
+caller. There is no global state to count in, so the signatures show exactly \
+which functions do counted work."""
+tier = "executable"
+difficulty = 4

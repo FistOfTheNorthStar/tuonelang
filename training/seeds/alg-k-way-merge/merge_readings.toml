@@ -1,0 +1,26 @@
+task = """
+Merge sensor readings of type `Float`, moving whole blocks at a time. \
+`merge_readings(in data: Array[Float], in starts: Array[Int]) -> Array[Float]` \
+combines the ascending readings of k sensors, sensor `s` owning the stretch \
+from `starts[s]` to the next start or the end. The starts must be valid and \
+no reading NaN; without sensors the result is empty. Hold \
+`struct Lane { at: Int, end: Int }` entries in a min-heap through \
+`add_lane(mut heap: Array[Lane], in data: Array[Float], take lane: Lane) -> ()` \
+and `take_lane(mut heap: Array[Lane], in data: Array[Float]) -> Lane` \
+(non-empty heap only). After taking a lane, copy everything up to \
+`block_end(in data: Array[Float], in lane: Lane, take limit: Int) -> Int`, the \
+first index whose reading does not go out before the one at `limit`, the best \
+of the other lanes, and only then return the rest of the lane to the heap. \
+`earlier(in data: Array[Float], take i: Int, take j: Int) -> Bool` orders two \
+indices by reading and then by index. Check with \
+`never_falls(in xs: Array[Float]) -> Bool` and \
+`total(in xs: Array[Float]) -> Float`. `main` merges 1.0 3.5 6.0, 2.25 4.75 \
+and 0.5 8.0 and returns ten times the middle value as an `Int`, 35."""
+notes = """
+The runs lie one after another, so comparing indices on a tie is the same as \
+comparing run numbers, and a lane needs no run field. The test readings are \
+sums of powers of two, exact in binary, so the specs may use `==` on `Float` \
+and even compare two totals added up in different orders."""
+run_exit = 35
+tier = "executable"
+difficulty = 4

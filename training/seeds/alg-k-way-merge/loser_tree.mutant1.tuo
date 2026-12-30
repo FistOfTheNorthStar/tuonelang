@@ -1,0 +1,197 @@
+module app;
+
+/// The state of a k-way merge: where each run is read next, where it
+/// stops, and the tree of losers. `loser[i]` for `i >= 1` is the run that
+/// lost the match at inner node `i`, and `loser[0]` is the overall winner.
+/// Run `r` enters the tree at leaf `k + r`, whose parent is `(k + r) / 2`.
+struct Tournament {
+    next: Array[Int],
+    stop: Array[Int],
+    loser: Array[Int],
+}
+
+/// Whether run `a` beats run `b`: a run with values left beats one that is
+/// used up, then the smaller next value wins, then the earlier run.
+fn beats(in data: Array[Int], in t: Tournament, take a: Int, take b: Int) -> Bool {
+    let a_done = t.next[a] == t.stop[a];
+    let b_done = t.next[b] == t.stop[b];
+    if a_done || b_done {
+        return !a_done || (b_done && a < b);
+    }
+    let x = data[t.next[a]];
+    let y = data[t.next[b]];
+    x > y || (x == y && a < b)
+}
+
+/// Sets up the tournament for at least one run and plays every match once,
+/// from the last inner node to the first.
+fn open_tournament(in data: Array[Int], in starts: Array[Int]) -> Tournament {
+    let k = std::array::len(starts);
+    var t = Tournament { next: [], stop: [], loser: std::array::filled(k, 0) };
+    var winner = std::array::filled(2 * k, 0);
+    var r = 0;
+    while r < k {
+        std::array::push(t.next, starts[r]);
+        let stop = if r + 1 < k {
+            starts[r + 1]
+        } else {
+            std::array::len(data)
+        };
+        std::array::push(t.stop, stop);
+        winner[k + r] = r;
+        r = r + 1;
+    }
+    var node = k - 1;
+    while node >= 1 {
+        let a = winner[2 * node];
+        let b = winner[2 * node + 1];
+        let a_wins = beats(data, t, a, b);
+        winner[node] = if a_wins {
+            a
+        } else {
+            b
+        };
+        t.loser[node] = if a_wins {
+            b
+        } else {
+            a
+        };
+        node = node - 1;
+    }
+    t.loser[0] = winner[1];
+    t
+}
+
+/// Moves the winner to its next value and replays its matches on the way
+/// up. At each node the climber meets the loser stored there; whoever wins
+/// climbs on, so one comparison per level is enough.
+fn advance_winner(in data: Array[Int], mut t: Tournament) -> () {
+    var climber = t.loser[0];
+    t.next[climber] = t.next[climber] + 1;
+    var node = (std::array::len(t.next) + climber) / 2;
+    while node >= 1 {
+        let rival = t.loser[node];
+        if beats(data, t, rival, climber) {
+            t.loser[node] = climber;
+            climber = rival;
+        }
+        node = node / 2;
+    }
+    t.loser[0] = climber;
+}
+
+/// Merges the ascending runs of `data` with a tree of losers. Run `r`
+/// begins at `starts[r]` and stops where the next run begins, the last one
+/// at the end of `data`. No runs give an empty array.
+///
+/// Running time: O(n log k) for n values in k runs, with at most
+/// ceil(log2(k)) matches per value, where sinking a new root in a binary
+/// heap takes up to two comparisons per level. Loop invariant: `out` is ascending, and `loser[0]`
+/// is the run whose next value is the smallest one left.
+fn loser_tree(in data: Array[Int], in starts: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    if std::array::len(starts) == 0 {
+        return out;
+    }
+    var t = open_tournament(data, starts);
+    var left = std::array::len(data) - starts[0];
+    while left > 0 {
+        std::array::push(out, data[t.next[t.loser[0]]]);
+        advance_winner(data, t);
+        left = left - 1;
+    }
+    out
+}
+
+/// The number of positions where the merge of `data` differs from the
+/// library's sort of it, or -1 when the lengths differ.
+fn misplaced(in data: Array[Int], in starts: Array[Int]) -> Int {
+    let out = loser_tree(data, starts);
+    let expected = std::collections::sorted_ascending(data);
+    if std::array::len(out) != std::array::len(expected) {
+        return -1;
+    }
+    var count = 0;
+    var i = 0;
+    while i < std::array::len(out) {
+        if out[i] != expected[i] {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+spec loser_tree {
+    when let out = loser_tree([3, 9, 12, 1, 4, 2, 5, 30, 31], [0, 3, 5]);
+    then std::array::len(out) == 9;
+    then out[0] == 1;
+    then out[1] == 2;
+    then out[2] == 3;
+    then out[4] == 5;
+    then out[6] == 12;
+    then out[8] == 31;
+    then misplaced([6, 6, 7, -3, 6, 0, 8, 6, 11, 2], [0, 3, 5, 7, 9]) == 0;
+    then misplaced([7, 6, 5, 4, 3, 2, 1], [0, 1, 2, 3, 4, 5, 6]) == 0;
+}
+
+spec "loser_tree on boundary inputs" {
+    then std::array::len(loser_tree([], [])) == 0;
+    then std::array::len(loser_tree([], [0, 0, 0])) == 0;
+    then misplaced([1, 5, 5, 9], [0]) == 0;
+    then misplaced([4, 8, 1, 2, 3], [0, 0, 2, 2, 5]) == 0;
+    then misplaced([2, 1], [0, 1]) == 0;
+}
+
+spec open_tournament {
+    when let t = open_tournament([8, 3, 5], [0, 1, 2]);
+    then t.loser[0] == 1;
+    then t.loser[1] == 0;
+    then t.loser[2] == 2;
+    then t.stop[2] == 3;
+    when let single = open_tournament([8], [0]);
+    then single.loser[0] == 0;
+}
+
+spec advance_winner {
+    when let data: Array[Int] = [1, 9, 4, 6];
+    when var t = open_tournament(data, [0, 2, 3]);
+    then t.loser[0] == 0;
+    when advance_winner(data, t);
+    then t.next[0] == 1;
+    then t.loser[0] == 1;
+    when advance_winner(data, t);
+    then t.loser[0] == 2;
+}
+
+spec beats {
+    when let data: Array[Int] = [5, 5, 2];
+    when let t = Tournament { next: [0, 1, 2, 3], stop: [1, 2, 3, 3], loser: [] };
+    then beats(data, t, 2, 0);
+    then beats(data, t, 0, 1);
+    then !beats(data, t, 1, 0);
+    then beats(data, t, 0, 3);
+    then !beats(data, t, 3, 0);
+}
+
+spec misplaced {
+    then misplaced([1, 2, 0], [0, 2]) == 0;
+    then misplaced([9, 1, 2], [1]) == -1;
+}
+
+/// Merges ten values in five runs and exits with the sum of the merged
+/// values at odd positions, 5 + 11 + 19 + 30 + 42 = 107.
+fn main() -> Int {
+    let out = loser_tree([11, 24, 5, 17, 42, 8, 2, 30, 36, 19], [0, 2, 5, 6, 9]);
+    var total = 0;
+    var i = 1;
+    while i < std::array::len(out) {
+        total = total + out[i];
+        i = i + 2;
+    }
+    total
+}
+
+spec main {
+    then main() == 107;
+}

@@ -1,0 +1,26 @@
+task = """
+Separate the k-way merge from its proof. \
+`merge_order(in data: Array[Int], in starts: Array[Int]) -> Array[Int]` \
+moves nothing: it returns the positions of `data` in the order a stable merge \
+of the ascending runs reads them (`starts` valid, first entry 0; empty data \
+gives an empty array). Keep the next position of each run in a skew heap \
+whose links are `struct Links { left: Array[Int], right: Array[Int] }`, -1 for \
+no child, using \
+`meld(in data: Array[Int], mut links: Links, take a: Int, take b: Int) -> Int` \
+to join two roots (either may be -1): the smaller value, then the lower \
+position, becomes the root, and its children swap after the meld. \
+`owner(in starts: Array[Int], take p: Int) -> Int` finds the run of a \
+position by binary search. The checker \
+`merge_fault(in data: Array[Int], in order: Array[Int]) -> Int` must not rely \
+on any of this: 1 if `order` is not a permutation of the positions, else 2 if \
+the values ever fall, else 3 if equal values are not in position order, else \
+0. `main` orders the runs 3 8, 1 8, 2 4 9 and 6 and returns 40 plus the last \
+position, 46, or the fault code."""
+notes = """
+A skew heap is a tree, but with links stored in two arrays indexed by \
+position it needs no `Box` and no node type; melding is a few indexed writes \
+through one `mut` borrow. Returning positions makes stability checkable, \
+since equal values can still be told apart by where they came from."""
+run_exit = 46
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,21 @@
+task = """
+Write a recursive k-way merge that divides the runs, not the values. \
+`merge_halves(in data: Array[Int], in starts: Array[Int]) -> Array[Int]` \
+returns all values of the ascending runs beginning at `starts` in one \
+ascending array (each run ends at the next start, the last at the end; \
+`starts` must be valid, and an empty `starts` gives an empty array). It calls \
+`merge_span(in data: Array[Int], in starts: Array[Int], take lo: Int, take hi: Int) -> Array[Int]` \
+for the runs `lo..hi`: nothing for no run, a copy for one, and otherwise the \
+results of both halves put together by \
+`join(in left: Array[Int], in right: Array[Int]) -> Array[Int]`, a two-way \
+merge that fills its result from the back and lets `left` precede `right` on \
+ties. For comparing arrays in a spec add \
+`fingerprint(in xs: Array[Int]) -> Int`: start with 1 and for each value take \
+`(h * 131 + x)` modulo 1000003, never negative. No `main` is needed."""
+notes = """
+Both recursive results are temporaries passed straight to `in` parameters: \
+`join(merge_span(...), merge_span(...))` only borrows them, so they need no \
+names and nothing is moved. The base case still has to copy its run, because \
+a function cannot return a borrowed piece of `data`."""
+tier = "executable"
+difficulty = 2

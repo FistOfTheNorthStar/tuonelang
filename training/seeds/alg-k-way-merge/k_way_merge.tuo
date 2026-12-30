@@ -1,0 +1,229 @@
+module app;
+
+/// One heap entry: the front value of a run, and the run it came from.
+struct Head {
+    value: Int,
+    run: Int,
+}
+
+/// Whether `a` leaves the heap before `b`: the smaller value first, and
+/// the earlier run when the values are equal.
+fn goes_first(in a: Head, in b: Head) -> Bool {
+    a.value < b.value || (a.value == b.value && a.run < b.run)
+}
+
+/// Adds `head` to the min-heap `heap`: append it, then swap it with its
+/// parent for as long as it goes first.
+fn push_head(mut heap: Array[Head], take head: Head) -> () {
+    std::array::push(heap, head);
+    var i = std::array::len(heap) - 1;
+    while i > 0 {
+        let parent = (i - 1) / 2;
+        let child_head = heap[i];
+        let parent_head = heap[parent];
+        if !goes_first(child_head, parent_head) {
+            break;
+        }
+        heap[i] = parent_head;
+        heap[parent] = child_head;
+        i = parent;
+    }
+}
+
+/// Removes and returns the entry that goes first, or `None` when the heap
+/// is empty. The last entry moves to the root and sinks to its place.
+fn pop_head(mut heap: Array[Head]) -> Option[Head] {
+    let last = match std::array::pop(heap) {
+        Some { value } => value,
+        None => return None,
+    };
+    let n = std::array::len(heap);
+    if n == 0 {
+        return Some { value: last };
+    }
+    let top = heap[0];
+    heap[0] = last;
+    var i = 0;
+    loop {
+        var least = i;
+        var child = 2 * i + 1;
+        while child <= 2 * i + 2 && child < n {
+            if goes_first(heap[child], heap[least]) {
+                least = child;
+            }
+            child = child + 1;
+        }
+        if least == i {
+            break;
+        }
+        let sinking = heap[i];
+        heap[i] = heap[least];
+        heap[least] = sinking;
+        i = least;
+    }
+    Some { value: top }
+}
+
+/// One past the last index of run `r`: where the next run starts, or the
+/// end of `data` for the last run.
+fn run_end(in data: Array[Int], in starts: Array[Int], take r: Int) -> Int {
+    if r + 1 < std::array::len(starts) {
+        starts[r + 1]
+    } else {
+        std::array::len(data)
+    }
+}
+
+/// Merges the ascending runs of `data` into one ascending array. Run `r`
+/// is `data[starts[r]..starts[r + 1]]` and the last run ends with `data`.
+/// `starts` must never decrease and must stay within `0..=len(data)`.
+///
+/// Running time: O(n log k) for n values in k runs, since the heap never
+/// holds more than one entry per run. Loop invariant: `out` is ascending
+/// and holds every value before the cursors, and the heap holds the value
+/// at the cursor of each run that is not used up.
+fn k_way_merge(in data: Array[Int], in starts: Array[Int]) -> Array[Int] {
+    let k = std::array::len(starts);
+    var cursor = std::array::filled(k, 0);
+    var heap: Array[Head] = [];
+    var r = 0;
+    while r < k {
+        cursor[r] = starts[r];
+        if cursor[r] < run_end(data, starts, r) {
+            push_head(heap, Head { value: data[cursor[r]], run: r });
+        }
+        r = r + 1;
+    }
+    var out: Array[Int] = [];
+    loop {
+        let Head { value, run } = match pop_head(heap) {
+            Some { value } => value,
+            None => break,
+        };
+        std::array::push(out, value);
+        cursor[run] = cursor[run] + 1;
+        if cursor[run] < run_end(data, starts, run) {
+            push_head(heap, Head { value: data[cursor[run]], run });
+        }
+    }
+    out
+}
+
+/// The single-digit values of `xs` read as one decimal number, so a spec
+/// can compare a short array in one step: `[1, 4, 4]` gives 144.
+fn digits(in xs: Array[Int]) -> Int {
+    var number = 0;
+    for x in xs {
+        number = number * 10 + x;
+    }
+    number
+}
+
+/// The run of a popped entry, or -1 when there was none.
+fn run_of(in popped: Option[Head]) -> Int {
+    match popped {
+        Some { value } => value.run,
+        None => -1,
+    }
+}
+
+spec k_way_merge {
+    then digits(k_way_merge([1, 4, 7, 2, 5, 8, 3, 6, 9], [0, 3, 6])) == 123456789;
+    then digits(k_way_merge([5, 1, 2, 6, 8, 9, 3, 7], [0, 1, 6])) == 12356789;
+    when let data: Array[Int] = [-7, 0, 3, 3, -9, 3, 12, -7, -1];
+    when let out = k_way_merge(data, [0, 4, 7]);
+    then std::array::len(out) == 9;
+    then out[0] == -9;
+    then out[1] == -7;
+    then out[2] == -7;
+    then out[3] == -1;
+    then out[4] == 0;
+    then out[5] == 3;
+    then out[6] == 3;
+    then out[7] == 3;
+    then out[8] == 12;
+}
+
+spec "k_way_merge on boundary inputs" {
+    then std::array::len(k_way_merge([], [])) == 0;
+    then std::array::len(k_way_merge([], [0, 0, 0])) == 0;
+    then digits(k_way_merge([2, 4, 4, 6], [0])) == 2446;
+    then digits(k_way_merge([3, 8, 1, 9], [0, 0, 2, 2, 4])) == 1389;
+    then digits(k_way_merge([9, 7, 5, 3, 1], [0, 1, 2, 3, 4])) == 13579;
+    then digits(k_way_merge([9, 8, 7, 6, 5, 4, 3, 2, 1], [0, 1, 2, 3, 4, 5, 6, 7, 8])) == 123456789;
+    then digits(k_way_merge([4, 7, 1, 8, 5, 2, 9, 3, 6], [0, 2, 4, 5, 7, 8])) == 123456789;
+}
+
+spec "k_way_merge sorts seven runs of unequal length" {
+    when let data: Array[Int] = [4, 40, 41, 2, 2, 6, 90, 5, 1, 3, 40, 77, 0, 8, 9, 10, 11, 12];
+    when let out = k_way_merge(data, [0, 3, 7, 7, 8, 12, 13]);
+    then std::array::len(out) == 18;
+    then std::collections::is_sorted(out);
+    then std::collections::sum(out) == std::collections::sum(data);
+    then out[0] == 0;
+    then out[2] == 2;
+    then out[3] == 2;
+    then out[17] == 90;
+}
+
+spec goes_first {
+    then goes_first(Head { value: 1, run: 5 }, Head { value: 2, run: 0 });
+    then !goes_first(Head { value: 2, run: 0 }, Head { value: 1, run: 5 });
+    then goes_first(Head { value: 4, run: 1 }, Head { value: 4, run: 2 });
+    then !goes_first(Head { value: 4, run: 2 }, Head { value: 4, run: 1 });
+}
+
+spec push_head {
+    when var heap: Array[Head] = [];
+    when push_head(heap, Head { value: 6, run: 0 });
+    when push_head(heap, Head { value: 3, run: 1 });
+    when push_head(heap, Head { value: 8, run: 2 });
+    when push_head(heap, Head { value: -2, run: 3 });
+    then std::array::len(heap) == 4;
+    then heap[0].value == -2;
+    then heap[0].run == 3;
+}
+
+spec pop_head {
+    when var heap: Array[Head] = [];
+    when push_head(heap, Head { value: 5, run: 2 });
+    when push_head(heap, Head { value: 5, run: 0 });
+    when push_head(heap, Head { value: 5, run: 1 });
+    when push_head(heap, Head { value: 4, run: 3 });
+    when let first = pop_head(heap);
+    when let second = pop_head(heap);
+    when let third = pop_head(heap);
+    when let fourth = pop_head(heap);
+    when let fifth = pop_head(heap);
+    then run_of(first) == 3;
+    then run_of(second) == 0;
+    then run_of(third) == 1;
+    then run_of(fourth) == 2;
+    then run_of(fifth) == -1;
+}
+
+spec run_end {
+    then run_end([1, 2, 3, 4], [0, 1, 1], 0) == 1;
+    then run_end([1, 2, 3, 4], [0, 1, 1], 1) == 1;
+    then run_end([1, 2, 3, 4], [0, 1, 1], 2) == 4;
+}
+
+spec digits {
+    then digits([1, 4, 4]) == 144;
+    then digits([]) == 0;
+}
+
+spec run_of {
+    then run_of(Some { value: Head { value: 9, run: 6 } }) == 6;
+    then run_of(None) == -1;
+}
+
+/// Merges the runs 2 6 9, 1 6 and 3 and exits with the merged digits,
+/// 123669, modulo 251: 177.
+fn main() -> Int {
+    digits(k_way_merge([2, 6, 9, 1, 6, 3], [0, 3, 5])) % 251
+}
+
+spec main {
+    then main() == 177;
+}

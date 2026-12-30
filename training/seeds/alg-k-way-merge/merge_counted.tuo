@@ -1,0 +1,268 @@
+module app;
+
+/// A merged array and the number of heap comparisons it took.
+struct Counted {
+    values: Array[Int],
+    compares: Int,
+}
+
+/// A heap entry: a value and the run it was read from.
+struct Item {
+    value: Int,
+    run: Int,
+}
+
+/// Whether slot `i` of the heap goes out before slot `j`, the earlier run
+/// on equal values. Every call adds one to `compares`, tie or not.
+fn counted_before(in heap: Array[Item], take i: Int, take j: Int, mut compares: Int) -> Bool {
+    compares = compares + 1;
+    let Item { value: x, run: r } = heap[i];
+    let Item { value: y, run: s } = heap[j];
+    if x == y {
+        r < s
+    } else {
+        x < y
+    }
+}
+
+/// Exchanges two slots of the heap.
+fn swap_items(mut heap: Array[Item], take i: Int, take j: Int) -> () {
+    let held = heap[i];
+    heap[i] = heap[j];
+    heap[j] = held;
+}
+
+/// Pushes `item`: one comparison for each level it rises, and one more
+/// where it stops below the root.
+fn push_item(mut heap: Array[Item], take item: Item, mut compares: Int) -> () {
+    std::array::push(heap, item);
+    var i = std::array::len(heap) - 1;
+    while i > 0 && counted_before(heap, i, (i - 1) / 2, compares) {
+        swap_items(heap, i, (i - 1) / 2);
+        i = (i - 1) / 2;
+    }
+}
+
+/// Pops the root of a non-empty heap: at most two comparisons per level,
+/// one between the children and one with the entry on its way down.
+fn pop_item(mut heap: Array[Item], mut compares: Int) -> Item {
+    let n = std::array::len(heap) - 1;
+    swap_items(heap, 0, n);
+    var i = 0;
+    while 2 * i + 1 < n {
+        var child = 2 * i + 1;
+        if child + 1 < n && counted_before(heap, child + 1, child, compares) {
+            child = child + 1;
+        }
+        if counted_before(heap, i, child, compares) {
+            break;
+        }
+        swap_items(heap, i, child);
+        i = child;
+    }
+    let root = heap[n];
+    let removed = std::array::pop(heap);
+    root
+}
+
+/// Merges the ascending runs of `data` that begin at `starts` and counts
+/// the comparisons between heap entries. No runs give no values and a count
+/// of 0.
+///
+/// Running time: O(n log k) for n values in k non-empty runs, and at most
+/// `compare_limit(n, k)` comparisons. Loop invariant: `values` is
+/// ascending, and the heap has at most k entries, one per unfinished run,
+/// which is what keeps every push and pop within floor(log2(k)) levels.
+fn merge_counted(in data: Array[Int], in starts: Array[Int]) -> Counted {
+    var compares = 0;
+    var heap: Array[Item] = [];
+    var next: Array[Int] = [];
+    var last: Array[Int] = [];
+    for start in starts {
+        let run = std::array::len(next);
+        let end = if run + 1 < std::array::len(starts) {
+            starts[run + 1]
+        } else {
+            std::array::len(data)
+        };
+        std::array::push(next, start + 1);
+        std::array::push(last, end);
+        if start < end {
+            push_item(heap, Item { value: data[start], run }, compares);
+        }
+    }
+    var values: Array[Int] = [];
+    while std::array::len(heap) > 0 {
+        let Item { value, run } = pop_item(heap, compares);
+        std::array::push(values, value);
+        let at = next[run];
+        if at < last[run] {
+            push_item(heap, Item { value: data[at], run }, compares);
+            next[run] = at + 1;
+        }
+    }
+    Counted { values, compares }
+}
+
+/// The most comparisons a binary heap may need to merge n values from k
+/// non-empty runs, `3 * n * floor(log2(k))`: one per level for the push and
+/// two for the pop of every value. It is 0 for a single run.
+fn compare_limit(take n: Int, take k: Int) -> Int {
+    var levels = 0;
+    var rest = k;
+    while rest > 1 {
+        rest = rest / 2;
+        levels = levels + 1;
+    }
+    3 * n * levels
+}
+
+/// The starts of `k` runs of `each` values.
+fn even_starts(take k: Int, take each: Int) -> Array[Int] {
+    var starts: Array[Int] = [];
+    while std::array::len(starts) < k {
+        std::array::push(starts, std::array::len(starts) * each);
+    }
+    starts
+}
+
+/// The numbers below `k * each` dealt out like cards to `k` runs, so the
+/// merge has to change runs after every value.
+fn dealt(take k: Int, take each: Int) -> Array[Int] {
+    var data: Array[Int] = [];
+    while std::array::len(data) < k * each {
+        let i = std::array::len(data);
+        std::array::push(data, (i % each) * k + i / each);
+    }
+    data
+}
+
+/// The comparisons spent on merging `k` dealt runs of `each` values, or -1
+/// when the result is not 0, 1, 2, ... up to `k * each - 1`.
+fn dealt_compares(take k: Int, take each: Int) -> Int {
+    let Counted { values, compares } = merge_counted(dealt(k, each), even_starts(k, each));
+    var i = 0;
+    for x in values {
+        if x != i {
+            return -1;
+        }
+        i = i + 1;
+    }
+    if i == k * each {
+        compares
+    } else {
+        -1
+    }
+}
+
+spec merge_counted {
+    when let two = merge_counted([1, 3, 2, 4], [0, 2]);
+    then two.compares == 3;
+    then std::array::len(two.values) == 4;
+    then two.values[0] == 1;
+    then two.values[1] == 2;
+    then two.values[3] == 4;
+}
+
+spec "merge_counted stays within the limit for several run counts" {
+    then dealt_compares(2, 9) <= compare_limit(18, 2);
+    then dealt_compares(3, 7) <= compare_limit(21, 3);
+    then dealt_compares(4, 6) <= compare_limit(24, 4);
+    then dealt_compares(5, 5) <= compare_limit(25, 5);
+    then dealt_compares(8, 6) <= compare_limit(48, 8);
+    then dealt_compares(13, 3) <= compare_limit(39, 13);
+    then dealt_compares(4, 6) > 0;
+    then dealt_compares(13, 3) > 0;
+}
+
+spec "merge_counted on boundary inputs" {
+    when let single = merge_counted([1, 2, 2, 7], [0]);
+    then single.compares == 0;
+    then std::array::len(single.values) == 4;
+    then single.values[3] == 7;
+    when let none = merge_counted([], []);
+    then none.compares == 0;
+    then std::array::len(none.values) == 0;
+    when let lone = merge_counted([4, 6], [0, 0, 2, 2]);
+    then lone.compares == 0;
+    then lone.values[0] == 4;
+    then lone.values[1] == 6;
+}
+
+spec "merge_counted stays within the limit on unequal runs with ties" {
+    when let data: Array[Int] = [5, 5, 5, 2, 5, 9, 11, 14, 5, 0, 5];
+    when let out = merge_counted(data, [0, 3, 8, 8, 9]);
+    then std::array::len(out.values) == 11;
+    then std::collections::is_sorted(out.values);
+    then std::collections::sum(out.values) == std::collections::sum(data);
+    then out.compares <= compare_limit(11, 4);
+    then out.compares > 0;
+    when let falling = merge_counted([9, 8, 7, 6, 5, 4, 3, 2, 1], [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    then std::array::len(falling.values) == 9;
+    then std::collections::is_sorted(falling.values);
+    then falling.compares <= compare_limit(9, 9);
+}
+
+spec counted_before {
+    when let heap: Array[Item] = [Item { value: 3, run: 1 }, Item { value: 3, run: 0 }, Item { value: 8, run: 2 }];
+    when var compares = 10;
+    when let tie = counted_before(heap, 0, 1, compares);
+    when let less = counted_before(heap, 0, 2, compares);
+    then !tie;
+    then less;
+    then compares == 12;
+}
+
+spec swap_items {
+    when var heap: Array[Item] = [Item { value: 3, run: 1 }, Item { value: 8, run: 2 }];
+    when swap_items(heap, 0, 1);
+    then heap[0].value == 8;
+    then heap[1].run == 1;
+}
+
+spec push_item {
+    when var heap: Array[Item] = [];
+    when var compares = 0;
+    when push_item(heap, Item { value: 7, run: 0 }, compares);
+    then compares == 0;
+    when push_item(heap, Item { value: 9, run: 1 }, compares);
+    then compares == 1;
+    when push_item(heap, Item { value: 2, run: 2 }, compares);
+    then compares == 2;
+    then heap[0].run == 2;
+}
+
+spec pop_item {
+    when var heap: Array[Item] = [Item { value: 1, run: 0 }, Item { value: 4, run: 1 }, Item { value: 3, run: 2 }, Item { value: 6, run: 3 }];
+    when var compares = 0;
+    when let root = pop_item(heap, compares);
+    then root.run == 0;
+    then compares == 2;
+    then heap[0].value == 3;
+    then std::array::len(heap) == 3;
+}
+
+spec compare_limit {
+    then compare_limit(10, 1) == 0;
+    then compare_limit(10, 2) == 30;
+    then compare_limit(10, 7) == 60;
+    then compare_limit(10, 8) == 90;
+}
+
+spec even_starts {
+    then std::array::len(even_starts(3, 4)) == 3;
+    then even_starts(3, 4)[2] == 8;
+}
+
+spec dealt {
+    then dealt(3, 2)[0] == 0;
+    then dealt(3, 2)[1] == 3;
+    then dealt(3, 2)[2] == 1;
+    then dealt(3, 2)[5] == 5;
+}
+
+spec dealt_compares {
+    then dealt_compares(1, 5) == 0;
+    then dealt_compares(2, 2) == 3;
+    then dealt_compares(9, 1) > 0;
+}

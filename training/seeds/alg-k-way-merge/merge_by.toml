@@ -1,0 +1,25 @@
+task = """
+Generalize the heap-based k-way merge to an order chosen by the caller. \
+`merge_by(in data: Array[Int], in starts: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Array[Int]` \
+merges runs that are each sorted according to the strict order `before`; \
+values that `before` does not separate must come out in run order. Runs are \
+given by their first indices in `starts`, valid by assumption, and no runs \
+give an empty array. Heap entries are `struct Front { value: Int, run: Int }`, \
+compared by \
+`outranks(take before: fn(take Int, take Int) -> Bool, in a: Front, in b: Front) -> Bool` \
+and written by the recursive \
+`place(mut heap: Array[Front], take before: fn(take Int, take Int) -> Bool, take i: Int, take front: Front) -> ()`, \
+which puts `front` at slot `i` or lower. Supply two orders, \
+`descending(take a: Int, take b: Int) -> Bool` and \
+`nearer_zero(take a: Int, take b: Int) -> Bool` (by absolute value, so -3 and \
+3 are equal), and the check \
+`wrong_pairs(in xs: Array[Int], take before: fn(take Int, take Int) -> Bool) -> Int`, \
+the number of neighbours in the wrong order. No `main` is needed."""
+notes = """
+A top-level `fn` name is a value of type `fn(take Int, take Int) -> Bool` \
+and is `Copy`, so `before` can be handed on through every call. It cannot \
+capture anything, which is why the tie-break by run number lives in \
+`outranks` and not in the order itself. Equality is asked as two calls: \
+neither value goes before the other."""
+tier = "executable"
+difficulty = 3
