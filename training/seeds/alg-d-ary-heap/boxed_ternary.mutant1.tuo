@@ -1,0 +1,339 @@
+/// A node of a ternary max-heap. Nodes are numbered level by level, so the
+/// children fill up in the order `one`, `two`, `three`.
+struct Node {
+    key: Int,
+    one: Option[Box[Node]],
+    two: Option[Box[Node]],
+    three: Option[Box[Node]],
+}
+
+/// A ternary max-heap of `size` keys.
+struct Tree {
+    root: Option[Box[Node]],
+    size: Int,
+}
+
+/// The largest key, `None` when there was none, and the heap without it.
+struct Taken {
+    key: Option[Int],
+    rest: Tree,
+}
+
+/// The key of a node that was cut off, and what is left of its tree.
+struct Pruned {
+    key: Int,
+    left: Option[Box[Node]],
+}
+
+/// The child of the root, 1 to 3, whose subtree holds node `slot`, for a
+/// `slot` of at least 1: the last ancestor below the root.
+fn branch_of(take slot: Int) -> Int {
+    var at = slot;
+    while at > 3 {
+        at = (at - 1) / 3;
+    }
+    at
+}
+
+/// The number node `slot` has inside the subtree that `branch_of` names,
+/// for a `slot` of at least 1. A child of the root is number 0 there, and
+/// a child keeps its rank under a parent that is renumbered.
+fn slot_within(take slot: Int) -> Int {
+    if slot <= 3 {
+        0
+    } else {
+        3 * slot_within((slot - 1) / 3) + (slot - 1) % 3
+    }
+}
+
+/// The key at the top of `at`, or `fallback` for an empty subtree.
+fn root_key(in at: Option[Box[Node]], take fallback: Int) -> Int {
+    match at {
+        Some { value } => std::boxed::get(value).key,
+        None => fallback,
+    }
+}
+
+/// Adds `key` to the subtree `at` so that its new last node is number
+/// `slot`. On the way down each node keeps the larger key and passes the
+/// smaller one on, so nothing has to climb back up.
+fn hang(take at: Option[Box[Node]], take slot: Int, take key: Int) -> Option[Box[Node]] {
+    match at {
+        None => Some { value: std::boxed::new(Node { key: key, one: None, two: None, three: None }) },
+        Some { value } => {
+            let Node { key: here, one, two, three } = std::boxed::into(value);
+            let high = std::core::max(here, key);
+            let low = std::core::min(here, key);
+            let inner = slot_within(slot);
+            let branch = branch_of(slot);
+            let node = if branch == 1 {
+                Node { key: high, one: hang(one, inner, low), two: two, three: three }
+            } else if branch == 2 {
+                Node { key: high, one: one, two: hang(two, inner, low), three: three }
+            } else {
+                Node { key: high, one: one, two: two, three: hang(three, inner, low) }
+            };
+            Some { value: std::boxed::new(node) }
+        },
+    }
+}
+
+/// Cuts node `slot`, a leaf, off the subtree `at` and returns its key and
+/// what remains. The key is 0 when there is no such node.
+fn prune(take at: Option[Box[Node]], take slot: Int) -> Pruned {
+    match at {
+        None => Pruned { key: 0, left: None },
+        Some { value } => {
+            let Node { key, one, two, three } = std::boxed::into(value);
+            if slot == 0 {
+                return Pruned { key: key, left: None };
+            }
+            let inner = slot_within(slot);
+            let branch = branch_of(slot);
+            if branch == 1 {
+                let cut = prune(one, inner);
+                let node = Node { key: key, one: cut.left, two: two, three: three };
+                Pruned { key: cut.key, left: Some { value: std::boxed::new(node) } }
+            } else if branch == 2 {
+                let cut = prune(two, inner);
+                let node = Node { key: key, one: one, two: cut.left, three: three };
+                Pruned { key: cut.key, left: Some { value: std::boxed::new(node) } }
+            } else {
+                let cut = prune(three, inner);
+                let node = Node { key: key, one: one, two: two, three: cut.left };
+                Pruned { key: cut.key, left: Some { value: std::boxed::new(node) } }
+            }
+        },
+    }
+}
+
+/// Replaces the key of `node` by `key` and lets it sink: the largest child
+/// key moves up while it is larger than `key`, and that child settles in
+/// turn.
+fn settle(take node: Node, take key: Int) -> Node {
+    let Node { key: old, one, two, three } = node;
+    let a = root_key(one, key);
+    let b = root_key(two, key);
+    let c = root_key(three, key);
+    let top = std::core::max(std::core::max(a, b), c);
+    if top <= key {
+        Node { key: key, one: one, two: two, three: three }
+    } else if a == top {
+        Node { key: top, one: resettle(one, key), two: two, three: three }
+    } else if b == top {
+        Node { key: top, one: one, two: resettle(two, key), three: three }
+    } else {
+        Node { key: top, one: one, two: two, three: resettle(three, key) }
+    }
+}
+
+/// `settle` for the tree in a box; an empty subtree stays empty.
+fn resettle(take at: Option[Box[Node]], take key: Int) -> Option[Box[Node]] {
+    match at {
+        Some { value } => Some { value: std::boxed::new(settle(std::boxed::into(value), key)) },
+        None => None,
+    }
+}
+
+/// The heap `t` with `key` added as node number `size`. Time O(log^2 n):
+/// one step down per level, each finding its branch in O(log n).
+fn add_key(take t: Tree, take key: Int) -> Tree {
+    let Tree { root, size } = t;
+    Tree { root: hang(root, size, key), size: size + 1 }
+}
+
+/// Takes the largest key out: the last node is cut off and its key settles
+/// from the root. An empty heap gives `None` and stays empty.
+///
+/// Running time: O(d log_d n) comparisons with `d` = 3, plus O(log^2 n) to
+/// find the last node. Invariant: at each level of the descent every
+/// subtree passed over is already in heap order.
+fn take_largest(take t: Tree) -> Taken {
+    let Tree { root, size } = t;
+    if size == 0 {
+        return Taken { key: None, rest: Tree { root: None, size: 0 } };
+    }
+    let largest = root_key(root, 0);
+    let cut = prune(root, size - 1);
+    let rest = Tree { root: resettle(cut.left, cut.key), size: size - 1 };
+    Taken { key: Some { value: largest }, rest: rest }
+}
+
+/// Whether every key under `at` is at most `limit` and at most its
+/// parent's key.
+fn below(in at: Option[Box[Node]], take limit: Int) -> Bool {
+    match at {
+        None => true,
+        Some { value } => {
+            let n = std::boxed::get(value);
+            n.key <= limit && below(n.one, n.key) && below(n.two, n.key) && below(n.three, n.key)
+        },
+    }
+}
+
+/// The heap holding `keys`, added in order.
+fn tree_of(in keys: Array[Int]) -> Tree {
+    var t = Tree { root: None, size: 0 };
+    for k in keys {
+        t = add_key(t, k);
+    }
+    t
+}
+
+/// Every key of `t`, in the order `take_largest` hands them out.
+fn unload(take t: Tree) -> Array[Int] {
+    var out: Array[Int] = [];
+    var rest = t;
+    loop {
+        let taken = take_largest(rest);
+        rest = taken.rest;
+        match taken.key {
+            Some { value } => std::array::push(out, value),
+            None => break,
+        }
+    }
+    out
+}
+
+spec take_largest {
+    when let t = take_largest(tree_of([6, 2, 9, 4]));
+    then std::core::unwrap_or(t.key, 0) == 9;
+    then t.rest.size == 3;
+    then root_key(t.rest.root, 0) == 6;
+    then below(t.rest.root, 9);
+}
+
+spec "take_largest on boundary trees" {
+    when let none = take_largest(tree_of([]));
+    then std::core::is_none(none.key);
+    then none.rest.size == 0;
+    when let one = take_largest(tree_of([-2]));
+    then std::core::unwrap_or(one.key, 0) == -2;
+    then one.rest.size == 0;
+    then root_key(one.rest.root, 77) == 77;
+}
+
+spec "every operation keeps the heap order" {
+    when let t1 = add_key(tree_of([]), 5);
+    then below(t1.root, 100);
+    when let t2 = add_key(t1, 8);
+    then below(t2.root, 100);
+    when let t3 = add_key(t2, 1);
+    then below(t3.root, 100);
+    when let t4 = add_key(t3, 8);
+    then below(t4.root, 100);
+    when let t5 = add_key(t4, 9);
+    then below(t5.root, 100);
+    when let t6 = add_key(t5, 3);
+    then below(t6.root, 100);
+    when let x = take_largest(t6);
+    then below(x.rest.root, 100);
+    when let y = take_largest(x.rest);
+    then below(y.rest.root, 100);
+    when let t7 = add_key(y.rest, 7);
+    then below(t7.root, 100);
+    then std::core::unwrap_or(x.key, 0) == 9;
+    then std::core::unwrap_or(y.key, 0) == 8;
+    then root_key(t7.root, 0) == 8;
+    then t7.size == 5;
+}
+
+spec unload {
+    when let out = unload(tree_of([15, 42, 8, 23, 4, 16, 99, 1, 57, 30, 12]));
+    then out[0] == 99;
+    then out[1] == 57;
+    then out[2] == 42;
+    then out[3] == 30;
+    then out[4] == 23;
+    then out[5] == 16;
+    then out[6] == 15;
+    then out[7] == 12;
+    then out[8] == 8;
+    then out[9] == 4;
+    then out[10] == 1;
+    then std::array::len(out) == 11;
+    when let ties = unload(tree_of([3, 1, 3, 1, 3]));
+    then ties[0] == 3;
+    then ties[1] == 3;
+    then ties[2] == 3;
+    then ties[3] == 1;
+    then ties[4] == 1;
+    then std::array::len(unload(tree_of([]))) == 0;
+}
+
+spec branch_of {
+    then branch_of(1) == 1;
+    then branch_of(3) == 3;
+    then branch_of(4) == 1;
+    then branch_of(9) == 2;
+    then branch_of(12) == 3;
+    then branch_of(13) == 1;
+    then branch_of(39) == 3;
+}
+
+spec slot_within {
+    then slot_within(2) == 0;
+    then slot_within(4) == 1;
+    then slot_within(9) == 3;
+    then slot_within(10) == 1;
+    then slot_within(13) == 4;
+    then slot_within(39) == 12;
+}
+
+spec root_key {
+    then root_key(None, 6) == 6;
+    then root_key(tree_of([2, 7]).root, 6) == 7;
+}
+
+spec hang {
+    when let two = hang(tree_of([5]).root, 1, 9);
+    then root_key(two, 0) == 9;
+    then unload(Tree { root: two, size: 2 })[1] == 5;
+}
+
+spec prune {
+    when let cut = prune(tree_of([9, 5, 7, 6, 4]).root, 4);
+    then cut.key == 4;
+    then root_key(cut.left, 0) == 9;
+    when let last = prune(tree_of([9]).root, 0);
+    then last.key == 9;
+    then root_key(last.left, 1) == 1;
+    then prune(None, 0).key == 0;
+}
+
+spec settle {
+    when let leaf = settle(Node { key: 4, one: None, two: None, three: None }, 6);
+    then leaf.key == 6;
+    when let node = settle(Node { key: 9, one: tree_of([5]).root, two: tree_of([7]).root, three: tree_of([8, 2]).root }, 1);
+    then node.key == 8;
+    then root_key(node.three, 0) == 2;
+    then root_key(node.two, 0) == 7;
+}
+
+spec resettle {
+    then root_key(resettle(None, 4), 0) == 0;
+    then root_key(resettle(tree_of([9, 5, 7]).root, 1), 0) == 7;
+}
+
+spec below {
+    then below(None, 0);
+    then below(tree_of([4, 6]).root, 6);
+    then below(tree_of([4, 6]).root, 5) == false;
+    then below(Some { value: std::boxed::new(Node { key: 3, one: None, two: None, three: tree_of([4]).root }) }, 9) == false;
+}
+
+spec tree_of {
+    then tree_of([]).size == 0;
+    then tree_of([3, 3, 3]).size == 3;
+}
+
+spec add_key {
+    when let t = add_key(tree_of([4, 2]), 3);
+    then t.size == 3;
+    then root_key(t.root, 0) == 4;
+}
+
+/// Loads eleven keys and exits with the second largest, 83.
+fn main() -> Int {
+    unload(tree_of([31, 7, 83, 52, 19, 90, 44, 5, 68, 26, 71]))[1]
+}

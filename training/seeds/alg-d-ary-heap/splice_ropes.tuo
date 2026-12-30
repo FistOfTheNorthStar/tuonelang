@@ -1,0 +1,191 @@
+/// Ropes by length, as a min-heap with four children per node: the rope
+/// in slot `i` hangs below the one in slot `(i - 1) / 4`.
+struct Rack {
+    hung: Array[Int],
+}
+
+/// Hangs up a rope of the given length. Time O(log_4 n).
+fn hang_up(mut rack: Rack, take length: Int) -> () {
+    std::array::push(rack.hung, length);
+    var i = std::array::len(rack.hung) - 1;
+    loop {
+        let above = (i - 1) / 4;
+        if i == 0 || rack.hung[above] <= length {
+            break;
+        }
+        rack.hung[i] = rack.hung[above];
+        i = above;
+    }
+    rack.hung[i] = length;
+}
+
+/// Takes the shortest rope off the rack, or `None` when no rope is left.
+/// Time O(d log_d n) with `d` = 4. Loop invariant: place `free` is empty,
+/// and no rope above it is longer than `last` or than a rope below it.
+fn shortest_off(mut rack: Rack) -> Option[Int] {
+    let last = match std::array::pop(rack.hung) {
+        Some { value } => value,
+        None => return None,
+    };
+    let n = std::array::len(rack.hung);
+    if n == 0 {
+        return Some { value: last };
+    }
+    let shortest = rack.hung[0];
+    var free = 0;
+    loop {
+        var length = last;
+        var from = free;
+        let offsets: [Int; 4] = [1, 2, 3, 4];
+        for o in offsets {
+            let c = 4 * free + o;
+            if c < n && rack.hung[c] < length {
+                length = rack.hung[c];
+                from = c;
+            }
+        }
+        rack.hung[free] = length;
+        if from == free {
+            break;
+        }
+        free = from;
+    }
+    Some { value: shortest }
+}
+
+/// Whether every rope is at least as long as the one it hangs below.
+fn tidy(in rack: Rack) -> Bool {
+    var i = 1;
+    var fine = true;
+    while i < std::array::len(rack.hung) {
+        fine = fine && rack.hung[i] >= rack.hung[(i - 1) / 4];
+        i = i + 1;
+    }
+    fine
+}
+
+/// A rack with all of `ropes` hung up.
+fn rack_of(in ropes: Array[Int]) -> Rack {
+    var rack = Rack { hung: [] };
+    for r in ropes {
+        hang_up(rack, r);
+    }
+    rack
+}
+
+/// The least total cost of splicing `ropes` into one when a splice costs
+/// the sum of both lengths; 0 for fewer than two ropes and -1 when a
+/// length is negative.
+///
+/// Running time: O(n d log_d n) with a d-ary heap, `d` = 4. Loop
+/// invariant: some cheapest plan starts with the splices made so far, and
+/// `cost` is what they cost.
+fn cheapest_splicing(in ropes: Array[Int]) -> Int {
+    for r in ropes {
+        if r < 0 {
+            return -1;
+        }
+    }
+    var rack = rack_of(ropes);
+    var cost = 0;
+    loop {
+        let one = match shortest_off(rack) {
+            Some { value } => value,
+            None => break,
+        };
+        let two = match shortest_off(rack) {
+            Some { value } => value,
+            None => break,
+        };
+        cost = cost + one + two;
+        hang_up(rack, one + two);
+    }
+    cost
+}
+
+spec cheapest_splicing {
+    then cheapest_splicing([4, 3, 2, 6]) == 29;
+    then cheapest_splicing([5, 9, 12, 13, 16, 45]) == 224;
+    then cheapest_splicing([1, 1, 1, 1, 1, 1, 1, 1]) == 24;
+    then cheapest_splicing([1, 2, 4, 8, 16]) == 3 + 7 + 15 + 31;
+    then cheapest_splicing([10, 1, 1]) == 14;
+}
+
+spec "racks with nothing to splice" {
+    then cheapest_splicing([]) == 0;
+    then cheapest_splicing([40]) == 0;
+    then cheapest_splicing([0, 0, 0]) == 0;
+    then cheapest_splicing([3, -1, 5]) == -1;
+    then cheapest_splicing([-7]) == -1;
+}
+
+spec shortest_off {
+    when var rack = rack_of([17, 5, 23, 11, 5, 2, 30, 8, 14, 5]);
+    when let a = shortest_off(rack);
+    then tidy(rack);
+    when let b = shortest_off(rack);
+    then tidy(rack);
+    when let c = shortest_off(rack);
+    then tidy(rack);
+    when let e = shortest_off(rack);
+    then tidy(rack);
+    when let f = shortest_off(rack);
+    then tidy(rack);
+    when let g = shortest_off(rack);
+    then tidy(rack);
+    when let k = shortest_off(rack);
+    then tidy(rack);
+    when let m = shortest_off(rack);
+    then tidy(rack);
+    when let p = shortest_off(rack);
+    when let q = shortest_off(rack);
+    when let none = shortest_off(rack);
+    then std::core::unwrap_or(a, 0) == 2;
+    then std::core::unwrap_or(b, 0) == 5;
+    then std::core::unwrap_or(c, 0) == 5;
+    then std::core::unwrap_or(e, 0) == 5;
+    then std::core::unwrap_or(f, 0) == 8;
+    then std::core::unwrap_or(g, 0) == 11;
+    then std::core::unwrap_or(k, 0) == 14;
+    then std::core::unwrap_or(m, 0) == 17;
+    then std::core::unwrap_or(p, 0) == 23;
+    then std::core::unwrap_or(q, 0) == 30;
+    then std::core::is_none(none);
+}
+
+spec hang_up {
+    when var rack = Rack { hung: [] };
+    when hang_up(rack, 6);
+    then tidy(rack);
+    when hang_up(rack, 9);
+    then tidy(rack);
+    when hang_up(rack, 7);
+    then tidy(rack);
+    when hang_up(rack, 8);
+    then tidy(rack);
+    when hang_up(rack, 9);
+    then tidy(rack);
+    when hang_up(rack, 1);
+    then tidy(rack);
+    then rack.hung[0] == 1;
+    then rack.hung[1] == 6;
+    then rack.hung[5] == 9;
+}
+
+spec tidy {
+    then tidy(Rack { hung: [2, 3, 4, 5, 6, 3] });
+    then tidy(Rack { hung: [2, 3, 4, 5, 6, 2] }) == false;
+    then tidy(Rack { hung: [] });
+}
+
+spec rack_of {
+    then rack_of([4, 2, 3]).hung[0] == 2;
+    then std::array::len(rack_of([4, 2, 3]).hung) == 3;
+    then std::array::len(rack_of([]).hung) == 0;
+}
+
+/// Splices ropes of 8, 4, 6, 12 and 3 metres and exits with the cost:
+/// 7 + 13 + 20 + 33 = 73.
+fn main() -> Int {
+    cheapest_splicing([8, 4, 6, 12, 3])
+}

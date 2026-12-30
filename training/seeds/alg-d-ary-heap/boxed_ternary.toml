@@ -1,0 +1,33 @@
+task = """
+Build a ternary max-heap out of boxed nodes instead of an array. A node \
+is `struct Node { key: Int, one: Option[Box[Node]], two: \
+Option[Box[Node]], three: Option[Box[Node]] }` and the heap is \
+`struct Tree { root: Option[Box[Node]], size: Int }`. Nodes are numbered \
+level by level from 0 and the shape stays complete, but no node stores \
+its number. `branch_of(take slot: Int) -> Int` says through which child \
+of the root (1, 2 or 3) node `slot` is reached, and \
+`slot_within(take slot: Int) -> Int` is its number inside that child's \
+subtree; both expect `slot` of at least 1. \
+`add_key(take t: Tree, take key: Int) -> Tree` inserts, and \
+`take_largest(take t: Tree) -> Taken` returns \
+`struct Taken { key: Option[Int], rest: Tree }`, with `None` and an \
+empty tree when there was nothing to take. Helpers: \
+`hang(take at: Option[Box[Node]], take slot: Int, take key: Int) -> Option[Box[Node]]`, \
+`prune(take at: Option[Box[Node]], take slot: Int) -> Pruned` with \
+`struct Pruned { key: Int, left: Option[Box[Node]] }`, \
+`root_key(in at: Option[Box[Node]], take fallback: Int) -> Int`, \
+`settle(take node: Node, take key: Int) -> Node`, \
+`resettle(take at: Option[Box[Node]], take key: Int) -> Option[Box[Node]]`, \
+`below(in at: Option[Box[Node]], take limit: Int) -> Bool`, the heap \
+order check, `tree_of(in keys: Array[Int]) -> Tree` and \
+`unload(take t: Tree) -> Array[Int]`, every key in extraction order. \
+`main` exits with the second largest of eleven keys, 83."""
+notes = """
+A boxed node cannot be edited in place through a pointer: each step \
+opens the box with `std::boxed::into`, takes the node apart with a `let` \
+pattern, and boxes a new node around the parts it moved over. Three named \
+fields stand in for an array of children, since a `Box` cannot be an \
+array element."""
+run_exit = 83
+tier = "executable"
+difficulty = 4

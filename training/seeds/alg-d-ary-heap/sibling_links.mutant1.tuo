@@ -1,0 +1,318 @@
+/// A max-heap whose nodes have up to `d` children, as linked nodes in an
+/// index arena. A node knows its first child, and each child the next one;
+/// -1 is a missing link. `open` is the node the next child goes to, and
+/// `kids` how many children it has already.
+struct Links {
+    d: Int,
+    key: Array[Int],
+    up: Array[Int],
+    first: Array[Int],
+    next: Array[Int],
+    open: Int,
+    kids: Int,
+}
+
+/// An arena without nodes; a `d` below 2 is treated as 2.
+fn empty_links(take d: Int) -> Links {
+    Links { d: std::core::max(d, 2), key: [], up: [], first: [], next: [], open: 0, kids: 0 }
+}
+
+/// Links a new last node with `key` under the open node, without looking
+/// at the heap order, and returns the node. Time O(1).
+fn attach(mut g: Links, take key: Int) -> Int {
+    let v = std::array::len(g.key);
+    std::array::push(g.key, key);
+    std::array::push(g.first, -1);
+    std::array::push(g.next, -1);
+    if v == 0 {
+        std::array::push(g.up, -1);
+        return v;
+    }
+    if g.kids == g.d {
+        g.open = g.open + 1;
+        g.kids = 0;
+    }
+    std::array::push(g.up, g.open);
+    if g.kids == 0 {
+        g.first[g.open] = v;
+    } else {
+        g.next[v - 1] = v;
+    }
+    g.kids = g.kids + 1;
+    v
+}
+
+/// Unlinks the last node and returns its key, or `None` when there is no
+/// node. When the open node loses its only child, the node before it, full
+/// with `d` children, becomes the open one.
+fn detach(mut g: Links) -> Option[Int] {
+    let v = std::array::len(g.key) - 1;
+    if v > 0 {
+        g.kids = g.kids - 1;
+        if g.kids == 0 {
+            g.first[g.open] = -1;
+            if g.open > 0 {
+                g.open = g.open - 1;
+                g.kids = g.d;
+            }
+        } else {
+            g.next[v - 1] = -1;
+        }
+    }
+    std::array::pop(g.up);
+    std::array::pop(g.first);
+    std::array::pop(g.next);
+    std::array::pop(g.key)
+}
+
+/// Moves the key of node `from` up the `up` links past smaller keys.
+fn rise(mut g: Links, take from: Int) -> () {
+    let key = g.key[from];
+    var v = from;
+    while g.up[v] >= 0 && g.key[g.up[v]] < key {
+        g.key[v] = g.key[g.up[v]];
+        v = g.up[v];
+    }
+    g.key[v] = key;
+}
+
+/// Moves the key of node `from` down past larger keys, walking the chain
+/// of siblings at each level to find the largest child. Loop invariant:
+/// only the key of `v` may be smaller than one of its children.
+fn descend(mut g: Links, take from: Int) -> () {
+    var v = from;
+    loop {
+        var big = v;
+        var c = g.first[v];
+        while c >= 0 {
+            if g.key[c] > g.key[v] {
+                big = c;
+            }
+            c = g.next[c];
+        }
+        if big == v {
+            return;
+        }
+        let key = g.key[v];
+        g.key[v] = g.key[big];
+        g.key[big] = key;
+        v = big;
+    }
+}
+
+/// Inserts `key`. Time O(log_d n).
+fn add(mut g: Links, take key: Int) -> () {
+    let v = attach(g, key);
+    rise(g, v);
+}
+
+/// Removes and returns the largest key, or `None` when there is no node.
+/// The last node's key replaces the root's and descends. Time
+/// O(d log_d n).
+fn remove_max(mut g: Links) -> Option[Int] {
+    let last = detach(g);
+    if std::array::len(g.key) == 0 {
+        return last;
+    }
+    let top = g.key[0];
+    g.key[0] = std::core::unwrap_or(last, top);
+    descend(g, 0);
+    Some { value: top }
+}
+
+/// Whether no node has a larger key than the node its `up` link names.
+fn links_ok(in g: Links) -> Bool {
+    var v = 0;
+    while v < std::array::len(g.key) {
+        if g.up[v] >= 0 && g.key[v] > g.key[g.up[v]] {
+            return false;
+        }
+        v = v + 1;
+    }
+    true
+}
+
+/// The values of `keys` in the order a heap with `d` children per node
+/// returns them, largest first.
+fn emptied(take d: Int, in keys: Array[Int]) -> Array[Int] {
+    var g = empty_links(d);
+    for k in keys {
+        add(g, k);
+    }
+    var out: Array[Int] = [];
+    while std::array::len(g.key) > 0 {
+        std::array::push(out, std::core::unwrap_or(remove_max(g), 0));
+    }
+    out
+}
+
+spec remove_max {
+    when let two = emptied(2, [18, 5, 33, 27, 9, 41, 12, 30, 2, 24]);
+    then two[0] == 41;
+    then two[1] == 33;
+    then two[2] == 30;
+    then two[3] == 27;
+    then two[4] == 24;
+    then two[5] == 18;
+    then two[6] == 12;
+    then two[7] == 9;
+    then two[8] == 5;
+    then two[9] == 2;
+    when let five = emptied(5, [18, 5, 33, 27, 9, 41, 12, 30, 2, 24]);
+    then five[0] == 41;
+    then five[1] == 33;
+    then five[2] == 30;
+    then five[3] == 27;
+    then five[4] == 24;
+    then five[5] == 18;
+    then five[6] == 12;
+    then five[7] == 9;
+    then five[8] == 5;
+    then five[9] == 2;
+}
+
+spec "remove_max with ties and at the boundary" {
+    when let ties = emptied(3, [6, 1, 6, 1, 6]);
+    then ties[0] == 6;
+    then ties[1] == 6;
+    then ties[2] == 6;
+    then ties[3] == 1;
+    then ties[4] == 1;
+    when var g = empty_links(3);
+    when let none = remove_max(g);
+    then std::core::is_none(none);
+    when add(g, 13);
+    when let only = remove_max(g);
+    when let after = remove_max(g);
+    then std::core::unwrap_or(only, 0) == 13;
+    then std::core::is_none(after);
+}
+
+spec "every operation keeps the order along the links" {
+    when var g = empty_links(3);
+    when add(g, 2);
+    then links_ok(g);
+    when add(g, 7);
+    then links_ok(g);
+    when add(g, 4);
+    then links_ok(g);
+    when add(g, 9);
+    then links_ok(g);
+    when add(g, 5);
+    then links_ok(g);
+    when add(g, 8);
+    then links_ok(g);
+    when let a = remove_max(g);
+    then links_ok(g);
+    when let b = remove_max(g);
+    then links_ok(g);
+    when let c = remove_max(g);
+    then links_ok(g);
+    when add(g, 6);
+    then links_ok(g);
+    when add(g, 3);
+    then links_ok(g);
+    then std::core::unwrap_or(a, 0) == 9;
+    then std::core::unwrap_or(b, 0) == 8;
+    then std::core::unwrap_or(c, 0) == 7;
+    then g.key[0] == 6;
+    then g.up[4] == 1;
+}
+
+spec attach {
+    when var g = empty_links(3);
+    when let v0 = attach(g, 50);
+    when let v1 = attach(g, 40);
+    when let v2 = attach(g, 30);
+    when let v3 = attach(g, 20);
+    when let v4 = attach(g, 10);
+    then v0 == 0;
+    then v4 == 4;
+    then g.up[0] == -1;
+    then g.up[3] == 0;
+    then g.up[4] == 1;
+    then g.first[0] == 1;
+    then g.next[1] == 2;
+    then g.next[2] == 3;
+    then g.next[3] == -1;
+    then g.first[1] == 4;
+    then g.first[2] == -1;
+}
+
+spec detach {
+    when var g = empty_links(2);
+    when let v0 = attach(g, 50);
+    when let v1 = attach(g, 40);
+    when let v2 = attach(g, 30);
+    when let v3 = attach(g, 20);
+    when let a = detach(g);
+    then std::core::unwrap_or(a, 0) == 20;
+    then g.first[1] == -1;
+    when let b = detach(g);
+    then std::core::unwrap_or(b, 0) == 30;
+    then g.next[1] == -1;
+    when let v4 = attach(g, 35);
+    then v4 == 2;
+    then g.up[2] == 0;
+    when let c = detach(g);
+    when let e = detach(g);
+    then g.first[0] == -1;
+    when let f = detach(g);
+    when let none = detach(g);
+    then std::core::unwrap_or(f, 0) == 50;
+    then std::core::is_none(none);
+}
+
+spec rise {
+    when var g = empty_links(2);
+    when let v0 = attach(g, 9);
+    when let v1 = attach(g, 5);
+    when let v2 = attach(g, 6);
+    when let v3 = attach(g, 8);
+    when rise(g, v3);
+    then g.key[1] == 8;
+    then g.key[3] == 5;
+    then g.key[0] == 9;
+}
+
+spec descend {
+    when var g = empty_links(4);
+    when let v0 = attach(g, 1);
+    when let v1 = attach(g, 5);
+    when let v2 = attach(g, 6);
+    when let v3 = attach(g, 7);
+    when let v4 = attach(g, 9);
+    when descend(g, v0);
+    then g.key[0] == 9;
+    then g.key[4] == 1;
+    then g.key[3] == 7;
+}
+
+spec add {
+    when var g = empty_links(4);
+    when add(g, 3);
+    when add(g, 4);
+    then g.key[0] == 4;
+    then g.key[1] == 3;
+}
+
+spec links_ok {
+    when var g = empty_links(3);
+    then links_ok(g);
+    when let v0 = attach(g, 3);
+    when let v1 = attach(g, 3);
+    then links_ok(g);
+    when let v2 = attach(g, 4);
+    then links_ok(g) == false;
+}
+
+spec empty_links {
+    then empty_links(6).d == 6;
+    then empty_links(1).d == 2;
+    then std::array::len(empty_links(3).key) == 0;
+}
+
+spec emptied {
+    then std::array::len(emptied(3, [])) == 0;
+    then std::array::len(emptied(3, [4, 4, 4])) == 3;
+}

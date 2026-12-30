@@ -1,0 +1,167 @@
+/// The parent of slot `i` in a heap with `d` children per node,
+/// `(i - 1) / d`; -1 for the root, a negative `i` or a `d` below 2. Time
+/// O(1).
+fn parent_of(take d: Int, take i: Int) -> Int {
+    if d < 2 || i < 1 {
+        -1
+    } else {
+        i / d
+    }
+}
+
+/// Child `j` of slot `i`, `d * i + j + 1`, with `j` counted from 0; -1 for
+/// a negative `i`, a `j` outside `0..d` or a `d` below 2. Time O(1).
+fn child_of(take d: Int, take i: Int, take j: Int) -> Int {
+    if d < 2 || i < 0 || j < 0 || j >= d {
+        -1
+    } else {
+        d * i + j + 1
+    }
+}
+
+/// Which child of its parent slot `i` is, from 0 to `d - 1`; -1 for the
+/// root, a negative `i` or a `d` below 2.
+fn child_rank(take d: Int, take i: Int) -> Int {
+    if d < 2 || i < 1 {
+        -1
+    } else {
+        (i - 1) % d
+    }
+}
+
+/// The lowest slot without a child in a heap of `n` keys: the one after
+/// the last slot's parent. It is 0 for one key, and -1 for `n` below 1 or
+/// `d` below 2.
+fn first_leaf(take d: Int, take n: Int) -> Int {
+    if d < 2 || n < 1 {
+        return -1;
+    }
+    parent_of(d, n - 1) + 1
+}
+
+/// How many children slot `i` has in a heap of `n` keys; -1 when `i` is
+/// not a slot of that heap or `d` is below 2.
+fn child_count(take d: Int, take n: Int, take i: Int) -> Int {
+    if d < 2 || i < 0 || i >= n {
+        return -1;
+    }
+    std::core::clamp(n - child_of(d, i, 0), 0, d)
+}
+
+/// Whether `parent_of` and `child_rank` lead back from every child of
+/// every slot below `upto` to that slot and that child number. Time
+/// O(d * upto). Loop invariant: all children of the slots below `i` lead
+/// back.
+fn inverts(take d: Int, take upto: Int) -> Bool {
+    var i = 0;
+    while i < upto {
+        var j = 0;
+        while j < d {
+            let c = child_of(d, i, j);
+            if parent_of(d, c) != i || child_rank(d, c) != j {
+                return false;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec "the binary heap, d = 2" {
+    then child_of(2, 0, 0) == 1;
+    then child_of(2, 0, 1) == 2;
+    then child_of(2, 1, 0) == 3;
+    then child_of(2, 4, 1) == 2 * 4 + 2;
+    then parent_of(2, 2) == 0;
+    then parent_of(2, 3) == 1;
+    then parent_of(2, 10) == 4;
+}
+
+spec "the ternary heap, d = 3" {
+    then child_of(3, 0, 0) == 1;
+    then child_of(3, 0, 2) == 3;
+    then child_of(3, 1, 0) == 4;
+    then child_of(3, 4, 1) == 14;
+    then parent_of(3, 3) == 0;
+    then parent_of(3, 4) == 1;
+    then parent_of(3, 12) == 3;
+}
+
+spec "the 4-ary heap, d = 4" {
+    then child_of(4, 0, 0) == 1;
+    then child_of(4, 0, 3) == 4;
+    then child_of(4, 1, 0) == 5;
+    then child_of(4, 4, 1) == 18;
+    then parent_of(4, 4) == 0;
+    then parent_of(4, 5) == 1;
+    then parent_of(4, 20) == 4;
+}
+
+spec "what does not exist is -1" {
+    then parent_of(3, 0) == -1;
+    then parent_of(3, -2) == -1;
+    then parent_of(1, 5) == -1;
+    then parent_of(0, 5) == -1;
+    then child_of(3, -1, 0) == -1;
+    then child_of(3, 2, 3) == -1;
+    then child_of(3, 2, -1) == -1;
+    then child_of(1, 2, 0) == -1;
+    then child_rank(4, 0) == -1;
+    then child_rank(0, 7) == -1;
+    then first_leaf(3, 0) == -1;
+    then first_leaf(1, 6) == -1;
+    then child_count(3, 5, 5) == -1;
+    then child_count(3, 5, -1) == -1;
+    then child_count(1, 5, 0) == -1;
+}
+
+spec parent_of {
+    then parent_of(5, 5) == 0;
+    then parent_of(5, 6) == 1;
+    then parent_of(7, 50) == 7;
+}
+
+spec child_of {
+    then child_of(5, 6, 0) == 31;
+    then child_of(5, 6, 4) == 35;
+    then child_of(5, 7, 0) == 36;
+}
+
+spec child_rank {
+    then child_rank(2, 1) == 0;
+    then child_rank(2, 6) == 1;
+    then child_rank(3, 9) == 2;
+    then child_rank(4, 5) == 0;
+    then child_rank(4, 8) == 3;
+}
+
+spec first_leaf {
+    then first_leaf(2, 10) == 5;
+    then first_leaf(3, 10) == 3;
+    then first_leaf(3, 11) == 4;
+    then first_leaf(4, 5) == 1;
+    then first_leaf(4, 2) == 1;
+    then first_leaf(4, 1) == 0;
+}
+
+spec child_count {
+    then child_count(3, 9, 0) == 3;
+    then child_count(3, 9, 2) == 2;
+    then child_count(3, 9, 3) == 0;
+    then child_count(2, 4, 1) == 1;
+}
+
+spec inverts {
+    then inverts(2, 40);
+    then inverts(3, 40);
+    then inverts(4, 40);
+    then inverts(9, 12);
+    then inverts(1, 3) == false;
+}
+
+/// Exits with `child_of(3, 7, 2) + parent_of(4, 30) + child_rank(5, 13)`,
+/// which is 24 + 7 + 2 = 33.
+fn main() -> Int {
+    child_of(3, 7, 2) + parent_of(4, 30) + child_rank(5, 13)
+}

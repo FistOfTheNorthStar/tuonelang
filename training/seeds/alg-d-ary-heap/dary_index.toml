@@ -1,0 +1,25 @@
+task = """
+Write the index arithmetic behind a d-ary heap on its own, as functions \
+of the arity `d` and zero-based slot numbers, with no heap in sight. \
+`parent_of(take d: Int, take i: Int) -> Int`, \
+`child_of(take d: Int, take i: Int, take j: Int) -> Int` for child `j` in \
+`0..d`, `child_rank(take d: Int, take i: Int) -> Int`, which child of its \
+parent slot `i` is, `first_leaf(take d: Int, take n: Int) -> Int`, the \
+lowest slot without a child in a heap of `n` keys (0 for `n` = 1), and \
+`child_count(take d: Int, take n: Int, take i: Int) -> Int`, how many \
+children slot `i` has among `n` keys. Whatever does not exist is -1: \
+every function returns it for a `d` below 2 and for a negative slot, \
+`parent_of` and `child_rank` for the root, `child_of` for a `j` out of \
+range, `first_leaf` for `n` below 1, `child_count` for a slot not below \
+`n`. `inverts(take d: Int, take upto: Int) -> Bool` checks that parent \
+and rank undo `child_of` for every slot below `upto`. `main` exits with \
+`child_of(3, 7, 2) + parent_of(4, 30) + child_rank(5, 13)`, 24 + 7 + 2 = \
+33."""
+notes = """
+`/` and `%` by the same `d` split `i - 1` into the parent and the rank, \
+and the zero-based slot is why the 1 is subtracted first. Division by \
+zero traps in tuonelang, so each function tests `d < 2` before it \
+divides and turns a would-be abort into the answer -1."""
+run_exit = 33
+tier = "executable"
+difficulty = 2

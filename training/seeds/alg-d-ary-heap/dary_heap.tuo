@@ -1,0 +1,318 @@
+/// A max-heap whose nodes have up to `d` children, stored level by level:
+/// the children of slot `i` are slots `d * i + 1` to `d * i + d`.
+struct DaryHeap {
+    d: Int,
+    items: Array[Int],
+}
+
+/// An empty heap with `d` children per node; a `d` below 2 is raised to 2.
+fn new_heap(take d: Int) -> DaryHeap {
+    DaryHeap { d: std::core::max(d, 2), items: [] }
+}
+
+/// The slot of the parent of slot `i`, or -1 for the root and for a
+/// negative `i`.
+fn parent_index(in h: DaryHeap, take i: Int) -> Int {
+    if i <= 0 {
+        return -1;
+    }
+    (i - 1) / h.d
+}
+
+/// The slot of child `j` of slot `i`, counting children from 0, or -1 for
+/// a negative `i` or a `j` outside `0..d`. The slot may lie past the end
+/// of the heap.
+fn child_index(in h: DaryHeap, take i: Int, take j: Int) -> Int {
+    if i < 0 || j < 0 || j >= h.d {
+        return -1;
+    }
+    h.d * i + j + 1
+}
+
+/// Exchanges the keys in slots `a` and `b`.
+fn swap_slots(mut h: DaryHeap, take a: Int, take b: Int) -> () {
+    let held = h.items[a];
+    h.items[a] = h.items[b];
+    h.items[b] = held;
+}
+
+/// The slot of the largest child of slot `i`, or -1 when `i` is a leaf.
+/// Time O(d).
+fn largest_child(in h: DaryHeap, take i: Int) -> Int {
+    let n = std::array::len(h.items);
+    var best = -1;
+    var j = 0;
+    while j < h.d {
+        let c = child_index(h, i, j);
+        if c >= n {
+            break;
+        }
+        if best < 0 || h.items[c] > h.items[best] {
+            best = c;
+        }
+        j = j + 1;
+    }
+    best
+}
+
+/// Adds `key` as the last leaf and swaps it up past smaller parents. Time
+/// O(log_d n). Loop invariant: only the key in slot `i` may be larger than
+/// its parent.
+fn insert(mut h: DaryHeap, take key: Int) -> () {
+    std::array::push(h.items, key);
+    var i = std::array::len(h.items) - 1;
+    while i > 0 {
+        let p = parent_index(h, i);
+        if h.items[p] >= h.items[i] {
+            break;
+        }
+        swap_slots(h, i, p);
+        i = p;
+    }
+}
+
+/// Removes and returns the largest key, or `None` when the heap is empty.
+/// The last leaf takes the root's place and is swapped down past larger
+/// children. Time O(d log_d n): each level compares all `d` children. Loop
+/// invariant: only the key in slot `i` may be smaller than one of its
+/// children.
+fn extract_max(mut h: DaryHeap) -> Option[Int] {
+    let last = match std::array::pop(h.items) {
+        Some { value } => value,
+        None => return None,
+    };
+    if std::array::len(h.items) == 0 {
+        return Some { value: last };
+    }
+    let top = h.items[0];
+    h.items[0] = last;
+    var i = 0;
+    loop {
+        let c = largest_child(h, i);
+        if c < 0 || h.items[c] <= h.items[i] {
+            break;
+        }
+        swap_slots(h, i, c);
+        i = c;
+    }
+    Some { value: top }
+}
+
+/// Whether no key is larger than its parent's.
+fn heap_ok(in h: DaryHeap) -> Bool {
+    var i = 1;
+    while i < std::array::len(h.items) {
+        if h.items[i] > h.items[(i - 1) / h.d] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// A heap with `d` children per node holding `keys`, inserted in order.
+fn heap_of(take d: Int, in keys: Array[Int]) -> DaryHeap {
+    var h = new_heap(d);
+    for k in keys {
+        insert(h, k);
+    }
+    h
+}
+
+/// Whether a heap of `keys` hands them back in exactly the order `want`,
+/// in heap order after every extraction, and is empty afterwards.
+fn drains_to(take d: Int, in keys: Array[Int], in want: Array[Int]) -> Bool {
+    var h = heap_of(d, keys);
+    for w in want {
+        match extract_max(h) {
+            Some { value } => {
+                if value != w || !heap_ok(h) {
+                    return false;
+                }
+            },
+            None => return false,
+        }
+    }
+    std::array::len(h.items) == 0
+}
+
+spec extract_max {
+    when var h = heap_of(3, [14, 3, 27, 8, 31, 19, 5, 22, 11]);
+    when let a = extract_max(h);
+    then std::core::unwrap_or(a, 0) == 31;
+    when let b = extract_max(h);
+    then std::core::unwrap_or(b, 0) == 27;
+    when let c = extract_max(h);
+    then std::core::unwrap_or(c, 0) == 22;
+    when let e = extract_max(h);
+    then std::core::unwrap_or(e, 0) == 19;
+    when let f = extract_max(h);
+    then std::core::unwrap_or(f, 0) == 14;
+    when let g = extract_max(h);
+    then std::core::unwrap_or(g, 0) == 11;
+    when let k = extract_max(h);
+    then std::core::unwrap_or(k, 0) == 8;
+    when let m = extract_max(h);
+    then std::core::unwrap_or(m, 0) == 5;
+    when let p = extract_max(h);
+    then std::core::unwrap_or(p, 0) == 3;
+    when let r = extract_max(h);
+    then std::core::is_none(r);
+}
+
+spec "extraction is sorted for d = 2, 3 and 4" {
+    then drains_to(2, [14, 3, 27, 8, 31, 19, 5, 22, 11], [31, 27, 22, 19, 14, 11, 8, 5, 3]);
+    then drains_to(3, [14, 3, 27, 8, 31, 19, 5, 22, 11], [31, 27, 22, 19, 14, 11, 8, 5, 3]);
+    then drains_to(4, [14, 3, 27, 8, 31, 19, 5, 22, 11], [31, 27, 22, 19, 14, 11, 8, 5, 3]);
+    then drains_to(2, [6, 2, 6, 9, 2, 9, 6, 1, 9, 2], [9, 9, 9, 6, 6, 6, 2, 2, 2, 1]);
+    then drains_to(3, [6, 2, 6, 9, 2, 9, 6, 1, 9, 2], [9, 9, 9, 6, 6, 6, 2, 2, 2, 1]);
+    then drains_to(4, [6, 2, 6, 9, 2, 9, 6, 1, 9, 2], [9, 9, 9, 6, 6, 6, 2, 2, 2, 1]);
+}
+
+spec "boundary heaps" {
+    when var empty = new_heap(3);
+    when let a = extract_max(empty);
+    then std::core::is_none(a);
+    then heap_ok(empty);
+    when var one = heap_of(4, [-7]);
+    when let b = extract_max(one);
+    then std::core::unwrap_or(b, 0) == -7;
+    when let c = extract_max(one);
+    then std::core::is_none(c);
+    then std::array::len(one.items) == 0;
+}
+
+spec "d = 2 is the binary heap" {
+    when let h = new_heap(2);
+    then parent_index(h, 1) == (1 - 1) / 2;
+    then parent_index(h, 2) == (2 - 1) / 2;
+    then parent_index(h, 5) == (5 - 1) / 2;
+    then parent_index(h, 6) == (6 - 1) / 2;
+    then child_index(h, 0, 0) == 1;
+    then child_index(h, 0, 1) == 2;
+    then child_index(h, 5, 0) == 2 * 5 + 1;
+    then child_index(h, 5, 1) == 2 * 5 + 2;
+}
+
+spec "every operation keeps the heap order" {
+    when var h = new_heap(3);
+    when insert(h, 10);
+    then heap_ok(h);
+    when insert(h, 1);
+    then heap_ok(h);
+    when insert(h, 5);
+    then heap_ok(h);
+    when insert(h, 2);
+    then heap_ok(h);
+    when insert(h, 0);
+    then heap_ok(h);
+    when insert(h, 0);
+    then heap_ok(h);
+    when insert(h, 3);
+    then heap_ok(h);
+    when let a = extract_max(h);
+    then heap_ok(h);
+    when insert(h, 4);
+    then heap_ok(h);
+    when let b = extract_max(h);
+    then heap_ok(h);
+    when let c = extract_max(h);
+    then heap_ok(h);
+    then std::core::unwrap_or(a, 0) == 10;
+    then std::core::unwrap_or(b, 0) == 5;
+    then std::core::unwrap_or(c, 0) == 4;
+    then std::array::len(h.items) == 5;
+}
+
+spec insert {
+    when var h = new_heap(3);
+    when insert(h, 4);
+    when insert(h, 9);
+    when insert(h, 6);
+    when insert(h, 7);
+    when insert(h, 8);
+    then h.items[0] == 9;
+    then h.items[1] == 8;
+    then h.items[4] == 4;
+    then std::array::len(h.items) == 5;
+}
+
+spec new_heap {
+    then new_heap(5).d == 5;
+    then new_heap(2).d == 2;
+    then new_heap(1).d == 2;
+    then new_heap(0).d == 2;
+    then new_heap(-3).d == 2;
+    then std::array::len(new_heap(3).items) == 0;
+}
+
+spec parent_index {
+    when let h = new_heap(3);
+    then parent_index(h, 1) == 0;
+    then parent_index(h, 3) == 0;
+    then parent_index(h, 4) == 1;
+    then parent_index(h, 6) == 1;
+    then parent_index(h, 7) == 2;
+    then parent_index(h, 0) == -1;
+    then parent_index(h, -4) == -1;
+}
+
+spec child_index {
+    when let h = new_heap(3);
+    then child_index(h, 0, 0) == 1;
+    then child_index(h, 0, 2) == 3;
+    then child_index(h, 2, 1) == 8;
+    then child_index(h, 2, 3) == -1;
+    then child_index(h, 2, -1) == -1;
+    then child_index(h, -1, 0) == -1;
+}
+
+spec swap_slots {
+    when var h = DaryHeap { d: 3, items: [7, 8, 9] };
+    when swap_slots(h, 0, 2);
+    then h.items[0] == 9;
+    then h.items[1] == 8;
+    then h.items[2] == 7;
+}
+
+spec largest_child {
+    when let h = DaryHeap { d: 3, items: [9, 4, 6, 8, 1, 3] };
+    then largest_child(h, 0) == 3;
+    then largest_child(h, 1) == 5;
+    then largest_child(h, 2) == -1;
+}
+
+spec heap_ok {
+    then heap_ok(DaryHeap { d: 3, items: [9, 4, 6, 8, 4] });
+    then heap_ok(DaryHeap { d: 3, items: [9, 4, 6, 8, 5] }) == false;
+    then heap_ok(DaryHeap { d: 2, items: [9, 4, 6, 8] }) == false;
+    then heap_ok(DaryHeap { d: 3, items: [4, 5] }) == false;
+    then heap_ok(DaryHeap { d: 3, items: [4, 3, 5] }) == false;
+}
+
+spec heap_of {
+    when let h = heap_of(4, [2, 5, 3]);
+    then h.d == 4;
+    then h.items[0] == 5;
+    then std::array::len(h.items) == 3;
+}
+
+spec drains_to {
+    then drains_to(3, [1, 2], [2, 1]);
+    then drains_to(3, [1, 2], [1, 2]) == false;
+    then drains_to(3, [1, 2], [2]) == false;
+    then drains_to(3, [1], [1, 1]) == false;
+}
+
+/// Puts ten keys in a ternary heap and exits with the first three keys
+/// out, summed: 91 + 77 + 58 = 226.
+fn main() -> Int {
+    var h = heap_of(3, [40, 12, 77, 5, 58, 91, 33, 26, 8, 49]);
+    var total = 0;
+    var taken = 0;
+    while taken < 3 {
+        total = total + std::core::unwrap_or(extract_max(h), 0);
+        taken = taken + 1;
+    }
+    total
+}

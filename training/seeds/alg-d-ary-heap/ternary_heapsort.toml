@@ -1,0 +1,24 @@
+task = """
+Sort integers ascending in place with a ternary heapsort: heapsort on a \
+max-heap whose nodes have three children, so slot `i` has children \
+`3i + 1`, `3i + 2` and `3i + 3`. Write \
+`ternary_heapsort(mut xs: Array[Int]) -> ()`, which leaves an empty or \
+one-element array as it is, on top of \
+`largest_of_three(in xs: Array[Int], take size: Int, take first: Int) -> Int`, \
+the slot of the largest value among `first`, `first + 1` and `first + 2` \
+that lie below `size` (`first` itself must), and \
+`fill_hole(mut xs: Array[Int], take size: Int, take start: Int, take key: Int) -> ()`, \
+which walks a hole down from `start` and drops `key` into it. \
+`equal_arrays(in a: Array[Int], in b: Array[Int]) -> Bool` and \
+`sorts_like_library(take upto: Int) -> Bool`, a comparison with \
+`std::collections::sorted_ascending` on one input of every length from 0 \
+to `upto`, support the specs. `main` sorts ten values and exits with the \
+median pair's sum, 34 + 41 = 75."""
+notes = """
+`fill_hole` takes the displaced value as its own parameter instead of \
+reading it back from the array. `let key = xs[end]` copies an `Int` out, \
+so slot `end` can be overwritten with the maximum straight away and no \
+three-line swap is needed anywhere in the sort."""
+run_exit = 75
+tier = "executable"
+difficulty = 3

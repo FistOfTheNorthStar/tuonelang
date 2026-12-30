@@ -1,0 +1,27 @@
+task = """
+Merge many sorted runs in one pass. The runs lie end to end in `data`, \
+and `starts` holds the index where each begins, so run `r` is \
+`data[starts[r]..starts[r + 1]]` and the last run goes to the end; runs \
+may be empty. A d-ary min-heap holds one record per unfinished run, \
+`struct Cursor { key: Int, run: Int, at: Int, stop: Int }`, ordered by \
+`key`, the value the run offers next, and by `run` among equal keys. \
+Write `merge_runs(in data: Array[Int], in starts: Array[Int], take d: \
+Int) -> Array[Int]`. It returns an empty array when the description is \
+invalid: `d` below 2, `starts` empty or not beginning at 0, a start that \
+is smaller than the one before or larger than the length of `data`. That \
+test is `runs_valid(in data: Array[Int], in starts: Array[Int]) -> Bool`, \
+which also requires each run to be ascending. The heap steps are \
+`sooner(in a: Cursor, in b: Cursor) -> Bool`, \
+`sink_cursor(mut heap: Array[Cursor], take d: Int, take i: Int) -> ()`, \
+`advance_top(mut heap: Array[Cursor], in data: Array[Int], take d: Int) -> Int`, \
+which returns the root's key and moves its run one step on, and \
+`cursors_ok(in heap: Array[Cursor], take d: Int) -> Bool`. `main` merges \
+four runs and exits with the fourth value, 23."""
+notes = """
+A struct made only of `Int` fields is `Copy`, so whole records move \
+between heap slots with `heap[i] = heap[c]`. A changed field needs a new \
+record, though: `advance_top` writes `heap[0] = Cursor { ... }` with all \
+four fields named."""
+run_exit = 23
+tier = "executable"
+difficulty = 4

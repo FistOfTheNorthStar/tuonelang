@@ -1,0 +1,23 @@
+task = """
+Hand out words shortest first, and alphabetically (by bytes) among words \
+of one length: the shortlex order. Keep them in a d-ary min-heap, \
+`struct Lexicon { arity: Int, words: Array[Str] }`. \
+`precedes(in a: Str, in b: Str) -> Bool` is the strict order, \
+`enroll(mut lex: Lexicon, take word: Str) -> ()` inserts a word, \
+`call_next(mut lex: Lexicon) -> Option[Str]` removes the first one, or \
+returns `None` when no word is left, and \
+`well_ordered(in lex: Lexicon) -> Bool` checks the heap order. \
+`roll_call(take arity: Int, in words: Array[Str]) -> String` sends \
+`words` through a heap of the given arity, a value below 2 counting as \
+2, and joins them in shortlex order with single spaces; no words give an \
+empty string. The empty word is a word like any other and comes first. \
+Also write `word_or(in o: Option[Str], in fallback: Str) -> Str`. `main` \
+exits with the length of the last of seven names in shortlex order, 11."""
+notes = """
+A `Str` is a `Copy` view of text, so heap slots can be read and \
+overwritten with plain indexing and a word is never cloned. Only the \
+joined answer is new text, which is why `roll_call` returns an owned \
+`String`."""
+run_exit = 11
+tier = "executable"
+difficulty = 3

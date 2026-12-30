@@ -1,0 +1,31 @@
+task = """
+Write a complete program that stress-tests d-ary heaps of several \
+arities on generated data. Mixed work is done by \
+`struct Bench { d: Int, heap: Array[Int], steps: Int }`, a max-heap that \
+counts in `steps` every level a key moves. \
+`next_state(take s: Int) -> Int` is `(s * 48271) % 2147483647`; \
+`draw(take n: Int, take seed: Int, take range: Int) -> Array[Int]` \
+returns `n` values `state % range` from the states after `seed` (empty \
+when `n` or `range` is below 1). `bench(take d: Int) -> Bench` is empty, \
+with `d` raised to at least 2; `load(mut b: Bench, take key: Int) -> ()` \
+inserts and `unload(mut b: Bench) -> Option[Int]` extracts, `None` when \
+empty. `disorder(in b: Bench) -> Int` counts the slots larger than their \
+parent. `tally(in xs: Array[Int], take range: Int) -> Array[Int]` counts \
+each value of `0..range` and ignores others, and \
+`depth_limit(take d: Int, take n: Int) -> Int` is the height of `n` keys, \
+0 for `n` below 1. `audit(take d: Int, in keys: Array[Int], take range: \
+Int) -> Int` loads the keys, unloading and reloading one after every \
+third, drains the heap and returns 0, or 1 when the heap order broke, 2 \
+when the output was not descending, 3 when its values are not those of \
+`keys`, and 4 when a key moved more levels than the tree has. `main` \
+audits `d` = 2 to 8 on 0, 1, 10 and 200 keys each and exits with 28, the \
+number of audits passed, or with 100 plus the first failing code."""
+notes = """
+The generator multiplies a state below 2^31 by 48271, so the product \
+stays far inside `Int` and `%` brings it back; no wrapping arithmetic is \
+needed, and an accidental overflow would trap rather than quietly change \
+the data. One audit is a function of its inputs alone, so the specs can \
+run it exactly as `main` does."""
+run_exit = 28
+tier = "executable"
+difficulty = 5

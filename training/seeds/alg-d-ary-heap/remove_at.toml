@@ -1,0 +1,25 @@
+task = """
+Remove an arbitrary entry from a d-ary max-heap, not just the largest. \
+The heap is a plain `Array[Int]` with the children of slot `i` in slots \
+`d * i + 1` to `d * i + d`. \
+`remove_at(mut heap: Array[Int], take d: Int, take slot: Int) -> Option[Int]` \
+returns the key that was in `slot` and closes the gap with the last leaf, \
+which may have to go up or down from there. It returns `None` and changes \
+nothing for a slot outside the heap or a `d` below 2. The two directions \
+are `climb(mut heap: Array[Int], take d: Int, take slot: Int) -> Int` and \
+`dive(mut heap: Array[Int], take d: Int, take slot: Int) -> Int`, each \
+returning the slot where the key stops; \
+`valid_heap(in heap: Array[Int], take d: Int) -> Bool` checks the order. \
+On top of it write \
+`remove_key(mut heap: Array[Int], take d: Int, take key: Int) -> Bool`, \
+which removes one copy of `key`, or returns false when there is none, \
+and `survives_every_removal(in heap: Array[Int], take d: Int) -> Bool`, \
+which removes each slot in turn from a fresh copy and checks what is \
+left."""
+notes = """
+`std::array::pop` does two jobs here: it shortens the array and hands \
+over the leaf that fills the gap. When the gap was the last slot itself \
+there is nothing to fill, and writing `heap[slot]` then would be an index \
+one past the end, a trap."""
+tier = "executable"
+difficulty = 3

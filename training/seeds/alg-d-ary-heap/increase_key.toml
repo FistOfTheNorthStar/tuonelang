@@ -1,0 +1,26 @@
+task = """
+Raising a key is what a d-ary max-heap is good at: the key only climbs, \
+and the tree is shallow. On \
+`struct RankHeap { d: Int, keys: Array[Int] }`, where slot `i` has its \
+parent at `(i - 1) / d`, write \
+`increase_key(mut h: RankHeap, take slot: Int, take key: Int) -> Option[Int]`. \
+It replaces the key in `slot`, restores the heap order and returns the \
+slot where the key ends up. It returns `None` and changes nothing when \
+`slot` is not in the heap, when `key` is smaller than the present key, or \
+when `d` is below 2; an equal key stays where it is. Also write \
+`ranked(in h: RankHeap) -> Bool`, whether `d` is at least 2 and every \
+key is at most its parent's, `staircase(take d: Int, take n: Int) -> \
+RankHeap`, the heap holding `n, n - 1, ..., 1`, and \
+`levels_climbed(take d: Int, take n: Int) -> Int`, how many levels the \
+last key of `staircase(d, n)` rises when it becomes the largest, or -1 \
+when there is no such key or no such heap. `main` raises the last of 200 \
+keys in a binary and in a 4-ary heap and exits with ten times the first \
+climb plus the second, 74."""
+notes = """
+One `Option[Int]` carries both answers: `None` says the request was \
+refused, and `Some` says where the key went, which a caller that tracks \
+slots needs. The checks run before the first write, so a refused call \
+leaves the `mut` heap exactly as it was."""
+run_exit = 74
+tier = "executable"
+difficulty = 2

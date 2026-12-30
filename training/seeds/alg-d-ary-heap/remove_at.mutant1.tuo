@@ -1,0 +1,217 @@
+/// Moves the key in `slot` up while its parent is smaller and returns the
+/// slot where it stops. Time O(log_d n).
+fn climb(mut heap: Array[Int], take d: Int, take slot: Int) -> Int {
+    if slot == 0 {
+        return 0;
+    }
+    let parent = (slot - 1) / d;
+    if heap[parent] >= heap[slot] {
+        return slot;
+    }
+    let key = heap[slot];
+    heap[slot] = heap[parent];
+    heap[parent] = key;
+    climb(heap, d, parent)
+}
+
+/// Moves the key in `slot` down while a child is larger and returns the
+/// slot where it stops. Time O(d log_d n). Loop invariant: only the key in
+/// slot `at` may be smaller than one of its children.
+fn dive(mut heap: Array[Int], take d: Int, take slot: Int) -> Int {
+    let n = std::array::len(heap);
+    var at = slot;
+    while d * at + 1 < n {
+        let first = d * at + 1;
+        var big = first;
+        var j = 1;
+        while j < d && first + j < n {
+            if heap[first + j] > heap[big] {
+                big = first + j;
+            }
+            j = j + 1;
+        }
+        if heap[big] <= heap[at] {
+            return at;
+        }
+        let key = heap[at];
+        heap[at] = heap[big];
+        heap[big] = key;
+        at = big;
+    }
+    at
+}
+
+/// Removes the entry in `slot` and returns its key, or `None`, changing
+/// nothing, when there is no such slot or `d` is below 2.
+///
+/// Running time: O(d log_d n). The last leaf fills the gap. It comes from
+/// another part of the tree, so it can be larger than the gap's parent as
+/// well as smaller than the gap's children; when it climbs, the key that
+/// takes its place is an ancestor of everything below and `dive` stops at
+/// once.
+fn remove_at(mut heap: Array[Int], take d: Int, take slot: Int) -> Option[Int] {
+    let n = std::array::len(heap);
+    if d < 2 || slot < 0 || slot >= n {
+        return None;
+    }
+    let removed = heap[slot];
+    let leaf = std::core::unwrap_or(std::array::pop(heap), removed);
+    if slot < n - 1 {
+        heap[slot] = leaf;
+        dive(heap, d, slot);
+    }
+    Some { value: removed }
+}
+
+/// Removes one entry equal to `key`; false when there is none or `d` is
+/// below 2. Time O(n) for the search, which a heap cannot shorten.
+fn remove_key(mut heap: Array[Int], take d: Int, take key: Int) -> Bool {
+    match std::collections::index_of(heap, key) {
+        Some { value } => std::core::is_some(remove_at(heap, d, value)),
+        None => false,
+    }
+}
+
+/// Whether no key is larger than its parent's.
+fn valid_heap(in heap: Array[Int], take d: Int) -> Bool {
+    let n = std::array::len(heap);
+    var i = 1;
+    while i < n && heap[i] <= heap[(i - 1) / d] {
+        i = i + 1;
+    }
+    i >= n
+}
+
+/// Whether removing any single slot of `heap` returns the key that was
+/// there and leaves a valid heap with the sum of the others.
+fn survives_every_removal(in heap: Array[Int], take d: Int) -> Bool {
+    let n = std::array::len(heap);
+    var slot = 0;
+    while slot < n {
+        var copy: Array[Int] = [];
+        for key in heap {
+            std::array::push(copy, key);
+        }
+        let gone = std::core::unwrap_or(remove_at(copy, d, slot), heap[slot] - 1);
+        let rest = std::collections::sum(heap) - heap[slot];
+        if gone != heap[slot] || std::collections::sum(copy) != rest {
+            return false;
+        }
+        if std::array::len(copy) != n - 1 || !valid_heap(copy, d) {
+            return false;
+        }
+        slot = slot + 1;
+    }
+    true
+}
+
+spec remove_at {
+    when var heap: Array[Int] = [20, 5, 19, 18, 1, 2, 3, 10];
+    when let up = remove_at(heap, 3, 4);
+    then std::core::unwrap_or(up, 0) == 1;
+    then heap[1] == 10;
+    then heap[4] == 5;
+    then valid_heap(heap, 3);
+    when let down = remove_at(heap, 3, 1);
+    then std::core::unwrap_or(down, 0) == 10;
+    then heap[1] == 5;
+    then std::array::len(heap) == 6;
+    then valid_heap(heap, 3);
+}
+
+spec "removing the root over and over sorts" {
+    when var heap: Array[Int] = [9, 8, 9, 7, 4, 4, 8, 1, 6, 3];
+    then valid_heap(heap, 3);
+    when let a = remove_at(heap, 3, 0);
+    then valid_heap(heap, 3);
+    when let b = remove_at(heap, 3, 0);
+    then valid_heap(heap, 3);
+    when let c = remove_at(heap, 3, 0);
+    then valid_heap(heap, 3);
+    when let e = remove_at(heap, 3, 0);
+    then valid_heap(heap, 3);
+    when let f = remove_at(heap, 3, 0);
+    then valid_heap(heap, 3);
+    when let g = remove_at(heap, 3, 0);
+    then valid_heap(heap, 3);
+    when let k = remove_at(heap, 3, 0);
+    then valid_heap(heap, 3);
+    when let m = remove_at(heap, 3, 0);
+    then valid_heap(heap, 3);
+    when let p = remove_at(heap, 3, 0);
+    when let q = remove_at(heap, 3, 0);
+    then std::core::unwrap_or(a, 0) == 9;
+    then std::core::unwrap_or(b, 0) == 9;
+    then std::core::unwrap_or(c, 0) == 8;
+    then std::core::unwrap_or(e, 0) == 8;
+    then std::core::unwrap_or(f, 0) == 7;
+    then std::core::unwrap_or(g, 0) == 6;
+    then std::core::unwrap_or(k, 0) == 4;
+    then std::core::unwrap_or(m, 0) == 4;
+    then std::core::unwrap_or(p, 0) == 3;
+    then std::core::unwrap_or(q, 0) == 1;
+    then std::array::len(heap) == 0;
+}
+
+spec "slots at the edge and outside" {
+    when var heap: Array[Int] = [9, 5, 7];
+    when let past = remove_at(heap, 2, 3);
+    then std::core::is_none(past);
+    when let negative = remove_at(heap, 2, -1);
+    then std::core::is_none(negative);
+    when let narrow = remove_at(heap, 1, 0);
+    then std::core::is_none(narrow);
+    then std::array::len(heap) == 3;
+    when let last = remove_at(heap, 2, 2);
+    then std::core::unwrap_or(last, 0) == 7;
+    then std::array::len(heap) == 2;
+    when var one: Array[Int] = [4];
+    when let only = remove_at(one, 5, 0);
+    then std::core::unwrap_or(only, 0) == 4;
+    then std::array::len(one) == 0;
+    when let none = remove_at(one, 5, 0);
+    then std::core::is_none(none);
+}
+
+spec remove_key {
+    when var heap: Array[Int] = [9, 7, 8, 7, 2];
+    when let first = remove_key(heap, 4, 7);
+    then first;
+    then std::array::len(heap) == 4;
+    then std::collections::contains(heap, 7);
+    then valid_heap(heap, 4);
+    when let absent = remove_key(heap, 4, 5);
+    then absent == false;
+    then std::array::len(heap) == 4;
+}
+
+spec climb {
+    when var heap: Array[Int] = [9, 5, 7, 1, 2, 3, 8];
+    when let stop = climb(heap, 3, 6);
+    then stop == 1;
+    then heap[1] == 8;
+    then heap[6] == 5;
+}
+
+spec dive {
+    when var heap: Array[Int] = [1, 5, 7, 6, 2, 3, 4, 6];
+    when let stop = dive(heap, 3, 0);
+    then stop == 7;
+    then heap[0] == 7;
+    then heap[2] == 6;
+    then heap[7] == 1;
+}
+
+spec valid_heap {
+    then valid_heap([9, 5, 7, 6, 5], 3);
+    then valid_heap([9, 5, 7, 6, 6], 3) == false;
+    then valid_heap([], 3);
+}
+
+spec survives_every_removal {
+    then survives_every_removal([20, 5, 19, 18, 1, 2, 3, 10], 3);
+    then survives_every_removal([20, 6, 19, 5, 4, 12, 13, 1, 2, 3], 2);
+    then survives_every_removal([30, 9, 28, 20, 25, 3, 8, 1, 2, 27, 11, 4], 4);
+    then survives_every_removal([], 3);
+    then survives_every_removal([5, 1, 2, 9, 8], 3) == false;
+}

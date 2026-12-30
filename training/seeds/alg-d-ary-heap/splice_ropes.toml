@@ -1,0 +1,22 @@
+task = """
+A rigger has ropes of the lengths in `ropes` and must splice them into \
+one. Splicing two ropes costs the sum of their lengths, and the new rope \
+is as long as both together. `cheapest_splicing(in ropes: Array[Int]) -> \
+Int` is the least total cost: always splice the two shortest ropes, taken \
+from a 4-ary min-heap. Zero or one rope costs 0, and any negative length \
+makes the answer -1. The ropes hang on \
+`struct Rack { hung: Array[Int] }`, shortest in front: \
+`hang_up(mut rack: Rack, take length: Int) -> ()` adds one, \
+`shortest_off(mut rack: Rack) -> Option[Int]` takes the shortest off, or \
+gives `None` when the rack is empty, `tidy(in rack: Rack) -> Bool` says \
+whether every rope is at least as long as the one it hangs below, and \
+`rack_of(in ropes: Array[Int]) -> Rack` hangs them all up. Say so in the \
+documentation, but keep the algorithm out of the function names. `main` \
+splices ropes of 8, 4, 6, 12 and 3 metres and exits with the cost, 73."""
+notes = """
+Two `match` arms with `break` end the loop the moment a second rope is \
+missing: `shortest_off` says "none left" as a value, so the loop needs no \
+separate count of the ropes and cannot index an empty rack."""
+run_exit = 73
+tier = "executable"
+difficulty = 3

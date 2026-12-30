@@ -1,0 +1,254 @@
+/// A min-heap with four children per node: the children of slot `i` are
+/// the four neighbouring slots from `4i + 1`.
+struct QuadHeap {
+    keys: Array[Int],
+}
+
+/// The slot of the smaller of the keys in slots `a` and `b`, `a` on a tie.
+fn lower_slot(in keys: Array[Int], take a: Int, take b: Int) -> Int {
+    if keys[b] < keys[a] {
+        b
+    } else {
+        a
+    }
+}
+
+/// The slot of the smallest child of slot `i`, or -1 when it has none. A
+/// full group of four plays two pairs and a final; a group cut short by
+/// the end of the heap is scanned.
+fn least_child(in keys: Array[Int], take i: Int) -> Int {
+    let n = std::array::len(keys);
+    let first = (i << 2) + 1;
+    if first + 3 < n {
+        let left = lower_slot(keys, first, first + 1);
+        let right = lower_slot(keys, first + 2, first + 3);
+        return lower_slot(keys, left, right);
+    }
+    if first >= n {
+        return -1;
+    }
+    var best = first;
+    var c = first + 1;
+    while c < n {
+        best = lower_slot(keys, best, c);
+        c = c + 1;
+    }
+    best
+}
+
+/// Swaps the key in slot `i` down until none of its children is smaller.
+/// Time O(d log_d n) with `d` = 4: four comparisons per level. Loop
+/// invariant: only the key in slot `at` may be larger than one of its
+/// children.
+fn sink(mut keys: Array[Int], take i: Int) -> () {
+    var at = i;
+    var c = least_child(keys, at);
+    while c > 0 && keys[c] < keys[at] {
+        let key = keys[at];
+        keys[at] = keys[c];
+        keys[c] = key;
+        at = c;
+        c = least_child(keys, at);
+    }
+}
+
+/// A heap of the values of `xs`, built bottom-up. Time O(n). Loop
+/// invariant: every slot above `i` is at most its children.
+fn from_array(in xs: Array[Int]) -> QuadHeap {
+    var keys: Array[Int] = [];
+    for x in xs {
+        std::array::push(keys, x);
+    }
+    var i = (std::array::len(keys) - 2) >> 2;
+    while i >= 0 {
+        sink(keys, i);
+        i = i - 1;
+    }
+    QuadHeap { keys: keys }
+}
+
+/// Adds `key` as the last leaf and moves larger parents down over it.
+/// Time O(log_4 n).
+fn push_min(mut q: QuadHeap, take key: Int) -> () {
+    var i = std::array::len(q.keys);
+    std::array::push(q.keys, key);
+    while i > 0 && q.keys[(i - 1) >> 2] > key {
+        q.keys[i] = q.keys[(i - 1) >> 2];
+        i = (i - 1) >> 2;
+    }
+    q.keys[i] = key;
+}
+
+/// The smallest key, or `None` for an empty heap. Time O(1).
+fn peek_min(in q: QuadHeap) -> Option[Int] {
+    if std::array::len(q.keys) == 0 {
+        None
+    } else {
+        Some { value: q.keys[0] }
+    }
+}
+
+/// Removes and returns the smallest key, or `None` for an empty heap. The
+/// last leaf sinks from the root. Time O(d log_d n) with `d` fixed at 4.
+/// Invariant: before and after the call no key is smaller than its
+/// parent's.
+fn pop_min(mut q: QuadHeap) -> Option[Int] {
+    let least = peek_min(q);
+    match std::array::pop(q.keys) {
+        Some { value } => {
+            if std::array::len(q.keys) > 0 {
+                q.keys[0] = value;
+                sink(q.keys, 0);
+            }
+        },
+        None => {},
+    }
+    least
+}
+
+/// Whether no key is smaller than its parent's.
+fn min_ordered(in q: QuadHeap) -> Bool {
+    var i = 1;
+    while i < std::array::len(q.keys) {
+        if q.keys[i] < q.keys[(i - 1) / 4] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Pops every key and writes them out in that order with spaces between.
+fn drain_text(mut q: QuadHeap) -> String {
+    var text = std::str::builder();
+    loop {
+        match pop_min(q) {
+            Some { value } => {
+                if std::string::len(text) > 0 {
+                    std::str::push(text, " ");
+                }
+                std::str::push_int(text, value);
+            },
+            None => break,
+        }
+    }
+    text
+}
+
+spec pop_min {
+    when var q = from_array([31, 8, 25, 14, 3, 40, 19, 6, 11, 27, 22]);
+    when let a = drain_text(q);
+    then std::string::as_str(a) == "3 6 8 11 14 19 22 25 27 31 40";
+    when var tied = from_array([4, 2, 4, 1, 2, 4, 1, 1, 2, 4]);
+    when let b = drain_text(tied);
+    then std::string::as_str(b) == "1 1 1 2 2 2 4 4 4 4";
+}
+
+spec "pop_min on boundary heaps" {
+    when var q = from_array([]);
+    when let a = pop_min(q);
+    then std::core::is_none(a);
+    then std::core::is_none(peek_min(q));
+    when push_min(q, -5);
+    when let b = pop_min(q);
+    then std::core::unwrap_or(b, 0) == -5;
+    when let c = pop_min(q);
+    then std::core::is_none(c);
+    then std::array::len(q.keys) == 0;
+}
+
+spec "pushes and pops keep the smallest key on top" {
+    when var q = QuadHeap { keys: [] };
+    when push_min(q, 9);
+    then min_ordered(q);
+    when push_min(q, 4);
+    then min_ordered(q);
+    when push_min(q, 7);
+    then min_ordered(q);
+    when push_min(q, 6);
+    then min_ordered(q);
+    when push_min(q, 8);
+    then min_ordered(q);
+    when push_min(q, 1);
+    then min_ordered(q);
+    when let a = pop_min(q);
+    then std::core::unwrap_or(a, 0) == 1;
+    then min_ordered(q);
+    when let b = pop_min(q);
+    then std::core::unwrap_or(b, 0) == 4;
+    then min_ordered(q);
+    when push_min(q, 5);
+    then min_ordered(q);
+    when let c = drain_text(q);
+    then std::string::as_str(c) == "5 6 7 8 9";
+}
+
+spec from_array {
+    when let q = from_array([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    then min_ordered(q);
+    then q.keys[0] == 1;
+    then std::array::len(q.keys) == 12;
+    then std::array::len(from_array([]).keys) == 0;
+}
+
+spec push_min {
+    when var q = QuadHeap { keys: [2, 5, 6, 7, 8] };
+    when push_min(q, 3);
+    then q.keys[1] == 3;
+    then q.keys[5] == 5;
+    then q.keys[0] == 2;
+}
+
+spec peek_min {
+    when let q = from_array([5, 3, 4]);
+    then std::core::unwrap_or(peek_min(q), 0) == 3;
+    then std::array::len(q.keys) == 3;
+}
+
+spec least_child {
+    then least_child([0, 9, 8, 7, 6], 0) == 4;
+    then least_child([0, 9, 8, 5, 6], 0) == 3;
+    then least_child([0, 9, 4, 5, 6], 0) == 2;
+    then least_child([0, 9, 8, 7], 0) == 3;
+    then least_child([0, 9, 8, 7], 1) == -1;
+    then least_child([0, 1, 1, 1, 1, 5, 4], 1) == 6;
+}
+
+spec lower_slot {
+    then lower_slot([3, 1, 3], 0, 1) == 1;
+    then lower_slot([3, 1, 3], 0, 2) == 0;
+}
+
+spec sink {
+    when var keys: Array[Int] = [9, 3, 2, 4, 5, 6, 7, 8, 8, 1, 0];
+    when sink(keys, 0);
+    then keys[0] == 2;
+    then keys[2] == 0;
+    then keys[10] == 9;
+}
+
+spec min_ordered {
+    then min_ordered(QuadHeap { keys: [1, 2, 3, 4, 5, 2] });
+    then min_ordered(QuadHeap { keys: [1, 3, 2, 2, 2, 2] }) == false;
+    then min_ordered(QuadHeap { keys: [2, 1] }) == false;
+    then min_ordered(QuadHeap { keys: [2, 3, 1] }) == false;
+    then min_ordered(QuadHeap { keys: [] });
+}
+
+spec drain_text {
+    when var q = QuadHeap { keys: [1, 2, 5] };
+    when let a = drain_text(q);
+    then std::string::as_str(a) == "1 2 5";
+    then std::array::len(q.keys) == 0;
+    when let b = drain_text(q);
+    then std::string::as_str(b) == "";
+}
+
+/// Heapifies nine keys, pops the two smallest and exits with the third,
+/// 17.
+fn main() -> Int {
+    var q = from_array([64, 23, 5, 48, 17, 90, 9, 31, 72]);
+    let first = pop_min(q);
+    let second = pop_min(q);
+    std::core::unwrap_or(pop_min(q), 0)
+}

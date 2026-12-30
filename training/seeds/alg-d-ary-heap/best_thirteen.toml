@@ -1,0 +1,24 @@
+task = """
+Keep the 13 largest readings of a stream in fixed memory. Thirteen slots \
+are exactly a full ternary tree of height 2 (1 + 3 + 9), so store them as \
+a ternary min-heap in `struct Best { cells: [Int; 13], used: Int }`: the \
+root is the reading to beat. `no_readings() -> Best` is empty. \
+`offer(mut b: Best, take x: Int) -> Bool` keeps `x` while there is room \
+or when it is larger than the smallest kept reading, which it then \
+replaces, and returns whether `x` was kept; a tie with the smallest is \
+not. `weakest(in b: Best) -> Option[Int]` is the smallest kept reading, \
+or `None` when nothing is kept. `ranking(take b: Best) -> [Int; 13]` \
+sorts the kept readings from largest to smallest in place and leaves 0 \
+in unused cells. The helpers are \
+`drop_in(mut b: Best, take start: Int, take x: Int) -> ()`, which writes \
+`x` at or below slot `start`, `cells_ok(in b: Best) -> Bool` and \
+`kept_from(in stream: Array[Int]) -> Best`. `main` \
+offers 20 readings and exits with the largest plus the smallest kept, 97 \
++ 34 = 131."""
+notes = """
+A fixed `[Int; 13]` of `Int` is `Copy` and lives inside the struct, so \
+the heap allocates nothing, and `ranking(take b)` may destroy its own \
+copy while the caller's heap stays usable."""
+run_exit = 131
+tier = "executable"
+difficulty = 3

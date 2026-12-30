@@ -1,0 +1,21 @@
+task = """
+Select the k-th smallest of an unsorted array of `Float` measurements \
+with a d-ary min-heap: \
+`kth_smallest(in xs: Array[Float], take k: Int, take d: Int) -> Option[Float]` \
+heapifies a copy in O(n) and discards the root `k - 1` times, so \
+`k` = 1 is the minimum. It returns `None` when `k` is below 1 or above \
+the number of measurements, when `d` is below 2, and when some \
+measurement is NaN, which has no rank. Write the steps as \
+`has_nan(in xs: Array[Float]) -> Bool`, \
+`sift_floats(mut xs: Array[Float], take d: Int, take i: Int) -> ()`, \
+`heapify_floats(mut xs: Array[Float], take d: Int) -> ()`, \
+`floats_heaped(in xs: Array[Float], take d: Int) -> Bool` (no value \
+below its parent), `discard_root(mut xs: Array[Float], take d: Int) -> \
+()`, which leaves an empty array empty, and `float_or(in o: \
+Option[Float], take fallback: Float) -> Float`."""
+notes = """
+`x != x` is true for NaN alone, and it has to be asked first: every `<` \
+against a NaN is false, so a NaN would sit anywhere in the heap without \
+breaking any comparison, and the answer would silently be wrong."""
+tier = "executable"
+difficulty = 3

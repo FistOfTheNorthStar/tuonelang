@@ -1,0 +1,29 @@
+task = """
+Measure what the arity of a d-ary max-heap costs. The heap `struct \
+Metered { d: Int, keys: Array[Int], looks: Int }` adds one to `looks` \
+for every comparison of two keys. With `levels(take d: Int, take n: \
+Int) -> Int`, the edges from the root to the deepest of `n` keys (-1 \
+for none), an insertion that leaves `n` keys may make at most \
+`levels(d, n)` comparisons and an extraction that leaves `n` of at \
+least 1 at most `d * levels(d, n)`; the specs hold the heap to both. \
+Write `metered(take d: Int) -> Metered` (a `d` below 2 becomes 2), \
+`exceeds(mut m: Metered, take a: Int, take b: Int) -> Bool`, the one \
+place that compares keys and counts, `trade(mut m: Metered, take a: \
+Int, take b: Int) -> ()`, which swaps two, `put(mut m: Metered, take \
+key: Int) -> Int` and `take_top(mut m: Metered) -> Option[Int]`, \
+`None` when empty. `put` returns the comparisons it made. \
+`within_bounds(take d: Int, in keys: Array[Int]) -> Bool` inserts \
+`keys`, drains the heap and checks heap order (`in_order(in m: \
+Metered) -> Bool`), descending output and both bounds after each \
+operation. `main` inserts 0 to 84 in ascending order for `d` = 4 and \
+exits with the comparisons of the last insertion times ten plus the \
+levels, 33."""
+notes = """
+Counting inside `exceeds` keeps the count honest: it takes the heap by \
+`mut` because it writes `looks`, even though it only reads the keys, \
+and inserting and extracting compare keys nowhere else. A loop \
+condition may call it, and `&&` makes sure that a comparison that is \
+skipped is not counted."""
+run_exit = 33
+tier = "executable"
+difficulty = 4

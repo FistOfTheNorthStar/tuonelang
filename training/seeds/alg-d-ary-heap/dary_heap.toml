@@ -1,0 +1,30 @@
+task = """
+Write a d-ary max-heap: a heap whose nodes have up to `d` children \
+instead of two, stored level by level in \
+`struct DaryHeap { d: Int, items: Array[Int] }`. \
+`new_heap(take d: Int) -> DaryHeap` is an empty heap, and raises a `d` \
+below 2 to 2. `parent_index(in h: DaryHeap, take i: Int) -> Int` is \
+`(i - 1) / d`, or -1 for the root and for a negative `i`; \
+`child_index(in h: DaryHeap, take i: Int, take j: Int) -> Int` is \
+`d * i + j + 1` for `j` in `0..d`, or -1 for a negative `i` or any other \
+`j`. `insert(mut h: DaryHeap, take key: Int) -> ()` adds a key, and \
+`extract_max(mut h: DaryHeap) -> Option[Int]` removes the largest one, \
+or returns `None` when the heap is empty. The helpers are \
+`swap_slots(mut h: DaryHeap, take a: Int, take b: Int) -> ()`, \
+`largest_child(in h: DaryHeap, take i: Int) -> Int` (-1 for a leaf), \
+`heap_ok(in h: DaryHeap) -> Bool`, \
+`heap_of(take d: Int, in keys: Array[Int]) -> DaryHeap`, which inserts \
+`keys` one by one, and `drains_to(take d: Int, in keys: Array[Int], in \
+want: Array[Int]) -> Bool`, whether a heap of `keys` hands them back in \
+exactly the order `want`. `main` puts ten keys in a ternary heap and \
+exits with the sum of the first three out, 91 + 77 + 58 = 226."""
+notes = """
+`insert` and `extract_max` reach every slot through `parent_index` and \
+`child_index`, which borrow the heap `in` to read its `d`; the borrow \
+ends with the call, so the next line may change the same heap through \
+`mut`. `heap_ok` writes `(i - 1) / h.d` out again on purpose: a checker \
+that called `parent_index` would agree with a wrong formula instead of \
+catching it."""
+run_exit = 226
+tier = "executable"
+difficulty = 3

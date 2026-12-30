@@ -1,0 +1,234 @@
+/// The number of cells: a full ternary tree of height 2, 1 + 3 + 9.
+const CELLS: Int = 13;
+
+/// The largest readings so far, as a ternary min-heap in the first `used`
+/// cells.
+struct Best {
+    cells: [Int; 13],
+    used: Int,
+}
+
+/// A heap that has kept nothing yet.
+fn no_readings() -> Best {
+    Best { cells: [0; 13], used: 0 }
+}
+
+/// Writes `x` into the heap at slot `start`, or below it when a child is
+/// smaller: each level moves the smallest of three children up. Loop
+/// invariant: slot `at` is a hole, and everything above it is at most `x`.
+fn drop_in(mut b: Best, take start: Int, take x: Int) -> () {
+    var at = start;
+    loop {
+        var low = x;
+        var next = at;
+        var c = 3 * at + 1;
+        while c <= 3 * at + 3 && c < CELLS {
+            if b.cells[c] < low {
+                low = b.cells[c];
+                next = c;
+            }
+            c = c + 1;
+        }
+        b.cells[at] = low;
+        if next == at {
+            return;
+        }
+        at = next;
+    }
+}
+
+/// Offers reading `x` and returns whether it was kept: always while a cell
+/// is free, and otherwise only when it beats the smallest kept reading,
+/// which it replaces.
+///
+/// Running time: O(d log_d n) with `d` = 3 and `n` at most 13, so at most
+/// two levels. Loop invariant of the climb: slot `at` is a hole, and
+/// everything below it is larger than `x`.
+fn offer(mut b: Best, take x: Int) -> Bool {
+    if b.used == CELLS {
+        if x <= b.cells[0] {
+            return false;
+        }
+        drop_in(b, 0, x);
+        return true;
+    }
+    var at = b.used;
+    b.used = b.used + 1;
+    while at > 0 && b.cells[(at - 1) / 3] > x {
+        b.cells[at] = b.cells[(at - 1) / 3];
+        at = (at - 1) / 3;
+    }
+    b.cells[at] = x;
+    true
+}
+
+/// The smallest kept reading, or `None` when nothing is kept.
+fn weakest(in b: Best) -> Option[Int] {
+    if b.used > 0 {
+        Some { value: b.cells[0] }
+    } else {
+        None
+    }
+}
+
+/// The kept readings from largest to smallest, with 0 in unused cells.
+/// This is heapsort: the smallest reading moves behind the shrinking heap
+/// until one is left, so a min-heap sorts in descending order.
+fn ranking(take b: Best) -> [Int; 13] {
+    var heap = b;
+    while heap.used > 1 {
+        let smallest = heap.cells[0];
+        heap.used = heap.used - 1;
+        let last = heap.cells[heap.used];
+        drop_in(heap, 0, last);
+        heap.cells[heap.used] = smallest;
+    }
+    heap.cells
+}
+
+/// Whether no kept reading is smaller than its parent.
+fn cells_ok(in b: Best) -> Bool {
+    var parent = 0;
+    while parent < 4 {
+        var c = 3 * parent + 1;
+        while c <= 3 * parent + 3 {
+            if c < b.used && b.cells[c] < b.cells[parent] {
+                return false;
+            }
+            c = c + 1;
+        }
+        parent = parent + 1;
+    }
+    true
+}
+
+/// What is kept after offering every reading of `stream` in turn.
+fn kept_from(in stream: Array[Int]) -> Best {
+    var b = no_readings();
+    for x in stream {
+        offer(b, x);
+    }
+    b
+}
+
+spec offer {
+    when var b = kept_from([20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130]);
+    when let last_free = offer(b, 10);
+    then last_free;
+    then b.used == 13;
+    then b.cells[0] == 10;
+    when let low = offer(b, 5);
+    then low == false;
+    when let tie = offer(b, 10);
+    then tie == false;
+    then b.cells[0] == 10;
+    when let better = offer(b, 35);
+    then better;
+    then b.used == 13;
+    then b.cells[0] == 20;
+    then cells_ok(b);
+}
+
+spec "offers in rising order replace the root again and again" {
+    when var b = no_readings();
+    when let k1 = offer(b, 3);
+    then cells_ok(b);
+    when let k2 = offer(b, 1);
+    then cells_ok(b);
+    when let k3 = offer(b, 2);
+    then cells_ok(b);
+    when let k4 = offer(b, 2);
+    then cells_ok(b);
+    when let k5 = offer(b, 0);
+    then cells_ok(b);
+    when let k6 = offer(b, 1);
+    then cells_ok(b);
+    then b.cells[0] == 0;
+    then b.used == 6;
+    when var full = kept_from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    then cells_ok(full);
+    when let r1 = offer(full, 14);
+    then cells_ok(full);
+    when let r2 = offer(full, 15);
+    then cells_ok(full);
+    when let r3 = offer(full, 16);
+    then cells_ok(full);
+    when let r4 = offer(full, 17);
+    then cells_ok(full);
+    then full.cells[0] == 5;
+}
+
+spec ranking {
+    when let r = ranking(kept_from([12, 55, 97, 8, 34, 61, 73, 29, 40, 88, 19, 66, 45, 5, 91]));
+    then r[0] == 97;
+    then r[1] == 91;
+    then r[2] == 88;
+    then r[3] == 73;
+    then r[4] == 66;
+    then r[5] == 61;
+    then r[6] == 55;
+    then r[7] == 45;
+    then r[8] == 40;
+    then r[9] == 34;
+    then r[10] == 29;
+    then r[11] == 19;
+    then r[12] == 12;
+}
+
+spec "ranking with ties and with free cells" {
+    when let r = ranking(kept_from([4, 7, 4, 7, 7, 1, 4, 1, 9]));
+    then r[0] == 9;
+    then r[1] == 7;
+    then r[2] == 7;
+    then r[3] == 7;
+    then r[4] == 4;
+    then r[5] == 4;
+    then r[6] == 4;
+    then r[7] == 1;
+    then r[8] == 1;
+    then r[9] == 0;
+    when let nothing = ranking(no_readings());
+    then nothing[0] == 0;
+    then nothing[12] == 0;
+    then ranking(kept_from([-6]))[0] == -6;
+}
+
+spec weakest {
+    then std::core::is_none(weakest(no_readings()));
+    then std::core::unwrap_or(weakest(kept_from([8, 6, 7])), 0) == 6;
+}
+
+spec no_readings {
+    then no_readings().used == 0;
+    then cells_ok(no_readings());
+}
+
+spec drop_in {
+    when var b = Best { cells: [1, 6, 3, 2, 9, 9, 9, 9, 9, 9, 5, 4, 8], used: 13 };
+    when drop_in(b, 0, 7);
+    then b.cells[0] == 2;
+    then b.cells[3] == 4;
+    then b.cells[11] == 7;
+    then b.cells[2] == 3;
+}
+
+spec cells_ok {
+    then cells_ok(Best { cells: [1, 6, 3, 2, 9, 9, 9, 9, 9, 9, 5, 4, 8], used: 13 });
+    then cells_ok(Best { cells: [1, 6, 3, 2, 9, 9, 9, 9, 9, 9, 5, 4, 1], used: 13 }) == false;
+    then cells_ok(Best { cells: [1, 6, 3, 2, 9, 9, 9, 9, 9, 9, 5, 4, 1], used: 12 });
+    then cells_ok(Best { cells: [2, 1, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0], used: 4 }) == false;
+    then cells_ok(Best { cells: [2, 3, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0], used: 4 }) == false;
+}
+
+spec kept_from {
+    then kept_from([]).used == 0;
+    then kept_from([5, 4]).used == 2;
+    then kept_from([5, 4]).cells[0] == 4;
+}
+
+/// Offers 20 readings and exits with the largest plus the smallest of the
+/// 13 kept: 97 + 34 = 131.
+fn main() -> Int {
+    let top = ranking(kept_from([12, 55, 97, 8, 34, 61, 73, 29, 40, 88, 19, 66, 45, 5, 91, 38, 70, 23, 52, 31]));
+    top[0] + top[CELLS - 1]
+}

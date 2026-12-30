@@ -1,0 +1,154 @@
+/// The slot of the largest value among slot `best` and the slots from `c`
+/// up to, but not including, `stop` that lie below `size`.
+fn champion(in xs: Array[Int], take size: Int, take best: Int, take c: Int, take stop: Int) -> Int {
+    if c >= size || c >= stop {
+        best
+    } else if xs[c] > xs[best] {
+        champion(xs, size, c, c + 1, stop)
+    } else {
+        champion(xs, size, best, c + 1, stop)
+    }
+}
+
+/// Moves the value in slot `i` of `xs[0..size]` down until no child is
+/// larger, one call per level.
+fn sift(mut xs: Array[Int], take d: Int, take size: Int, take i: Int) -> () {
+    let top = champion(xs, size, i, d * i + 1, d * i + d + 1);
+    if top != i {
+        let x = xs[i];
+        xs[i] = xs[top];
+        xs[top] = x;
+    }
+}
+
+/// Heapifies the subtrees of the children `j` to `d - 1` of slot `i`.
+fn heapify_children(mut xs: Array[Int], take d: Int, take i: Int, take j: Int) -> () {
+    if j < d && d * i + j + 1 < std::array::len(xs) {
+        heapify(xs, d, d * i + j + 1);
+        heapify_children(xs, d, i, j + 1);
+    }
+}
+
+/// Makes the subtree of slot `i` a max-heap: first the subtrees of its
+/// children, then the value in `i` sifts into them. Time O(n) for the
+/// whole tree, `i` = 0.
+fn heapify(mut xs: Array[Int], take d: Int, take i: Int) -> () {
+    heapify_children(xs, d, i, 0);
+    if i < std::array::len(xs) {
+        sift(xs, d, std::array::len(xs), i);
+    }
+}
+
+/// Sorts the max-heap `xs[0..size]` ascending: the largest value goes to
+/// the last slot, and the rest, sifted again, is sorted the same way.
+fn sort_front(mut xs: Array[Int], take d: Int, take size: Int) -> () {
+    if size > 1 {
+        let largest = xs[0];
+        xs[0] = xs[size - 1];
+        xs[size - 1] = largest;
+        sift(xs, d, size - 1, 0);
+        sort_front(xs, d, size - 1);
+    }
+}
+
+/// Sorts `xs` ascending in place with a heap of `d` children per node and
+/// returns true; for a `d` below 2 it returns false and changes nothing.
+///
+/// Running time: O(n d log_d n). Invariant of the recursion in
+/// `sort_front`: `xs[0..size]` is a max-heap, and the values from `size`
+/// on are the largest ones in ascending order.
+fn recursive_sort(mut xs: Array[Int], take d: Int) -> Bool {
+    if d < 2 {
+        return false;
+    }
+    heapify(xs, d, 0);
+    sort_front(xs, d, std::array::len(xs));
+    true
+}
+
+/// The digits of `xs` from index `from` on, read as one decimal number; 0
+/// when there are none.
+fn digits(in xs: Array[Int], take from: Int) -> Int {
+    let n = std::array::len(xs);
+    if from >= n {
+        0
+    } else {
+        xs[from] * std::math::pow(10, n - 1 - from) + digits(xs, from + 1)
+    }
+}
+
+spec recursive_sort {
+    when var two: Array[Int] = [4, 8, 1, 6, 9, 3, 7, 2, 5];
+    when let done2 = recursive_sort(two, 2);
+    then done2;
+    then digits(two, 0) == 123456789;
+    when var three: Array[Int] = [4, 8, 1, 6, 9, 3, 7, 2, 5];
+    when let done3 = recursive_sort(three, 3);
+    then digits(three, 0) == 123456789;
+    when var four: Array[Int] = [4, 8, 1, 6, 9, 3, 7, 2, 5];
+    when let done4 = recursive_sort(four, 4);
+    then digits(four, 0) == 123456789;
+    when var ties: Array[Int] = [7, 2, 7, 1, 2, 7, 1, 2, 1, 9];
+    when let done = recursive_sort(ties, 3);
+    then digits(ties, 0) == 1112227779;
+}
+
+spec "recursive_sort on boundary inputs" {
+    when var none: Array[Int] = [];
+    when let sorted = recursive_sort(none, 3);
+    then sorted;
+    then std::array::len(none) == 0;
+    when var one: Array[Int] = [6];
+    when let single = recursive_sort(one, 3);
+    then single;
+    then one[0] == 6;
+    when var kept: Array[Int] = [3, 2, 1];
+    when let refused = recursive_sort(kept, 1);
+    then refused == false;
+    then digits(kept, 0) == 321;
+}
+
+spec champion {
+    then champion([5, 7, 9, 8], 4, 0, 1, 4) == 2;
+    then champion([5, 7, 9, 8], 2, 0, 1, 4) == 1;
+    then champion([5, 7, 9, 8], 4, 0, 1, 2) == 1;
+    then champion([9, 7], 2, 0, 1, 4) == 0;
+}
+
+spec sift {
+    when var xs: Array[Int] = [1, 7, 8, 9, 2, 2, 2, 3, 3, 3, 4, 6, 5];
+    when sift(xs, 3, 13, 0);
+    then xs[0] == 9;
+    then xs[3] == 6;
+    then xs[11] == 1;
+}
+
+spec heapify_children {
+    when var xs: Array[Int] = [1, 2, 3, 4, 8, 7, 6, 9];
+    when heapify_children(xs, 3, 0, 1);
+    then xs[0] == 1;
+    then xs[1] == 2;
+    then xs[2] == 9;
+    then xs[7] == 3;
+}
+
+spec heapify {
+    when var xs: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    when heapify(xs, 3, 0);
+    then xs[0] == 9;
+    then xs[2] == 8;
+    then xs[1] == 7;
+    then xs[8] == 3;
+}
+
+spec sort_front {
+    when var xs: Array[Int] = [9, 5, 8, 7, 1];
+    when sort_front(xs, 3, 5);
+    then digits(xs, 0) == 15789;
+}
+
+spec digits {
+    then digits([4, 0, 7], 0) == 407;
+    then digits([4, 0, 7], 2) == 7;
+    then digits([], 0) == 0;
+}
