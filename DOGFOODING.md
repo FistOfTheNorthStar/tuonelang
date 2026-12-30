@@ -489,6 +489,15 @@ exactly the gap [ADR-0022](specification/adr/ADR-0022-constant-time-bignum.md)
 is open for. A certificate store and chain validation stay absent (`std::der`
 decodes; it does not validate), absent rather than stubbed.
 
+**Post-exercise update (2026-12-30) — the RFC vectors were not enough.** Six
+of C2SP's Wycheproof suites (1,373 vectors, `tests/wycheproof/`) now run
+against the crypto modules on both backends. The first run found one wrong
+answer: `std::ed25519::decode_ok` accepted y = 1 with the sign bit set, an
+encoding of no point, so `verify` accepted a signature RFC 8032 §5.1.3 says to
+refuse. Reading the decoder for the cause found a second case the vectors do
+not isolate, a y of p or more. Both are refused now, each pinned by a spec.
+The published vectors had only shown that good input is accepted.
+
 ### ADR-0019 — bitwise operations and the crypto primitives
 
 The first dogfooding target the language could not express **at all**, rather

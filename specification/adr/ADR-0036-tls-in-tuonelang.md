@@ -166,6 +166,7 @@ or absurd values. No `tuo-fuzz` target drives `std::tls` or `std::der`.
 | ChaCha20-Poly1305 matches RFC 8439 and rejects forgery, on both backends | `chacha20_poly1305_matches_rfc_8439_natively` |
 | X25519 matches RFC 7748, on both backends | `x25519_matches_rfc_7748` (it caught a `BB`-for-`AA` ladder bug that no self-consistent test could) |
 | Ed25519 verifies RFC 8032 vectors and refuses forgeries | `ed25519_matches_rfc_8032` |
+| X25519, Ed25519 verification, ChaCha20-Poly1305, HMAC, HKDF, and PBKDF2 answer all 1,373 Wycheproof vectors in those suites, malformed inputs included | `crates/tuo-cli/tests/wycheproof.rs` (both backends) |
 | DER and Ed25519 compose on OpenSSL artifacts | `certificate_chain_verifies_a_real_signature` (one certificate; despite the name, no chain) |
 | The key schedule matches RFC 8448 | `tls_key_schedule_matches_rfc_8448` |
 | ECDHE, key schedule, and AEAD compose across independent sides | `tls13_crypto_core_composes_end_to_end` |

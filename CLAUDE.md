@@ -919,7 +919,9 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   (compiler-checked, and disassembly-pinned on both backends by
   `tuo-cli/tests/constant_time.rs`). Each is 45-70x faster than the
   bignum code it replaced, cheap enough that RFC 7748's vectors and RFC
-  8032's first public key now run as specs, and signing is pinned natively
+  8032's first public key now run as specs, all six matching Wycheproof
+  suites pass on both backends (`tuo-cli/tests/wycheproof.rs`, vectors under
+  `tests/wycheproof/`), and signing is pinned natively
   against RFC 8032 and OpenSSL (`ed25519_signs_rfc_8032_vectors`). It
   still demonstrates the protocol is expressible rather than that it is
   deployable — the public-length loops are unmarked (ADR-0021), no
