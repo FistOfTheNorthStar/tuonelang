@@ -1,0 +1,122 @@
+// Small mathematics, chance and packed colours.
+module num;
+
+pub const PI: Float = 3.141592653589793;
+/// Set on every texel that is drawn; a clear texel is 0.
+pub const SOLID: Int = 16777216;
+/// Set on a texel that gives its own light.
+pub const GLOW: Int = 33554432;
+
+pub fn clamp(take x: Float, take low: Float, take high: Float) -> Float {
+    if x < low {
+        low
+    } else if x > high {
+        high
+    } else {
+        x
+    }
+}
+
+pub fn mix(take a: Float, take b: Float, take k: Float) -> Float {
+    a + (b - a) * k
+}
+
+pub fn fabs(take x: Float) -> Float {
+    if x < 0.0 {
+        -x
+    } else {
+        x
+    }
+}
+
+/// The whole number at or below `x`.
+pub fn floor(take x: Float) -> Int {
+    let n = x as Int;
+    if (n as Float) > x {
+        n - 1
+    } else {
+        n
+    }
+}
+
+/// An angle brought into -PI..PI.
+pub fn turn(take a: Float) -> Float {
+    let laps = floor((a + PI) / (2.0 * PI)) as Float;
+    a - laps * 2.0 * PI
+}
+
+pub fn length(take x: Float, take y: Float) -> Float {
+    std::float::sqrt(x * x + y * y)
+}
+
+/// A repeatable number in 0..1 for a pair of whole numbers.
+pub fn grain(take x: Int, take y: Int) -> Float {
+    let a = (x * 73856093 ^ y * 19349663) & 2147483647;
+    let b = (a * 1103515245 + 12345) & 2147483647;
+    let c = ((b ^ b >> 13) * 1103515245 + 12345) & 2147483647;
+    ((c >> 8) as Float) / 8388608.0
+}
+
+/// The next number in 0..1 from a generator.
+pub fn rand(mut seed: Int) -> Float {
+    seed = (seed * 1103515245 + 12345) & 2147483647;
+    ((seed >> 8) as Float) / 8388608.0
+}
+
+/// Smooth noise in 0..1 that repeats every `span` cells.
+pub fn noise(take x: Float, take y: Float, take span: Int, take salt: Int) -> Float {
+    let ix = floor(x);
+    let iy = floor(y);
+    let u = x - (ix as Float);
+    let v = y - (iy as Float);
+    let x0 = ix % span + salt;
+    let x1 = (ix + 1) % span + salt;
+    let y0 = iy % span;
+    let y1 = (iy + 1) % span;
+    let su = u * u * (3.0 - 2.0 * u);
+    let sv = v * v * (3.0 - 2.0 * v);
+    mix(mix(grain(x0, y0), grain(x1, y0), su), mix(grain(x0, y1), grain(x1, y1), su), sv)
+}
+
+fn channel(take x: Float) -> Int {
+    clamp(x, 0.0, 255.0) as Int
+}
+
+/// Pack a colour given in 0..255.
+pub fn rgb(take r: Float, take g: Float, take b: Float) -> Int {
+    SOLID | channel(r) << 16 | channel(g) << 8 | channel(b)
+}
+
+/// `c` made `k` times as bright, its flags kept.
+pub fn tint(take c: Int, take k: Float) -> Int {
+    let r = ((c >> 16 & 255) as Float) * k;
+    let g = ((c >> 8 & 255) as Float) * k;
+    let b = ((c & 255) as Float) * k;
+    c & (GLOW | SOLID) | rgb(r, g, b)
+}
+
+pub fn blend(take a: Int, take b: Int, take k: Float) -> Int {
+    let r = mix((a >> 16 & 255) as Float, (b >> 16 & 255) as Float, k);
+    let g = mix((a >> 8 & 255) as Float, (b >> 8 & 255) as Float, k);
+    let l = mix((a & 255) as Float, (b & 255) as Float, k);
+    rgb(r, g, l)
+}
+
+fn thousandths(take x: Float) -> Int {
+    floor(x * 1000.0 + 0.5)
+}
+
+spec "numbers" {
+    then floor(-0.25) == -1;
+    then floor(3.75) == 3;
+    then thousandths(turn(3.0 * PI + 0.5)) == thousandths(0.5 - PI);
+    then thousandths(turn(-0.5)) == -500;
+    then thousandths(length(3.0, 4.0)) == 5000;
+    then thousandths(noise(8.25, 3.5, 8, 0)) == thousandths(noise(0.25, 3.5, 8, 0));
+}
+
+spec "colours" {
+    then rgb(255.0, 0.0, 16.0) == SOLID + 16711696;
+    then tint(GLOW | 6579300, 2.0) == GLOW + SOLID + 13158600;
+    then blend(rgb(0.0, 0.0, 0.0), rgb(200.0, 100.0, 50.0), 0.5) == rgb(100.0, 50.0, 25.0);
+}

@@ -1,0 +1,275 @@
+// The link to the screen: just enough HTTP to hand over the page, and just
+// enough WebSocket (RFC 6455) to send it pictures and hear its keys.
+module wire;
+
+fn rol(take x: U32, take n: Int) -> U32 {
+    std::int::rotate_left(x, n)
+}
+
+fn add(take a: U32, take b: U32) -> U32 {
+    std::int::wrapping_add(a, b)
+}
+
+/// SHA-1, which the WebSocket greeting is defined in. It protects nothing here
+/// and must not be used to.
+fn sha1(in text: Str) -> Array[Int] {
+    let n = std::str::len(text);
+    var data: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(data, std::str::byte_at(text, i));
+        i = i + 1;
+    }
+    std::array::push(data, 128);
+    while std::array::len(data) % 64 != 56 {
+        std::array::push(data, 0);
+    }
+    i = 0;
+    while i < 8 {
+        std::array::push(data, n * 8 >> 56 - 8 * i & 255);
+        i = i + 1;
+    }
+    var h: [U32; 5] = [1732584193, 4023233417, 2562383102, 271733878, 3285377520];
+    var at = 0;
+    while at < std::array::len(data) {
+        var w: [U32; 80] = [0; 80];
+        i = 0;
+        while i < 16 {
+            let p = at + i * 4;
+            w[i] = (data[p] << 24 | data[p + 1] << 16 | data[p + 2] << 8 | data[p + 3]) as U32;
+            i = i + 1;
+        }
+        while i < 80 {
+            w[i] = rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+            i = i + 1;
+        }
+        var a = h[0];
+        var b = h[1];
+        var c = h[2];
+        var d = h[3];
+        var e = h[4];
+        i = 0;
+        while i < 80 {
+            let f = if i < 20 {
+                b & c | ~b & d
+            } else if i < 40 || i >= 60 {
+                b ^ c ^ d
+            } else {
+                b & c | b & d | c & d
+            };
+            let k: U32 = if i < 20 {
+                1518500249
+            } else if i < 40 {
+                1859775393
+            } else if i < 60 {
+                2400959708
+            } else {
+                3395469782
+            };
+            let t = add(add(add(add(rol(a, 5), f), e), k), w[i]);
+            e = d;
+            d = c;
+            c = rol(b, 30);
+            b = a;
+            a = t;
+            i = i + 1;
+        }
+        h[0] = add(h[0], a);
+        h[1] = add(h[1], b);
+        h[2] = add(h[2], c);
+        h[3] = add(h[3], d);
+        h[4] = add(h[4], e);
+        at = at + 64;
+    }
+    var out: Array[Int] = [];
+    for word in h {
+        let v = word as Int;
+        std::array::push(out, v >> 24 & 255);
+        std::array::push(out, v >> 16 & 255);
+        std::array::push(out, v >> 8 & 255);
+        std::array::push(out, v & 255);
+    }
+    out
+}
+
+/// The answer that proves a server speaks WebSocket.
+fn accept_key(in key: Str) -> String {
+    let joined = std::string::concat(key, "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
+    let digest = sha1(std::string::as_str(joined));
+    std::crypto::base64_encode(digest)
+}
+
+spec "RFC 6455's own example" {
+    when let key = accept_key("dGhlIHNhbXBsZSBub25jZQ==");
+    then std::string::as_str(key) == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=";
+}
+
+/// The value of a header, or nothing.
+fn header(in request: Str, in name: Str) -> String {
+    for line in std::str::split(request, "\r\n") {
+        let text = std::string::as_str(line);
+        match std::str::index_of_byte(text, 58) {
+            Some { value } => {
+                let mine = std::str::to_lower(std::str::slice(text, 0, value));
+                if std::string::as_str(mine) == name {
+                    return std::string::from_str(std::str::trim(std::str::slice(text, value + 1, std::str::len(text))));
+                }
+            },
+            None => {},
+        }
+    }
+    std::string::empty()
+}
+
+/// Whether a request may play: only a page this server handed out.
+fn from_here(in request: Str) -> Bool {
+    let origin = header(request, "origin");
+    let host = header(request, "host");
+    let ours = std::string::concat("http://", std::string::as_str(host));
+    let local = std::str::starts_with(std::string::as_str(host), "localhost:") || std::str::starts_with(std::string::as_str(host), "127.0.0.1:");
+    local && std::string::as_str(origin) == std::string::as_str(ours)
+}
+
+spec "headers" {
+    when let request = "GET /play HTTP/1.1\r\nHost: localhost:1666\r\nOrigin: http://localhost:1666\r\n\r\n";
+    when let host = header(request, "host");
+    when let none = header(request, "cookie");
+    then std::string::as_str(host) == "localhost:1666";
+    then std::string::len(none) == 0;
+    then from_here(request);
+    then from_here("GET /play HTTP/1.1\r\nHost: localhost:1666\r\nOrigin: http://example.com\r\n\r\n") == false;
+    then from_here("GET /play HTTP/1.1\r\nHost: example.com:1666\r\nOrigin: http://example.com:1666\r\n\r\n") == false;
+}
+
+/// The head of a message of `n` bytes from the server.
+pub fn message_head(take n: Int) -> String {
+    var out = std::string::empty();
+    std::string::push_byte(out, 130);
+    if n < 126 {
+        std::string::push_byte(out, n);
+    } else if n < 65536 {
+        std::string::push_byte(out, 126);
+        std::string::push_byte(out, n >> 8);
+        std::string::push_byte(out, n & 255);
+    } else {
+        std::string::push_byte(out, 127);
+        var i = 7;
+        while i >= 0 {
+            std::string::push_byte(out, n >> 8 * i & 255);
+            i = i - 1;
+        }
+    }
+    out
+}
+
+spec message_head {
+    when let small = message_head(5);
+    when let large = message_head(65536);
+    then std::string::len(small) == 2;
+    then std::string::len(large) == 10;
+    then std::string::byte_at(large, 7) == 1;
+}
+
+/// Read a request up to its blank line, or as much as arrives in time.
+fn read_request(take fd: Int) -> String {
+    var text = std::string::empty();
+    while std::string::len(text) < 16384 {
+        let b = std::net::read_byte_timeout(fd, 150);
+        if b < 0 {
+            return std::string::empty();
+        }
+        std::string::push_byte(text, b);
+        let n = std::string::len(text);
+        if b == 10 && n > 3 && std::string::byte_at(text, n - 3) == 10 {
+            return text;
+        }
+    }
+    std::string::empty()
+}
+
+fn respond(take fd: Int, in status: Str, in kind: Str, in body: Str) {
+    var out = std::string::from_str("HTTP/1.1 ");
+    std::string::append(out, status);
+    std::string::append(out, "\r\nContent-Type: ");
+    std::string::append(out, kind);
+    std::string::append(out, "\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: ");
+    std::str::push_int(out, std::str::len(body));
+    std::string::append(out, "\r\n\r\n");
+    std::string::append(out, body);
+    std::rt::write_string(fd, out);
+}
+
+/// Answer one visitor if any comes within `ms`. When the visitor asks to play,
+/// the result is their connection; otherwise it is -1.
+pub fn answer(take listener: Int, take ms: Int, in page: Str, in music: String) -> Int {
+    let fd = std::net::accept_timeout(listener, ms);
+    if fd < 0 {
+        return -1;
+    }
+    let request = read_request(fd);
+    let text = std::string::as_str(request);
+    if std::str::starts_with(text, "GET /play ") && from_here(text) {
+        let key = header(text, "sec-websocket-key");
+        let proof = accept_key(std::string::as_str(key));
+        var out = std::string::from_str("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ");
+        std::string::append(out, std::string::as_str(proof));
+        std::string::append(out, "\r\n\r\n");
+        std::rt::write_string(fd, out);
+        return fd;
+    }
+    if std::str::starts_with(text, "GET / ") {
+        respond(fd, "200 OK", "text/html; charset=utf-8", page);
+    } else if std::str::starts_with(text, "GET /music ") && std::string::len(music) > 0 {
+        respond(fd, "200 OK", "audio/mpeg", std::string::as_str(music));
+    } else if std::string::len(request) > 0 {
+        respond(fd, "404 Not Found", "text/plain", "");
+    }
+    std::net::close(fd);
+    -1
+}
+
+/// What `hear` came back with.
+pub enum Heard {
+    Silence,
+    Goodbye,
+    Message { bytes: Array[Int] },
+}
+
+/// The next message from the player, unmasked, if it begins within `ms`.
+pub fn hear(take fd: Int, take ms: Int) -> Heard {
+    let first = std::net::read_byte_timeout(fd, ms);
+    if std::net::is_timeout(first) {
+        return Heard::Silence;
+    }
+    // The page sends only short binary messages; anything else ends the game.
+    let second = if first == 130 {
+        std::net::read_byte_timeout(fd, 1000)
+    } else {
+        -1
+    };
+    if second < 128 || second > 253 {
+        return Heard::Goodbye;
+    }
+    var mask: [Int; 4] = [0; 4];
+    var out: Array[Int] = [];
+    var i = 0;
+    while i < 4 + second - 128 {
+        let b = std::net::read_byte_timeout(fd, 1000);
+        if b < 0 {
+            return Heard::Goodbye;
+        }
+        if i < 4 {
+            mask[i] = b;
+        } else {
+            std::array::push(out, b ^ mask[i % 4]);
+        }
+        i = i + 1;
+    }
+    Heard::Message { bytes: out }
+}
+
+/// Send one message. False when the player has gone.
+pub fn tell(take fd: Int, in body: String) -> Bool {
+    let head = message_head(std::string::len(body));
+    std::rt::write_string(fd, head) >= 0 && std::rt::write_string(fd, body) >= 0
+}

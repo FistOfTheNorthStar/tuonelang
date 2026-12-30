@@ -45,6 +45,7 @@ Nothing here pretends to do what the language cannot.
 | [`gguf-reader/`](gguf-reader/) | GGUF container parsing *(little-endian 64-bit file format: header, metadata, tensor descriptors)* | runs natively | 2 |
 | [`moon-render/`](moon-render/) | ray-traced film of the Moon *(ten threads sharing NASA's maps through `par_map_with`)* | runs natively; needs a 775 MB download to draw | 0 (2 without the maps) |
 | [`after-humans/`](after-humans/) | animated film with sound *(an antialiasing rasteriser; ten threads sharing one scene through `par_map_with`)* | runs natively, writes raw frames to stdout | 0 |
+| [`bloedpolder/`](bloedpolder/) | first-person game *(rules, renderer, sound and WebSocket link in tuonelang; a browser page is the screen; ten threads draw through `par_map_with`)* | runs natively at 60 frames a second | 0 for `trial` |
 
 ## Running them
 

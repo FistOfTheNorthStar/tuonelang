@@ -1,0 +1,1220 @@
+// Every picture in the game, painted at startup: wall textures, the sky, the
+// farmers, their cheese and their weapons. There are no image files.
+//
+// A picture is a rectangle of packed colours in one shared atlas, stored a
+// column at a time because the renderer draws columns.
+module art;
+
+import num;
+import world;
+
+pub const TEX: Int = 64;
+pub const TEXTURES: Int = 22;
+pub const SKY_W: Int = 1024;
+pub const SKY_H: Int = 256;
+
+/// Poses of a farmer, in atlas order.
+pub const POSES: Int = 8;
+pub const POSE_WINDUP: Int = 2;
+pub const POSE_STRIKE: Int = 3;
+pub const POSE_HURT: Int = 4;
+pub const POSE_REMAINS: Int = 7;
+
+/// Pictures by index. The first 32 are four farmers in eight poses.
+pub const PIC_ITEMS: Int = 32;
+pub const PIC_LANTERN: Int = 41;
+pub const PIC_CHEESE: Int = 42;
+pub const PIC_STAKE: Int = 43;
+pub const PIC_PETAL: Int = 44;
+pub const PIC_GARLIC: Int = 45;
+pub const PIC_BLOOD: Int = 46;
+pub const PIC_SAILS: Int = 47;
+pub const SAIL_FRAMES: Int = 8;
+pub const PIC_TULIP: Int = 55;
+pub const PIC_SPLASH: Int = 56;
+pub const PIC_CLOG: Int = 57;
+pub const PIC_GUN: Int = 59;
+pub const PIC_MILL_GUN: Int = 61;
+
+pub struct Pic {
+    base: Int,
+    w: Int,
+    h: Int,
+}
+
+pub struct Art {
+    walls: Array[Int],
+    sky: Array[Int],
+    texels: Array[Int],
+    pics: Array[Pic],
+}
+
+/// A picture being painted, in rows.
+struct Canvas {
+    w: Int,
+    h: Int,
+    px: Array[Int],
+}
+
+fn canvas(take w: Int, take h: Int) -> Canvas {
+    Canvas { w: w, h: h, px: std::array::filled(w * h, 0) }
+}
+
+fn dot(mut cv: Canvas, take x: Int, take y: Int, take c: Int) {
+    if x >= 0 && y >= 0 && x < cv.w && y < cv.h {
+        cv.px[y * cv.w + x] = c;
+    }
+}
+
+/// A shaded ball or egg, lit from the upper left.
+fn ball(mut cv: Canvas, take cx: Float, take cy: Float, take rx: Float, take ry: Float, take c: Int) {
+    var y = num::floor(cy - ry);
+    while y <= num::floor(cy + ry) + 1 {
+        var x = num::floor(cx - rx);
+        while x <= num::floor(cx + rx) + 1 {
+            let nx = ((x as Float) + 0.5 - cx) / rx;
+            let ny = ((y as Float) + 0.5 - cy) / ry;
+            let d = nx * nx + ny * ny;
+            if d <= 1.0 {
+                let light = 0.8 - 0.28 * nx - 0.34 * ny - 0.12 * d + 0.1 * num::grain(x, y);
+                dot(cv, x, y, num::tint(c, light));
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+/// A shaded limb from one point to another, `r0` thick at one end, `r1` at the other.
+fn limb(mut cv: Canvas, take x0: Float, take y0: Float, take x1: Float, take y1: Float, take r0: Float, take r1: Float, take c: Int) {
+    let r = std::math::fmax(r0, r1);
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let span = std::math::fmax(dx * dx + dy * dy, 0.0001);
+    var y = num::floor(std::math::fmin(y0, y1) - r);
+    while y <= num::floor(std::math::fmax(y0, y1) + r) + 1 {
+        var x = num::floor(std::math::fmin(x0, x1) - r);
+        while x <= num::floor(std::math::fmax(x0, x1) + r) + 1 {
+            let px = (x as Float) + 0.5 - x0;
+            let py = (y as Float) + 0.5 - y0;
+            let k = num::clamp((px * dx + py * dy) / span, 0.0, 1.0);
+            let ox = px - dx * k;
+            let oy = py - dy * k;
+            let here = num::mix(r0, r1, k);
+            if ox * ox + oy * oy <= here * here {
+                let light = 0.86 - 0.3 * ox / here - 0.2 * oy / here + 0.1 * num::grain(x, y);
+                dot(cv, x, y, num::tint(c, light));
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+/// A shaded shape with level top and bottom edges, such as a skirt or a coat.
+fn cloth(mut cv: Canvas, take top: Float, take l0: Float, take r0: Float, take bottom: Float, take l1: Float, take r1: Float, take c: Int) {
+    var y = num::floor(top);
+    while (y as Float) < bottom {
+        let k = num::clamp(((y as Float) + 0.5 - top) / (bottom - top), 0.0, 1.0);
+        let left = num::mix(l0, l1, k);
+        let right = num::mix(r0, r1, k);
+        var x = num::floor(left);
+        while (x as Float) + 0.5 < right {
+            if (x as Float) + 0.5 >= left {
+                let across = ((x as Float) + 0.5 - left) / (right - left);
+                let fold = 0.07 * std::math::sin(across * 19.0 + k * 2.0);
+                dot(cv, x, y, num::tint(c, 1.02 - 0.42 * across + fold - 0.12 * k + 0.08 * num::grain(x, y)));
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+/// Ink every clear pixel that touches a painted one.
+fn ink(mut cv: Canvas, take c: Int) {
+    var edge: Array[Int] = [];
+    var y = 0;
+    while y < cv.h {
+        var x = 0;
+        while x < cv.w {
+            let i = y * cv.w + x;
+            if cv.px[i] == 0 {
+                let near = x > 0 && cv.px[i - 1] != 0 || x + 1 < cv.w && cv.px[i + 1] != 0 || y > 0 && cv.px[i - cv.w] != 0 || y + 1 < cv.h && cv.px[i + cv.w] != 0;
+                if near {
+                    std::array::push(edge, i);
+                }
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    for i in edge {
+        cv.px[i] = c;
+    }
+}
+
+fn keep(mut art: Art, in cv: Canvas) {
+    std::array::push(art.pics, Pic { base: std::array::len(art.texels), w: cv.w, h: cv.h });
+    var x = 0;
+    while x < cv.w {
+        var y = 0;
+        while y < cv.h {
+            std::array::push(art.texels, cv.px[y * cv.w + x]);
+            y = y + 1;
+        }
+        x = x + 1;
+    }
+}
+
+fn black() -> Int {
+    num::rgb(14.0, 9.0, 14.0)
+}
+
+fn ember() -> Int {
+    num::GLOW | num::rgb(255.0, 60.0, 30.0)
+}
+
+fn bone() -> Int {
+    num::rgb(236.0, 230.0, 210.0)
+}
+
+fn blood() -> Int {
+    num::rgb(150.0, 14.0, 20.0)
+}
+
+fn clog_yellow() -> Int {
+    num::rgb(232.0, 178.0, 62.0)
+}
+
+// ----------------------------------------------------------------------------
+// Textures.
+// ----------------------------------------------------------------------------
+
+/// A brick wall of narrow Dutch bricks in lime mortar.
+fn brick(take x: Int, take y: Int) -> Int {
+    let row = y / 5;
+    let shift = row % 2 * 7;
+    let col = (x + shift) % 64 / 14;
+    let seam = y % 5 == 4 || (x + shift) % 64 % 14 == 13;
+    if seam {
+        return num::tint(num::rgb(150.0, 134.0, 122.0), 0.75 + 0.25 * num::grain(x, y));
+    }
+    let shade = 0.72 + 0.35 * num::grain(col + 40, row) + 0.12 * num::grain(x, y);
+    num::tint(num::rgb(142.0, 62.0, 46.0), shade)
+}
+
+/// Upright planks with a seam every `wide` texels.
+fn plank(take x: Int, take y: Int, take wide: Int, take c: Int) -> Int {
+    let board = x / wide;
+    let streak = num::noise((x as Float) * 0.5, (y as Float) * 0.09 + (board as Float) * 3.0, 64, 11);
+    let shade = 0.68 + 0.18 * num::grain(board, 5) + 0.32 * streak;
+    if x % wide == 0 {
+        num::tint(c, 0.35)
+    } else if y % 32 == 3 && x % wide == wide / 2 {
+        num::rgb(40.0, 38.0, 40.0)
+    } else {
+        num::tint(c, shade)
+    }
+}
+
+/// Dressed stone in courses.
+fn stone(take x: Int, take y: Int) -> Int {
+    let row = y / 16;
+    let shift = row % 2 * 16;
+    let seam = y % 16 == 15 || (x + shift) % 32 == 31;
+    let rough = num::noise((x as Float) / 5.0, (y as Float) / 5.0, 13, 21);
+    let shade = if seam {
+        0.45
+    } else {
+        0.72 + 0.12 * num::grain((x + shift) / 32 + 9, row) + 0.3 * rough
+    };
+    num::tint(num::rgb(134.0, 128.0, 136.0), shade)
+}
+
+fn near_line(take a: Int, take b: Int, take wide: Int) -> Bool {
+    std::core::abs(a - b) <= wide
+}
+
+fn door_face(take x: Int, take y: Int, take c: Int, take lock: Int) -> Int {
+    if x < 3 || x > 60 {
+        return num::rgb(214.0, 206.0, 186.0);
+    }
+    // White diagonals, as on a farm's stable doors.
+    if y > 6 && y < 58 && (near_line(x, y, 1) || near_line(63 - x, y, 1)) && lock == 0 {
+        return num::rgb(214.0, 206.0, 186.0);
+    }
+    if y % 24 > 19 && y % 24 < 23 {
+        return num::rgb(52.0, 50.0, 56.0);
+    }
+    let dx = (x - 32) as Float;
+    let dy = (y - 32) as Float;
+    if lock > 0 && dx * dx + dy * dy < 170.0 {
+        let petal = num::length(dx, dy) - 7.0 - 3.0 * std::math::sin(4.0 * std::math::atan2(dy, dx));
+        return if petal < 0.0 {
+            num::GLOW | if lock == 1 {
+                num::rgb(60.0, 110.0, 235.0)
+            } else {
+                num::rgb(250.0, 190.0, 50.0)
+            }
+        } else {
+            num::rgb(232.0, 230.0, 222.0)
+        };
+    }
+    plank(x, y, 10, c)
+}
+
+/// One texel of texture `t`.
+fn texel(take t: Int, take x: Int, take y: Int) -> Int {
+    let fx = x as Float;
+    let fy = y as Float;
+    let speck = num::grain(x + t * 71, y);
+    if t == world::T_BRICK {
+        return brick(x, y);
+    }
+    if t == world::T_WINDOW {
+        // Shutters either side of a lit window.
+        if y > 12 && y < 46 && x > 4 && x < 60 {
+            if x < 17 || x > 47 {
+                let bright = (x + y) / 6 % 2 == 0;
+                return num::tint(if bright {
+                    num::rgb(196.0, 40.0, 40.0)
+                } else {
+                    num::rgb(226.0, 220.0, 204.0)
+                }, 0.75 + 0.2 * speck);
+            }
+            if x < 20 || x > 44 || y < 15 || y > 43 || near_line(x, 32, 1) || near_line(y, 28, 1) {
+                return num::rgb(222.0, 216.0, 200.0);
+            }
+            let warm = 0.7 + 0.3 * num::noise(fx / 6.0, fy / 6.0, 11, 31);
+            return num::GLOW | num::tint(num::rgb(250.0, 168.0, 62.0), warm);
+        }
+        return brick(x, y);
+    }
+    if t == world::T_PLANK {
+        return plank(x, y, 8, num::rgb(58.0, 84.0, 62.0));
+    }
+    if t == world::T_STONE {
+        return stone(x, y);
+    }
+    if t == world::T_STAINED {
+        let dx = fx - 32.0;
+        let arch = if fy < 22.0 {
+            num::length(dx, (fy - 22.0) * 0.9) < 15.0
+        } else {
+            num::fabs(dx) < 15.0 && fy < 60.0
+        };
+        if arch {
+            if x % 8 == 0 || (y + x / 8 * 3) % 9 == 0 {
+                return num::rgb(26.0, 24.0, 30.0);
+            }
+            let hue = num::grain(x / 8 + 3, (y + x / 8 * 3) / 9);
+            let c = if hue < 0.4 {
+                num::rgb(210.0, 30.0, 44.0)
+            } else if hue < 0.65 {
+                num::rgb(70.0, 60.0, 190.0)
+            } else if hue < 0.85 {
+                num::rgb(230.0, 150.0, 40.0)
+            } else {
+                num::rgb(110.0, 20.0, 90.0)
+            };
+            return num::GLOW | num::tint(c, 0.6 + 0.2 * speck);
+        }
+        return stone(x, y);
+    }
+    if t == world::T_CHEESE {
+        // Two shelves of wheels to a unit.
+        let sy = y % 32;
+        if sy > 27 {
+            return num::tint(num::rgb(120.0, 82.0, 46.0), 0.7 + 0.3 * speck);
+        }
+        let dx = ((x % 21) as Float) - 10.0;
+        let dy = (sy as Float) - 17.0;
+        let d = num::length(dx, dy);
+        if d < 10.0 {
+            let red = num::grain(x / 21 + y / 32 * 3, 77) < 0.4;
+            let c = if red {
+                num::rgb(190.0, 34.0, 34.0)
+            } else {
+                num::rgb(236.0, 182.0, 60.0)
+            };
+            return num::tint(c, 1.05 - 0.03 * (dx + dy) - 0.03 * d + 0.08 * speck);
+        }
+        return num::tint(num::rgb(64.0, 42.0, 28.0), 0.5 + 0.2 * speck);
+    }
+    if t == world::T_TARRED {
+        let lap = 1.1 - 0.05 * ((y % 11) as Float);
+        return num::tint(num::rgb(74.0, 62.0, 60.0), if y % 11 == 10 {
+            0.4
+        } else {
+            lap * (0.75 + 0.3 * speck)
+        });
+    }
+    if t == world::T_GRASS {
+        let patch = num::noise(fx / 8.0, fy / 8.0, 8, 41);
+        return num::tint(num::rgb(62.0, 92.0, 44.0), 0.5 + 0.45 * patch + 0.4 * speck);
+    }
+    if t == world::T_COBBLE {
+        let row = y / 8;
+        let ox = (((x + row % 2 * 5) % 64 % 10) as Float) - 4.5;
+        let oy = ((y % 8) as Float) - 3.5;
+        let d = ox * ox / 22.0 + oy * oy / 14.0;
+        let each = num::grain((x + row % 2 * 5) % 64 / 10 + 60, row);
+        return num::tint(num::rgb(124.0, 110.0, 106.0), if d > 1.0 {
+            0.36
+        } else {
+            1.0 - 0.35 * d + 0.25 * (each - 0.5) + 0.1 * speck
+        });
+    }
+    if t == world::T_WATER {
+        let a = num::noise(fx / 8.0, fy / 4.0, 16, 51);
+        let b = num::noise(fx / 4.0, fy / 8.0, 16, 57);
+        let crest = num::fabs(a - b);
+        return if crest < 0.02 && a > 0.5 {
+            num::rgb(150.0, 120.0, 150.0)
+        } else {
+            num::tint(num::rgb(44.0, 58.0, 88.0), 0.6 + 0.7 * a)
+        };
+    }
+    if t == world::T_BOARDS {
+        return plank(y, x, 11, num::rgb(150.0, 106.0, 66.0));
+    }
+    if t == world::T_MARBLE {
+        let dark = (x / 32 + y / 32) % 2 == 0;
+        let vein = num::fabs(num::noise(fx / 6.0, fy / 6.0, 11, 61) - 0.5);
+        let base = if dark {
+            num::rgb(52.0, 44.0, 56.0)
+        } else {
+            num::rgb(196.0, 188.0, 182.0)
+        };
+        return num::tint(base, if x % 32 == 0 || y % 32 == 0 {
+            0.5
+        } else {
+            0.8 + 0.5 * vein + 0.06 * speck
+        });
+    }
+    if t == world::T_TILES {
+        let c = if (x / 16 + y / 16) % 2 == 0 {
+            num::rgb(168.0, 90.0, 62.0)
+        } else {
+            num::rgb(146.0, 74.0, 52.0)
+        };
+        return num::tint(c, if x % 16 == 0 || y % 16 == 0 {
+            0.45
+        } else {
+            0.85 + 0.2 * speck
+        });
+    }
+    if t == world::T_SOIL {
+        let ridge = 0.6 + 0.35 * num::fabs(std::math::sin(fy * num::PI / 16.0));
+        return num::tint(num::rgb(92.0, 64.0, 48.0), ridge + 0.3 * speck);
+    }
+    if t == world::T_BEAMS {
+        if x % 32 < 7 {
+            return num::tint(num::rgb(104.0, 72.0, 46.0), 0.8 + 0.2 * speck);
+        }
+        return plank(y, x, 16, num::rgb(86.0, 62.0, 44.0));
+    }
+    if t == world::T_DOOR {
+        return door_face(x, y, num::rgb(46.0, 96.0, 58.0), 0);
+    }
+    if t == world::T_DOOR_DELFT {
+        return door_face(x, y, num::rgb(84.0, 58.0, 44.0), 1);
+    }
+    if t == world::T_DOOR_GOLD {
+        return door_face(x, y, num::rgb(70.0, 46.0, 44.0), 2);
+    }
+    if t == world::T_COFFIN {
+        if y < 41 {
+            return num::rgb(98.0, 60.0, 40.0);
+        }
+        return plank(y, x, 12, num::rgb(110.0, 68.0, 44.0));
+    }
+    if t == world::T_ALTAR {
+        // A cloth of Delft tiles, stained.
+        let dx = ((x % 16) as Float) - 7.5;
+        let dy = ((y % 16) as Float) - 7.5;
+        let d = num::length(dx, dy);
+        if num::noise(fx / 7.0, fy / 16.0, 9, 91) > 0.62 {
+            return num::tint(blood(), 0.8 + 0.3 * speck);
+        }
+        if x % 16 == 0 || y % 16 == 0 {
+            return num::rgb(150.0, 150.0, 150.0);
+        }
+        return if d > 3.0 && d < 4.6 || d < 1.4 {
+            num::rgb(44.0, 84.0, 180.0)
+        } else {
+            num::rgb(232.0, 234.0, 236.0)
+        };
+    }
+    if t == world::T_HEDGE {
+        // Clipped box: small leaves, dark between.
+        let leaf = num::noise(fx / 2.0, fy / 2.0, 32, 71);
+        return num::tint(num::rgb(58.0, 104.0, 52.0), if leaf < 0.36 {
+            0.35
+        } else {
+            0.45 + 0.6 * leaf + 0.2 * speck
+        });
+    }
+    // The church vault: white plaster between dark ribs.
+    if near_line(x, y, 2) || near_line(63 - x, y, 2) {
+        return num::rgb(70.0, 58.0, 62.0);
+    }
+    num::tint(num::rgb(150.0, 142.0, 146.0), 0.8 + 0.12 * speck)
+}
+
+/// The night: a red moon, stars, and the polder's far edge.
+fn sky_texel(take x: Int, take y: Int) -> Int {
+    // Row 0 is high; the horizon is at 200.
+    let up = ((200 - y) as Float) / 200.0;
+    let fx = x as Float;
+    // Poplars, a steeple and distant mills along the horizon.
+    var ridge = 3.0 + 4.0 * num::noise(fx / 16.0, 0.5, 64, 7);
+    let tree = x % 37;
+    if num::grain(x / 37, 3) > 0.35 && tree > 14 && tree < 22 {
+        ridge = ridge + 16.0 * num::grain(x / 37, 9) + 3.0 * num::grain(x, 1) + 5.0;
+    }
+    let mill = x % 256 - 90;
+    if std::core::abs(mill) < 5 {
+        ridge = std::math::fmax(ridge, 21.0);
+    }
+    let high = (200 - y) as Float;
+    let mx = mill as Float;
+    if high < ridge || mx * mx + (high - 21.0) * (high - 21.0) < 290.0 && num::fabs(num::fabs(mx) - num::fabs(high - 21.0)) < 1.3 {
+        return num::rgb(16.0, 8.0, 16.0);
+    }
+    // The moon.
+    let dx = fx - 850.0;
+    let dy = (y as Float) - 146.0;
+    let d = num::length(dx, dy);
+    if d < 20.0 {
+        let sea = num::noise(dx / 9.0 + 40.0, dy / 9.0 + 40.0, 64, 5);
+        return num::tint(num::rgb(255.0, 96.0, 64.0), 0.72 + 0.4 * sea - 0.004 * d);
+    }
+    let haze = num::clamp(1.0 - (d - 20.0) / 90.0, 0.0, 1.0);
+    let cloud = num::noise(fx / 64.0, (y as Float) / 13.0, 16, 13) * 0.6 + num::noise(fx / 16.0, (y as Float) / 5.0, 64, 17) * 0.4;
+    let k = num::clamp(1.0 - up, 0.0, 1.0);
+    let wisps = num::clamp((cloud - 0.45) * 2.2, 0.0, 1.0);
+    var r = 16.0 + 92.0 * k * k + 150.0 * haze * haze * 0.6 + wisps * (26.0 + 80.0 * haze);
+    var g = 8.0 + 20.0 * k * k + 34.0 * haze * haze + wisps * (12.0 + 18.0 * haze);
+    var b = 28.0 + 34.0 * k * k + 20.0 * haze * haze + wisps * 22.0;
+    if num::grain(x, y + 900) > 0.9975 && wisps < 0.2 {
+        r = r + 150.0;
+        g = g + 140.0;
+        b = b + 150.0;
+    }
+    num::rgb(r, g, b)
+}
+
+// ----------------------------------------------------------------------------
+// The farmers. Each is 96 texels wide and stands on the bottom row.
+// ----------------------------------------------------------------------------
+
+fn eyes(mut cv: Canvas, take x: Float, take y: Float, take gap: Float) {
+    ball(cv, x - gap, y, 2.3, 1.9, black());
+    ball(cv, x + gap, y, 2.3, 1.9, black());
+    ball(cv, x - gap, y, 1.5, 1.2, ember());
+    ball(cv, x + gap, y, 1.5, 1.2, ember());
+}
+
+fn mouth(mut cv: Canvas, take x: Float, take y: Float, take open: Bool) {
+    ball(cv, x, y, 4.2, if open {
+        3.4
+    } else {
+        1.4
+    }, num::rgb(70.0, 8.0, 14.0));
+    limb(cv, x - 2.2, y - 0.8, x - 2.0, y + 1.6, 0.8, 0.4, bone());
+    limb(cv, x + 2.2, y - 0.8, x + 2.0, y + 1.6, 0.8, 0.4, bone());
+}
+
+fn wooden_shoes(mut cv: Canvas, take lx: Float, take ly: Float, take rx: Float, take ry: Float) {
+    ball(cv, lx, ly, 6.5, 3.8, clog_yellow());
+    ball(cv, rx, ry, 6.5, 3.8, clog_yellow());
+    limb(cv, lx - 5.0, ly - 1.0, lx - 7.0, ly - 3.0, 1.8, 0.8, clog_yellow());
+    limb(cv, rx + 5.0, ry - 1.0, rx + 7.0, ry - 3.0, 1.8, 0.8, clog_yellow());
+}
+
+fn pitchfork(mut cv: Canvas, take x0: Float, take y0: Float, take x1: Float, take y1: Float) {
+    let d = num::length(x1 - x0, y1 - y0);
+    let ux = (x1 - x0) / d;
+    let uy = (y1 - y0) / d;
+    let iron = num::rgb(178.0, 178.0, 190.0);
+    limb(cv, x0, y0, x1, y1, 1.5, 1.5, num::rgb(134.0, 92.0, 52.0));
+    limb(cv, x1 - uy * 6.0, y1 + ux * 6.0, x1 + uy * 6.0, y1 - ux * 6.0, 1.3, 1.3, iron);
+    var i = -1;
+    while i < 2 {
+        let s = (i as Float) * 6.0;
+        limb(cv, x1 - uy * s, y1 + ux * s, x1 - uy * s + ux * 14.0, y1 + ux * s + uy * 14.0, 1.3, 0.5, iron);
+        i = i + 1;
+    }
+}
+
+/// The boer: flat cap, blue smock, baggy trousers, clogs and a pitchfork.
+fn boer(take pose: Int) -> Canvas {
+    var cv = canvas(96, 96);
+    let step = if pose == 0 {
+        5.0
+    } else if pose == 1 {
+        -5.0
+    } else {
+        0.0
+    };
+    let lean = if pose == POSE_HURT {
+        5.0
+    } else if pose == POSE_STRIKE {
+        -3.0
+    } else {
+        0.0
+    };
+    let skin = num::rgb(164.0, 176.0, 156.0);
+    let smock = num::rgb(54.0, 78.0, 138.0);
+    let trousers = num::rgb(44.0, 38.0, 48.0);
+    let cx = 48.0 + lean;
+    limb(cv, 42.0, 62.0, 38.0, 88.0 - std::math::fmax(step, 0.0), 8.5, 6.0, trousers);
+    limb(cv, 54.0, 62.0, 58.0, 88.0 - std::math::fmax(-step, 0.0), 8.5, 6.0, trousers);
+    wooden_shoes(cv, 37.0, 92.0 - std::math::fmax(step, 0.0), 59.0, 92.0 - std::math::fmax(-step, 0.0));
+    cloth(cv, 32.0, cx - 12.0, cx + 12.0, 67.0, 33.0, 63.0, smock);
+    ball(cv, cx, 36.0, 14.0, 8.0, smock);
+    if pose == POSE_WINDUP {
+        pitchfork(cv, 84.0, 60.0, 62.0, 16.0);
+        limb(cv, cx + 12.0, 37.0, 74.0, 42.0, 5.0, 4.0, smock);
+        limb(cv, cx - 12.0, 37.0, 66.0, 28.0, 5.0, 3.5, smock);
+        ball(cv, 75.0, 42.0, 3.8, 3.8, skin);
+        ball(cv, 67.0, 27.0, 3.8, 3.8, skin);
+    } else if pose == POSE_STRIKE {
+        pitchfork(cv, 74.0, 34.0, 40.0, 66.0);
+        limb(cv, cx + 12.0, 37.0, 66.0, 42.0, 5.0, 4.0, smock);
+        limb(cv, cx - 12.0, 37.0, 47.0, 58.0, 5.0, 3.5, smock);
+        ball(cv, 66.0, 42.0, 4.0, 4.0, skin);
+        ball(cv, 48.0, 58.0, 4.4, 4.4, skin);
+    } else {
+        pitchfork(cv, 74.0, 90.0, 74.0 + lean, 20.0);
+        limb(cv, cx + 12.0, 37.0, 73.0, 50.0, 5.0, 3.8, smock);
+        limb(cv, cx - 12.0, 37.0, 28.0 + step * 0.6, 56.0, 5.0, 3.8, smock);
+        ball(cv, 74.0, 51.0, 3.8, 3.8, skin);
+        ball(cv, 28.0 + step * 0.6, 58.0, 3.8, 3.8, skin);
+    }
+    // Head, neckerchief and cap.
+    ball(cv, cx, 22.0, 9.5, 11.0, skin);
+    cloth(cv, 30.0, cx - 9.0, cx + 9.0, 37.0, cx - 2.0, cx + 2.0, num::rgb(190.0, 30.0, 34.0));
+    eyes(cv, cx, 21.0, 4.0);
+    ball(cv, cx, 24.5, 2.0, 2.6, num::tint(skin, 0.9));
+    mouth(cv, cx, 28.5, pose >= POSE_WINDUP);
+    ball(cv, cx, 13.0, 12.0, 5.5, num::rgb(36.0, 32.0, 40.0));
+    limb(cv, cx - 9.0, 16.5, cx + 9.0, 16.5, 1.7, 1.7, num::rgb(24.0, 20.0, 28.0));
+    ink(cv, black());
+    cv
+}
+
+/// The milkmaid: a winged lace cap, a striped skirt, and a cheese for you.
+fn maid(take pose: Int) -> Canvas {
+    var cv = canvas(96, 96);
+    let sway = if pose == 0 {
+        2.5
+    } else if pose == 1 {
+        -2.5
+    } else {
+        0.0
+    };
+    let cx = 48.0 + if pose == POSE_HURT {
+        5.0
+    } else {
+        0.0
+    };
+    let skin = num::rgb(184.0, 186.0, 176.0);
+    let bodice = num::rgb(48.0, 30.0, 54.0);
+    let lace = num::rgb(240.0, 238.0, 230.0);
+    let hair = num::rgb(214.0, 178.0, 96.0);
+    wooden_shoes(cv, 41.0 + sway, 92.0, 55.0 + sway, 92.0);
+    // The skirt, its stripes, and an apron that has seen use.
+    cloth(cv, 52.0, cx - 9.0, cx + 9.0, 90.0, 27.0 + sway, 69.0 + sway, num::rgb(150.0, 36.0, 44.0));
+    var i = 0;
+    while i < 7 {
+        let f = (i as Float) / 6.0;
+        limb(cv, cx - 8.0 + 16.0 * f, 54.0, 30.0 + sway + 36.0 * f, 88.0, 0.6, 1.4, num::rgb(214.0, 196.0, 176.0));
+        i = i + 1;
+    }
+    cloth(cv, 53.0, cx - 6.0, cx + 6.0, 82.0, 38.0 + sway, 58.0 + sway, lace);
+    ball(cv, 45.0 + sway, 70.0, 5.0, 7.0, blood());
+    ball(cv, 53.0 + sway, 62.0, 3.0, 4.0, blood());
+    limb(cv, 46.0 + sway, 74.0, 45.0 + sway, 81.0, 1.6, 0.8, blood());
+    cloth(cv, 33.0, cx - 11.0, cx + 11.0, 54.0, cx - 8.0, cx + 8.0, bodice);
+    let wheel = num::rgb(200.0, 36.0, 36.0);
+    if pose == POSE_WINDUP {
+        limb(cv, cx - 10.0, 36.0, 34.0, 18.0, 4.0, 3.2, bodice);
+        limb(cv, cx + 10.0, 36.0, 62.0, 18.0, 4.0, 3.2, bodice);
+        ball(cv, 48.0, 7.0, 12.0, 6.5, wheel);
+        ball(cv, 34.0, 13.0, 3.4, 3.4, skin);
+        ball(cv, 62.0, 13.0, 3.4, 3.4, skin);
+    } else if pose == POSE_STRIKE {
+        limb(cv, cx - 10.0, 36.0, 32.0, 54.0, 4.0, 3.2, bodice);
+        limb(cv, cx + 10.0, 36.0, 60.0, 56.0, 4.0, 3.2, bodice);
+        ball(cv, 32.0, 56.0, 3.4, 3.4, skin);
+        ball(cv, 60.0, 58.0, 3.4, 3.4, skin);
+    } else {
+        limb(cv, cx - 10.0, 36.0, 32.0, 50.0, 4.0, 3.2, bodice);
+        limb(cv, cx + 10.0, 36.0, 64.0, 50.0, 4.0, 3.2, bodice);
+        ball(cv, 48.0 + sway, 52.0, 13.0, 7.0, wheel);
+        ball(cv, 35.0, 52.0, 3.4, 3.4, skin);
+        ball(cv, 61.0, 52.0, 3.4, 3.4, skin);
+    }
+    limb(cv, cx - 9.0, 24.0, cx - 12.0, 42.0, 2.6, 1.4, hair);
+    limb(cv, cx + 9.0, 24.0, cx + 12.0, 42.0, 2.6, 1.4, hair);
+    ball(cv, cx, 23.0, 8.5, 10.0, skin);
+    eyes(cv, cx, 23.0, 3.6);
+    mouth(cv, cx, 29.0, pose >= POSE_WINDUP);
+    if pose != POSE_WINDUP {
+        ball(cv, cx, 14.0, 10.0, 6.5, lace);
+    }
+    limb(cv, cx - 8.0, 17.0, cx - 18.0, 12.0, 3.2, 1.0, lace);
+    limb(cv, cx + 8.0, 17.0, cx + 18.0, 12.0, 3.2, 1.0, lace);
+    ink(cv, black());
+    cv
+}
+
+/// The bat: tulip petals for wings.
+fn bat(take pose: Int) -> Canvas {
+    var cv = canvas(96, 96);
+    let lift = if pose == 0 {
+        -20.0
+    } else if pose == 1 {
+        14.0
+    } else if pose == POSE_HURT {
+        22.0
+    } else {
+        -8.0
+    };
+    let petal = num::rgb(206.0, 44.0, 70.0);
+    let vein = num::rgb(246.0, 178.0, 60.0);
+    var side = -1.0;
+    while side < 2.0 {
+        limb(cv, 48.0 + side * 8.0, 48.0, 48.0 + side * 26.0, 46.0 + lift * 0.7, 7.0, 10.0, petal);
+        limb(cv, 48.0 + side * 26.0, 46.0 + lift * 0.7, 48.0 + side * 42.0, 54.0 + lift, 10.0, 1.5, petal);
+        limb(cv, 48.0 + side * 8.0, 46.0, 48.0 + side * 40.0, 52.0 + lift, 1.4, 0.7, vein);
+        limb(cv, 48.0 + side * 5.0, 38.0, 48.0 + side * 9.0, 27.0, 3.4, 0.8, num::rgb(58.0, 40.0, 54.0));
+        side = side + 2.0;
+    }
+    ball(cv, 48.0, 54.0, 8.0, 11.0, num::rgb(74.0, 52.0, 66.0));
+    ball(cv, 48.0, 42.0, 9.0, 8.0, num::rgb(88.0, 64.0, 78.0));
+    eyes(cv, 48.0, 41.0, 4.0);
+    mouth(cv, 48.0, 47.0, true);
+    ink(cv, black());
+    cv
+}
+
+/// The Count: a black hat, a millstone ruff, a lined cloak and a scythe.
+fn count(take pose: Int) -> Canvas {
+    var cv = canvas(128, 128);
+    let step = if pose == 0 {
+        3.0
+    } else if pose == 1 {
+        -3.0
+    } else {
+        0.0
+    };
+    let cx = 64.0 + if pose == POSE_HURT {
+        6.0
+    } else {
+        0.0
+    };
+    let skin = num::rgb(204.0, 206.0, 204.0);
+    let coat = num::rgb(38.0, 32.0, 44.0);
+    let lining = num::rgb(158.0, 18.0, 30.0);
+    let wide = if pose == POSE_WINDUP {
+        14.0
+    } else {
+        0.0
+    };
+    cloth(cv, 40.0, cx - 16.0 - wide, cx + 16.0 + wide, 122.0, 26.0 + step - wide, 102.0 + step + wide, lining);
+    cloth(cv, 40.0, cx - 20.0 - wide, cx - 10.0, 123.0, 22.0 + step - wide, 38.0 + step - wide, coat);
+    cloth(cv, 40.0, cx + 10.0, cx + 20.0 + wide, 123.0, 90.0 + step + wide, 106.0 + step + wide, coat);
+    limb(cv, 57.0, 84.0, 54.0, 116.0, 6.5, 5.0, coat);
+    limb(cv, 71.0, 84.0, 74.0, 116.0, 6.5, 5.0, coat);
+    wooden_shoes(cv, 52.0, 121.0 - std::math::fmax(step, 0.0), 76.0, 121.0 - std::math::fmax(-step, 0.0));
+    cloth(cv, 42.0, cx - 13.0, cx + 13.0, 88.0, 50.0, 78.0, coat);
+    var i = 0;
+    while i < 5 {
+        ball(cv, cx, 52.0 + 8.0 * (i as Float), 1.7, 1.7, num::rgb(236.0, 190.0, 70.0));
+        i = i + 1;
+    }
+    let shaft = num::rgb(116.0, 80.0, 48.0);
+    let blade = num::rgb(206.0, 206.0, 220.0);
+    if pose == POSE_STRIKE {
+        limb(cv, 98.0, 58.0, 34.0, 78.0, 2.0, 2.0, shaft);
+        limb(cv, 34.0, 78.0, 16.0, 104.0, 4.5, 3.0, blade);
+        limb(cv, 16.0, 104.0, 24.0, 118.0, 3.0, 0.6, blade);
+        limb(cv, cx - 13.0, 47.0, 50.0, 72.0, 5.5, 4.0, coat);
+        limb(cv, cx + 13.0, 47.0, 80.0, 63.0, 5.5, 4.0, coat);
+        ball(cv, 50.0, 73.0, 4.4, 4.4, skin);
+        ball(cv, 81.0, 63.0, 4.4, 4.4, skin);
+    } else {
+        limb(cv, 100.0, 120.0, 100.0, 14.0, 2.0, 2.0, shaft);
+        limb(cv, 100.0, 14.0, 78.0, 7.0, 4.5, 3.2, blade);
+        limb(cv, 78.0, 7.0, 62.0, 10.0, 3.2, 0.6, blade);
+        limb(cv, cx + 13.0, 47.0, 98.0, 62.0, 5.5, 4.0, coat);
+        ball(cv, 100.0, 62.0, 4.4, 4.4, skin);
+        let hand = if pose == POSE_WINDUP {
+            34.0
+        } else {
+            76.0
+        };
+        limb(cv, cx - 13.0, 47.0, 34.0, hand, 5.5, 4.0, coat);
+        ball(cv, 33.0, hand, 4.6, 4.6, skin);
+    }
+    // The ruff, pleated.
+    ball(cv, cx, 41.0, 20.0, 7.0, bone());
+    i = -9;
+    while i < 10 {
+        limb(cv, cx + 0.6 * (i as Float), 41.0, cx + 2.0 * (i as Float), 45.0, 0.5, 0.5, num::rgb(160.0, 154.0, 144.0));
+        i = i + 1;
+    }
+    ball(cv, cx, 27.0, 10.0, 13.0, skin);
+    limb(cv, cx, 38.0, cx, 45.0, 3.4, 0.8, num::rgb(150.0, 146.0, 150.0));
+    eyes(cv, cx, 26.0, 4.4);
+    mouth(cv, cx, 34.0, pose >= POSE_WINDUP);
+    limb(cv, cx - 5.0, 31.0, cx + 5.0, 31.0, 1.0, 1.0, num::rgb(150.0, 146.0, 150.0));
+    ball(cv, cx, 17.0, 22.0, 4.4, num::rgb(30.0, 26.0, 34.0));
+    cloth(cv, 1.0, cx - 9.0, cx + 9.0, 17.0, cx - 11.0, cx + 11.0, num::rgb(34.0, 30.0, 40.0));
+    cloth(cv, 11.0, cx - 11.0, cx + 11.0, 15.0, cx - 11.0, cx + 11.0, lining);
+    ink(cv, black());
+    cv
+}
+
+/// A farmer coming apart: `k` of the picture has blown away as petals.
+fn scatter(in from: Canvas, take k: Float, take fall: Int) -> Canvas {
+    var cv = canvas(from.w, from.h);
+    let petals: [Int; 4] = [num::rgb(220.0, 40.0, 60.0), num::rgb(246.0, 178.0, 50.0), num::rgb(236.0, 120.0, 160.0), num::rgb(120.0, 30.0, 90.0)];
+    var y = 0;
+    while y < from.h {
+        var x = 0;
+        while x < from.w {
+            let c = from.px[y * from.w + x];
+            if c != 0 {
+                let r = num::grain(x / 3 + 7, y / 3);
+                if r > k {
+                    dot(cv, x, y + fall, num::tint(c, 0.75));
+                } else if num::grain(x, y + 33) > 0.72 {
+                    let dx = num::floor((num::grain(x, y) - 0.5) * 60.0 * k);
+                    let dy = num::floor((num::grain(y, x) - 0.6) * 44.0 * k);
+                    let p = petals[(x * 3 + y) % 4];
+                    dot(cv, x + dx, y + dy, p);
+                    dot(cv, x + dx + 1, y + dy, p);
+                    dot(cv, x + dx, y + dy + 1, num::tint(p, 0.7));
+                }
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    cv
+}
+
+/// What is left: petals, and a pair of clogs.
+fn remains(take size: Int, take salt: Int) -> Canvas {
+    var cv = canvas(size, size);
+    let low = size as Float;
+    let mid = low / 2.0;
+    ball(cv, mid, low - 4.0, 26.0, 4.5, num::rgb(96.0, 86.0, 88.0));
+    var i = 0;
+    while i < 44 {
+        let x = mid + (num::grain(i, salt) - 0.5) * 62.0;
+        let y = low - 2.0 - num::grain(i, salt + 1) * 8.0;
+        let warm = num::grain(i, salt + 2);
+        ball(cv, x, y, 2.2, 1.4, if warm < 0.5 {
+            num::rgb(214.0, 40.0, 58.0)
+        } else if warm < 0.8 {
+            num::rgb(246.0, 178.0, 50.0)
+        } else {
+            num::rgb(236.0, 120.0, 160.0)
+        });
+        i = i + 1;
+    }
+    if salt != world::THING_BAT {
+        wooden_shoes(cv, mid - 9.0, low - 6.0, mid + 10.0, low - 7.0);
+    }
+    ink(cv, black());
+    cv
+}
+
+fn farmer(take kind: Int, take pose: Int) -> Canvas {
+    if kind == world::THING_BOER {
+        boer(pose)
+    } else if kind == world::THING_MAID {
+        maid(pose)
+    } else if kind == world::THING_BAT {
+        bat(pose)
+    } else {
+        count(pose)
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Items, shots and scenery.
+// ----------------------------------------------------------------------------
+
+fn bulb(mut cv: Canvas, take x: Float, take y: Float, take r: Float) {
+    let skin = num::rgb(236.0, 226.0, 222.0);
+    ball(cv, x, y, r, r * 0.95, skin);
+    limb(cv, x, y - r * 0.7, x + r * 0.2, y - r * 1.7, r * 0.35, r * 0.12, num::rgb(214.0, 200.0, 170.0));
+    limb(cv, x - r * 0.4, y - r * 0.6, x - r * 0.5, y + r * 0.6, 0.5, 0.5, num::rgb(186.0, 150.0, 176.0));
+    limb(cv, x + r * 0.35, y - r * 0.6, x + r * 0.45, y + r * 0.6, 0.5, 0.5, num::rgb(186.0, 150.0, 176.0));
+}
+
+fn stake(mut cv: Canvas, take x0: Float, take y0: Float, take x1: Float, take y1: Float) {
+    let wood = num::rgb(196.0, 146.0, 88.0);
+    limb(cv, x0, y0, num::mix(x0, x1, 0.75), num::mix(y0, y1, 0.75), 2.3, 2.3, wood);
+    limb(cv, num::mix(x0, x1, 0.75), num::mix(y0, y1, 0.75), x1, y1, 2.3, 0.4, num::tint(wood, 1.2));
+}
+
+/// A key is a painted tile: a flower on white, in the lock's colour.
+fn key_tile(take c: Int) -> Canvas {
+    var cv = canvas(48, 48);
+    cloth(cv, 14.0, 10.0, 38.0, 42.0, 10.0, 38.0, num::rgb(240.0, 240.0, 236.0));
+    var y = 14;
+    while y < 42 {
+        var x = 10;
+        while x < 38 {
+            let dx = (x as Float) - 23.5;
+            let dy = (y as Float) - 27.5;
+            let d = num::length(dx, dy);
+            let petal = d - 6.5 - 2.6 * std::math::sin(4.0 * std::math::atan2(dy, dx));
+            let corner = num::length(num::fabs(dx) - 14.0, num::fabs(dy) - 14.0);
+            if petal < 0.0 && d > 1.6 || corner < 4.5 || x == 11 || x == 36 || y == 15 || y == 40 {
+                dot(cv, x, y, num::GLOW | c);
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    ink(cv, black());
+    cv
+}
+
+fn item(take kind: Int) -> Canvas {
+    var cv = canvas(48, 48);
+    let iron = num::rgb(120.0, 122.0, 134.0);
+    let brass = num::rgb(222.0, 172.0, 70.0);
+    if kind == world::THING_WAFFLE {
+        ball(cv, 24.0, 38.0, 14.0, 8.0, num::rgb(214.0, 146.0, 70.0));
+        var i = -2;
+        while i < 3 {
+            let o = 5.0 * (i as Float);
+            limb(cv, 24.0 + o - 5.0, 33.0, 24.0 + o + 5.0, 43.0, 0.5, 0.5, num::rgb(140.0, 82.0, 34.0));
+            limb(cv, 24.0 + o + 5.0, 33.0, 24.0 + o - 5.0, 43.0, 0.5, 0.5, num::rgb(140.0, 82.0, 34.0));
+            i = i + 1;
+        }
+    } else if kind == world::THING_HERRING {
+        cloth(cv, 36.0, 6.0, 42.0, 46.0, 10.0, 38.0, num::rgb(230.0, 232.0, 236.0));
+        ball(cv, 23.0, 34.0, 15.0, 4.6, num::rgb(150.0, 172.0, 196.0));
+        limb(cv, 37.0, 34.0, 44.0, 29.0, 1.4, 2.6, num::rgb(120.0, 142.0, 168.0));
+        limb(cv, 37.0, 34.0, 44.0, 39.0, 1.4, 2.6, num::rgb(120.0, 142.0, 168.0));
+        ball(cv, 12.0, 33.0, 1.3, 1.3, black());
+        ball(cv, 22.0, 31.0, 2.0, 1.2, num::rgb(240.0, 240.0, 250.0));
+    } else if kind == world::THING_GARLIC {
+        limb(cv, 24.0, 12.0, 24.0, 28.0, 1.4, 1.4, num::rgb(200.0, 184.0, 130.0));
+        bulb(cv, 17.0, 27.0, 5.5);
+        bulb(cv, 31.0, 28.0, 5.5);
+        bulb(cv, 18.0, 39.0, 6.0);
+        bulb(cv, 30.0, 40.0, 6.0);
+    } else if kind == world::THING_STAKES {
+        stake(cv, 14.0, 44.0, 12.0, 16.0);
+        stake(cv, 20.0, 45.0, 20.0, 13.0);
+        stake(cv, 27.0, 45.0, 28.0, 12.0);
+        stake(cv, 33.0, 44.0, 36.0, 16.0);
+        limb(cv, 11.0, 33.0, 36.0, 33.0, 2.0, 2.0, num::rgb(190.0, 60.0, 40.0));
+    } else if kind == world::THING_SASH {
+        cloth(cv, 18.0, 13.0, 35.0, 45.0, 10.0, 38.0, num::rgb(255.0, 124.0, 20.0));
+        ball(cv, 24.0, 19.0, 6.0, 3.0, num::rgb(110.0, 44.0, 10.0));
+        limb(cv, 24.0, 30.0, 24.0, 40.0, 1.6, 1.6, bone());
+        limb(cv, 20.0, 33.0, 28.0, 33.0, 1.6, 1.6, bone());
+    } else if kind == world::THING_GUN {
+        limb(cv, 5.0, 42.0, 17.0, 36.0, 4.0, 3.0, num::rgb(126.0, 78.0, 42.0));
+        limb(cv, 17.0, 36.0, 36.0, 30.0, 2.6, 2.6, iron);
+        limb(cv, 35.0, 30.0, 43.0, 27.0, 2.8, 5.6, brass);
+    } else if kind == world::THING_MILL_GUN {
+        limb(cv, 6.0, 42.0, 20.0, 36.0, 3.6, 3.6, num::rgb(126.0, 78.0, 42.0));
+        ball(cv, 23.0, 33.0, 6.0, 6.0, brass);
+        limb(cv, 22.0, 20.0, 40.0, 38.0, 1.8, 1.8, bone());
+        limb(cv, 40.0, 20.0, 22.0, 38.0, 1.8, 1.8, bone());
+        ball(cv, 31.0, 29.0, 3.0, 3.0, iron);
+    } else if kind == world::THING_KEY_DELFT {
+        return key_tile(num::rgb(40.0, 90.0, 220.0));
+    } else {
+        return key_tile(num::rgb(236.0, 160.0, 30.0));
+    }
+    ink(cv, black());
+    cv
+}
+
+fn lantern() -> Canvas {
+    var cv = canvas(48, 96);
+    let iron = num::rgb(54.0, 50.0, 62.0);
+    limb(cv, 24.0, 94.0, 24.0, 26.0, 2.4, 1.8, iron);
+    ball(cv, 24.0, 93.0, 7.0, 3.0, iron);
+    cloth(cv, 8.0, 18.0, 30.0, 26.0, 16.0, 32.0, num::GLOW | num::rgb(255.0, 206.0, 110.0));
+    ball(cv, 24.0, 17.0, 4.0, 6.0, num::GLOW | num::rgb(255.0, 246.0, 200.0));
+    cloth(cv, 2.0, 22.0, 26.0, 9.0, 15.0, 33.0, iron);
+    limb(cv, 16.0, 26.0, 32.0, 26.0, 1.4, 1.4, iron);
+    limb(cv, 17.0, 9.0, 16.0, 26.0, 0.8, 0.8, iron);
+    limb(cv, 31.0, 9.0, 32.0, 26.0, 0.8, 0.8, iron);
+    ink(cv, black());
+    cv
+}
+
+fn cheese() -> Canvas {
+    var cv = canvas(32, 32);
+    ball(cv, 16.0, 16.0, 13.0, 12.0, num::GLOW | num::rgb(214.0, 38.0, 34.0));
+    ball(cv, 19.0, 18.0, 7.0, 6.0, num::GLOW | num::rgb(248.0, 196.0, 74.0));
+    ball(cv, 17.0, 16.0, 1.6, 1.6, num::rgb(170.0, 110.0, 30.0));
+    ball(cv, 22.0, 20.0, 1.8, 1.8, num::rgb(170.0, 110.0, 30.0));
+    ink(cv, blood());
+    cv
+}
+
+/// Four lattice sails, `turn` radians round.
+fn sails(take turn: Float) -> Canvas {
+    var cv = canvas(192, 192);
+    let wood = num::rgb(116.0, 96.0, 84.0);
+    let sheet = num::rgb(168.0, 58.0, 54.0);
+    var arm = 0;
+    while arm < 4 {
+        let a = turn + (arm as Float) * num::PI / 2.0;
+        let ux = std::math::cos(a);
+        let uy = std::math::sin(a);
+        var i = 0;
+        while i < 16 {
+            let d = 22.0 + 4.5 * (i as Float);
+            limb(cv, 96.0 + ux * d, 96.0 + uy * d, 96.0 + ux * d - uy * 17.0, 96.0 + uy * d + ux * 17.0, 1.1, 1.1, if i % 5 == 4 {
+                wood
+            } else {
+                sheet
+            });
+            i = i + 1;
+        }
+        limb(cv, 96.0 + ux * 22.0 - uy * 17.0, 96.0 + uy * 22.0 + ux * 17.0, 96.0 + ux * 90.0 - uy * 17.0, 96.0 + uy * 90.0 + ux * 17.0, 1.2, 1.2, wood);
+        limb(cv, 96.0, 96.0, 96.0 + ux * 93.0, 96.0 + uy * 93.0, 3.0, 1.6, wood);
+        arm = arm + 1;
+    }
+    ball(cv, 96.0, 96.0, 7.0, 7.0, num::rgb(80.0, 66.0, 64.0));
+    cv
+}
+
+fn tulip() -> Canvas {
+    var cv = canvas(48, 48);
+    let leaf = num::rgb(66.0, 118.0, 60.0);
+    let hues: [Int; 3] = [num::rgb(226.0, 40.0, 56.0), num::rgb(250.0, 186.0, 50.0), num::rgb(226.0, 40.0, 56.0)];
+    var i = 0;
+    while i < 3 {
+        let x = 10.0 + 14.0 * (i as Float);
+        let y = 14.0 + 5.0 * ((i % 2) as Float);
+        limb(cv, x, 47.0, x, y, 1.2, 1.0, leaf);
+        limb(cv, x, 46.0, x - 5.0, 29.0, 1.8, 0.6, leaf);
+        limb(cv, x, 46.0, x + 5.0, 31.0, 1.8, 0.6, leaf);
+        ball(cv, x, y, 4.2, 6.0, hues[i]);
+        limb(cv, x - 3.0, y, x - 3.6, y - 7.0, 1.8, 0.5, hues[i]);
+        limb(cv, x + 3.0, y, x + 3.6, y - 7.0, 1.8, 0.5, hues[i]);
+        limb(cv, x, y, x, y - 8.0, 1.8, 0.5, num::tint(hues[i], 1.15));
+        i = i + 1;
+    }
+    ink(cv, num::rgb(20.0, 26.0, 18.0));
+    cv
+}
+
+fn puff(take c: Int, take r: Float) -> Canvas {
+    var cv = canvas(16, 16);
+    ball(cv, 8.0, 8.0, r, r, c);
+    cv
+}
+
+/// Your own hand and sleeve, holding whatever is at `x`, `y`.
+fn hand(mut cv: Canvas, take x: Float, take y: Float, take from: Float) {
+    limb(cv, from, 150.0, x, y + 8.0, 17.0, 11.0, num::rgb(150.0, 92.0, 48.0));
+    limb(cv, num::mix(from, x, 0.8), num::mix(150.0, y + 8.0, 0.8), x, y + 6.0, 13.0, 12.0, num::rgb(210.0, 196.0, 168.0));
+    ball(cv, x, y, 11.0, 10.0, num::rgb(222.0, 164.0, 130.0));
+    var i = 0;
+    while i < 4 {
+        ball(cv, x - 8.0 + 5.2 * (i as Float), y - 6.0, 3.3, 4.4, num::rgb(230.0, 174.0, 140.0));
+        i = i + 1;
+    }
+}
+
+fn clog_view(take swing: Bool) -> Canvas {
+    var cv = canvas(192, 144);
+    let x = if swing {
+        84.0
+    } else {
+        128.0
+    };
+    let y = if swing {
+        62.0
+    } else {
+        104.0
+    };
+    // A clog worn on the fist, toe first.
+    limb(cv, x + 18.0, y + 14.0, x - 14.0, y - 14.0, 21.0, 15.0, clog_yellow());
+    limb(cv, x - 14.0, y - 14.0, x - 26.0, y - 32.0, 13.0, 3.5, clog_yellow());
+    ball(cv, x + 16.0, y + 10.0, 14.0, 10.0, num::rgb(96.0, 56.0, 26.0));
+    limb(cv, x - 24.0, y - 6.0, x - 4.0, y - 26.0, 1.6, 1.6, num::rgb(196.0, 40.0, 40.0));
+    ball(cv, x - 12.0, y - 14.0, 4.0, 4.0, num::rgb(196.0, 40.0, 40.0));
+    ball(cv, x - 12.0, y - 14.0, 1.6, 1.6, bone());
+    limb(cv, 178.0, 150.0, x + 20.0, y + 14.0, 20.0, 13.0, num::rgb(150.0, 92.0, 48.0));
+    ink(cv, black());
+    cv
+}
+
+fn gun_view(take fired: Bool) -> Canvas {
+    var cv = canvas(192, 144);
+    let kick = if fired {
+        10.0
+    } else {
+        0.0
+    };
+    let iron = num::rgb(126.0, 128.0, 142.0);
+    let brass = num::rgb(224.0, 174.0, 72.0);
+    if fired {
+        ball(cv, 96.0, 30.0, 34.0, 28.0, num::GLOW | num::rgb(255.0, 226.0, 150.0));
+        ball(cv, 96.0, 28.0, 20.0, 17.0, num::GLOW | num::rgb(255.0, 255.0, 236.0));
+    }
+    limb(cv, 108.0, 150.0, 100.0, 104.0 + kick, 16.0, 11.0, num::rgb(128.0, 78.0, 42.0));
+    limb(cv, 100.0, 112.0 + kick, 96.0, 58.0 + kick, 11.0, 10.0, iron);
+    limb(cv, 96.0, 68.0 + kick, 96.0, 50.0 + kick, 11.0, 22.0, brass);
+    ball(cv, 96.0, 44.0 + kick, 21.0, 9.0, num::rgb(48.0, 34.0, 30.0));
+    limb(cv, 90.0, 104.0 + kick, 104.0, 104.0 + kick, 4.0, 4.0, brass);
+    bulb(cv, 118.0, 106.0 + kick, 8.0);
+    bulb(cv, 124.0, 120.0 + kick, 8.0);
+    hand(cv, 82.0, 108.0 + kick, 40.0);
+    ink(cv, black());
+    cv
+}
+
+fn mill_gun_view(take fired: Bool) -> Canvas {
+    var cv = canvas(192, 144);
+    let kick = if fired {
+        5.0
+    } else {
+        0.0
+    };
+    let turn = if fired {
+        num::PI / 4.0
+    } else {
+        0.0
+    };
+    let brass = num::rgb(224.0, 174.0, 72.0);
+    limb(cv, 112.0, 150.0, 98.0, 92.0 + kick, 22.0, 15.0, num::rgb(112.0, 70.0, 40.0));
+    ball(cv, 98.0, 86.0 + kick, 21.0, 18.0, num::rgb(60.0, 92.0, 70.0));
+    limb(cv, 82.0, 90.0 + kick, 114.0, 90.0 + kick, 2.4, 2.4, brass);
+    var i = 0;
+    while i < 4 {
+        let a = turn + (i as Float) * num::PI / 2.0 + 0.4;
+        let ux = std::math::cos(a);
+        let uy = std::math::sin(a);
+        limb(cv, 96.0 + ux * 12.0 - uy * 6.0, 62.0 + kick + uy * 12.0 + ux * 6.0, 96.0 + ux * 38.0 - uy * 6.0, 62.0 + kick + uy * 38.0 + ux * 6.0, 6.0, 6.0, num::rgb(206.0, 66.0, 56.0));
+        limb(cv, 96.0, 62.0 + kick, 96.0 + ux * 45.0, 62.0 + kick + uy * 45.0, 3.2, 2.0, bone());
+        i = i + 1;
+    }
+    ball(cv, 96.0, 62.0 + kick, 10.0, 10.0, brass);
+    ball(cv, 96.0, 61.0 + kick, 5.5, 5.5, if fired {
+        num::GLOW | num::rgb(255.0, 230.0, 160.0)
+    } else {
+        num::rgb(40.0, 30.0, 30.0)
+    });
+    hand(cv, 76.0, 112.0 + kick, 34.0);
+    ink(cv, black());
+    cv
+}
+
+/// Paint everything.
+pub fn build() -> Art {
+    var art = Art { walls: [], sky: [], texels: [], pics: [] };
+    var t = 0;
+    while t < TEXTURES {
+        var x = 0;
+        while x < TEX {
+            var y = 0;
+            while y < TEX {
+                std::array::push(art.walls, texel(t, x, y));
+                y = y + 1;
+            }
+            x = x + 1;
+        }
+        t = t + 1;
+    }
+    var x = 0;
+    while x < SKY_W {
+        var y = 0;
+        while y < SKY_H {
+            std::array::push(art.sky, sky_texel(x, y));
+            y = y + 1;
+        }
+        x = x + 1;
+    }
+    var kind = 0;
+    while kind < 4 {
+        var pose = 0;
+        while pose <= POSE_HURT {
+            keep(art, farmer(kind, pose));
+            pose = pose + 1;
+        }
+        let last = farmer(kind, POSE_HURT);
+        keep(art, scatter(last, 0.4, 4));
+        keep(art, scatter(last, 0.8, 14));
+        keep(art, remains(last.w, kind));
+        kind = kind + 1;
+    }
+    var i = world::THING_WAFFLE;
+    while i <= world::THING_KEY_GOLD {
+        keep(art, item(i));
+        i = i + 1;
+    }
+    keep(art, lantern());
+    keep(art, cheese());
+    var flying = canvas(16, 16);
+    ball(flying, 8.0, 8.0, 3.0, 3.0, num::rgb(236.0, 190.0, 120.0));
+    ball(flying, 8.0, 8.0, 1.4, 1.4, num::GLOW | num::rgb(255.0, 250.0, 220.0));
+    ink(flying, black());
+    keep(art, flying);
+    keep(art, puff(num::rgb(226.0, 44.0, 70.0), 5.0));
+    keep(art, puff(num::rgb(240.0, 236.0, 220.0), 5.0));
+    keep(art, puff(blood(), 4.0));
+    i = 0;
+    while i < SAIL_FRAMES {
+        keep(art, sails((i as Float) * num::PI / 2.0 / (SAIL_FRAMES as Float)));
+        i = i + 1;
+    }
+    keep(art, tulip());
+    keep(art, puff(num::rgb(186.0, 150.0, 190.0), 4.0));
+    keep(art, clog_view(false));
+    keep(art, clog_view(true));
+    keep(art, gun_view(false));
+    keep(art, gun_view(true));
+    keep(art, mill_gun_view(false));
+    keep(art, mill_gun_view(true));
+    art
+}
+
+fn painted(in cv: Canvas) -> Int {
+    var n = 0;
+    for c in cv.px {
+        if c != 0 {
+            n = n + 1;
+        }
+    }
+    n
+}
+
+fn ball_on(take size: Int, take inked: Bool) -> Canvas {
+    var cv = canvas(size, size);
+    let mid = (size as Float) / 2.0;
+    ball(cv, mid, mid, 2.0, 2.0, bone());
+    if inked {
+        ink(cv, black());
+    }
+    cv
+}
+
+spec "painting" {
+    then painted(ball_on(8, false)) == 12;
+    then painted(ball_on(8, true)) == 24;
+    then painted(ball_on(8, true)) > painted(ball_on(8, false));
+    then brick(0, 4) != brick(0, 3);
+}

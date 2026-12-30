@@ -1,0 +1,1060 @@
+// The rules: what one sixtieth of a second does to the village.
+//
+// The state is a value and `step` is the only thing that changes it, so the
+// same inputs always play the same game.
+module play;
+
+import art;
+import num;
+import world;
+
+pub const TITLE: Int = 0;
+pub const PLAYING: Int = 1;
+pub const DEAD: Int = 2;
+pub const WON: Int = 3;
+
+pub const KEY_FORWARD: Int = 1;
+pub const KEY_BACK: Int = 2;
+pub const KEY_LEFT: Int = 4;
+pub const KEY_RIGHT: Int = 8;
+pub const KEY_TURN_LEFT: Int = 16;
+pub const KEY_TURN_RIGHT: Int = 32;
+pub const KEY_FIRE: Int = 64;
+pub const KEY_USE: Int = 128;
+pub const KEY_ONE: Int = 256;
+pub const KEY_TWO: Int = 512;
+pub const KEY_THREE: Int = 1024;
+
+pub const CLOG: Int = 0;
+pub const GUN: Int = 1;
+pub const MILL_GUN: Int = 2;
+
+/// What a farmer is doing.
+pub const IDLE: Int = 0;
+pub const CHASE: Int = 1;
+pub const WINDUP: Int = 2;
+pub const STRIKE: Int = 3;
+pub const PAIN: Int = 4;
+pub const DYING: Int = 5;
+pub const GONE: Int = 6;
+
+pub const SND_GUN: Int = 0;
+pub const SND_STAKE: Int = 1;
+pub const SND_CLOG: Int = 2;
+pub const SND_DOOR: Int = 3;
+pub const SND_PICKUP: Int = 4;
+pub const SND_KEY: Int = 5;
+pub const SND_WAKE: Int = 6;
+pub const SND_PAIN: Int = 7;
+pub const SND_DEATH: Int = 8;
+pub const SND_BAT: Int = 9;
+pub const SND_HURT: Int = 10;
+pub const SND_THROW: Int = 11;
+pub const SND_LAUGH: Int = 12;
+pub const SND_BELL: Int = 13;
+pub const SND_SPLASH: Int = 14;
+pub const SND_EMPTY: Int = 15;
+
+const WALK: Float = 0.068;
+const WADE: Float = 0.036;
+const RADIUS: Float = 0.2;
+const TALL: Float = 0.62;
+const COUNT_HEALTH: Int = 700;
+
+pub struct Hero {
+    x: Float,
+    y: Float,
+    z: Float,
+    vx: Float,
+    vy: Float,
+    vz: Float,
+    angle: Float,
+    pitch: Float,
+    health: Int,
+    sash: Int,
+    garlic: Int,
+    stakes: Int,
+    weapon: Int,
+    owned: Int,
+    keys: Int,
+    cool: Int,
+    swing: Int,
+    hurt: Float,
+    flash: Float,
+    stride: Float,
+}
+
+pub struct Foe {
+    kind: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    health: Int,
+    state: Int,
+    timer: Int,
+    rest: Int,
+    walk: Int,
+    seen: Bool,
+}
+
+pub struct Loot {
+    kind: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    taken: Bool,
+}
+
+/// Anything in flight. `owner` is 0 for the hero's stakes, 1 for the cult's.
+pub struct Shot {
+    pic: Int,
+    owner: Int,
+    harm: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    vx: Float,
+    vy: Float,
+    vz: Float,
+    life: Int,
+}
+
+/// A petal, a drop or a clove: it falls and is gone.
+pub struct Spark {
+    pic: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    vx: Float,
+    vy: Float,
+    vz: Float,
+    life: Int,
+}
+
+pub struct Input {
+    keys: Int,
+    turn: Float,
+    look: Float,
+}
+
+pub struct Game {
+    art: art::Art,
+    world: world::World,
+    hero: Hero,
+    foes: Array[Foe],
+    loot: Array[Loot],
+    shots: Array[Shot],
+    sparks: Array[Spark],
+    /// Steps from every cell to the hero.
+    trail: Array[Int],
+    /// This tick's sounds: an id, a loudness and a side, each 0 to 255.
+    heard: Array[Int],
+    note: Str,
+    note_left: Int,
+    phase: Int,
+    since: Int,
+    clock: Int,
+    noise: Bool,
+    held: Int,
+    seed: Int,
+    slain: Int,
+}
+
+fn hero_at(take cell: Int) -> Hero {
+    Hero { x: (cell % world::W) as Float + 0.5, y: (cell / world::W) as Float + 0.5, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, angle: 0.0, pitch: 0.0, health: 100, sash: 0, garlic: 0, stakes: 0, weapon: CLOG, owned: 1, keys: 0, cool: 0, swing: 0, hurt: 0.0, flash: 0.0, stride: 0.0 }
+}
+
+pub fn health_of(take kind: Int) -> Int {
+    if kind == world::THING_BOER {
+        60
+    } else if kind == world::THING_MAID {
+        45
+    } else if kind == world::THING_BAT {
+        18
+    } else {
+        COUNT_HEALTH
+    }
+}
+
+fn foe(take kind: Int, take x: Float, take y: Float, take state: Int) -> Foe {
+    Foe { kind: kind, x: x, y: y, z: if kind == world::THING_BAT {
+        0.7
+    } else {
+        0.0
+    }, health: health_of(kind), state: state, timer: 0, rest: 40, walk: 0, seen: false }
+}
+
+pub fn new() -> Game {
+    let w = world::build();
+    let start = world::find(w, world::THING_START);
+    var g = Game { art: art::build(), world: w, hero: hero_at(start), foes: [], loot: [], shots: [], sparks: [], trail: [], heard: [], note: "", note_left: 0, phase: TITLE, since: 0, clock: 0, noise: false, held: 0, seed: 1666, slain: 0 };
+    populate(g);
+    g
+}
+
+/// Put everyone and everything where the map has them.
+fn populate(mut g: Game) {
+    g.foes = [];
+    g.loot = [];
+    g.shots = [];
+    g.sparks = [];
+    var i = 0;
+    while i < std::array::len(g.world.kinds) {
+        let kind = g.world.kinds[i];
+        let cell = g.world.places[i];
+        let x = (cell % world::W) as Float + 0.5;
+        let y = (cell / world::W) as Float + 0.5;
+        if kind <= world::THING_COUNT {
+            std::array::push(g.foes, foe(kind, x, y, IDLE));
+        } else if kind <= world::THING_KEY_GOLD {
+            std::array::push(g.loot, Loot { kind: kind, x: x, y: y, z: g.world.cells[cell].floor, taken: false });
+        }
+        i = i + 1;
+    }
+    g.trail = world::field(g.world, world::find(g.world, world::THING_START), 0, false);
+}
+
+pub fn restart(mut g: Game) {
+    g.world = world::build();
+    g.hero = hero_at(world::find(g.world, world::THING_START));
+    populate(g);
+    g.phase = PLAYING;
+    g.since = 0;
+    g.slain = 0;
+    say(g, "THE BELLS HAVE STOPPED. FIND OUT WHY.");
+}
+
+fn say(mut g: Game, take text: Str) {
+    g.note = text;
+    g.note_left = 210;
+}
+
+/// Sound `id` from a place, quieter with distance and heard from its side.
+fn sound(mut g: Game, take id: Int, take x: Float, take y: Float) {
+    let dx = x - g.hero.x;
+    let dy = y - g.hero.y;
+    let d = num::length(dx, dy);
+    let loud = 255.0 / (1.0 + d * d * 0.03);
+    let side = if d < 0.3 {
+        0.0
+    } else {
+        (dy * std::math::cos(g.hero.angle) - dx * std::math::sin(g.hero.angle)) / d
+    };
+    if loud > 8.0 {
+        std::array::push(g.heard, id);
+        std::array::push(g.heard, loud as Int);
+        std::array::push(g.heard, (127.0 + 100.0 * side) as Int);
+    }
+}
+
+fn sound_here(mut g: Game, take id: Int) {
+    let h = g.hero;
+    sound(g, id, h.x, h.y);
+}
+
+fn burst(mut g: Game, take pic: Int, take n: Int, take x: Float, take y: Float, take z: Float, take speed: Float) {
+    var i = 0;
+    while i < n && std::array::len(g.sparks) < 300 {
+        let a = num::rand(g.seed) * 2.0 * num::PI;
+        let v = speed * num::rand(g.seed);
+        let up = speed * (num::rand(g.seed) * 1.6 - 0.3);
+        let life = 20 + (num::rand(g.seed) * 40.0) as Int;
+        std::array::push(g.sparks, Spark { pic: pic, x: x, y: y, z: z, vx: v * std::math::cos(a), vy: v * std::math::sin(a), vz: up, life: life });
+        i = i + 1;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Moving about.
+// ----------------------------------------------------------------------------
+
+/// Whether a body of radius `r` can be at a point, stepping up from height `z`.
+fn fits(in w: world::World, take x: Float, take y: Float, take z: Float, take r: Float, take step: Float, take wades: Bool) -> Bool {
+    var i = 0;
+    while i < 4 {
+        let cx = x + if i % 2 == 0 {
+            -r
+        } else {
+            r
+        };
+        let cy = y + if i / 2 == 0 {
+            -r
+        } else {
+            r
+        };
+        if world::inside(num::floor(cx), num::floor(cy)) == false {
+            return false;
+        }
+        let cell = w.cells[world::under(cx, cy)];
+        if cell.floor > z + step || cell.ceil - std::math::fmax(z, cell.floor) < 0.72 || cell.ground == world::T_WATER && wades == false {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The highest floor under a body.
+fn footing(in w: world::World, take x: Float, take y: Float, take r: Float) -> Float {
+    let a = w.cells[world::under(x - r, y - r)].floor;
+    let b = w.cells[world::under(x + r, y - r)].floor;
+    let c = w.cells[world::under(x - r, y + r)].floor;
+    let d = w.cells[world::under(x + r, y + r)].floor;
+    std::math::fmax(std::math::fmax(a, b), std::math::fmax(c, d))
+}
+
+fn pressed(in inp: Input, take key: Int) -> Bool {
+    inp.keys & key != 0
+}
+
+fn move_hero(mut g: Game, in inp: Input) {
+    var h = g.hero;
+    let spin = if pressed(inp, KEY_TURN_RIGHT) {
+        0.045
+    } else {
+        0.0
+    } - if pressed(inp, KEY_TURN_LEFT) {
+        0.045
+    } else {
+        0.0
+    };
+    h.angle = num::turn(h.angle + spin + inp.turn);
+    h.pitch = num::clamp(h.pitch + inp.look, -110.0, 110.0);
+    let ahead = if pressed(inp, KEY_FORWARD) {
+        1.0
+    } else {
+        0.0
+    } - if pressed(inp, KEY_BACK) {
+        1.0
+    } else {
+        0.0
+    };
+    let aside = if pressed(inp, KEY_RIGHT) {
+        1.0
+    } else {
+        0.0
+    } - if pressed(inp, KEY_LEFT) {
+        1.0
+    } else {
+        0.0
+    };
+    let c = std::math::cos(h.angle);
+    let s = std::math::sin(h.angle);
+    let wading = g.world.cells[world::under(h.x, h.y)].ground == world::T_WATER;
+    let size = std::math::fmax(num::length(ahead, aside), 1.0);
+    let speed = if wading {
+        WADE
+    } else {
+        WALK
+    };
+    h.vx = num::mix(h.vx, (ahead * c - aside * s) / size * speed, 0.2);
+    h.vy = num::mix(h.vy, (ahead * s + aside * c) / size * speed, 0.2);
+    if fits(g.world, h.x + h.vx, h.y, h.z, RADIUS, 0.3, true) {
+        h.x = h.x + h.vx;
+    } else {
+        h.vx = 0.0;
+    }
+    if fits(g.world, h.x, h.y + h.vy, h.z, RADIUS, 0.3, true) {
+        h.y = h.y + h.vy;
+    } else {
+        h.vy = 0.0;
+    }
+    h.stride = h.stride + num::length(h.vx, h.vy) * 3.2;
+    let ground = footing(g.world, h.x, h.y, RADIUS);
+    var splash = false;
+    if h.z < ground {
+        h.z = std::math::fmin(h.z + 0.04, ground);
+        h.vz = 0.0;
+    } else if h.z > ground {
+        h.vz = h.vz - 0.006;
+        h.z = h.z + h.vz;
+        if h.z <= ground {
+            splash = ground < -0.5;
+            h.z = ground;
+            h.vz = 0.0;
+        }
+    }
+    h.hurt = h.hurt * 0.93;
+    h.flash = h.flash * 0.8;
+    g.hero = h;
+    if splash {
+        sound_here(g, SND_SPLASH);
+        say(g, "THE CULT CANNOT CROSS WATER. LOOK FOR A JETTY.");
+    }
+}
+
+/// Open what is in front of the hero.
+fn use_ahead(mut g: Game) {
+    let c = std::math::cos(g.hero.angle);
+    let s = std::math::sin(g.hero.angle);
+    var reach = 0.3;
+    while reach < 1.3 {
+        let x = g.hero.x + c * reach;
+        let y = g.hero.y + s * reach;
+        let cell = world::under(x, y);
+        let which = world::door_at(g.world, cell);
+        if which >= 0 {
+            let lock = g.world.cells[cell].lock;
+            if lock & g.hero.keys != lock {
+                say(g, if lock == 1 {
+                    "THE CHURCH WANTS A DELFT TILE"
+                } else {
+                    "THE MILL WANTS THE GOUDA TILE"
+                });
+                sound_here(g, SND_EMPTY);
+            } else if world::open_door(g.world, cell) {
+                sound(g, SND_DOOR, x, y);
+                if g.world.cells[cell].upper == world::T_CHEESE {
+                    say(g, "A SECRET BEHIND THE CHEESE!");
+                }
+            }
+            return;
+        }
+        reach = reach + 0.2;
+    }
+}
+
+fn gather(mut g: Game) {
+    var i = 0;
+    while i < std::array::len(g.loot) {
+        var item = g.loot[i];
+        if item.taken == false && num::length(item.x - g.hero.x, item.y - g.hero.y) < 0.6 && num::fabs(item.z - g.hero.z) < 0.6 {
+            var h = g.hero;
+            var text = "";
+            var id = SND_PICKUP;
+            if item.kind == world::THING_WAFFLE && h.health < 100 {
+                h.health = std::core::min(h.health + 15, 100);
+                text = "A STROOPWAFEL. STILL WARM.";
+            } else if item.kind == world::THING_HERRING && h.health < 150 {
+                h.health = std::core::min(h.health + 40, 150);
+                text = "A WHOLE HERRING, TAIL FIRST";
+            } else if item.kind == world::THING_GARLIC && h.garlic < 60 {
+                h.garlic = std::core::min(h.garlic + 10, 60);
+                text = "A STRING OF GARLIC";
+            } else if item.kind == world::THING_STAKES && h.stakes < 200 {
+                h.stakes = std::core::min(h.stakes + 40, 200);
+                text = "A BUNDLE OF STAKES";
+            } else if item.kind == world::THING_SASH && h.sash < 100 {
+                h.sash = 100;
+                text = "AN ORANGE VEST. VERY THICK WOOL.";
+            } else if item.kind == world::THING_GUN {
+                h.owned = h.owned | 2;
+                h.weapon = GUN;
+                h.garlic = std::core::min(h.garlic + 12, 60);
+                text = "THE GARLIC BLUNDERBUSS!";
+                id = SND_KEY;
+            } else if item.kind == world::THING_MILL_GUN {
+                h.owned = h.owned | 4;
+                h.weapon = MILL_GUN;
+                h.stakes = std::core::min(h.stakes + 60, 200);
+                text = "THE STAKE MILL! IT TURNS BY ITSELF.";
+                id = SND_KEY;
+            } else if item.kind == world::THING_KEY_DELFT {
+                h.keys = h.keys | 1;
+                text = "THE DELFT TILE. IT OPENS THE CHURCH.";
+                id = SND_BELL;
+            } else if item.kind == world::THING_KEY_GOLD {
+                h.keys = h.keys | 2;
+                text = "THE GOUDA TILE. IT OPENS THE MILL.";
+                id = SND_BELL;
+            }
+            if std::str::len(text) > 0 {
+                item.taken = true;
+                g.loot[i] = item;
+                g.hero = h;
+                say(g, text);
+                sound_here(g, id);
+            }
+        }
+        i = i + 1;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Harm.
+// ----------------------------------------------------------------------------
+
+fn hurt_hero(mut g: Game, take harm: Int) {
+    if g.phase != PLAYING {
+        return;
+    }
+    var h = g.hero;
+    let soaked = std::core::min(h.sash, harm / 2);
+    h.sash = h.sash - soaked;
+    h.health = std::core::max(h.health - (harm - soaked), 0);
+    h.hurt = std::math::fmin(h.hurt + 0.25 + (harm as Float) * 0.02, 1.0);
+    g.hero = h;
+    sound_here(g, SND_HURT);
+    if h.health == 0 {
+        g.phase = DEAD;
+        g.since = 0;
+    }
+}
+
+fn hurt_foe(mut g: Game, take i: Int, take harm: Int) {
+    var f = g.foes[i];
+    if f.state >= DYING {
+        return;
+    }
+    f.health = f.health - harm;
+    burst(g, art::PIC_BLOOD, 3, f.x, f.y, f.z + 0.5, 0.03);
+    if f.health <= 0 {
+        f.state = DYING;
+        f.timer = 0;
+        burst(g, art::PIC_PETAL, 26, f.x, f.y, f.z + 0.5, 0.05);
+        g.slain = g.slain + 1;
+        g.foes[i] = f;
+        sound(g, SND_DEATH, f.x, f.y);
+        if f.kind == world::THING_COUNT {
+            burst(g, art::PIC_PETAL, 120, f.x, f.y, f.z + 0.8, 0.1);
+            g.phase = WON;
+            g.since = 0;
+            sound_here(g, SND_BELL);
+        }
+        return;
+    }
+    let flinch = if f.kind == world::THING_COUNT {
+        0.03
+    } else {
+        0.55
+    };
+    if num::rand(g.seed) < flinch {
+        f.state = PAIN;
+        f.timer = 12;
+        sound(g, SND_PAIN, f.x, f.y);
+    } else if f.state == IDLE {
+        f.state = CHASE;
+    }
+    if f.kind == world::THING_COUNT {
+        // He calls for help twice as he weakens.
+        let before = (f.health + harm) * 3 / COUNT_HEALTH;
+        if f.health * 3 / COUNT_HEALTH < before {
+            std::array::push(g.foes, foe(world::THING_BAT, f.x - 0.8, f.y, CHASE));
+            std::array::push(g.foes, foe(world::THING_BAT, f.x + 0.8, f.y, CHASE));
+            sound(g, SND_LAUGH, f.x, f.y);
+        }
+    }
+    g.foes[i] = f;
+}
+
+/// The nearest farmer along a line from the hero, within `wide` of it, or -1.
+pub fn aimed_at(in g: Game, take angle: Float, take wide: Float, take far: Float) -> Int {
+    let c = std::math::cos(angle);
+    let s = std::math::sin(angle);
+    var best = -1;
+    var nearest = far;
+    var i = 0;
+    while i < std::array::len(g.foes) {
+        let f = g.foes[i];
+        if f.state < DYING {
+            let dx = f.x - g.hero.x;
+            let dy = f.y - g.hero.y;
+            let along = dx * c + dy * s;
+            let across = num::fabs(dy * c - dx * s);
+            if along > 0.0 && along < nearest && across < wide && world::sees(g.world, g.hero.x, g.hero.y, g.hero.z + TALL, f.x, f.y, f.z + 0.55) {
+                best = i;
+                nearest = along;
+            }
+        }
+        i = i + 1;
+    }
+    best
+}
+
+fn fire(mut g: Game) {
+    var h = g.hero;
+    if h.weapon == CLOG {
+        h.cool = 24;
+        h.swing = 12;
+        g.hero = h;
+        let hit = aimed_at(g, h.angle, 0.5, 1.25);
+        sound_here(g, SND_CLOG);
+        if hit >= 0 {
+            hurt_foe(g, hit, 22 + (num::rand(g.seed) * 12.0) as Int);
+        }
+        return;
+    }
+    if h.weapon == GUN {
+        if h.garlic == 0 {
+            sound_here(g, SND_EMPTY);
+            h.weapon = if h.owned & 4 != 0 && h.stakes > 0 {
+                MILL_GUN
+            } else {
+                CLOG
+            };
+            h.cool = 15;
+            g.hero = h;
+            return;
+        }
+        h.garlic = h.garlic - 1;
+        h.cool = 46;
+        h.swing = 8;
+        h.flash = 1.0;
+        g.hero = h;
+        g.noise = true;
+        sound_here(g, SND_GUN);
+        var pellet = 0;
+        while pellet < 9 {
+            let a = h.angle + (num::rand(g.seed) + num::rand(g.seed) - 1.0) * 0.11;
+            let hit = aimed_at(g, a, 0.3, 24.0);
+            if hit >= 0 {
+                let f = g.foes[hit];
+                burst(g, art::PIC_GARLIC, 1, f.x, f.y, f.z + 0.5, 0.03);
+                hurt_foe(g, hit, 8 + (num::rand(g.seed) * 5.0) as Int);
+            } else {
+                // Cloves on the wall: walk until something is in the way.
+                var d = 0.4;
+                let c = std::math::cos(a);
+                let s = std::math::sin(a);
+                while d < 20.0 && world::sees(g.world, h.x + c * (d - 0.2), h.y + s * (d - 0.2), h.z + TALL, h.x + c * d, h.y + s * d, h.z + TALL) {
+                    d = d + 0.2;
+                }
+                burst(g, art::PIC_GARLIC, 2, h.x + c * (d - 0.25), h.y + s * (d - 0.25), h.z + TALL, 0.02);
+            }
+            pellet = pellet + 1;
+        }
+        return;
+    }
+    if h.stakes == 0 {
+        sound_here(g, SND_EMPTY);
+        h.weapon = if h.garlic > 0 {
+            GUN
+        } else {
+            CLOG
+        };
+        h.cool = 15;
+        g.hero = h;
+        return;
+    }
+    h.stakes = h.stakes - 1;
+    h.cool = 7;
+    h.swing = 4;
+    h.flash = 0.35;
+    g.hero = h;
+    g.noise = true;
+    sound_here(g, SND_STAKE);
+    let a = h.angle + (num::rand(g.seed) - 0.5) * 0.035;
+    let from = h.z + TALL - 0.1;
+    var climb = h.pitch / 250.0;
+    let mark = aimed_at(g, h.angle, 0.45, 24.0);
+    if mark >= 0 {
+        let f = g.foes[mark];
+        climb = (f.z + 0.5 - from) / std::math::fmax(num::length(f.x - h.x, f.y - h.y), 0.3);
+    }
+    let c = std::math::cos(a);
+    let s = std::math::sin(a);
+    std::array::push(g.shots, Shot { pic: art::PIC_STAKE, owner: 0, harm: 15, x: h.x + c * 0.3, y: h.y + s * 0.3, z: from, vx: c * 0.3, vy: s * 0.3, vz: climb * 0.3, life: 90 });
+}
+
+fn handle_weapon(mut g: Game, in inp: Input) {
+    var h = g.hero;
+    h.cool = std::core::max(h.cool - 1, 0);
+    h.swing = std::core::max(h.swing - 1, 0);
+    if pressed(inp, KEY_ONE) {
+        h.weapon = CLOG;
+    }
+    if pressed(inp, KEY_TWO) && h.owned & 2 != 0 {
+        h.weapon = GUN;
+    }
+    if pressed(inp, KEY_THREE) && h.owned & 4 != 0 {
+        h.weapon = MILL_GUN;
+    }
+    g.hero = h;
+    if h.cool == 0 && pressed(inp, KEY_FIRE) {
+        fire(g);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// The cult.
+// ----------------------------------------------------------------------------
+
+fn throw(mut g: Game, in f: Foe, take pic: Int, take harm: Int, take speed: Float, take aside: Float) {
+    let dx = g.hero.x - f.x;
+    let dy = g.hero.y - f.y;
+    let d = std::math::fmax(num::length(dx, dy), 0.2);
+    let a = std::math::atan2(dy, dx) + aside;
+    let from = f.z + 0.7;
+    std::array::push(g.shots, Shot { pic: pic, owner: 1, harm: harm, x: f.x + std::math::cos(a) * 0.35, y: f.y + std::math::sin(a) * 0.35, z: from, vx: std::math::cos(a) * speed, vy: std::math::sin(a) * speed, vz: (g.hero.z + 0.45 - from) / d * speed, life: 260 });
+}
+
+fn pace(take kind: Int) -> Float {
+    if kind == world::THING_BOER {
+        0.038
+    } else if kind == world::THING_MAID {
+        0.026
+    } else if kind == world::THING_BAT {
+        0.05
+    } else {
+        0.034
+    }
+}
+
+/// Take a step, sliding along whatever is in the way.
+fn walk(in g: Game, take from: Foe, take dx: Float, take dy: Float) -> Foe {
+    var f = from;
+    let flies = f.kind == world::THING_BAT;
+    let r = if f.kind == world::THING_COUNT {
+        0.32
+    } else {
+        0.22
+    };
+    let step = if flies {
+        0.0
+    } else {
+        0.3
+    };
+    if fits(g.world, f.x + dx, f.y, f.z, r, step, flies) {
+        f.x = f.x + dx;
+    }
+    if fits(g.world, f.x, f.y + dy, f.z, r, step, flies) {
+        f.y = f.y + dy;
+    }
+    f
+}
+
+fn chase(mut g: Game, take i: Int, take dist: Float) {
+    var f = g.foes[i];
+    let dx = g.hero.x - f.x;
+    let dy = g.hero.y - f.y;
+    let v = pace(f.kind);
+    var gx = dx / dist;
+    var gy = dy / dist;
+    f.rest = std::core::max(f.rest - 1, 0);
+    f.walk = f.walk + 1;
+    if f.kind == world::THING_BAT {
+        // Swoop in, bite, wheel away.
+        let away = if f.rest > 0 {
+            -0.7
+        } else {
+            1.0
+        };
+        let flutter = std::math::sin((g.clock + i * 40) as Float * 0.11) * 0.8;
+        let bx = gx * away - gy * flutter;
+        let by = gy * away + gx * flutter;
+        f.z = num::mix(f.z, g.hero.z + 0.35 + 0.25 * num::fabs(flutter), 0.05);
+        f = walk(g, f, bx * v, by * v);
+        if f.rest == 0 && dist < 0.55 && f.seen {
+            f.rest = 50;
+            g.foes[i] = f;
+            hurt_hero(g, 6);
+            return;
+        }
+        g.foes[i] = f;
+        return;
+    }
+    let close = if f.kind == world::THING_COUNT {
+        1.5
+    } else {
+        0.95
+    };
+    if f.seen && (dist < close || f.kind != world::THING_BOER && f.rest == 0 && dist < 13.0) {
+        f.state = WINDUP;
+        f.timer = if f.kind == world::THING_COUNT {
+            32
+        } else if f.kind == world::THING_MAID {
+            30
+        } else {
+            20
+        };
+        g.foes[i] = f;
+        return;
+    }
+    if f.seen == false || g.world.cells[world::under(g.hero.x, g.hero.y)].ground == world::T_WATER {
+        let cell = world::under(f.x, f.y);
+        let next = world::onward(g.world, g.trail, cell);
+        let tx = (next % world::W) as Float + 0.5 - f.x;
+        let ty = (next / world::W) as Float + 0.5 - f.y;
+        let t = std::math::fmax(num::length(tx, ty), 0.05);
+        gx = tx / t;
+        gy = ty / t;
+        if g.world.cells[next].lock == 0 && g.world.cells[next].ceil < 0.9 && world::door_at(g.world, next) >= 0 {
+            if world::open_door(g.world, next) {
+                sound(g, SND_DOOR, f.x, f.y);
+            }
+        }
+    } else if f.kind == world::THING_MAID && dist < 4.0 {
+        // She would rather keep her distance.
+        let side = if i % 2 == 0 {
+            1.0
+        } else {
+            -1.0
+        };
+        gx = -dy / dist * side;
+        gy = dx / dist * side;
+    }
+    f = walk(g, f, gx * v, gy * v);
+    f.z = num::mix(f.z, footing(g.world, f.x, f.y, 0.2), 0.2);
+    g.foes[i] = f;
+}
+
+fn act(mut g: Game, take i: Int) {
+    var f = g.foes[i];
+    if f.state == GONE {
+        return;
+    }
+    if f.state == DYING {
+        f.timer = f.timer + 1;
+        if f.kind == world::THING_BAT {
+            f.z = std::math::fmax(f.z - 0.04, footing(g.world, f.x, f.y, 0.1));
+        }
+        if f.timer > 22 {
+            f.state = GONE;
+        }
+        g.foes[i] = f;
+        return;
+    }
+    let dist = std::math::fmax(num::length(g.hero.x - f.x, g.hero.y - f.y), 0.01);
+    if (g.clock + i) % 8 == 0 {
+        f.seen = dist < 20.0 && world::sees(g.world, f.x, f.y, f.z + 0.75, g.hero.x, g.hero.y, g.hero.z + TALL);
+        g.foes[i] = f;
+    }
+    if f.state == IDLE {
+        let steps = g.trail[world::under(f.x, f.y)];
+        if f.seen && dist < 11.0 || g.noise && steps >= 0 && steps < 16 {
+            f.state = CHASE;
+            f.rest = 30 + (num::rand(g.seed) * 50.0) as Int;
+            g.foes[i] = f;
+            sound(g, if f.kind == world::THING_BAT {
+                SND_BAT
+            } else if f.kind == world::THING_COUNT {
+                SND_LAUGH
+            } else {
+                SND_WAKE
+            }, f.x, f.y);
+            if f.kind == world::THING_COUNT {
+                say(g, "COUNT VAN DER ZUIG: YOU ARE LATE FOR MILKING.");
+            }
+        }
+        return;
+    }
+    if f.state == CHASE {
+        chase(g, i, dist);
+        return;
+    }
+    f.timer = f.timer - 1;
+    if f.timer > 0 {
+        g.foes[i] = f;
+        return;
+    }
+    if f.state != WINDUP {
+        f.state = CHASE;
+        g.foes[i] = f;
+        return;
+    }
+    f.state = STRIKE;
+    f.timer = 14;
+    f.rest = 60 + (num::rand(g.seed) * 80.0) as Int;
+    g.foes[i] = f;
+    if f.kind == world::THING_BOER {
+        if dist < 1.2 {
+            hurt_hero(g, 8 + (num::rand(g.seed) * 7.0) as Int);
+        }
+    } else if f.kind == world::THING_MAID {
+        throw(g, f, art::PIC_CHEESE, 12, 0.085, 0.0);
+        sound(g, SND_THROW, f.x, f.y);
+    } else if dist < 1.8 {
+        hurt_hero(g, 24);
+    } else {
+        var k = -2;
+        while k < 3 {
+            throw(g, f, art::PIC_CHEESE, 11, 0.1, 0.17 * (k as Float));
+            k = k + 1;
+        }
+        sound(g, SND_THROW, f.x, f.y);
+    }
+}
+
+/// Keep farmers from standing inside one another.
+fn jostle(mut g: Game) {
+    var i = 0;
+    while i < std::array::len(g.foes) {
+        var a = g.foes[i];
+        if a.state > IDLE && a.state < DYING {
+            var j = 0;
+            while j < std::array::len(g.foes) {
+                let b = g.foes[j];
+                let dx = a.x - b.x;
+                let dy = a.y - b.y;
+                if i != j && b.state < DYING && num::fabs(dx) + num::fabs(dy) < 0.55 {
+                    let d = std::math::fmax(num::length(dx, dy), 0.05);
+                    a = walk(g, a, dx / d * 0.012, dy / d * 0.012);
+                }
+                j = j + 1;
+            }
+            g.foes[i] = a;
+        }
+        i = i + 1;
+    }
+}
+
+fn move_shots(mut g: Game) {
+    var i = 0;
+    while i < std::array::len(g.shots) {
+        var s = g.shots[i];
+        s.x = s.x + s.vx;
+        s.y = s.y + s.vy;
+        s.z = s.z + s.vz;
+        s.life = s.life - 1;
+        var spent = s.life <= 0;
+        let cell = g.world.cells[world::under(s.x, s.y)];
+        if world::inside(num::floor(s.x), num::floor(s.y)) == false || cell.floor > s.z || cell.ceil < s.z {
+            spent = true;
+            burst(g, if s.owner == 0 {
+                art::PIC_STAKE
+            } else {
+                art::PIC_BLOOD
+            }, 4, s.x - s.vx, s.y - s.vy, s.z, 0.025);
+        } else if s.owner == 1 {
+            if num::length(s.x - g.hero.x, s.y - g.hero.y) < 0.32 && s.z > g.hero.z - 0.1 && s.z < g.hero.z + 0.9 {
+                spent = true;
+                hurt_hero(g, s.harm);
+            }
+        } else {
+            var j = 0;
+            while j < std::array::len(g.foes) && spent == false {
+                let f = g.foes[j];
+                let tall = if f.kind == world::THING_COUNT {
+                    1.4
+                } else {
+                    1.0
+                };
+                if f.state < DYING && num::length(s.x - f.x, s.y - f.y) < 0.36 && s.z > f.z - 0.1 && s.z < f.z + tall {
+                    spent = true;
+                    hurt_foe(g, j, s.harm);
+                }
+                j = j + 1;
+            }
+        }
+        if spent {
+            let end = std::array::len(g.shots) - 1;
+            g.shots[i] = g.shots[end];
+            std::array::pop(g.shots);
+        } else {
+            g.shots[i] = s;
+            i = i + 1;
+        }
+    }
+}
+
+fn move_sparks(mut g: Game) {
+    var i = 0;
+    while i < std::array::len(g.sparks) {
+        var s = g.sparks[i];
+        s.life = s.life - 1;
+        if s.life <= 0 {
+            let end = std::array::len(g.sparks) - 1;
+            g.sparks[i] = g.sparks[end];
+            std::array::pop(g.sparks);
+        } else {
+            let ground = g.world.cells[world::under(s.x, s.y)].floor;
+            if s.z > ground || ground > s.z + 0.5 {
+                s.x = s.x + s.vx;
+                s.y = s.y + s.vy;
+                s.z = std::math::fmax(s.z + s.vz, std::math::fmin(ground, s.z));
+                s.vz = s.vz - 0.0016;
+            }
+            g.sparks[i] = s;
+            i = i + 1;
+        }
+    }
+}
+
+/// The cells that must not have a door closed on them.
+fn occupied(in g: Game) -> Array[Int] {
+    var cells: Array[Int] = [];
+    std::array::push(cells, world::under(g.hero.x - 0.25, g.hero.y - 0.25));
+    std::array::push(cells, world::under(g.hero.x + 0.25, g.hero.y - 0.25));
+    std::array::push(cells, world::under(g.hero.x - 0.25, g.hero.y + 0.25));
+    std::array::push(cells, world::under(g.hero.x + 0.25, g.hero.y + 0.25));
+    for f in g.foes {
+        if f.state < GONE && f.state > IDLE {
+            std::array::push(cells, world::under(f.x - 0.3, f.y - 0.3));
+            std::array::push(cells, world::under(f.x + 0.3, f.y + 0.3));
+        }
+    }
+    cells
+}
+
+/// Play one tick. The caller empties `heard` when it has passed the sounds on.
+pub fn step(mut g: Game, in inp: Input) {
+    g.clock = g.clock + 1;
+    g.since = g.since + 1;
+    g.note_left = std::core::max(g.note_left - 1, 0);
+    let fresh = inp.keys & (KEY_FIRE | KEY_USE) != 0 && g.held & (KEY_FIRE | KEY_USE) == 0;
+    let uses = pressed(inp, KEY_USE) && g.held & KEY_USE == 0;
+    g.held = inp.keys;
+    if g.phase != PLAYING {
+        move_sparks(g);
+        if g.phase == DEAD {
+            g.hero.z = std::math::fmax(g.hero.z - 0.01, -0.35);
+        }
+        if fresh && (g.phase == TITLE || g.since > 90) {
+            restart(g);
+        }
+        return;
+    }
+    move_hero(g, inp);
+    if uses {
+        use_ahead(g);
+    }
+    gather(g);
+    g.noise = false;
+    handle_weapon(g, inp);
+    if g.clock % 12 == 0 {
+        let here = world::under(g.hero.x, g.hero.y);
+        if g.world.cells[here].ground != world::T_WATER {
+            g.trail = world::field(g.world, here, g.hero.keys, false);
+        }
+    }
+    var i = 0;
+    while i < std::array::len(g.foes) {
+        act(g, i);
+        i = i + 1;
+    }
+    jostle(g);
+    move_shots(g);
+    move_sparks(g);
+    let busy = occupied(g);
+    world::move_doors(g.world, busy);
+}
+
+/// What the hero needs next: a place on the map, as a cell.
+pub fn goal(in g: Game) -> Int {
+    let h = g.hero;
+    let kind = if h.owned & 2 == 0 {
+        world::THING_GUN
+    } else if h.keys & 1 == 0 {
+        world::THING_KEY_DELFT
+    } else if h.keys & 2 == 0 {
+        world::THING_KEY_GOLD
+    } else {
+        world::THING_COUNT
+    };
+    if kind == world::THING_COUNT {
+        for f in g.foes {
+            if f.kind == kind {
+                return world::under(f.x, f.y);
+            }
+        }
+    }
+    world::find(g.world, kind)
+}
+
+pub fn goal_text(in g: Game) -> Str {
+    let h = g.hero;
+    if h.owned & 2 == 0 {
+        "FIND A WEAPON OUTSIDE THE FARMHOUSE"
+    } else if h.keys & 1 == 0 {
+        "FIND THE DELFT TILE IN THE CHEESE WAREHOUSE"
+    } else if h.keys & 2 == 0 {
+        "FIND THE GOUDA TILE IN THE CHURCH"
+    } else {
+        "KILL THE COUNT IN THE MILL"
+    }
+}
+
+spec health_of {
+    then health_of(world::THING_COUNT) > 10 * health_of(world::THING_BOER);
+    then health_of(world::THING_BAT) < health_of(world::THING_MAID);
+}

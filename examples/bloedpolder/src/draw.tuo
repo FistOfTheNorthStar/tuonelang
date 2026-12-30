@@ -1,0 +1,807 @@
+// The picture: 480 by 270, drawn by ten threads that share the game.
+//
+// Each column walks the map outward from the eye. At every cell edge the floor,
+// the ceiling and any step between them close the column in from below and
+// above, so nothing is drawn twice and heights cost nothing extra. The pixels
+// are kept a column at a time, which is how the screen receives them.
+module draw;
+
+import art;
+import num;
+import play;
+import world;
+
+pub const WIDE: Int = 480;
+pub const HIGH: Int = 270;
+pub const BANDS: Int = 10;
+const BAND: Int = 48;
+const FOCAL: Float = 250.0;
+const MIDDLE: Float = 122.0;
+const HUD: Int = 34;
+const FAR: Float = 1000.0;
+const EYE: Float = 0.62;
+
+const INK_BLUE: Int = 18503880;
+const WHITE: Int = 33553130;
+
+/// A flat picture standing in the world, its foot at `z`.
+struct Card {
+    pic: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    tall: Float,
+    lit: Float,
+}
+
+/// Everything the threads read.
+struct Scene {
+    game: play::Game,
+    cards: Array[Card],
+    over: Array[Int],
+    x: Float,
+    y: Float,
+    eye: Float,
+    cos: Float,
+    sin: Float,
+    angle: Float,
+    horizon: Float,
+    flash: Float,
+    wash: Float,
+    drift: Float,
+}
+
+struct Strip {
+    px: Array[Int],
+    depth: Array[Float],
+}
+
+/// A walk along one column's ray. `over` is set once it passes above a roof.
+struct Ray {
+    column: Int,
+    dx: Float,
+    dy: Float,
+    cx: Int,
+    cy: Int,
+    tx: Float,
+    ty: Float,
+    t: Float,
+    over: Bool,
+}
+
+struct Light {
+    r: Float,
+    g: Float,
+    b: Float,
+}
+
+// ----------------------------------------------------------------------------
+// Light.
+// ----------------------------------------------------------------------------
+
+fn light_at(in w: world::World, take x: Float, take y: Float) -> Light {
+    let ix = std::core::clamp(num::floor(x), 0, world::W - 1);
+    let iy = std::core::clamp(num::floor(y), 0, world::H - 1);
+    let u = x - (ix as Float);
+    let v = y - (iy as Float);
+    let p = iy * (world::W + 1) + ix;
+    let q = p + world::W + 1;
+    let a = (1.0 - u) * (1.0 - v);
+    let b = u * (1.0 - v);
+    let c = (1.0 - u) * v;
+    let d = u * v;
+    Light { r: w.red[p] * a + w.red[p + 1] * b + w.red[q] * c + w.red[q + 1] * d, g: w.green[p] * a + w.green[p + 1] * b + w.green[q] * c + w.green[q + 1] * d, b: w.blue[p] * a + w.blue[p + 1] * b + w.blue[q] * c + w.blue[q + 1] * d }
+}
+
+fn level(take x: Float) -> Int {
+    let n = x as Int;
+    if n > 255 {
+        255
+    } else {
+        n
+    }
+}
+
+/// A texel lit, and lost a little to the mist.
+fn shade(take c: Int, take l: Light, take k: Float, take t: Float, take flash: Float) -> Int {
+    let clear = 1.0 / (1.0 + 0.0022 * t * t + 0.02 * t);
+    let glows = c & num::GLOW != 0;
+    let near = flash * std::math::fmax(1.0 - t * 0.14, 0.0);
+    let r = if glows {
+        1.0
+    } else {
+        l.r * k + near
+    };
+    let g = if glows {
+        1.0
+    } else {
+        l.g * k + near * 0.85
+    };
+    let b = if glows {
+        1.0
+    } else {
+        l.b * k + near * 0.55
+    };
+    let mist = 1.0 - clear;
+    level(((c >> 16 & 255) as Float) * r * clear + 44.0 * mist) << 16 | level(((c >> 8 & 255) as Float) * g * clear + 14.0 * mist) << 8 | level(((c & 255) as Float) * b * clear + 32.0 * mist)
+}
+
+// ----------------------------------------------------------------------------
+// The world.
+// ----------------------------------------------------------------------------
+
+/// The screen row where height `z` falls at distance `t`.
+fn row(in s: Scene, take z: Float, take t: Float) -> Int {
+    num::floor(num::clamp(s.horizon - (z - s.eye) * FOCAL / std::math::fmax(t, 0.001), -4000.0, 4000.0))
+}
+
+fn low(take a: Int, take b: Int) -> Int {
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+fn high(take a: Int, take b: Int) -> Int {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+/// Draw a level surface at height `z` between two rows.
+fn plane(in s: Scene, mut out: Strip, in r: Ray, take tex: Int, take z: Float, take from: Int, take to: Int) {
+    var y = from;
+    let base = r.column * HIGH;
+    let water = tex == world::T_WATER;
+    while y < to {
+        let t = num::clamp((s.eye - z) * FOCAL / ((y as Float) + 0.5 - s.horizon), 0.0, 90.0);
+        let x = s.x + r.dx * t;
+        let w = s.y + r.dy * t;
+        var u = x;
+        var v = w;
+        if water {
+            u = u * 0.5 + s.drift + 0.04 * std::math::sin(w * 5.0 + s.drift * 30.0);
+            v = v * 0.5 + 0.04 * std::math::sin(x * 6.0 + s.drift * 26.0);
+        }
+        let tu = num::floor(u * 64.0) & 63;
+        let tv = num::floor(v * 64.0) & 63;
+        out.px[base + y] = shade(s.game.art.walls[tex * 4096 + tu * 64 + tv], light_at(s.game.world, x, w), 1.0, t, s.flash);
+        out.depth[base + y] = t;
+        y = y + 1;
+    }
+}
+
+/// Draw an upright face at distance `t` between two rows. Texture height is
+/// measured from `foot`; above `change` the second texture takes over.
+fn face(in s: Scene, mut out: Strip, in r: Ray, take tex: Int, take upper: Int, take change: Float, take foot: Float, take u: Float, take k: Float, take t: Float, take from: Int, take to: Int) {
+    if from >= to {
+        return;
+    }
+    let base = r.column * HIGH;
+    let l = light_at(s.game.world, s.x + r.dx * (t - 0.02), s.y + r.dy * (t - 0.02));
+    let tu = std::core::clamp(num::floor(u * 64.0), 0, 63);
+    let rise = std::math::fmax(t, 0.001) / FOCAL;
+    var y = from;
+    while y < to {
+        let z = s.eye - ((y as Float) + 0.5 - s.horizon) * rise;
+        let top = z > change;
+        let tv = 63 - (num::floor((if top {
+            z
+        } else {
+            z - foot
+        }) * 64.0) & 63);
+        out.px[base + y] = shade(s.game.art.walls[(if top {
+            upper
+        } else {
+            tex
+        }) * 4096 + tu * 64 + tv], l, k, t, s.flash);
+        out.depth[base + y] = t;
+        y = y + 1;
+    }
+}
+
+fn sky(in s: Scene, mut out: Strip, in r: Ray, take from: Int, take to: Int) {
+    if from >= to {
+        return;
+    }
+    let base = r.column * HIGH;
+    let a = std::math::atan2(r.dy, r.dx) / (2.0 * num::PI);
+    let u = num::floor((a + 1.0) * (art::SKY_W as Float)) % art::SKY_W;
+    var y = from;
+    while y < to {
+        let v = std::core::clamp(200 + num::floor(((y as Float) - s.horizon) * 0.52), 0, art::SKY_H - 1);
+        out.px[base + y] = s.game.art.sky[u * art::SKY_H + v] & 16777215;
+        out.depth[base + y] = FAR;
+        y = y + 1;
+    }
+}
+
+/// Walk a ray outward, filling its column between two rows.
+///
+/// Where a roof is seen from outside, the rows above it are finished by a
+/// second walk that treats buildings as solid.
+fn march(in s: Scene, mut out: Strip, take start: Ray, take from: Int, take to: Int) {
+    var r = start;
+    var top = from;
+    var bottom = to;
+    let sx = if r.dx < 0.0 {
+        -1
+    } else {
+        1
+    };
+    let sy = if r.dy < 0.0 {
+        -1
+    } else {
+        1
+    };
+    let ex = 1.0 / std::math::fmax(num::fabs(r.dx), 0.000001);
+    let ey = 1.0 / std::math::fmax(num::fabs(r.dy), 0.000001);
+    while top < bottom {
+        let here = s.game.world.cells[world::at(r.cx, r.cy)];
+        let open = r.over || here.ceil >= world::SKY;
+        let ground = if r.over && here.ceil < world::SKY {
+            here.roof
+        } else {
+            here.floor
+        };
+        let side = r.tx < r.ty;
+        let t = if side {
+            r.tx
+        } else {
+            r.ty
+        };
+        if ground < s.eye {
+            let edge = high(row(s, ground, t), top);
+            if edge < bottom {
+                plane(s, out, r, here.ground, ground, edge, bottom);
+                bottom = edge;
+            }
+        }
+        if open == false {
+            if here.ceil <= s.eye {
+                return;
+            }
+            let edge = low(row(s, here.ceil, t), bottom);
+            if edge > top {
+                plane(s, out, r, here.over, here.ceil, top, edge);
+                top = edge;
+            }
+        }
+        if side {
+            r.cx = r.cx + sx;
+            r.tx = r.tx + ex;
+        } else {
+            r.cy = r.cy + sy;
+            r.ty = r.ty + ey;
+        }
+        r.t = t;
+        if world::inside(r.cx, r.cy) == false {
+            sky(s, out, r, top, bottom);
+            return;
+        }
+        let next = s.game.world.cells[world::at(r.cx, r.cy)];
+        let roofed = next.ceil < world::SKY;
+        let along = if side {
+            s.y + r.dy * t
+        } else {
+            s.x + r.dx * t
+        };
+        let u = along - (num::floor(along) as Float);
+        let k = if side {
+            0.8
+        } else {
+            1.0
+        };
+        let is_door = next.upper >= world::T_DOOR && next.upper <= world::T_DOOR_GOLD || next.upper == world::T_CHEESE && roofed;
+        let rise = if r.over && roofed {
+            next.roof
+        } else {
+            next.floor
+        };
+        if rise > ground {
+            let edge = high(row(s, rise, t), top);
+            let skin = if is_door {
+                next.wall
+            } else if roofed {
+                next.upper
+            } else {
+                next.wall
+            };
+            face(s, out, r, skin, if roofed {
+                skin
+            } else {
+                next.upper
+            }, 1.0, 0.0, u, k, t, edge, bottom);
+            bottom = low(bottom, edge);
+        }
+        if roofed && r.over == false && next.ceil < here.ceil {
+            let lintel = low(row(s, next.ceil, t), bottom);
+            var above = top;
+            if open {
+                above = low(high(row(s, next.roof, t), top), lintel);
+                var far = r;
+                far.over = true;
+                march(s, out, far, top, above);
+            }
+            // A raised door slides up behind the wall over it.
+            face(s, out, r, next.upper, if is_door {
+                next.wall
+            } else {
+                next.upper
+            }, 1.15, if is_door {
+                next.ceil
+            } else {
+                0.0
+            }, u, k, t, above, lintel);
+            top = high(top, lintel);
+        }
+    }
+}
+
+/// Draw a card over the world, wherever nothing nearer is.
+fn stand(in s: Scene, mut out: Strip, take first: Int, in c: Card) {
+    let dx = c.x - s.x;
+    let dy = c.y - s.y;
+    let t = dx * s.cos + dy * s.sin;
+    if t < 0.12 || t > 70.0 {
+        return;
+    }
+    let pic = s.game.art.pics[c.pic];
+    let size = c.tall * FOCAL / t;
+    let scale = (pic.h as Float) / size;
+    let half = size * (pic.w as Float) / (pic.h as Float) / 2.0;
+    let mid = (WIDE as Float) / 2.0 + (dy * s.cos - dx * s.sin) * FOCAL / t;
+    let foot = s.horizon - (c.z - s.eye) * FOCAL / t;
+    var x = high(num::floor(num::clamp(mid - half + 0.5, -10.0, 1000.0)), first);
+    let x1 = low(num::floor(num::clamp(mid + half + 0.5, -10.0, 1000.0)), first + BAND);
+    let y0 = high(num::floor(num::clamp(foot - size + 0.5, -10.0, 1000.0)), 0);
+    let y1 = low(num::floor(num::clamp(foot + 0.5, -10.0, 1000.0)), HIGH);
+    var l = light_at(s.game.world, c.x, c.y);
+    l = Light { r: l.r + c.lit, g: l.g + c.lit, b: l.b + c.lit };
+    while x < x1 {
+        let u = std::core::clamp(num::floor(((x as Float) + 0.5 - mid + half) * scale), 0, pic.w - 1);
+        let from = pic.base + u * pic.h;
+        let base = (x - first) * HIGH;
+        var y = y0;
+        while y < y1 {
+            if out.depth[base + y] > t {
+                let v = std::core::clamp(num::floor(((y as Float) + 0.5 - foot + size) * scale), 0, pic.h - 1);
+                let texel = s.game.art.texels[from + v];
+                if texel != 0 {
+                    out.px[base + y] = shade(texel, l, 1.0, t, s.flash);
+                    out.depth[base + y] = t;
+                }
+            }
+            y = y + 1;
+        }
+        x = x + 1;
+    }
+}
+
+/// One thread's share: the columns of one band, as bytes.
+fn band(in s: Scene, in which: Int) -> String {
+    let first = which * BAND;
+    var out = Strip { px: std::array::filled(BAND * HIGH, 0), depth: std::array::filled(BAND * HIGH, FAR) };
+    var x = 0;
+    while x < BAND {
+        let aside = ((first + x) as Float + 0.5 - (WIDE as Float) / 2.0) / FOCAL;
+        let dx = s.cos - s.sin * aside;
+        let dy = s.sin + s.cos * aside;
+        let cx = num::floor(s.x);
+        let cy = num::floor(s.y);
+        let fx = s.x - (cx as Float);
+        let fy = s.y - (cy as Float);
+        let tx = if dx < 0.0 {
+            fx
+        } else {
+            1.0 - fx
+        } / std::math::fmax(num::fabs(dx), 0.000001);
+        let ty = if dy < 0.0 {
+            fy
+        } else {
+            1.0 - fy
+        } / std::math::fmax(num::fabs(dy), 0.000001);
+        march(s, out, Ray { column: x, dx: dx, dy: dy, cx: cx, cy: cy, tx: tx, ty: ty, t: 0.0, over: false }, 0, HIGH);
+        x = x + 1;
+    }
+    for card in s.cards {
+        stand(s, out, first, card);
+    }
+    var bytes = std::string::empty();
+    let red = (s.wash * 150.0) as Int;
+    let keep = 256 - (s.wash * 130.0) as Int;
+    var i = 0;
+    while i < BAND * HIGH {
+        let top = s.over[first * HIGH + i];
+        if top != 0 {
+            std::string::push_byte(bytes, top >> 16 & 255);
+            std::string::push_byte(bytes, top >> 8 & 255);
+            std::string::push_byte(bytes, top & 255);
+        } else {
+            let c = out.px[i];
+            std::string::push_byte(bytes, low((c >> 16 & 255) * keep / 256 + red, 255));
+            std::string::push_byte(bytes, (c >> 8 & 255) * keep / 256);
+            std::string::push_byte(bytes, (c & 255) * keep / 256);
+        }
+        i = i + 1;
+    }
+    bytes
+}
+
+// ----------------------------------------------------------------------------
+// What stands in it.
+// ----------------------------------------------------------------------------
+
+fn pose(in f: play::Foe) -> Int {
+    if f.state == play::DYING {
+        if f.timer < 11 {
+            5
+        } else {
+            6
+        }
+    } else if f.state == play::GONE {
+        art::POSE_REMAINS
+    } else if f.state == play::WINDUP {
+        art::POSE_WINDUP
+    } else if f.state == play::STRIKE {
+        art::POSE_STRIKE
+    } else if f.state == play::PAIN {
+        art::POSE_HURT
+    } else if f.kind == world::THING_BAT {
+        f.walk / 5 % 2
+    } else {
+        f.walk / 11 % 2
+    }
+}
+
+fn deal(in g: play::Game) -> Array[Card] {
+    var cards: Array[Card] = [];
+    for f in g.foes {
+        let tall = if f.kind == world::THING_COUNT {
+            1.45
+        } else if f.kind == world::THING_BAT {
+            0.75
+        } else if f.kind == world::THING_MAID {
+            0.94
+        } else {
+            1.0
+        };
+        std::array::push(cards, Card { pic: f.kind * art::POSES + pose(f), x: f.x, y: f.y, z: if f.kind == world::THING_BAT && f.state < play::GONE {
+            f.z - 0.35
+        } else {
+            f.z
+        }, tall: tall, lit: if f.state == play::PAIN {
+            0.5
+        } else {
+            0.06
+        } });
+    }
+    for item in g.loot {
+        if item.taken == false {
+            let bob = 0.03 * std::math::sin((g.clock as Float) * 0.06 + item.x);
+            std::array::push(cards, Card { pic: art::PIC_ITEMS + item.kind - world::THING_WAFFLE, x: item.x, y: item.y, z: item.z + 0.04 + bob, tall: 0.42, lit: 0.3 });
+        }
+    }
+    for shot in g.shots {
+        let size = if shot.owner == 0 {
+            0.12
+        } else {
+            0.3
+        };
+        std::array::push(cards, Card { pic: shot.pic, x: shot.x, y: shot.y, z: shot.z - size / 2.0, tall: size, lit: 0.4 });
+    }
+    for spark in g.sparks {
+        std::array::push(cards, Card { pic: spark.pic, x: spark.x, y: spark.y, z: spark.z, tall: 0.07, lit: 0.1 });
+    }
+    // Lanterns, tulips and the mill's sails come from the map.
+    var i = 0;
+    while i < std::array::len(g.world.kinds) {
+        if g.world.kinds[i] == world::THING_LANTERN {
+            let p = g.world.places[i];
+            std::array::push(cards, Card { pic: art::PIC_LANTERN, x: (p % world::W) as Float + 0.5, y: (p / world::W) as Float + 0.5, z: 0.0, tall: 1.4, lit: 0.0 });
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < world::W * world::H {
+        if g.world.cells[i].ground == world::T_SOIL {
+            let x = (i % world::W) as Float;
+            let y = (i / world::W) as Float;
+            if num::fabs(x - g.hero.x) + num::fabs(y - g.hero.y) < 26.0 {
+                var k = 0;
+                while k < 3 {
+                    std::array::push(cards, Card { pic: art::PIC_TULIP, x: x + 0.15 + 0.7 * num::grain(i, k), y: y + 0.18 + 0.32 * (k as Float), z: 0.06, tall: 0.3 + 0.12 * num::grain(k, i), lit: 0.1 });
+                    k = k + 1;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    let spin = if g.phase == play::WON {
+        0
+    } else {
+        g.clock / 9 % art::SAIL_FRAMES
+    };
+    std::array::push(cards, Card { pic: art::PIC_SAILS + spin, x: 43.5, y: 11.4, z: 1.3, tall: 6.4, lit: 0.12 });
+    cards
+}
+
+// ----------------------------------------------------------------------------
+// What lies over it: the weapon, the tiles, the words.
+// ----------------------------------------------------------------------------
+
+const LETTERS: Str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!:-/";
+
+/// Each letter's 5 by 7 dots, five bits to a row, the top row lowest.
+fn font() -> Array[Int] {
+    [18842895918, 32801506878, 15620129326, 32801080894, 33840644639, 17734517279, 15621407278, 18842895921, 15170932878, 13491046471, 18879369809, 33840185872, 18842572657, 18844669745, 15621211694, 17734518334, 14585218606, 18879563326, 32247333391, 4433514655, 15621211697, 4641572401, 19182306865, 18593485137, 4433514833, 33831389247, 15629733422, 15170933124, 33831454254, 32247317566, 2247698626, 15603923487, 15621636622, 8862697535, 15621113390, 15067498030, 13287555072, 8736735232, 4299296900, 415248768, 458752, 17456826433]
+}
+
+fn plot(mut over: Array[Int], take x: Int, take y: Int, take c: Int) {
+    if x >= 0 && y >= 0 && x < WIDE && y < HIGH {
+        over[x * HIGH + y] = c;
+    }
+}
+
+fn fill(mut over: Array[Int], take x0: Int, take y0: Int, take x1: Int, take y1: Int, take c: Int) {
+    var x = x0;
+    while x < x1 {
+        var y = y0;
+        while y < y1 {
+            plot(over, x, y, c);
+            y = y + 1;
+        }
+        x = x + 1;
+    }
+}
+
+fn write(mut over: Array[Int], in text: Str, take x: Int, take y: Int, take size: Int, take c: Int) {
+    let dots = font();
+    var i = 0;
+    while i < std::str::len(text) {
+        let which = match std::str::index_of_byte(LETTERS, std::str::byte_at(text, i)) {
+            Some { value } => dots[value],
+            None => 0,
+        };
+        var bit = 0;
+        while bit < 35 {
+            if which >> bit & 1 == 1 {
+                let px = x + (i * 6 + 4 - bit % 5) * size;
+                let py = y + bit / 5 * size;
+                fill(over, px, py, px + size, py + size, c);
+            }
+            bit = bit + 1;
+        }
+        i = i + 1;
+    }
+}
+
+/// Words in the middle of the screen, on their own shadow.
+fn proclaim(mut over: Array[Int], in text: Str, take y: Int, take size: Int, take c: Int) {
+    let x = (WIDE - std::str::len(text) * 6 * size) / 2;
+    write(over, text, x + size, y + size, size, num::rgb(16.0, 4.0, 10.0));
+    write(over, text, x, y, size, c);
+}
+
+fn write_number(mut over: Array[Int], take n: Int, take x: Int, take y: Int, take c: Int) {
+    let text = std::str::to_string(n);
+    write(over, std::string::as_str(text), x, y, 2, c);
+}
+
+fn paste(mut over: Array[Int], in a: art::Art, take id: Int, take ox: Int, take oy: Int, take k: Float) {
+    let pic = a.pics[id];
+    var x = 0;
+    while x < pic.w {
+        var y = 0;
+        while y < pic.h {
+            let c = a.texels[pic.base + x * pic.h + y];
+            if c != 0 {
+                plot(over, ox + x, oy + y, if c & num::GLOW != 0 {
+                    c
+                } else {
+                    num::tint(c, k)
+                });
+            }
+            y = y + 1;
+        }
+        x = x + 1;
+    }
+}
+
+/// The bar is a row of Delft tiles.
+fn tiles(mut over: Array[Int]) {
+    var x = 0;
+    while x < WIDE {
+        var y = 0;
+        while y < HUD {
+            let tx = x % HUD;
+            let away = num::length(num::fabs((tx as Float) - 16.5) - 16.5, num::fabs((y as Float) - 16.5) - 16.5);
+            let c = if tx == 0 || y == 0 {
+                num::rgb(140.0, 140.0, 150.0)
+            } else if away < 7.0 && away > 4.6 || away < 2.4 {
+                num::rgb(70.0, 110.0, 200.0)
+            } else {
+                num::rgb(226.0, 230.0, 234.0)
+            };
+            plot(over, x, HIGH - HUD + y, num::tint(c, 0.94 + 0.06 * num::grain(x, y)));
+            y = y + 1;
+        }
+        x = x + 1;
+    }
+}
+
+fn gauge(mut over: Array[Int], in name: Str, take n: Int, take x: Int, take c: Int) {
+    fill(over, x, HIGH - 29, x + 62, HIGH - 5, num::rgb(240.0, 242.0, 244.0));
+    write(over, name, x + 5, HIGH - 27, 1, INK_BLUE);
+    write_number(over, n, x + 5, HIGH - 18, c);
+}
+
+/// A ring with a dot on the side of the next goal.
+fn compass(mut over: Array[Int], in g: play::Game) {
+    let cell = play::goal(g);
+    let a = std::math::atan2((cell / world::W) as Float + 0.5 - g.hero.y, (cell % world::W) as Float + 0.5 - g.hero.x) - g.hero.angle;
+    let cx = 452;
+    let cy = HIGH - 17;
+    var y = -13;
+    while y < 14 {
+        var x = -13;
+        while x < 14 {
+            let d = num::length(x as Float, y as Float);
+            let mark = num::length((x as Float) - 9.0 * std::math::sin(a), (y as Float) + 9.0 * std::math::cos(a));
+            if mark < 3.4 {
+                plot(over, cx + x, cy + y, num::rgb(210.0, 30.0, 40.0));
+            } else if d < 13.0 {
+                plot(over, cx + x, cy + y, if d > 11.4 || d < 1.6 {
+                    INK_BLUE
+                } else {
+                    num::rgb(240.0, 242.0, 244.0)
+                });
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+fn overlay(in g: play::Game, in glow: Light) -> Array[Int] {
+    var over = std::array::filled(WIDE * HIGH, 0);
+    let h = g.hero;
+    let red = num::rgb(226.0, 44.0, 44.0);
+    let gold = num::rgb(250.0, 196.0, 84.0);
+    if g.phase == play::TITLE {
+        proclaim(over, "BLOEDPOLDER", 48, 6, red);
+        proclaim(over, "SOMETHING IS DRINKING THE VILLAGE", 100, 1, WHITE);
+        proclaim(over, "WASD WALK    MOUSE OR ARROWS LOOK", 156, 1, WHITE);
+        proclaim(over, "CLICK OR CTRL FIRE    E OR SPACE OPEN    1 2 3 WEAPONS", 170, 1, WHITE);
+        if g.clock / 30 % 2 == 0 {
+            proclaim(over, "CLICK TO BEGIN", 206, 2, gold);
+        }
+        return over;
+    }
+    if g.phase == play::PLAYING {
+        let sway = (7.0 * std::math::sin(h.stride)) as Int;
+        let dip = (4.0 * num::fabs(std::math::cos(h.stride))) as Int;
+        let base = if h.weapon == play::CLOG {
+            art::PIC_CLOG
+        } else if h.weapon == play::GUN {
+            art::PIC_GUN
+        } else {
+            art::PIC_MILL_GUN
+        };
+        let k = num::clamp(0.45 + 0.5 * (glow.r + glow.g + glow.b) / 3.0 + h.flash, 0.4, 1.25);
+        paste(over, g.art, base + if h.swing > 2 {
+            1
+        } else {
+            0
+        }, 144 + sway, 98 + dip, k);
+        // A small sight.
+        plot(over, 239, 122, WHITE);
+        plot(over, 240, 122, WHITE);
+        plot(over, 239, 121, WHITE);
+        plot(over, 240, 121, WHITE);
+    }
+    tiles(over);
+    gauge(over, "BLOOD", h.health, 6, if h.health < 30 {
+        red
+    } else {
+        INK_BLUE
+    });
+    gauge(over, "WOOL", h.sash, 74, num::rgb(222.0, 104.0, 20.0));
+    gauge(over, "GARLIC", h.garlic, 142, if h.weapon == play::GUN {
+        red
+    } else {
+        INK_BLUE
+    });
+    gauge(over, "STAKES", h.stakes, 210, if h.weapon == play::MILL_GUN {
+        red
+    } else {
+        INK_BLUE
+    });
+    gauge(over, "SLAIN", g.slain, 278, INK_BLUE);
+    if h.keys & 1 != 0 {
+        paste(over, g.art, art::PIC_ITEMS + world::THING_KEY_DELFT - world::THING_WAFFLE, 346, HIGH - 45, 1.0);
+    }
+    if h.keys & 2 != 0 {
+        paste(over, g.art, art::PIC_ITEMS + world::THING_KEY_GOLD - world::THING_WAFFLE, 386, HIGH - 45, 1.0);
+    }
+    if g.phase == play::PLAYING {
+        compass(over, g);
+        if g.note_left > 0 {
+            proclaim(over, g.note, 20, 1, gold);
+        } else {
+            proclaim(over, play::goal_text(g), 8, 1, num::rgb(170.0, 150.0, 160.0));
+        }
+    } else if g.phase == play::DEAD {
+        proclaim(over, "DRUNK DRY", 70, 6, red);
+        proclaim(over, "THE COWS WILL BE MILKED BY NIGHT", 124, 1, WHITE);
+    } else {
+        proclaim(over, "THE MILL STANDS STILL", 60, 3, gold);
+        proclaim(over, "THE COUNT IS PETALS. THE TULIPS WILL DO WELL THIS YEAR.", 96, 1, WHITE);
+    }
+    if g.phase != play::PLAYING && g.since > 90 && g.clock / 30 % 2 == 0 {
+        proclaim(over, "CLICK TO PLAY AGAIN", 160, 2, WHITE);
+    }
+    over
+}
+
+/// Draw the game as it stands. It is lent to the threads and handed back.
+pub fn frame(take game: play::Game, mut out: String) -> play::Game {
+    let h = game.hero;
+    let titled = game.phase == play::TITLE;
+    let turn = (game.clock as Float) * 0.0016;
+    let bob = 0.022 * std::math::sin(h.stride * 2.0);
+    // The title looks over the canal at the turning mill.
+    let x = if titled {
+        33.2
+    } else {
+        h.x
+    };
+    let y = if titled {
+        20.6
+    } else {
+        h.y
+    };
+    let angle = if titled {
+        -0.76 + 0.2 * std::math::sin(turn)
+    } else {
+        h.angle
+    };
+    let glow = light_at(game.world, x, y);
+    let over = overlay(game, glow);
+    let cards = deal(game);
+    let wash = if game.phase == play::DEAD {
+        0.7
+    } else {
+        h.hurt * 0.6
+    };
+    let s = Scene { cards: cards, over: over, x: x, y: y, eye: if titled {
+        0.8
+    } else {
+        h.z + EYE + bob
+    }, cos: std::math::cos(angle), sin: std::math::sin(angle), angle: angle, horizon: MIDDLE + h.pitch + if titled {
+        40.0
+    } else {
+        0.0
+    }, flash: h.flash, wash: wash, drift: (game.clock as Float) * 0.0011, game: game };
+    let tasks: Array[Int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    let strips = std::sync::par_map_with(band, s, tasks, BANDS);
+    for strip in strips {
+        std::string::append(out, std::string::as_str(strip));
+    }
+    let Scene { game, cards, over, x, y, eye, cos, sin, angle, horizon, flash, wash, drift } = s;
+    game
+}
+
+spec "lettering" {
+    then std::str::len(LETTERS) == std::array::len(font());
+    then std::array::get(font(), 17) != std::array::get(font(), 18);
+}
+
+spec "light fades into mist" {
+    given near: Int in 0 .. 20;
+    when let l = Light { r: 1.0, g: 1.0, b: 1.0 };
+    then shade(num::rgb(200.0, 200.0, 200.0), l, 1.0, near as Float, 0.0) >> 8 & 255 >= shade(num::rgb(200.0, 200.0, 200.0), l, 1.0, (near + 1) as Float, 0.0) >> 8 & 255;
+}

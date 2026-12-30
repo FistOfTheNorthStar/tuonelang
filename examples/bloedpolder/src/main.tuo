@@ -1,0 +1,254 @@
+// Bloedpolder: a first-person fight through a Dutch village whose farmers have
+// gone over to a vampire. Pictures, sounds, rules and network link are all
+// tuonelang; a browser page serves as the screen.
+//
+//   bloedpolder [port [music.mp3]]   play at http://localhost:1666
+//   bloedpolder trial                let the pilot play; 0 if it wins
+//   bloedpolder film from n every    write n of the pilot's frames, one for
+//                                    each `every` ticks, as raw RGB columns
+//   bloedpolder noise n organ        write the sound of the pilot's first n
+//                                    ticks as 16-bit stereo; organ 0 leaves
+//                                    the music out
+module main;
+
+import draw;
+import page;
+import pilot;
+import play;
+import sound;
+import wire;
+
+const PORT: Int = 1666;
+/// Ten minutes: far longer than the pilot needs.
+const PATIENCE: Int = 36000;
+
+fn argument(take i: Int, take fallback: Int) -> Int {
+    let text = std::process::arg(i);
+    std::core::ok_or(std::str::parse_int(std::string::as_str(text)), fallback)
+}
+
+/// Let the pilot play to the end, one way or the other.
+fn trial() -> Int {
+    var g = play::new();
+    while g.clock < PATIENCE && g.phase != play::WON && g.phase != play::DEAD {
+        let input = pilot::think(g);
+        play::step(g, input);
+        g.heard = [];
+    }
+    var text = std::string::from_str(if g.phase == play::WON {
+        "the pilot saved the village in "
+    } else {
+        "the pilot failed after "
+    });
+    std::str::push_int(text, g.clock / 60);
+    std::string::append(text, " s, slew ");
+    std::str::push_int(text, g.slain);
+    std::string::append(text, " and has ");
+    std::str::push_int(text, g.hero.health);
+    std::string::append(text, " blood left");
+    std::io::println(std::string::as_str(text));
+    if g.phase == play::WON {
+        0
+    } else {
+        1
+    }
+}
+
+fn film(take from: Int, take count: Int, take every: Int) -> Int {
+    var g = play::new();
+    var drawn = 0;
+    while drawn < count {
+        let input = pilot::think(g);
+        play::step(g, input);
+        g.heard = [];
+        if g.clock >= from && (g.clock - from) % every == 0 {
+            var out = std::string::empty();
+            g = draw::frame(g, out);
+            if std::rt::write_string(1, out) < 0 {
+                return 1;
+            }
+            drawn = drawn + 1;
+        }
+    }
+    0
+}
+
+/// Add 16-bit mono samples into a stereo mix from sample `at` onward.
+fn blend_in(mut mix: Array[Int], in pcm: String, take at: Int, take left: Int, take right: Int) {
+    let n = std::core::min(std::string::len(pcm) / 2, std::array::len(mix) / 2 - at);
+    var i = 0;
+    while i < n {
+        let x = signed16(std::string::byte_at(pcm, i * 2), std::string::byte_at(pcm, i * 2 + 1));
+        let p = (at + i) * 2;
+        mix[p] = mix[p] + x * left / 256;
+        mix[p + 1] = mix[p + 1] + x * right / 256;
+        i = i + 1;
+    }
+}
+
+/// The pilot's game as the page would play it aloud.
+fn noise(take ticks: Int, take organ: Bool) -> Int {
+    var effects: Array[String] = [];
+    var i = 0;
+    while i < sound::EFFECTS {
+        std::array::push(effects, sound::effect(i));
+        i = i + 1;
+    }
+    let total = ticks * sound::RATE / 60;
+    var mix = std::array::filled(total * 2, 0);
+    if organ {
+        let tune = sound::tune();
+        var at = 0;
+        while at < total {
+            blend_in(mix, tune, at, 77, 77);
+            at = at + std::string::len(tune) / 2;
+        }
+    }
+    var g = play::new();
+    while g.clock < ticks {
+        let input = pilot::think(g);
+        play::step(g, input);
+        i = 0;
+        while i < std::array::len(g.heard) {
+            let loud = g.heard[i + 1] * 179 / 255;
+            let side = g.heard[i + 2];
+            blend_in(mix, effects[g.heard[i]], g.clock * sound::RATE / 60, loud * std::core::min(254 - side, 127) / 127, loud * std::core::min(side, 127) / 127);
+            i = i + 3;
+        }
+        g.heard = [];
+    }
+    var out = std::string::empty();
+    for x in mix {
+        let c = std::core::clamp(x, -32768, 32767);
+        std::string::push_byte(out, c & 255);
+        std::string::push_byte(out, c >> 8 & 255);
+    }
+    if std::rt::write_string(1, out) < 0 {
+        1
+    } else {
+        0
+    }
+}
+
+fn signed16(take low: Int, take high: Int) -> Int {
+    let n = high << 8 | low;
+    if n > 32767 {
+        n - 65536
+    } else {
+        n
+    }
+}
+
+spec signed16 {
+    then signed16(5, 0) == 5;
+    then signed16(255, 255) == -1;
+}
+
+/// Play what one message asks for and send back the picture and its sounds.
+/// The game is handed back.
+fn turn_of(take fd: Int, take from: play::Game, in said: Array[Int]) -> play::Game {
+    var g = from;
+    let keys = said[1] << 8 | said[0];
+    let ticks = std::core::clamp(said[6], 1, 6);
+    let turn = (signed16(said[2], said[3]) as Float) * 0.0024 / (ticks as Float);
+    let look = (signed16(said[4], said[5]) as Float) * -0.45 / (ticks as Float);
+    g.heard = [];
+    var i = 0;
+    while i < ticks {
+        play::step(g, play::Input { keys: keys, turn: turn, look: look });
+        i = i + 1;
+    }
+    let events = std::core::min(std::array::len(g.heard) / 3, 40);
+    var out = std::string::empty();
+    std::string::push_byte(out, 1);
+    std::string::push_byte(out, events);
+    i = 0;
+    while i < events * 3 {
+        std::string::push_byte(out, g.heard[i]);
+        i = i + 1;
+    }
+    g = draw::frame(g, out);
+    wire::tell(fd, out);
+    g
+}
+
+fn serve(take port: Int) -> Int {
+    let listener = std::net::listen(port);
+    if listener < 0 {
+        std::io::println("that port is taken; try another: bloedpolder 1667");
+        return 1;
+    }
+    var noises: Array[String] = [];
+    var i = 0;
+    while i <= sound::EFFECTS {
+        var message = std::string::empty();
+        std::string::push_byte(message, 2);
+        std::string::push_byte(message, i);
+        let samples = if i == sound::EFFECTS {
+            sound::tune()
+        } else {
+            sound::effect(i)
+        };
+        std::string::append(message, std::string::as_str(samples));
+        std::array::push(noises, message);
+        i = i + 1;
+    }
+    var g = play::new();
+    let html = page::html();
+    var line = std::string::from_str("Bloedpolder is at http://localhost:");
+    std::str::push_int(line, std::net::bound_port(listener));
+    std::string::append(line, "  (Ctrl-C to stop)");
+    std::io::println(std::string::as_str(line));
+    let path = std::process::arg(2);
+    let music = match std::fs::read(std::string::as_str(path)) {
+        Ok { value } => value,
+        Err { error } => std::string::empty(),
+    };
+    // One player at a time, the newest. The door is answered during play too: a
+    // browser keeps its old connection until a reloaded page has arrived.
+    var player = -1;
+    loop {
+        let visitor = wire::answer(listener, if player < 0 {
+            1000
+        } else {
+            0
+        }, std::string::as_str(html), music);
+        if visitor >= 0 {
+            if player >= 0 {
+                std::net::close(player);
+            }
+            player = visitor;
+            g.phase = play::TITLE;
+            for noise in noises {
+                wire::tell(player, noise);
+            }
+        }
+        if player >= 0 {
+            match wire::hear(player, 5) {
+                wire::Heard::Silence => {},
+                wire::Heard::Message { bytes } => {
+                    if std::array::len(bytes) == 7 {
+                        g = turn_of(player, g, bytes);
+                    }
+                },
+                wire::Heard::Goodbye => {
+                    std::net::close(player);
+                    player = -1;
+                },
+            }
+        }
+    }
+}
+
+fn main() -> Int {
+    let mode = std::process::arg(1);
+    if std::string::as_str(mode) == "trial" {
+        trial()
+    } else if std::string::as_str(mode) == "film" {
+        film(argument(2, 1), argument(3, 1), argument(4, 2))
+    } else if std::string::as_str(mode) == "noise" {
+        noise(argument(2, 600), argument(3, 1) != 0)
+    } else {
+        serve(argument(1, PORT))
+    }
+}
