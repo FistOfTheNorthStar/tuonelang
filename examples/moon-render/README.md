@@ -17,7 +17,6 @@ calls `fetch-maps.sh`, which downloads about 775 MB from NASA.
   intersection, the lunar-Lambert reflectance, shadows marched toward a Sun
   with a real angular size, earthshine, stars, and the tone curve. It writes
   raw RGB frames to standard output.
-- **`tools/pack.tuo`** turns the maps into tuonelang source.
 - **ffmpeg** decodes NASA's TIFFs and compresses the finished frames.
 
 The surface is measured, not invented: [LOLA elevation and the LROC colour
@@ -26,16 +25,13 @@ both at 8192x4096, 1.3 km to the texel at the equator. Relief is true scale.
 The stars are random, and the exposure follows the shot, so brightness is not
 comparable between frames.
 
-## Two things v0 shaped
+## How the threads share
 
-**The maps are string literals.** `std::rt::par_map` hands a worker one `Int`,
-so threads cannot share an array that one of them loaded, and ten copies of
-the maps would be 2 GB. A `Str` literal is static data every thread can see.
-The compiler takes the 200 MB of generated source in about two seconds.
+`main` loads the maps once, 137 MB of them, and lends them to ten threads
+through `std::sync::par_map_with`. The threads can read them and nothing can
+write them, so there is nothing to lock.
 
-**Frames are ordered by a ring of channels.** Each of ten threads renders every
-tenth frame, and a token passed from channel to channel lets them write in
-turn.
+Each thread renders every tenth frame. A token passed around a ring of channels
+lets them write in order.
 
-This is not a package the dogfooding tests run: it needs the downloaded maps.
-The specs cover the mathematics and run with `tuo spec` once the maps exist.
+The specs cover the mathematics and need no maps: `tuo test --manifest .`

@@ -143,7 +143,7 @@ use tuo_runtime::abi::{
     Layout, POINTER_SIZE, TagRepr, layout_of, struct_field_offsets, tag_repr, variant_field_offsets,
 };
 use tuo_runtime::{TRAP_SYMBOL, TrapCode, alloc, effect, map};
-use tuo_types::{FloatKind, IntKind, ParamMode, Ty, TypeckResult, WrapperKind};
+use tuo_types::{FloatKind, FnTy, IntKind, ParamMode, Ty, TypeckResult, WrapperKind};
 
 use crate::abi::{float_type, int_type, int_width_bits, is_signed, scalar_type};
 
@@ -151,6 +151,11 @@ use crate::abi::{float_type, int_type, int_width_bits, is_signed, scalar_type};
 /// word past the data pointer (`{u8 *ptr, usize len}`, `specification/abi.md`
 /// "Slices").
 const STR_LEN_OFFSET: u64 = POINTER_SIZE;
+
+/// The words of the environment a `par_map` hands its generated body: the
+/// task function, the context's address (null without one), and the first
+/// task's and result's addresses.
+const PAR_ENV_WORDS: u64 = 4;
 
 /// The byte offset of the `len` word inside a `String`/`Array` header
 /// (`{ptr, len, cap}`, `specification/abi.md`; the `ptr` word is at offset 0,
@@ -3113,50 +3118,7 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
                 self.builder.position_at_end(dead);
                 Ok(())
             }
-            // `par_map(f, workers, borrow tasks)` (ADR-0007): read the tasks
-            // array's `{ptr, len}` from the borrowed header, pass the code
-            // pointer, count, and worker count to the runtime's fork-join
-            // shim, and let it write the fresh `Array[Int]` header straight
-            // into the destination.
-            EffectOp::ParMap => {
-                let [f, workers, tasks] = args else {
-                    return Err(CodegenError::backend("par_map expects exactly 3 arguments"));
-                };
-                let f = self.lower_operand(&value_arg(f)?)?;
-                let workers = self.lower_operand(&value_arg(workers)?)?;
-                let header = match tasks {
-                    Arg::Borrow(place) => self.borrow_address(place)?,
-                    Arg::Value(_) | Arg::BorrowMut(_) => {
-                        return Err(CodegenError::backend(
-                            "par_map's tasks argument must be an `in` borrow",
-                        ));
-                    }
-                };
-                let ptr = self
-                    .builder
-                    .build_load(self.ptr_ty, header, "pm_tasks_ptr")
-                    .map_err(builder_err("loading the tasks data pointer"))?;
-                let len_addr = self.byte_gep(header, HDR_LEN_OFFSET)?;
-                let len = self
-                    .builder
-                    .build_load(self.ctx.i64_type(), len_addr, "pm_tasks_len")
-                    .map_err(builder_err("loading the tasks length"))?;
-                let dest_addr = self.aggregate_dest_address(dest)?;
-                self.builder
-                    .build_call(
-                        self.effect_function(op),
-                        &[
-                            f.into(),
-                            ptr.into(),
-                            len.into(),
-                            workers.into(),
-                            dest_addr.into(),
-                        ],
-                        "",
-                    )
-                    .map_err(builder_err("calling the par_map effect"))?;
-                Ok(())
-            }
+            EffectOp::ParMap | EffectOp::ParMapWith => self.lower_par_map(dest, args),
             // ADR-0013: the OS-boundary effects. Nullary clock/argv-count
             // queries, the two-index argv byte read, and the file
             // open/close/remove calls — every one a plain call whose `I64`
@@ -3444,17 +3406,15 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
                 effect::WRITE_SYMBOL,
                 i64_ty.fn_type(&[i64_ty.into(), self.ptr_ty.into(), i64_ty.into()], false),
             ),
-            // `par_map(f, tasks_ptr, n, workers, out_hdr)` — void; the result
-            // array header is written through the out pointer (ADR-0007).
-            EffectOp::ParMap => (
-                effect::PAR_MAP_SYMBOL,
+            // `par_for(body, env, n, workers)` — void (ADR-0034 D2).
+            EffectOp::ParMap | EffectOp::ParMapWith => (
+                effect::PAR_FOR_SYMBOL,
                 self.ctx.void_type().fn_type(
                     &[
                         self.ptr_ty.into(),
                         self.ptr_ty.into(),
                         i64_ty.into(),
                         i64_ty.into(),
-                        self.ptr_ty.into(),
                     ],
                     false,
                 ),
@@ -5045,6 +5005,216 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
         body.map(|()| function)
     }
 
+    /// Lower `par_map(f, workers, [borrow ctx,] borrow tasks)` into `dest`
+    /// (ADR-0007, ADR-0034 D2): size the result array for one result per task,
+    /// then let the runtime run the generated body over every index. The
+    /// environment lives in this frame, which outlives the fork-join.
+    fn lower_par_map(&mut self, dest: &Place, args: &[Arg]) -> Result<(), CodegenError> {
+        let (f, workers, context, tasks) = match args {
+            [Arg::Value(f), Arg::Value(workers), Arg::Borrow(tasks)] => (f, workers, None, tasks),
+            [
+                Arg::Value(f),
+                Arg::Value(workers),
+                Arg::Borrow(context),
+                Arg::Borrow(tasks),
+            ] => (f, workers, Some(context), tasks),
+            _ => {
+                return Err(CodegenError::backend(
+                    "par_map expects a function, a worker count, and `in` borrows",
+                ));
+            }
+        };
+        let Some(Ty::Fn(task)) = self.operand_ty(f) else {
+            return Err(CodegenError::backend("par_map's function has no fn type"));
+        };
+        let i64_ty = self.ctx.i64_type();
+        let f = self.lower_operand(f)?.into_pointer_value();
+        let workers = self.lower_operand(workers)?;
+        let context = match context {
+            Some(place)
+                if !matches!(
+                    classify_storage(&self.place_type(place), self.types, &self.function.name)?,
+                    Storage::Unit
+                ) =>
+            {
+                self.borrow_address(place)?
+            }
+            _ => self.ptr_ty.const_null(),
+        };
+        let header = self.borrow_address(tasks)?;
+        let (tasks, count, _cap) = self.load_header(header)?;
+
+        let stride = self.heap_stride(dest)?;
+        let align = self.heap_align(dest)?;
+        let base = self.aggregate_dest_address(dest)?;
+        let sentinel = self.zero_size_sentinel()?;
+        let zero = i64_ty.const_zero();
+        self.store_header(base, sentinel, zero, zero)?;
+        let limit = i64_ty.const_int(i64::MAX.unsigned_abs() / stride.max(1), false);
+        let too_large = self
+            .builder
+            .build_int_compare(IntPredicate::SGT, count, limit, "par_too_large")
+            .map_err(builder_err("checking par_map's result size"))?;
+        self.guard(too_large, TrapCode::IntegerOverflow)?;
+        let results = self.ensure_capacity(dest, count, stride, align)?;
+
+        let env = self.alloca_aggregate(
+            Layout {
+                size: PAR_ENV_WORDS * POINTER_SIZE,
+                align: POINTER_SIZE,
+            },
+            usize::MAX,
+        )?;
+        for (slot, word) in (0..).zip([f, context, tasks, results]) {
+            let address = self.byte_gep(env, slot * HDR_LEN_OFFSET)?;
+            self.builder
+                .build_store(address, word)
+                .map_err(builder_err("filling par_map's environment"))?;
+        }
+        let body = self.par_task_function(&task)?;
+        self.builder
+            .build_call(
+                self.effect_function(EffectOp::ParMap),
+                &[
+                    body.as_global_value().as_pointer_value().into(),
+                    env.into(),
+                    count.into(),
+                    workers.into(),
+                ],
+                "",
+            )
+            .map_err(builder_err("calling the par_map effect"))?;
+        let header = self.header_address(dest)?;
+        let len_addr = self.byte_gep(header, HDR_LEN_OFFSET)?;
+        self.builder
+            .build_store(len_addr, count)
+            .map_err(builder_err("storing par_map's result length"))?;
+        Ok(())
+    }
+
+    /// The generated `(env, i)` function the runtime calls for each task of a
+    /// `par_map` over functions of type `task`, defined on first request and
+    /// shared module-wide.
+    fn par_task_function(&mut self, task: &FnTy) -> Result<FunctionValue<'ctx>, CodegenError> {
+        let name = format!("tuo.par.{task:?}");
+        if let Some(function) = self.module.get_function(&name) {
+            return Ok(function);
+        }
+        let fn_type = self
+            .ctx
+            .void_type()
+            .fn_type(&[self.ptr_ty.into(), self.ctx.i64_type().into()], false);
+        let function = self
+            .module
+            .add_function(&name, fn_type, Some(Linkage::Internal));
+        let entry = self.ctx.append_basic_block(function, "entry");
+        let saved_block = self.builder.get_insert_block();
+        let saved_value = std::mem::replace(&mut self.value, function);
+        // Stack slots go to `blocks[0]`, which must be this function's.
+        let saved_blocks = std::mem::replace(&mut self.blocks, vec![entry]);
+        self.builder.position_at_end(entry);
+        let body = self.emit_par_task_body(function, task);
+        self.value = saved_value;
+        self.blocks = saved_blocks;
+        if let Some(block) = saved_block {
+            self.builder.position_at_end(block);
+        }
+        body.map(|()| function)
+    }
+
+    /// Emit the body of a `par_map`'s generated function, `(env, i)`: call the
+    /// task function on the context and task `i`, by the ordinary calling
+    /// convention, with its result going to slot `i` (ADR-0034 D2).
+    fn emit_par_task_body(
+        &mut self,
+        function: FunctionValue<'ctx>,
+        task: &FnTy,
+    ) -> Result<(), CodegenError> {
+        let missing = || CodegenError::backend("a par_map body is missing its arguments");
+        let env = function
+            .get_nth_param(0)
+            .ok_or_else(missing)?
+            .into_pointer_value();
+        let index = function
+            .get_nth_param(1)
+            .ok_or_else(missing)?
+            .into_int_value();
+        let mut words = Vec::with_capacity(4);
+        for slot in 0..PAR_ENV_WORDS {
+            let address = self.byte_gep(env, slot * HDR_LEN_OFFSET)?;
+            words.push(
+                self.builder
+                    .build_load(self.ptr_ty, address, "par_env")
+                    .map_err(builder_err("loading par_map's environment"))?
+                    .into_pointer_value(),
+            );
+        }
+        let [callee, context, tasks, results] = words[..] else {
+            return Err(CodegenError::backend("par_map's environment is four words"));
+        };
+
+        let context_name = "a par_map body";
+        let result_stride = self.layout(&task.ret)?.stride();
+        let slot = self.dynamic_byte_gep(results, index, result_stride)?;
+        let mut args: Vec<BasicMetadataValueEnum<'ctx>> = Vec::with_capacity(3);
+        if matches!(
+            classify_storage(&task.ret, self.types, context_name)?,
+            Storage::Aggregate(_)
+        ) {
+            args.push(slot.into());
+        }
+        for (position, param) in task.params.iter().enumerate() {
+            let storage = classify_storage(&param.ty, self.types, context_name)?;
+            if matches!(storage, Storage::Unit) {
+                continue;
+            }
+            if position + 1 < task.params.len() {
+                args.push(context.into());
+                continue;
+            }
+            let layout = self.layout(&param.ty)?;
+            let address = self.dynamic_byte_gep(tasks, index, layout.stride())?;
+            args.push(match (param.mode, storage) {
+                (ParamMode::Take, Storage::Scalar) => {
+                    let ty = require_scalar(self.ctx, &param.ty, context_name)?;
+                    self.builder
+                        .build_load(ty, address, "par_task")
+                        .map_err(builder_err("loading a parallel task"))?
+                        .into()
+                }
+                // A `take` aggregate is the callee's own copy to overwrite.
+                (ParamMode::Take, _) => {
+                    let copy = self.alloca_aggregate(layout, usize::MAX)?;
+                    self.emit_memcpy(copy, address, layout)?;
+                    copy.into()
+                }
+                _ => address.into(),
+            });
+        }
+        let fn_type = fn_type_from_parts(
+            self.ctx,
+            &task.ret,
+            task.params
+                .iter()
+                .map(|p| (pass_mode_of(p.mode), p.ty.clone())),
+            self.types,
+            context_name,
+        )?;
+        let call = self
+            .builder
+            .build_indirect_call(fn_type, callee, &args, "par_result")
+            .map_err(builder_err("calling a parallel task"))?;
+        if let inkwell::values::ValueKind::Basic(value) = call.try_as_basic_value() {
+            self.builder
+                .build_store(slot, value)
+                .map_err(builder_err("storing a parallel result"))?;
+        }
+        self.builder
+            .build_return(None)
+            .map(|_| ())
+            .map_err(builder_err("returning from a par_map body"))
+    }
+
     /// Lower a `std::boxed` operation (ADR-0028 Stage B) into `dest`.
     ///
     /// `new` allocates the pointee's layout and moves the operand in; `get`
@@ -5564,7 +5734,7 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
                 ty: function.locals[index].ty.clone(),
             })
             .collect();
-        Some(Ty::Fn(Box::new(tuo_types::FnTy {
+        Some(Ty::Fn(Box::new(FnTy {
             params,
             ret: function.ret.clone(),
         })))

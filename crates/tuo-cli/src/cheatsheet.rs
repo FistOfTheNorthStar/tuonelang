@@ -363,7 +363,9 @@ spec that touches an effect is refused with R0007):
   * `std::time` now
   * `std::fs` read / write / exists / remove
   * `std::net` TCP and UDP sockets, including bounded-wait timeouts and IPv6
-  * `std::sync` par_map (structured fork-join), channels, mutexes
+  * `std::sync` par_map (structured fork-join over `Int` tasks), par_map_with
+    (any task type, plus one read-only value lent to every thread), channels,
+    mutexes
 
 DOES NOT EXIST — do not write these, they are refused, never mis-compiled:
   * capturing closures (function values must capture nothing)
@@ -378,7 +380,9 @@ DOES NOT EXIST — do not write these, they are refused, never mis-compiled:
   * recursive struct/enum types without an indirection (refused with T0016)
 
 Concurrency is ONE model, uniformly: structured fork-join via
-`std::sync::par_map`, which forks, runs, and joins before returning. Channels
+`std::sync::par_map`, which forks, runs, and joins before returning. To share
+data between the threads, lend it: `par_map_with(f, ctx, tasks, workers)` passes
+the same `in ctx` to every call of `fn f(in ctx: C, in task: T) -> R`. Channels
 and mutexes exist for communication. There is no async/await, no actor system,
 and no detached spawn — do not mix in a paradigm from another language.
 
@@ -644,8 +648,8 @@ fn index_of(path: &str) -> usize {
         .expect("the path comes from the catalog itself")
 }
 
-/// Render one public function as its declaration line: every parameter's mode,
-/// name, and written type, plus the return type.
+/// Render one public function as its declaration line: its type parameters,
+/// every parameter's mode, name, and written type, plus the return type.
 fn declaration(name: &str, decl: FnDecl<'_>) -> String {
     let params: Vec<String> = decl
         .params()
@@ -659,5 +663,6 @@ fn declaration(name: &str, decl: FnDecl<'_>) -> String {
     // An omitted return type means `()`, which the brief states explicitly
     // rather than leaving the reader to infer.
     let ret = decl.return_type().map_or("()", |ty| ty.text());
-    format!("fn {name}({}) -> {ret}", params.join(", "))
+    let generics = decl.generics().map_or("", |generics| generics.text());
+    format!("fn {name}{generics}({}) -> {ret}", params.join(", "))
 }

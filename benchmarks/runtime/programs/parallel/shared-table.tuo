@@ -1,0 +1,48 @@
+// shared-table (parallel) — the identical four walks as the serial baseline,
+// one per OS thread. The table is built once and lent to every thread as
+// `std::rt::par_map_with`'s context (ADR-0034 D2): no thread copies it. Only
+// the thread count differs from the serial program. Exit byte: 211.
+
+fn table_size() -> Int {
+    65536
+}
+
+fn steps() -> Int {
+    2000000
+}
+
+fn build_table() -> Array[Int] {
+    var table = std::array::empty();
+    var x = 1;
+    var i = 0;
+    while i < table_size() {
+        x = (x * 69069 + 12345) % 4294967296;
+        std::array::push(table, x / 65536);
+        i = i + 1;
+    }
+    table
+}
+
+fn walk(in table: Array[Int], in w: Int) -> Int {
+    var slot = w * 9973;
+    var total = 0;
+    var k = 0;
+    while k < steps() {
+        let value = table[slot];
+        total = (total + value) % 1048576;
+        slot = (value + k) % table_size();
+        k = k + 1;
+    }
+    total
+}
+
+fn main() -> Int {
+    let table = build_table();
+    let walks: Array[Int] = [0, 1, 2, 3];
+    let sums = std::rt::par_map_with(walk, table, walks, 4);
+    var total = 0;
+    for sum in sums {
+        total = total + sum;
+    }
+    total
+}

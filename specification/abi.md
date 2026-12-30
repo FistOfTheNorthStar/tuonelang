@@ -1,7 +1,7 @@
 # The tuonelang runtime ABI (v0)
 
 - **Status:** accepted (unstable — versioned, not yet frozen)
-- **ABI version:** `17` (see `tuo_runtime::abi::ABI_VERSION`)
+- **ABI version:** `18` (see `tuo_runtime::abi::ABI_VERSION`)
 - **Companion crate:** [`tuo-runtime`](../crates/tuo-runtime), which is the
   single normative *implementation* of this document. Where prose and crate
   disagree, the crate's `abi` module — and the tests that pin it — win, and
@@ -523,9 +523,9 @@ long long tuo_rt_read_into(long long fd, long long *hdr, long long max);
                                        /* ADR-0052: bytes appended; -1 on EOF; -2 on host error */
 _Noreturn void tuo_rt_exit(long long code);
                                        /* terminates with (code & 0xff); never returns */
-void tuo_rt_par_map(long long f, const long long *tasks, long long n,
-                    long long workers, long long *out_hdr);
-                                       /* ADR-0007: structured fork-join */
+void tuo_rt_par_for(void (*body)(const void *env, long long i),
+                    const void *env, long long n, long long workers);
+                                       /* ADR-0007, ADR-0034: structured fork-join */
 ```
 
 - `tuo_rt_write` writes the `len` bytes at `ptr` to file descriptor `fd`,
@@ -550,19 +550,24 @@ void tuo_rt_par_map(long long f, const long long *tasks, long long n,
   runs no destructors (none are pending by construction: a trap-free v0
   program's drops are statically placed, and an exit abandons them exactly as
   the documented trap rule abandons cleanup).
-- `tuo_rt_par_map` (ADR-0007) applies the task function `f` — a tuonelang
-  `fn(take Int) -> Int` code pointer, whose native calling convention is
-  exactly C's `long long (*)(long long)` — to the `n` tasks at `tasks`,
-  distributing them **round-robin** over `workers` POSIX threads (task `i`
-  on thread `i % workers`; `workers < 1` behaves as 1, never more threads
-  than tasks, capped at 64), joins every thread, and writes a fresh
-  `Array[Int]` header of the results **in task order** through `out_hdr`
-  (buffer via `tuo_rt_alloc`; the sentinel header for zero tasks). It is
-  **structured fork-join**: nothing outlives the call; each thread reads the
-  shared task buffer read-only and writes only its own disjoint result
-  slots, so the shim contains no lock and needs none. A thread that fails to
-  start runs its partition inline — the result is identical, only less
-  parallel. It never traps.
+- `tuo_rt_par_for` (ADR-0007, ADR-0034 D2) calls `body(env, i)` once for each
+  `i` in `0..n`, distributing the indices **round-robin** over `workers` POSIX
+  threads (index `i` on thread `i % workers`; `workers < 1` behaves as 1, never
+  more threads than indices, capped at 64), and joins every thread. It knows
+  nothing of the task, context, or result type. It is **structured
+  fork-join**: nothing outlives the call, so `env` may live in the caller's
+  frame. A thread that fails to start runs its partition inline — the result is
+  identical, only less parallel. It never traps.
+
+  `body` is a function the backend generates, one per task-function type, and
+  `env` is four words: the task function, the context's address (null for
+  `par_map`), and the addresses of the first task and the first result slot.
+  The body calls the task function by the ordinary internal calling
+  convention, with task `i` as an address into the task array (or loaded, or
+  copied, for a `take` parameter), and its result goes to slot `i`. The
+  compiled program sizes the result array for `n` elements before the call and
+  stores its length after, so results are **in task order** and every thread
+  writes only its own slots: the shim contains no lock and needs none.
 
 **Static string data.** A `Str` *constant*'s bytes (a string literal) live in
 **read-only static data** in the emitted object, deduplicated per module; its
@@ -916,7 +921,7 @@ drop point — there are no runtime drop flags.
 
 ## Versioning
 
-`ABI_VERSION` is `17`. Any change that alters a layout, an offset, a
+`ABI_VERSION` is `18`. Any change that alters a layout, an offset, a
 discriminant numbering, a calling-convention rule, or the meaning of a runtime
 symbol **must** increment it, in the same commit that changes the tests pinning
 the affected layout. Additive, non-layout-affecting clarifications do not bump
@@ -935,7 +940,7 @@ previously had none (`layout_of` returned a `LayoutError`); a previously
 unlayoutable type gaining a layout is a layout-affecting change, so the version
 bumps. Version `6` (ADR-0011) gave the **map type** (`Ty::Map`) its three-word
 header layout and added the `tuo_rt_map_*` runtime symbols (and, with
-ADR-0007, the `tuo_rt_par_map` fork-join symbol); a new heap layout is
+ADR-0007, the `tuo_rt_par_map` fork-join symbol, since replaced); a new heap layout is
 layout-affecting, so the version bumps. Version `7` (ADR-0013) added the OS
 effect symbols (`tuo_rt_now_nanos`, `tuo_rt_arg_count`, `tuo_rt_arg_byte`,
 `tuo_rt_open`, `tuo_rt_close`, `tuo_rt_remove_file`); no layout changed.
@@ -973,6 +978,8 @@ buffer, and `tuo_rt_map_drop` changing from `(hdr, stride)` to
 entry. A `Map[_, Int]` drop now passes a null `drop_value`; nothing else on
 that path changed. Version `17` (ADR-0052) added `tuo_rt_read_into`; no layout
 changed, but the shim now grows a `String`'s buffer itself, so the header and
-the size it was allocated with are a contract with the runtime too.
+the size it was allocated with are a contract with the runtime too. Version
+`18` (ADR-0034 D2) replaced `tuo_rt_par_map` with the type-agnostic
+`tuo_rt_par_for`; no layout changed.
 The version is asserted by the crate's tests so a silent reinterpretation of
 bytes is impossible.

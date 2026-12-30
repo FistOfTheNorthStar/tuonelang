@@ -1982,7 +1982,12 @@ impl FnLower<'_> {
                 .unwrap_or(tuo_resolve::BuiltinParamMode::Take);
             let arg_ty = self.expr_ty(arg)?;
             match mode {
-                tuo_resolve::BuiltinParamMode::In if !self.is_copy(&arg_ty) => {
+                // `par_map_with`'s context is lent by address whatever its
+                // type, as an `in` parameter of an ordinary call is.
+                tuo_resolve::BuiltinParamMode::In
+                    if !self.is_copy(&arg_ty)
+                        || (builtin == Builtin::RtParMapWith && position == 1) =>
+                {
                     let Some(value) = self.expr(arg)? else {
                         return Ok(None);
                     };
@@ -2012,10 +2017,14 @@ impl FnLower<'_> {
                 LoweredArg::Borrow(_) | LoweredArg::Mut(_) => None,
             })
             .collect();
-        let first_borrow = lowered.iter().find_map(|arg| match arg {
-            LoweredArg::Borrow(place) => Some(place.clone()),
-            _ => None,
-        });
+        let borrows: Vec<Place> = lowered
+            .iter()
+            .filter_map(|arg| match arg {
+                LoweredArg::Borrow(place) => Some(place.clone()),
+                _ => None,
+            })
+            .collect();
+        let first_borrow = borrows.first().cloned();
         let first_mut = lowered.iter().find_map(|arg| match arg {
             LoweredArg::Mut(place) => Some(place.clone()),
             _ => None,
@@ -2088,6 +2097,7 @@ impl FnLower<'_> {
             | Builtin::RtWriteString
             | Builtin::RtReadInto
             | Builtin::RtParMap
+            | Builtin::RtParMapWith
             | Builtin::RtNowNanos
             | Builtin::RtRandomByte
             | Builtin::RtArgCount
@@ -2122,6 +2132,7 @@ impl FnLower<'_> {
                     Builtin::RtExit => EffectOp::Exit,
                     Builtin::RtReadInto => EffectOp::ReadInto,
                     Builtin::RtParMap => EffectOp::ParMap,
+                    Builtin::RtParMapWith => EffectOp::ParMapWith,
                     Builtin::RtNowNanos => EffectOp::NowNanos,
                     Builtin::RtRandomByte => EffectOp::RandomByte,
                     Builtin::RtArgCount => EffectOp::ArgCount,
@@ -2153,13 +2164,11 @@ impl FnLower<'_> {
                     _ => EffectOp::WriteString,
                 };
                 // Effect arguments are call-style: operands pass by value,
-                // and `write_string`'s `String` (and `par_map`'s tasks
-                // array) is a read-only borrow, appended after the operands,
-                // as is `read_into`'s `mut` `String`.
+                // and `write_string`'s `String` (and `par_map`'s context and
+                // tasks) are read-only borrows, appended after the operands
+                // in order, as is `read_into`'s `mut` `String`.
                 let mut effect_args: Vec<Arg> = operands.into_iter().map(Arg::Value).collect();
-                if let Some(place) = first_borrow {
-                    effect_args.push(Arg::Borrow(place));
-                }
+                effect_args.extend(borrows.into_iter().map(Arg::Borrow));
                 if let Some(place) = first_mut {
                     effect_args.push(Arg::BorrowMut(place));
                 }

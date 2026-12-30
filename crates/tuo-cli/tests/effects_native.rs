@@ -690,6 +690,93 @@ fn channels_distribute_work_across_par_map_threads() {
     }
 }
 
+/// ADR-0034 D2: `par_map` and `par_map_with` over every shape of argument the
+/// generated task body has to pass — heap-owning structs and enums, `String`,
+/// `Str`, `Float`, and `Bool` tasks and results, `in` and `take` tasks, a
+/// struct and a scalar context — with results in task order, no tasks, more
+/// workers than tasks, fewer than one worker, and the context and tasks still
+/// the caller's afterwards. Both backends; a nonzero exit other than 42 names
+/// the step that failed.
+#[test]
+fn par_map_with_lends_its_context_and_tasks() {
+    let dir = workspace("par_map_with");
+    for release in [false, true] {
+        let which = backend_name(release);
+        let name = format!("par_map_with_{which}.tuo");
+        let output = run_program(&dir, &name, PAR_MAP_WITH, release);
+        assert_eq!(
+            output.status.code(),
+            Some(42),
+            "{which}: stderr:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+/// The program [`par_map_with_lends_its_context_and_tasks`] runs.
+const PAR_MAP_WITH: &str = r#"struct Ctx { names: Array[String], bias: Int, table: Map[Str, Int] }
+struct Job { id: Int, label: String }
+struct Out { text: String, n: Int }
+struct P { x: Int, y: Float }
+enum Shape { Dot, Sq { side: Int }, Named { s: String } }
+fn run(in c: Ctx, in j: Job) -> Out {
+    var s = std::string::from_str(std::string::as_str(c.names[j.id % 3]));
+    std::string::append(s, std::string::as_str(j.label));
+    let k = match std::map::get(c.table, "k") { Some { value } => value, None => 0 };
+    Out { text: s, n: c.bias + j.id + k }
+}
+fn dbl(take x: Int) -> Int { x * 2 }
+fn inn(in x: Int) -> Int { x * 3 }
+fn half(take x: Float) -> Float { x / 2.0 }
+fn flag(in x: Int) -> Bool { x % 2 == 0 }
+fn pt(take p: P) -> P { var q = p; q.x = q.x + 1; q }
+fn slen(in s: String) -> Int { std::string::len(s) }
+fn sstr(in s: Str) -> Str { std::str::slice(s, 1, 2) }
+fn area(in k: Int, in s: Shape) -> Shape { match s { Shape::Dot => Shape::Sq { side: k }, Shape::Sq { side } => Shape::Sq { side: side * k }, Shape::Named { s: t } => Shape::Named { s: std::string::concat(std::string::as_str(t), "!") } } }
+fn addk(in k: Int, take x: Int) -> Int { x + k }
+fn byte(in b: Bool, in x: Int) -> Bool { b && x > 1 }
+fn main() -> Int {
+    var table = std::map::empty();
+    std::map::insert(table, "k", 100);
+    let c = Ctx { names: [std::string::from_str("aa"), std::string::from_str("bbb"), std::string::from_str("c")], bias: 5, table: table };
+    var jobs: Array[Job] = [];
+    var i = 0;
+    while i < 50 { std::array::push(jobs, Job { id: i, label: std::str::to_string(i) }); i = i + 1; }
+    let outs = std::rt::par_map_with(run, c, jobs, 4);
+    if std::array::len(outs) != 50 { return 1; }
+    if std::string::as_str(outs[49].text) != "bbb49" { return 2; }
+    if outs[49].n != 154 { return 3; }
+    let again = std::rt::par_map_with(run, c, jobs, 7);
+    if std::string::as_str(again[0].text) != "aa0" { return 4; }
+    let xs = [1, 2, 3, 4, 5];
+    let tasks: Array[Int] = [1, 2, 3, 4, 5];
+    if std::rt::par_map(dbl, tasks, 2)[4] != 10 { return 5; }
+    if std::rt::par_map(inn, tasks, 0)[4] != 15 { return 6; }
+    let fs: Array[Float] = [1.0, 3.0];
+    if std::rt::par_map(half, fs, 2)[1] != 1.5 { return 7; }
+    let bs = std::rt::par_map(flag, tasks, 3);
+    if bs[0] || !bs[1] || bs[4] { return 8; }
+    let ps: Array[P] = [P { x: 1, y: 2.5 }, P { x: 7, y: 3.5 }];
+    let qs = std::rt::par_map(pt, ps, 2);
+    if qs[1].x != 8 || qs[1].y != 3.5 || ps[1].x != 7 { return 9; }
+    let lens = std::rt::par_map(slen, c.names, 9);
+    if lens[0] != 2 || lens[1] != 3 || lens[2] != 1 { return 10; }
+    let strs: Array[Str] = ["abc", "xyz"];
+    if std::rt::par_map(sstr, strs, 2)[1] != "y" { return 11; }
+    let shapes: Array[Shape] = [Shape::Dot, Shape::Sq { side: 4 }, Shape::Named { s: std::string::from_str("hey") }];
+    let grown = std::rt::par_map_with(area, 3, shapes, 2);
+    match grown[1] { Shape::Sq { side } => if side != 12 { return 12; }, _ => { return 13; }, }
+    match std::array::get(grown, 2) { Shape::Named { s } => if std::string::as_str(s) != "hey!" { return 14; }, _ => { return 15; }, }
+    let k = 10;
+    if std::rt::par_map_with(addk, k, tasks, 2)[2] != 13 { return 16; }
+    if std::rt::par_map_with(byte, true, tasks, 2)[0] { return 17; }
+    let none: Array[Job] = [];
+    if std::array::len(std::rt::par_map_with(run, c, none, 4)) != 0 { return 18; }
+    if std::string::len(c.names[0]) != 2 { return 19; }
+    42
+}
+"#;
+
 /// `std::rt::read_into` (ADR-0052) appends: what the `String` held survives,
 /// `max` bounds each read, a `max` below 1 reads nothing, and the end of input
 /// and a bad descriptor are `read_byte`'s `-1` and another negative value,

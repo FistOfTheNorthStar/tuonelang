@@ -246,6 +246,19 @@ fn committed_example_report_is_valid_and_regenerable() {
                     })
             })
             .collect();
+        let skipped = || parallel::SpeedupVerdict::Skipped {
+            reason: "example report: no live toolchain; run the lab locally to measure".to_string(),
+        };
+        blessed.parallel = parallel::workloads()
+            .into_iter()
+            .map(|w| parallel::SpeedupMeasurement {
+                label: w.label,
+                workers: w.workers,
+                expected_exit: w.expected_exit,
+                tuonelang: skipped(),
+                c: skipped(),
+            })
+            .collect();
         std::fs::write(&path, blessed.to_json_pretty().expect("serialize"))
             .expect("example report is writable");
     }
@@ -375,57 +388,56 @@ fn measured_lab_report_prints_under_nocapture() {
     println!("\n{}", render_human(&report));
 }
 
-/// ADR-0007: the parallel-speedup category's four committed programs equal
-/// the embedded sources, its tuonelang programs pass the real front end, and
-/// the committed example report carries the category (skipped — no live
-/// toolchain in an example).
+/// ADR-0007: each parallel workload's four committed programs equal the
+/// embedded sources, its tuonelang programs pass the real front end, and the
+/// committed example report carries the category (skipped — no live toolchain
+/// in an example).
 #[test]
 fn parallel_speedup_category_is_committed_and_checkable() {
     let root = repo_root();
     let all = parallel::workloads();
-    assert_eq!(all.len(), 1, "one parallel workload today");
-    let workload = &all[0];
     let dir = root.join("benchmarks/runtime/programs/parallel");
-    for (file, embedded) in [
-        ("parallel-reduction-serial.tuo", &workload.serial_source),
-        ("parallel-reduction.tuo", &workload.parallel_source),
-        ("parallel-reduction-serial.c", &workload.c_serial_source),
-        ("parallel-reduction.c", &workload.c_parallel_source),
-    ] {
-        assert_eq!(
-            &read(&dir.join(file)),
-            embedded,
-            "{file} drifted from the embedded source"
-        );
-    }
-    // Both tuonelang programs pass the real front end (the parallel one is
-    // effectful in `main`, which `check` accepts — only specs must be pure).
-    for source in [&workload.serial_source, &workload.parallel_source] {
-        let mut map = SourceMap::new();
-        let file = map.intern_file("parallel.tuo");
-        let id = map
-            .add_source(file, source.as_str())
-            .expect("parallel source fits");
-        let result = check_sources(&map, &[id]);
-        assert!(
-            !result.has_errors(),
-            "a parallel program must pass the front end, diagnostics: {:?}",
-            result.diagnostics
-        );
-        assert!(source.contains("fn main"));
+    for workload in &all {
+        let label = &workload.label;
+        for (file, embedded) in [
+            (format!("{label}-serial.tuo"), &workload.serial_source),
+            (format!("{label}.tuo"), &workload.parallel_source),
+            (format!("{label}-serial.c"), &workload.c_serial_source),
+            (format!("{label}.c"), &workload.c_parallel_source),
+        ] {
+            assert_eq!(
+                &read(&dir.join(&file)),
+                embedded,
+                "{file} drifted from the embedded source"
+            );
+        }
+        // Both tuonelang programs pass the real front end (the parallel one is
+        // effectful in `main`, which `check` accepts — only specs must be
+        // pure).
+        for source in [&workload.serial_source, &workload.parallel_source] {
+            let mut map = SourceMap::new();
+            let file = map.intern_file("parallel.tuo");
+            let id = map
+                .add_source(file, source.as_str())
+                .expect("parallel source fits");
+            let result = check_sources(&map, &[id]);
+            assert!(
+                !result.has_errors(),
+                "a parallel program must pass the front end, diagnostics: {:?}",
+                result.diagnostics
+            );
+            assert!(source.contains("fn main"));
+        }
     }
     // The committed example report records the category, honestly skipped.
     let committed = LabReport::from_json(&read(
         &root.join("benchmarks/runtime/results/example-report.json"),
     ))
     .expect("the committed example report parses");
-    assert_eq!(committed.parallel.len(), 1);
-    assert!(matches!(
-        committed.parallel[0].tuonelang,
-        parallel::SpeedupVerdict::Skipped { .. }
-    ));
-    assert!(matches!(
-        committed.parallel[0].c,
-        parallel::SpeedupVerdict::Skipped { .. }
-    ));
+    assert_eq!(committed.parallel.len(), all.len());
+    for entry in &committed.parallel {
+        for side in [&entry.tuonelang, &entry.c] {
+            assert!(matches!(side, parallel::SpeedupVerdict::Skipped { .. }));
+        }
+    }
 }

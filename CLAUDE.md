@@ -230,7 +230,10 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   the vector-pinned splitmix64/FNV-1a hashes — unobservable, since `keys` is
   insertion order — ABI v6); — since ADR-0007 — the one concurrency
   primitive `std::rt::par_map` (structured fork-join over POSIX threads via
-  `tuo_rt_par_map`, a typed effect); — since ADR-0013 — the **OS effect
+  `tuo_rt_par_for`, a typed effect), since ADR-0034 D2 over any task and result
+  an array holds, with `par_map_with` lending every thread one read-only `in`
+  context (each backend generates one `(env, i)` body per task-function type,
+  so the shim knows no tuonelang type; ABI v18); — since ADR-0013 — the **OS effect
   boundary**: the six further `std::rt` primitives `now_nanos` (the
   monotonic clock), `arg_count`/`arg_byte` (argv, captured by the runtime
   before `main`), and `open`/`close`/`remove_file` (files, composing with
@@ -610,8 +613,10 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   ratio to each peer — asserting correctness only, never a ratio; CI runs it
   with `--ignored --nocapture` so the current figures are in every log.
   Since ADR-0007, the lab also owns the **parallel-speedup category**
-  (`lab::parallel`): one CPU-bound reduction committed four ways (tuonelang
-  serial + `par_map`, C serial + pthreads, same thread count, same exit byte),
+  (`lab::parallel`): `parallel-reduction`, CPU-bound with nothing shared, and —
+  since ADR-0034 D2 — `shared-table`, whose threads read one table lent by
+  `par_map_with`, each committed four ways (tuonelang serial + parallel, C
+  serial + pthreads, same thread count, same exit byte),
   measured through a host-injected `TimedRunner` that builds first and times
   only the binary's execution (warm-up run first), `Measured` only when a
   side's serial *and* parallel runs hit the expected exit — raw nanoseconds
@@ -684,7 +689,7 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   `tuo` binary makes — and the dependency-policy guard keeps it at layer 117 with
   no edge into the pipeline.
 - **The language is dogfooded with real programs; a discovered gap becomes an ADR
-  with a benchmark plan, never ad-hoc syntax.** Top-level `examples/` holds eleven
+  with a benchmark plan, never ad-hoc syntax.** Top-level `examples/` holds twelve
   real, multi-function programs written *against* v0, not to test it from inside
   (the eleventh, `gguf-reader`, walks the little-endian GGUF model container
   and is the round that deliberately produced *no* ADR — see `DOGFOODING.md`):
@@ -709,7 +714,7 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   and the wire layer sends a *measured* `Content-Length`, a table-wide
   signature change that needed no language change — and serves from a real
   **concurrent worker pool**: `par_map` forks N threads that race `accept` on
-  one shared listener, because the fork-join task set does not have to be the
+  one shared listener and borrow one route table (`par_map_with`), because the fork-join task set does not have to be the
   requests, it has to be the *workers*, and a descriptor is an `Int`. A server
   that runs *forever* remains genuinely absent, since fork-join must join, so
   the pool takes a connection budget; the concurrency is pinned by a test that
@@ -1048,7 +1053,7 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   `Option[Box[T]]` as a nullable pointer, read through `abi::tag_repr`) carry no
   Cranelift or LLVM type: a backend *consults* them, never defines its own, so the two
   backends and the interpreter cannot drift into incompatible memory models. The ABI
-  carries an explicit `abi::ABI_VERSION` (currently `17`), bumped on any
+  carries an explicit `abi::ABI_VERSION` (currently `18`), bumped on any
   layout-affecting change in the same commit that moves the pinning tests. The heap
   allocator is one swappable seam — the C-ABI `tuo_rt_alloc`/`tuo_rt_dealloc`
   (`alloc_runtime_c_source`, OOM traps, never returns null) — through which every
@@ -1255,7 +1260,7 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   somewhere equally wrong costs a round trip and is worse than silence
   (pinned by `crates/tuo-types/tests/wrong_module.rs`, whose negative cases
   are as load-bearing as its positive ones). Note the ambiguity is in the
-  **builtins**, not the catalog: 443 of the catalog's 504 public functions
+  **builtins**, not the catalog: 444 of the catalog's 505 public functions
   have globally unique names and only 61 collide (28 shared names, most of
   them field-arithmetic vocabulary such as `add`/`mul`/`zero` inside the
   crypto stack), so the twenty-four-module split is not what makes a name
@@ -1343,7 +1348,7 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   over `std::rt::exit`, — since ADR-0009 — `std::io::read_line`, which builds
   an owned `String` from the bytes `std::rt::read_byte` yields, — since
   ADR-0007 — `std::sync::par_map`, the structured fork-join wrapper over
-  `std::rt::par_map`, — since ADR-0013 — `std::time::now` over
+  `std::rt::par_map` (joined since ADR-0034 D2 by the generic `par_map_with`), — since ADR-0013 — `std::time::now` over
   `now_nanos`, `std::process::arg_count`/`arg` over the argv primitives, and
   the whole `std::fs` disk tier `read`/`write`/`exists`/`remove` over
   `open`/`close`/`remove_file` composed with the descriptor seam, — since

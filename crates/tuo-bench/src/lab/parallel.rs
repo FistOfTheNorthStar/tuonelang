@@ -26,35 +26,63 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The parallel-speedup workload catalog. One entry today: the CPU-bound
-/// `parallel-reduction`, four chunks of range-bounded integer mixing.
+/// The parallel-speedup workload catalog: the CPU-bound `parallel-reduction`,
+/// whose threads share nothing, and `shared-table`, whose threads read one
+/// lookup table lent through `par_map_with` (ADR-0034 D2).
 #[must_use]
 pub fn workloads() -> Vec<ParallelWorkload> {
-    vec![ParallelWorkload {
-        label: "parallel-reduction".to_string(),
-        description: "a CPU-bound integer reduction (4 × 60000 seeds of bounded mixing), \
-                      computed serially and via std::rt::par_map on 4 OS threads, with C \
-                      serial/pthreads peers running the identical chunks"
+    vec![
+        ParallelWorkload {
+            label: "parallel-reduction".to_string(),
+            description: "a CPU-bound integer reduction (4 × 60000 seeds of bounded mixing), \
+                          computed serially and via std::rt::par_map on 4 OS threads, with C \
+                          serial/pthreads peers running the identical chunks"
+                .to_string(),
+            workers: 4,
+            expected_exit: 64,
+            serial_source: include_str!(
+                "../../../../benchmarks/runtime/programs/parallel/parallel-reduction-serial.tuo"
+            )
             .to_string(),
-        workers: 4,
-        expected_exit: 64,
-        serial_source: include_str!(
-            "../../../../benchmarks/runtime/programs/parallel/parallel-reduction-serial.tuo"
-        )
-        .to_string(),
-        parallel_source: include_str!(
-            "../../../../benchmarks/runtime/programs/parallel/parallel-reduction.tuo"
-        )
-        .to_string(),
-        c_serial_source: include_str!(
-            "../../../../benchmarks/runtime/programs/parallel/parallel-reduction-serial.c"
-        )
-        .to_string(),
-        c_parallel_source: include_str!(
-            "../../../../benchmarks/runtime/programs/parallel/parallel-reduction.c"
-        )
-        .to_string(),
-    }]
+            parallel_source: include_str!(
+                "../../../../benchmarks/runtime/programs/parallel/parallel-reduction.tuo"
+            )
+            .to_string(),
+            c_serial_source: include_str!(
+                "../../../../benchmarks/runtime/programs/parallel/parallel-reduction-serial.c"
+            )
+            .to_string(),
+            c_parallel_source: include_str!(
+                "../../../../benchmarks/runtime/programs/parallel/parallel-reduction.c"
+            )
+            .to_string(),
+        },
+        ParallelWorkload {
+            label: "shared-table".to_string(),
+            description: "four 2000000-step walks over one read-only 65536-entry table, \
+                          computed serially and via std::rt::par_map_with lending the table to \
+                          4 OS threads, with C serial/pthreads peers sharing a const table"
+                .to_string(),
+            workers: 4,
+            expected_exit: 211,
+            serial_source: include_str!(
+                "../../../../benchmarks/runtime/programs/parallel/shared-table-serial.tuo"
+            )
+            .to_string(),
+            parallel_source: include_str!(
+                "../../../../benchmarks/runtime/programs/parallel/shared-table.tuo"
+            )
+            .to_string(),
+            c_serial_source: include_str!(
+                "../../../../benchmarks/runtime/programs/parallel/shared-table-serial.c"
+            )
+            .to_string(),
+            c_parallel_source: include_str!(
+                "../../../../benchmarks/runtime/programs/parallel/shared-table.c"
+            )
+            .to_string(),
+        },
+    ]
 }
 
 /// One parallel-speedup workload: the four committed programs and the
@@ -229,21 +257,29 @@ mod tests {
     use super::{SpeedupVerdict, TimedRunner, measure, workloads};
 
     #[test]
-    fn the_catalog_carries_one_reduction_with_all_four_programs() {
+    fn every_workload_carries_all_four_programs() {
         let all = workloads();
-        assert_eq!(all.len(), 1);
-        let workload = &all[0];
-        assert_eq!(workload.label, "parallel-reduction");
-        assert_eq!(workload.workers, 4);
-        assert_eq!(workload.expected_exit, 64);
-        // The parallel tuonelang program really goes through the primitive,
-        // and the C peer really uses the same thread count via pthreads.
-        assert!(workload.parallel_source.contains("std::rt::par_map("));
-        // The serial baseline never *calls* the primitive (its header prose
-        // may name it).
-        assert!(!workload.serial_source.contains("par_map("));
-        assert!(workload.c_parallel_source.contains("pthread_create"));
-        assert!(!workload.c_serial_source.contains("pthread"));
+        let shapes: Vec<_> = all
+            .iter()
+            .map(|w| (w.label.as_str(), w.workers, w.expected_exit))
+            .collect();
+        assert_eq!(
+            shapes,
+            [("parallel-reduction", 4, 64), ("shared-table", 4, 211)]
+        );
+        for (workload, primitive) in all
+            .iter()
+            .zip(["std::rt::par_map(", "std::rt::par_map_with("])
+        {
+            // The parallel tuonelang program really goes through the
+            // primitive, and the C peer really uses pthreads.
+            assert!(workload.parallel_source.contains(primitive));
+            // The serial baseline never *calls* the primitive (its header
+            // prose may name it).
+            assert!(!workload.serial_source.contains(primitive));
+            assert!(workload.c_parallel_source.contains("pthread_create"));
+            assert!(!workload.c_serial_source.contains("pthread"));
+        }
     }
 
     struct FakeRunner {
@@ -272,7 +308,7 @@ mod tests {
             tuonelang_exit: 3,
             c_fails: false,
         });
-        assert_eq!(results.len(), 1);
+        assert_eq!(results.len(), workloads().len());
         match &results[0].tuonelang {
             SpeedupVerdict::Skipped { reason } => {
                 assert!(reason.contains("exit mismatch"), "got: {reason}");

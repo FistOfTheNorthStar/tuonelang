@@ -647,6 +647,8 @@ fn the_brief_never_lists_a_function_the_library_does_not_export() {
         let Some(rest) = trimmed.strip_prefix("fn ") else {
             continue;
         };
+        // Up to the `(`, type parameters included: a generic listed without
+        // them would name types nothing declares.
         let Some(name) = rest.split('(').next() else {
             continue;
         };

@@ -433,7 +433,7 @@ fn private_fn_bodies(source: &str) -> Vec<(String, String)> {
         let Some(rest) = rest else {
             continue;
         };
-        let Some(name) = rest.split('(').next() else {
+        let Some(name) = rest.split(['(', '[']).next() else {
             continue;
         };
         // The body is everything up to the next top-level `}`.
@@ -569,6 +569,7 @@ fn the_effect_tier_is_exactly_the_os_boundary_wrappers() {
             "std::sync::lock".to_string(),
             "std::sync::mutex".to_string(),
             "std::sync::par_map".to_string(),
+            "std::sync::par_map_with".to_string(),
             "std::sync::recv".to_string(),
             "std::sync::send".to_string(),
             "std::sync::unlock".to_string(),
@@ -781,6 +782,51 @@ fn main() -> Int {
             Some(91),
             "{which}: par_map(square, [1..6], 3) sums to 1+4+9+16+25+36 = 91 \
              in task order; stderr:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+/// `std::sync::par_map_with` lends one table and an array of owned `String`s
+/// to real threads through the generic wrapper: each result is its key's price
+/// plus the key's length, in task order. Both backends. This is the native pin
+/// its `EFFECT:` doc names (ADR-0034 D2).
+#[test]
+fn par_map_with_runs_natively() {
+    let dir = native_workspace("par_map_with");
+    let caller = "\
+module caller;
+
+import std::sync;
+
+fn price(in table: Map[Str, Int], in item: String) -> Int {
+    let base = match std::map::get(table, std::string::as_str(item)) {
+        Some { value } => value,
+        None => 0,
+    };
+    base + std::string::len(item)
+}
+
+fn main() -> Int {
+    var table = std::map::empty();
+    std::map::insert(table, \"tea\", 10);
+    std::map::insert(table, \"coffee\", 20);
+    var items: Array[String] = [];
+    std::array::push(items, std::string::from_str(\"coffee\"));
+    std::array::push(items, std::string::from_str(\"tea\"));
+    std::array::push(items, std::string::from_str(\"cocoa\"));
+    let prices = std::sync::par_map_with(price, table, items, 2);
+    if prices[0] != 26 || prices[1] != 13 || prices[2] != 5 { return 1; }
+    std::map::len(table) + std::array::len(items) + 40
+}
+";
+    for release in [false, true] {
+        let output = run_with_module(&dir, tuo_stdlib::SYNC, caller, release);
+        assert_eq!(
+            output.status.code(),
+            Some(45),
+            "{}: stderr:\n{}",
+            backend_name(release),
             String::from_utf8_lossy(&output.stderr)
         );
     }

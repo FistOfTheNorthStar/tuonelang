@@ -144,7 +144,7 @@ use tuo_runtime::abi::{
     Layout, POINTER_SIZE, TagRepr, layout_of, struct_field_offsets, tag_repr, variant_field_offsets,
 };
 use tuo_runtime::{TRAP_SYMBOL, TrapCode, alloc, effect, map};
-use tuo_types::{FloatKind, IntKind, ParamMode, Ty, TypeckResult, WrapperKind};
+use tuo_types::{FloatKind, FnTy, IntKind, ParamMode, Ty, TypeckResult, WrapperKind};
 
 use crate::abi::{float_type, int_type, int_width_bits, is_signed, scalar_type};
 use crate::{CodegenCtx, FUNCTION_LINKAGE};
@@ -471,30 +471,28 @@ pub(crate) fn lower_program(
             &mut glue,
         )?;
     }
-    // Box glue (ADR-0028 Stage B) is declared where it is first called and
+    // The backend's own functions are declared where they are first used and
     // defined here, after every program function; defining one may request
     // another (a box inside a box), so drain until nothing is pending.
-    while let Some((id, ty, kind)) = glue.pending.pop() {
+    while let Some((id, outlined)) = glue.pending.pop() {
         let Some(first) = program.functions.first() else {
             break;
         };
-        // Glue lowers no MIR: it runs `emit_heap_glue` over its one pointer
-        // argument, so its `Function` is an empty frame borrowing a real
-        // function's identity only for diagnostics.
+        // Neither lowers any MIR, so the `Function` is an empty frame
+        // borrowing a real function's identity only for diagnostics.
         let frame = Function {
             symbol: first.symbol,
-            name: format!("box glue for {ty:?}"),
+            name: match &outlined {
+                Outlined::Glue(ty, _) => format!("box glue for {ty:?}"),
+                Outlined::ParTask(task) => format!("the par_map body for {task:?}"),
+            },
             params: Vec::new(),
             locals: Vec::new(),
             blocks: Vec::new(),
             ret: Ty::Unit,
             span: first.span,
         };
-        let mut signature = Signature::new(module.isa().default_call_conv());
-        signature
-            .params
-            .push(AbiParam::new(module.isa().pointer_type()));
-        ctx.context_mut().func.signature = signature;
+        ctx.context_mut().func.signature = outlined_signature(module, &outlined);
         let mut lowering = Lowering::new(
             module,
             ctx.context_mut(),
@@ -506,14 +504,30 @@ pub(crate) fn lower_program(
             &mut str_data,
             &mut glue,
         )?;
-        lowering.emit_glue_body(&ty, kind)?;
+        match &outlined {
+            Outlined::Glue(ty, kind) => lowering.emit_glue_body(ty, *kind)?,
+            Outlined::ParTask(task) => lowering.emit_par_task_body(task)?,
+        }
         lowering.finish();
         module
             .define_function(id, ctx.context_mut())
-            .map_err(|error| CodegenError::backend(format!("defining box glue: {error}")))?;
+            .map_err(|error| CodegenError::backend(format!("defining {}: {error}", frame.name)))?;
         ctx.clear(module);
     }
     Ok(ids)
+}
+
+/// The signature of a generated function: one address, and for a `par_map`
+/// body the index of the task to run.
+fn outlined_signature(module: &ObjectModule, outlined: &Outlined) -> Signature {
+    let mut signature = Signature::new(module.isa().default_call_conv());
+    signature
+        .params
+        .push(AbiParam::new(module.isa().pointer_type()));
+    if matches!(outlined, Outlined::ParTask(_)) {
+        signature.params.push(AbiParam::new(types::I64));
+    }
+    signature
 }
 
 /// A layout's size as the `i64` an `iconst` takes.
@@ -521,21 +535,41 @@ fn layout_size(layout: Layout) -> Result<i64, CodegenError> {
     i64::try_from(layout.size).map_err(|_| CodegenError::backend("a layout size exceeds i64"))
 }
 
+/// The bytes from one array element of this layout to the next.
+fn layout_stride(layout: Layout) -> Result<i64, CodegenError> {
+    i64::try_from(layout.stride())
+        .map_err(|_| CodegenError::backend("array element stride exceeds i64"))
+}
+
 /// A layout's alignment as the `i64` the allocator calls take.
 fn layout_align(layout: Layout) -> Result<i64, CodegenError> {
     i64::try_from(layout.align).map_err(|_| CodegenError::backend("a layout alignment exceeds i64"))
 }
 
-/// The out-of-line `Box` glue functions of one module (ADR-0028 Stage B):
-/// each `(pointee type, glue)` pair is declared once, on first call, and its
-/// body defined after the program's functions.
+/// The functions the backend generates for one module: `Box` glue (ADR-0028
+/// Stage B), one per `(pointee type, glue)`, and `par_map` bodies (ADR-0034
+/// D2), one per task-function type. Each is declared once, on first use, and
+/// its body defined after the program's functions.
 #[derive(Default)]
 struct GlueTable {
-    /// The declared glue function for each `(type, glue)` key.
+    /// The declared function for each key.
     declared: HashMap<String, FuncId>,
-    /// Declared glue whose body is not yet defined.
-    pending: Vec<(FuncId, Ty, HeapGlue)>,
+    /// Declared functions whose bodies are not yet defined.
+    pending: Vec<(FuncId, Outlined)>,
 }
+
+/// A function the backend generates for itself, outside any MIR function.
+enum Outlined {
+    /// Apply the glue to the value at the one pointer argument.
+    Glue(Ty, HeapGlue),
+    /// Run one task of a `par_map` over functions of this type (ADR-0034 D2).
+    ParTask(FnTy),
+}
+
+/// The words of the environment a `par_map` hands its generated body: the
+/// task function, the context's address (null without one), and the first
+/// task's and result's addresses.
+const PAR_ENV_WORDS: u64 = 4;
 
 /// The Cranelift signature of a MIR function (v0 ABI, Stage-1 aggregates).
 ///
@@ -810,22 +844,194 @@ impl<'a> Lowering<'a> {
             HeapGlue::DropInPlace => "drop",
             HeapGlue::DeepFixup => "copy",
         };
-        let key = format!("{kind}:{ty:?}");
-        let id = if let Some(id) = self.glue.declared.get(&key) {
-            *id
-        } else {
-            let mut signature = Signature::new(self.module.isa().default_call_conv());
-            signature.params.push(AbiParam::new(self.pointer_type));
-            let name = format!("tuo_glue_{kind}_{}", self.glue.declared.len());
-            let id = self
-                .module
-                .declare_function(&name, Linkage::Local, &signature)
-                .map_err(|error| CodegenError::backend(format!("declaring box glue: {error}")))?;
-            self.glue.declared.insert(key, id);
-            self.glue.pending.push((id, ty.clone(), glue));
-            id
-        };
+        self.outlined_function(
+            format!("{kind}:{ty:?}"),
+            &format!("glue_{kind}"),
+            Outlined::Glue(ty.clone(), glue),
+        )
+    }
+
+    /// The generated function for `key`, declared (as `tuo_<name>_<n>`) and
+    /// queued for definition on first use.
+    fn outlined_function(
+        &mut self,
+        key: String,
+        name: &str,
+        outlined: Outlined,
+    ) -> Result<FuncId, CodegenError> {
+        if let Some(id) = self.glue.declared.get(&key) {
+            return Ok(*id);
+        }
+        let signature = outlined_signature(self.module, &outlined);
+        let name = format!("tuo_{name}_{}", self.glue.declared.len());
+        let id = self
+            .module
+            .declare_function(&name, Linkage::Local, &signature)
+            .map_err(|error| CodegenError::backend(format!("declaring {name}: {error}")))?;
+        self.glue.declared.insert(key, id);
+        self.glue.pending.push((id, outlined));
         Ok(id)
+    }
+
+    /// Emit the body of a `par_map`'s generated function, `(env, i)`: call the
+    /// task function on the context and task `i`, by the ordinary calling
+    /// convention, with its result going to slot `i` (ADR-0034 D2).
+    fn emit_par_task_body(&mut self, task: &FnTy) -> Result<(), CodegenError> {
+        let entry = self.builder.create_block();
+        self.builder.append_block_params_for_function_params(entry);
+        self.builder.switch_to_block(entry);
+        let env = self.builder.block_params(entry)[0];
+        let index = self.builder.block_params(entry)[1];
+        let word = |this: &mut Self, slot: i32| {
+            this.builder.ins().load(
+                this.pointer_type,
+                MemFlags::trusted(),
+                env,
+                slot * HDR_LEN_OFFSET,
+            )
+        };
+        let function = word(self, 0);
+        let context = word(self, 1);
+        let tasks = word(self, 2);
+        let results = word(self, 3);
+
+        let name = self.function.name.clone();
+        let result_stride = layout_stride(self.layout(&task.ret)?)?;
+        let offset = self.builder.ins().imul_imm(index, result_stride);
+        let slot = self.builder.ins().iadd(results, offset);
+        let mut args = Vec::with_capacity(3);
+        if matches!(
+            classify_storage(&task.ret, self.types, &name)?,
+            Storage::Aggregate(_)
+        ) {
+            args.push(slot);
+        }
+        for (position, param) in task.params.iter().enumerate() {
+            let storage = classify_storage(&param.ty, self.types, &name)?;
+            if matches!(storage, Storage::Unit) {
+                continue;
+            }
+            if position + 1 < task.params.len() {
+                args.push(context);
+                continue;
+            }
+            let layout = self.layout(&param.ty)?;
+            let offset = self.builder.ins().imul_imm(index, layout_stride(layout)?);
+            let address = self.builder.ins().iadd(tasks, offset);
+            args.push(match (param.mode, storage) {
+                (ParamMode::Take, Storage::Scalar) => {
+                    let ty = require_scalar(&param.ty, &name)?;
+                    self.builder.ins().load(ty, MemFlags::trusted(), address, 0)
+                }
+                // A `take` aggregate is the callee's own copy to overwrite.
+                (ParamMode::Take, _) => {
+                    let copy = self.new_temp_slot(layout)?;
+                    let copy = self.builder.ins().stack_addr(self.pointer_type, copy, 0);
+                    self.emit_memcpy(copy, address, layout);
+                    copy
+                }
+                _ => address,
+            });
+        }
+        let signature = signature_from_parts(
+            self.module.isa().default_call_conv(),
+            self.pointer_type,
+            &task.ret,
+            task.params
+                .iter()
+                .map(|p| (pass_mode_of(p.mode), p.ty.clone())),
+            self.types,
+            &name,
+        )?;
+        let signature = self.builder.import_signature(signature);
+        let call = self.builder.ins().call_indirect(signature, function, &args);
+        if let Some(&result) = self.builder.inst_results(call).first() {
+            self.builder
+                .ins()
+                .store(MemFlags::trusted(), result, slot, 0);
+        }
+        self.builder.ins().return_(&[]);
+        self.builder.seal_all_blocks();
+        Ok(())
+    }
+
+    /// Lower `par_map(f, workers, [borrow ctx,] borrow tasks)` into `dest`
+    /// (ADR-0007, ADR-0034 D2): size the result array for one result per task,
+    /// then let the runtime run the generated body over every index. The
+    /// environment lives in this frame, which outlives the fork-join.
+    fn lower_par_map(&mut self, dest: &Place, args: &[Arg]) -> Result<(), CodegenError> {
+        let (f, workers, context, tasks) = match args {
+            [Arg::Value(f), Arg::Value(workers), Arg::Borrow(tasks)] => (f, workers, None, tasks),
+            [
+                Arg::Value(f),
+                Arg::Value(workers),
+                Arg::Borrow(context),
+                Arg::Borrow(tasks),
+            ] => (f, workers, Some(context), tasks),
+            _ => {
+                return Err(CodegenError::backend(
+                    "par_map expects a function, a worker count, and `in` borrows",
+                ));
+            }
+        };
+        let Some(Ty::Fn(task)) = self.operand_ty(f) else {
+            return Err(CodegenError::backend("par_map's function has no fn type"));
+        };
+        let f = self.lower_operand(f)?;
+        let workers = self.lower_operand(workers)?;
+        let context = match context {
+            Some(place)
+                if !matches!(
+                    classify_storage(&self.place_type(place), self.types, &self.function.name)?,
+                    Storage::Unit
+                ) =>
+            {
+                self.borrow_address(place)?
+            }
+            _ => self.builder.ins().iconst(self.pointer_type, 0),
+        };
+        let header = self.borrow_address(tasks)?;
+        let (tasks, count, _cap) = self.load_header(header);
+
+        let stride = self.heap_stride(dest)?;
+        let align = self.heap_align(dest)?;
+        let base = self.aggregate_dest_address(dest)?;
+        let sentinel = self.zero_size_sentinel();
+        let zero = self.builder.ins().iconst(types::I64, 0);
+        self.store_header(base, sentinel, zero, zero);
+        let too_large =
+            self.builder
+                .ins()
+                .icmp_imm(IntCC::SignedGreaterThan, count, i64::MAX / stride.max(1));
+        self.guard(too_large, TrapCode::IntegerOverflow);
+        let results = self.ensure_capacity(dest, count, stride, align)?;
+
+        let env = self.new_temp_slot(Layout {
+            size: PAR_ENV_WORDS * POINTER_SIZE,
+            align: POINTER_SIZE,
+        })?;
+        let env = self.builder.ins().stack_addr(self.pointer_type, env, 0);
+        for (slot, word) in (0..).zip([f, context, tasks, results]) {
+            self.builder
+                .ins()
+                .store(MemFlags::trusted(), word, env, slot * HDR_LEN_OFFSET);
+        }
+        let body = self.outlined_function(
+            format!("par:{task:?}"),
+            "par_task",
+            Outlined::ParTask(*task),
+        )?;
+        let body = self.module.declare_func_in_func(body, self.builder.func);
+        let body = self.builder.ins().func_addr(self.pointer_type, body);
+        let func_ref = self.effect_func_ref(EffectOp::ParMap);
+        self.builder
+            .ins()
+            .call(func_ref, &[body, env, count, workers]);
+        let header = self.header_address(dest)?;
+        self.builder
+            .ins()
+            .store(MemFlags::trusted(), count, header, HDR_LEN_OFFSET);
+        Ok(())
     }
 
     /// Drop the box whose pointer is `ptr`: the pointee's glue, then free its
@@ -934,7 +1140,7 @@ impl<'a> Lowering<'a> {
             .iter()
             .flat_map(|block| &block.statements)
             .filter_map(|statement| match statement {
-                Statement::Call { args, .. } => Some(args),
+                Statement::Call { args, .. } | Statement::Effect { args, .. } => Some(args),
                 _ => None,
             })
             .flatten()
@@ -2844,44 +3050,7 @@ impl<'a> Lowering<'a> {
                 self.builder.seal_block(dead);
                 Ok(())
             }
-            // `par_map(f, workers, borrow tasks)` (ADR-0007): read the tasks
-            // array's `{ptr, len}` from the borrowed header, pass the code
-            // pointer, count, and worker count to the runtime's fork-join
-            // shim, and let it write the fresh `Array[Int]` header straight
-            // into the destination.
-            EffectOp::ParMap => {
-                let [f, workers, tasks] = args else {
-                    return Err(CodegenError::backend("par_map expects exactly 3 arguments"));
-                };
-                let f = self.lower_operand(&value_arg(f)?)?;
-                let workers = self.lower_operand(&value_arg(workers)?)?;
-                let header = match tasks {
-                    Arg::Borrow(place) => self.borrow_address(place)?,
-                    Arg::Value(_) | Arg::BorrowMut(_) => {
-                        return Err(CodegenError::backend(
-                            "par_map's tasks argument must be an `in` borrow",
-                        ));
-                    }
-                };
-                let ptr = self.builder.ins().load(
-                    self.pointer_type,
-                    MemFlags::trusted(),
-                    header,
-                    HDR_PTR_OFFSET,
-                );
-                let len = self.builder.ins().load(
-                    types::I64,
-                    MemFlags::trusted(),
-                    header,
-                    HDR_LEN_OFFSET,
-                );
-                let dest_addr = self.aggregate_dest_address(dest)?;
-                let func_ref = self.effect_func_ref(op);
-                self.builder
-                    .ins()
-                    .call(func_ref, &[f, ptr, len, workers, dest_addr]);
-                Ok(())
-            }
+            EffectOp::ParMap | EffectOp::ParMapWith => self.lower_par_map(dest, args),
             // ADR-0013: the OS-boundary effects. Nullary clock/argv-count
             // queries, the two-index argv byte read, and the file
             // open/close/remove calls — every one a plain call whose `I64`
@@ -3112,15 +3281,13 @@ impl<'a> Lowering<'a> {
                 signature.returns.push(AbiParam::new(types::I64));
                 effect::WRITE_SYMBOL
             }
-            // `par_map(f, tasks_ptr, n, workers, out_hdr)` — void; the result
-            // array header is written through the out pointer (ADR-0007).
-            EffectOp::ParMap => {
-                signature.params.push(AbiParam::new(self.pointer_type)); // f
-                signature.params.push(AbiParam::new(self.pointer_type)); // tasks
-                signature.params.push(AbiParam::new(types::I64)); // n
-                signature.params.push(AbiParam::new(types::I64)); // workers
-                signature.params.push(AbiParam::new(self.pointer_type)); // out
-                effect::PAR_MAP_SYMBOL
+            // `par_for(body, env, n, workers)` — void (ADR-0034 D2).
+            EffectOp::ParMap | EffectOp::ParMapWith => {
+                signature.params.push(AbiParam::new(self.pointer_type));
+                signature.params.push(AbiParam::new(self.pointer_type));
+                signature.params.push(AbiParam::new(types::I64));
+                signature.params.push(AbiParam::new(types::I64));
+                effect::PAR_FOR_SYMBOL
             }
             // ADR-0013: the OS-boundary effect symbols.
             EffectOp::RandomByte => {
@@ -4906,7 +5073,7 @@ impl<'a> Lowering<'a> {
                 ty: function.locals[index].ty.clone(),
             })
             .collect();
-        Some(Ty::Fn(Box::new(tuo_types::FnTy {
+        Some(Ty::Fn(Box::new(FnTy {
             params,
             ret: function.ret.clone(),
         })))

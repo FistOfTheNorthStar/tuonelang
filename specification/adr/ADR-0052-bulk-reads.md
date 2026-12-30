@@ -94,4 +94,5 @@ using `os.ReadFile`. It is not written yet.
   goldens.
 - It does not let threads share what was read. `par_map` still hands a worker
   one `Int`, so `examples/moon-render` keeps its maps in the executable;
-  ADR-0034 D2 is the decision that would change that.
+  ADR-0034 D2 is the decision that would change that. *(It has: D2 landed the
+  same day, and the renderer now loads its maps.)*

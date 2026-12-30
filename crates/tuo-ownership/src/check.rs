@@ -1500,6 +1500,29 @@ impl<'a> Body<'a> {
                 }
             }
         }
+        // ADR-0034 D2: `par_map` lends its tasks, so a task function that
+        // `take`s one can only be given a `Copy` task (`O0003`).
+        if matches!(
+            callee_symbol.and_then(|symbol| self.cx.resolution.builtin(symbol)),
+            Some(tuo_resolve::Builtin::RtParMap | tuo_resolve::Builtin::RtParMapWith)
+        ) && let Some(function) = call.args().next()
+            && let Some(Ty::Fn(fn_ty)) =
+                function.span().and_then(|span| self.cx.types.expr_ty(span))
+            && let Some(task) = fn_ty.params.last()
+            && task.mode == tuo_types::ParamMode::Take
+            && !self.cx.env.is_copy(&task.ty)
+        {
+            let span = self.at(function.span());
+            self.report(
+                Diagnostic::error(
+                    code(3),
+                    "a parallel task cannot be moved out of the borrowed task array",
+                    span,
+                )
+                .with_primary_label("this function takes ownership of its task")
+                .with_help("declare the function's task parameter `in`"),
+            );
+        }
         let modes = callee_symbol
             .and_then(|symbol| self.cx.fn_modes.get(&symbol).cloned())
             .or_else(|| self.indirect_call_modes(call));

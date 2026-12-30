@@ -1,0 +1,23 @@
+// The fork-join primitives borrow their task array (ADR-0034 D2), so a task
+// function may `take` a `Copy` task but not one the array still owns.
+
+fn eat(take s: String) -> Int { std::string::len(s) }
+fn eat_with(in bias: Int, take s: String) -> Int { bias + std::string::len(s) }
+fn read(in s: String) -> Int { std::string::len(s) }
+fn double(take n: Int) -> Int { n * 2 }
+fn use_up(take tasks: Array[String]) { }
+
+fn case_task_function_takes_an_owned_task(in tasks: Array[String]) {
+    std::rt::par_map(eat, tasks, 2); // ERROR: O0003 the array still owns its tasks
+}
+
+fn case_task_function_with_a_context_takes_an_owned_task(in tasks: Array[String]) {
+    std::rt::par_map_with(eat_with, 1, tasks, 2); // ERROR: O0003 the array still owns its tasks
+}
+
+fn case_tasks_are_borrowed_not_moved(take tasks: Array[String], in numbers: Array[Int]) {
+    std::rt::par_map(read, tasks, 2);
+    std::rt::par_map(double, numbers, 2);
+    use_up(tasks);
+    use_up(tasks); // ERROR: O0001 only `use_up` moved them
+}

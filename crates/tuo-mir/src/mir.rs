@@ -354,17 +354,21 @@ pub enum EffectOp {
     /// initialized before and stays initialized after, and is unchanged
     /// unless the result is positive. Never traps. (ADR-0052.)
     ReadInto,
-    /// `par_map(f: fn(take I64) -> I64, workers: I64, tasks: borrow
-    /// Array[I64]) -> Array[I64]` — apply the function value to every task
-    /// on `workers` OS threads (round-robin: task `i` on thread
-    /// `i % workers`; `workers < 1` behaves as 1), joining every thread
-    /// before the statement completes, and store the results **in task
-    /// order** into the `Array[I64]` destination (the one effect whose
-    /// destination is not `I64`). Argument order matches the lowering's
-    /// operands-then-borrow convention: the two by-value operands (`f`,
-    /// `workers`), then the borrowed tasks place. Deterministic in its
-    /// result whenever `f` is pure; never traps. (ADR-0007.)
+    /// `par_map(f: fn(in T) -> R, workers: I64, tasks: borrow Array[T]) ->
+    /// Array[R]` — apply the function value to every task on `workers` OS
+    /// threads (round-robin: task `i` on thread `i % workers`; `workers < 1`
+    /// behaves as 1), joining every thread before the statement completes,
+    /// and store the results **in task order** into the `Array[R]`
+    /// destination. `T` and `R` are read off `f`'s own type, whose task
+    /// parameter may be `take` when `T` is `Copy`. Argument order matches the
+    /// lowering's operands-then-borrows convention. Deterministic in its
+    /// result whenever `f` is pure. (ADR-0007, ADR-0034 D2.)
     ParMap,
+    /// `par_map_with(f: fn(in C, in T) -> R, workers: I64, ctx: borrow C,
+    /// tasks: borrow Array[T]) -> Array[R]` — [`Self::ParMap`] with one
+    /// context place lent read-only to every task on every thread.
+    /// (ADR-0034 D2.)
+    ParMapWith,
     /// `now_nanos() -> I64` — the monotonic clock, in nanoseconds since an
     /// arbitrary process-local epoch; only differences are meaningful.
     /// Never traps. (ADR-0013.)
@@ -496,6 +500,7 @@ impl EffectOp {
             Self::WriteString => "write_string",
             Self::ReadInto => "read_into",
             Self::ParMap => "par_map",
+            Self::ParMapWith => "par_map_with",
             Self::NowNanos => "now_nanos",
             Self::RandomByte => "random_byte",
             Self::ArgCount => "arg_count",
@@ -560,7 +565,7 @@ impl EffectOp {
             | Self::UdpRecv
             | Self::UdpByteAt => 2,
             Self::ParMap | Self::ReadInto | Self::ConnectTimeout => 3,
-            Self::UdpSend => 4,
+            Self::ParMapWith | Self::UdpSend => 4,
         }
     }
 }
