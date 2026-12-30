@@ -279,3 +279,10 @@ public. `std::bignum` itself is unchanged and stays documented as variable
 time. What none of this establishes — the unmarked public-length loops
 (ADR-0021), the processor's behaviour, a statistical timing measurement — is
 listed in `std::tls`'s header.
+
+**Whole operations, since 2026-12-30:** `tuo-cli/tests/secret_taint.rs` runs
+X25519, Ed25519 signing, HMAC, HKDF, ChaCha20-Poly1305 sealing and
+`std::ct::bytes_eq` under Valgrind's Memcheck with the secret marked
+uninitialised. On both backends, on x86-64 Linux, no branch or address depended
+on it, the unmarked loops included. That covers the paths those inputs take. It
+is still no timing measurement, and says nothing about the processor.
