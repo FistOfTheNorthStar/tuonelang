@@ -83,6 +83,88 @@ fn a_failing_inequality_shows_both_sides() {
     assert!(text.contains(r#""right":"30I64""#), "{text}");
 }
 
+/// Write `source` to a scratch file named for the test, and return its path.
+fn scratch(name: &str, source: &str) -> String {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("spec_generated");
+    std::fs::create_dir_all(&dir).expect("scratch directory is creatable");
+    let file = dir.join(name);
+    std::fs::write(&file, source).expect("source is writable");
+    file.to_str().expect("a UTF-8 path").to_owned()
+}
+
+#[test]
+fn a_failing_generated_input_is_shown_as_the_given_that_reproduces_it() {
+    let file = scratch(
+        "mid.tuo",
+        "fn mid(take lo: Int, take hi: Int) -> Int { (lo + hi) / 2 }\n\
+         spec \"between\" { given lo: Int, hi: Int; then lo > hi || lo <= mid(lo, hi); }\n\
+         spec \"flag\" { given b: Bool; then b == !!b; }\n\
+         spec \"range\" { given x: Int in 0..5000; then x >= 0; }\n",
+    );
+    let output = run(&["spec", &file]);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr).expect("utf-8");
+    assert!(
+        stderr.contains(
+            "    given lo = 1, hi = 9223372036854775807 (case 4 of 100, shrunk)\n    \
+             trap integer_overflow:"
+        ),
+        "{stderr}"
+    );
+    assert!(stderr.contains(", all 2 cases)\n"), "{stderr}");
+    assert!(stderr.contains(", 100 cases)\n"), "{stderr}");
+
+    let output = run(&["--message-format=json-lines", "spec", &file]);
+    let stdout = String::from_utf8(output.stdout).expect("utf-8");
+    let results: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a JSON event"))
+        .filter(|event: &serde_json::Value| event["event"] == "item")
+        .collect();
+    let cases = |index: usize| &results[index]["assertions"][0]["cases"];
+    assert_eq!(
+        *cases(0),
+        serde_json::json!({
+            "run": 4,
+            "planned": 100,
+            "exhaustive": false,
+            "counterexample": {
+                "inputs": [
+                    { "name": "lo", "value": "1" },
+                    { "name": "hi", "value": "9223372036854775807" },
+                ],
+                "case": 4,
+                "shrunk": true,
+            },
+        }),
+        "{stdout}"
+    );
+    assert_eq!(cases(1)["exhaustive"], true);
+    assert_eq!(cases(2)["counterexample"], serde_json::Value::Null);
+}
+
+#[test]
+fn cases_and_seed_search_further_on_request() {
+    // One value in 4,000 fails, and the default hundred cases miss it.
+    let file = scratch(
+        "rare.tuo",
+        "spec \"rare\" { given x: Int in 0..4000; then x != 2345; }\n",
+    );
+    assert!(run(&["spec", &file]).status.success());
+    let output = run(&["spec", "--cases", "4000", &file]);
+    assert!(!output.status.success(), "all 4,000 values are tried");
+    let stderr = String::from_utf8(output.stderr).expect("utf-8");
+    assert!(stderr.contains("given x = 2345 (case "), "{stderr}");
+    assert!(run(&["spec", "--seed", "7", &file]).status.success());
+
+    assert!(!run(&["spec", "--cases", "0", &file]).status.success());
+    assert!(
+        !run(&["spec", "--mutate", "--seed", "1", &file])
+            .status
+            .success()
+    );
+}
+
 #[test]
 fn spec_target_runs_only_the_named_function_s_specs() {
     // `--target double` in a program with `add` and `double` specs runs only

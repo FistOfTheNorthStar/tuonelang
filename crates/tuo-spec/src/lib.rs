@@ -25,6 +25,14 @@
 //! records the spec's identity, the assertion, its expected and actual values,
 //! the source span, and the TDG call trace where the interpreter provided one.
 //!
+//! # Generated inputs
+//!
+//! A `given` without a value stands for every value of its type (ADR-0053).
+//! An assertion after one is run on [`Search::cases`] generated inputs, or on
+//! every one if there are no more than that, and the first failure is shrunk
+//! to simpler inputs before it is reported
+//! ([`Counterexample`](report::Counterexample)).
+//!
 //! # Safety and determinism
 //!
 //! Each execution is bounded by configurable instruction [`Limits::fuel`], a
@@ -41,15 +49,17 @@
 //! [`SpecReport::total_duration`](report::SpecReport::total_duration)) so
 //! callers can measure and report actual performance.
 
+mod generate;
 pub mod mutate;
 pub mod report;
 mod runner;
 
 pub use mutate::{MutationOutcome, MutationReport, mutate};
 pub use report::{
-    AssertionResult, Failure, Outcome, SkippedSpec, SpecReport, SpecRun, TraceFrame, TrapReport,
+    AssertionResult, CaseReport, Counterexample, Failure, GeneratedInput, Outcome, SkippedSpec,
+    SpecReport, SpecRun, TraceFrame, TrapReport,
 };
-pub use runner::{Limits, RunOutcome, Selection, run, run_scoped};
+pub use runner::{Limits, RunOutcome, Search, Selection, run, run_scoped, run_searching};
 
 /// The stable identity of a spec (or its target), re-exported so callers can
 /// build a [`Selection::Affected`] set (re-export of [`tuo_resolve::SymbolId`]).

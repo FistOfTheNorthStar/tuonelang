@@ -220,6 +220,9 @@ impl Printer {
                     if let Some(init) = binding.initializer() {
                         self.expr(depth + 2, init);
                     }
+                    if let Some(range) = binding.range() {
+                        self.expr(depth + 2, range);
+                    }
                 }
             }
             SpecStatement::When(clause) => {

@@ -48,9 +48,10 @@ use tuo_mir_interp::Interpreter;
 use tuo_resolve::SymbolId;
 use tuo_source::{ByteOffset, SourceId, SourceMap, Span, TextRange};
 
-use crate::report::{Outcome, SpecReport};
+use crate::report::SpecReport;
 use crate::runner::{
-    Limits, Lowered, front_end, on_spec_stack, run_assertion, run_one, spec_stack_size,
+    Limits, Lowered, Search, Verdict, front_end, on_spec_stack, run_one, source_text,
+    spec_stack_size, try_cases,
 };
 
 /// The result of a mutation run.
@@ -287,7 +288,9 @@ fn mutate_on_this_thread(
     let mut report = SpecReport::default();
     for spec in &baseline.specs.specs {
         if scope.contains(&spec.span.source()) {
-            report.runs.push(run_one(&interpreter, spec, map));
+            report
+                .runs
+                .push(run_one(&interpreter, spec, map, Search::default()));
         }
     }
     if !report.passed() {
@@ -455,8 +458,14 @@ fn mutant_limits(
         .specs
         .iter()
         .filter(|spec| scope.contains(&spec.span.source()))
-        .flat_map(|spec| &spec.assertions)
-        .map(|assertion| interpreter.run_metered(&assertion.condition, Vec::new()).1)
+        .flat_map(|spec| {
+            spec.assertions
+                .iter()
+                .map(move |assertion| (spec, assertion))
+        })
+        .map(|(spec, assertion)| {
+            try_cases(interpreter, spec, assertion, Search::default()).costliest
+        })
         .max()
         .unwrap_or(0);
     let fuel = costliest
@@ -592,21 +601,21 @@ fn run_mutant(
             return MutantStatus::Invalid("a spec that reaches it no longer lowers".to_owned());
         };
         for assertion in &spec.assertions {
-            let result = run_assertion(&interpreter, assertion, &mutant);
-            let trap = match result.outcome {
-                Outcome::Passed => continue,
-                Outcome::Failed(_) => None,
-                Outcome::Errored(trap) if trap.label == "internal" => {
+            let tried = try_cases(&interpreter, spec, assertion, Search::default());
+            let trap = match tried.failure.map(|failing| failing.verdict) {
+                None => continue,
+                Some(Verdict::False) => None,
+                Some(Verdict::Trapped(error)) if error.label() == "internal" => {
                     return MutantStatus::Invalid(format!(
                         "the interpreter could not run it: {}",
-                        trap.message
+                        error.message
                     ));
                 }
-                Outcome::Errored(trap) => Some(trap.label),
+                Some(Verdict::Trapped(error)) => Some(error.label().to_owned()),
             };
             return MutantStatus::Killed(Kill {
                 spec: spec.name.clone(),
-                assertion: result.source,
+                assertion: source_text(&mutant, assertion.span),
                 trap,
             });
         }

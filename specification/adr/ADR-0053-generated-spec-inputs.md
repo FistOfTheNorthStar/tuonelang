@@ -1,6 +1,6 @@
 # ADR-0053: Generated spec inputs — a `given` without a value
 
-- **Status:** proposed
+- **Status:** accepted (2026-12-30); Stage A landed
 - **Date:** 2026-12-30
 
 ## Context
@@ -137,8 +137,10 @@ This ADR supplies the meaning, so the two combine as:
 - `given` **without** a value stays, with the one meaning here.
 
 ADR-0044 also keeps `given … in {` free for a possible table form. A range never
-starts with `{`, so that stays free. If ADR-0044 is accepted unchanged, this ADR
-is rejected by it, so the two should be decided together.
+starts with `{`, so that stays free: the parser reads a block there and the
+checker refuses it (`T0043`).
+
+This ADR was accepted first, so ADR-0044 is narrowed to the first bullet.
 
 ## Consequences
 
@@ -177,3 +179,44 @@ Fixed before implementation:
 4. **Do models use it?** Run the core tasks primed with and without the brief's
    property section, and compare SpecPass@1 and held-out TestPass@1. A drop in
    either keeps the section out of the brief.
+
+## Results (Stage A)
+
+Measured on 2026-12-30, on an Apple silicon Mac.
+
+1. **It finds what examples miss.** Nineteen core tasks have functions taking
+   only integers and `Bool`. One property was written for each from its
+   instruction, before opening any reference. In **5 of 19** (26%) the property
+   killed a near miss the shown specs did not: `fizzbuzz-code`, `in-range`,
+   `int-sqrt`, `is-prime` and `parse-digit`, 7 near misses in all. That passes
+   the one-fifth threshold, so Stage B may go ahead. In all of the other 14, the
+   shown specs already killed every near miss that changes an answer. The
+   `collatz-steps` property was first written with its recurrence backwards;
+   the counterexample showed it, and it was corrected and rerun.
+2. **Cost.** `tuo verify` over the 24 standard library modules took a median of
+   8.44 s against 8.39 s before (+0.6%, four alternating release-build runs
+   each). A property over `clamp` ran its 100 cases in 0.09 ms, against a limit
+   of 10 ms.
+3. **Shrinking.** 21 of 22 planted bugs shrink to the smallest counterexample
+   worked out by hand (95%), and all 22 counterexamples fail the same way when
+   pasted back as fixed values (`crates/tuo-spec/tests/generated.rs`). The first
+   version managed 19. It was then taught to move all inputs together and to
+   step over short periods, so the set is not an independent test of those two.
+   The miss is a condition on a number's decimal digits.
+4. **Do models use it?** Not measured yet. The brief therefore has no section on
+   properties. Its existing `given` example was corrected, since it overflowed
+   once it could run.
+
+### Settled while building it
+
+- **Small spaces are covered completely.** With no more combinations than cases,
+  every one is tried, and the report says `all N cases`.
+- **An eighth of the draws are equal or next to another input**, because that is
+  where comparisons go wrong. Independent 64-bit draws would almost never be
+  equal.
+- **Shrinking keeps to one kind of failure**: a `false` does not turn into a
+  trap on the way.
+- **`--cases` raises the instruction budget with it**, by 1,000,000 each, and
+  the budget is shared evenly between a spec's assertions.
+- **`tuo verify` takes neither `--cases` nor `--seed`**, so that its verdict
+  stays the same for everyone.

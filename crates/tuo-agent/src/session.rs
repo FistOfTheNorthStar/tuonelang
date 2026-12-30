@@ -1030,6 +1030,20 @@ fn assertion_json(assertion: &tuo_spec::AssertionResult, map: &SourceMap) -> Val
         "range": range_json(map, assertion.span),
         "outcome": outcome,
         "detail": detail,
+        "cases": assertion.cases.as_ref().map(|cases| json!({
+            "run": cases.run,
+            "planned": cases.planned,
+            "exhaustive": cases.exhaustive,
+            "counterexample": cases.counterexample.as_ref().map(|found| json!({
+                "inputs": found
+                    .inputs
+                    .iter()
+                    .map(|input| json!({ "name": input.name, "value": input.value }))
+                    .collect::<Vec<_>>(),
+                "case": found.case,
+                "shrunk": found.shrunk,
+            })),
+        })),
     })
 }
 

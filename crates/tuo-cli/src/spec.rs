@@ -28,8 +28,10 @@ use tuo_compiler::IncrementalSession;
 use tuo_compiler::diagnostics;
 use tuo_compiler::source::{SourceId, SourceMap, Span};
 use tuo_spec::mutate::{MutantResult, MutantStatus};
-use tuo_spec::report::{AssertionResult, Outcome, SkippedSpec, SpecReport, SpecRun, TrapReport};
-use tuo_spec::{Limits, MutationOutcome, MutationReport, RunOutcome, Selection};
+use tuo_spec::report::{
+    AssertionResult, CaseReport, Outcome, SkippedSpec, SpecReport, SpecRun, TrapReport,
+};
+use tuo_spec::{Limits, MutationOutcome, MutationReport, RunOutcome, Search, Selection};
 
 use crate::output::OutputMode;
 use crate::protocol::{self, Emitter, Event, ProtocolCommand, Status};
@@ -78,7 +80,12 @@ fn load(
 }
 
 /// `tuo spec [--target] <files>`: execute the selected specs.
-pub(crate) fn run(target: Option<String>, files: &[PathBuf], mode: OutputMode) -> ExitCode {
+pub(crate) fn run(
+    target: Option<String>,
+    files: &[PathBuf],
+    search: Search,
+    mode: OutputMode,
+) -> ExitCode {
     let (map, sources, scope) = match load(files, ProtocolCommand::Spec, mode) {
         Ok(loaded) => loaded,
         Err(code) => return code,
@@ -88,7 +95,7 @@ pub(crate) fn run(target: Option<String>, files: &[PathBuf], mode: OutputMode) -
         &map,
         &sources,
         &scope,
-        &selection,
+        (&selection, search),
         files,
         ProtocolCommand::Spec,
         mode,
@@ -364,7 +371,7 @@ pub(crate) fn verify(affected_by: Option<&Path>, files: &[PathBuf], mode: Output
         &map,
         &sources,
         &scope,
-        &selection,
+        (&selection, Search::default()),
         files,
         ProtocolCommand::Verify,
         mode,
@@ -447,14 +454,15 @@ pub(crate) fn execute(
     map: &SourceMap,
     sources: &[SourceId],
     scope: &[SourceId],
-    selection: &Selection,
+    (selection, search): (&Selection, Search),
     files: &[PathBuf],
     command: ProtocolCommand,
     mode: OutputMode,
 ) -> ExitCode {
     // Only the program's own specs run; a standard-library module loaded
     // beside it (ADR-0038) is checked with it but keeps its specs to itself.
-    let outcome = tuo_spec::run_scoped(map, sources, scope, selection, Limits::default());
+    let outcome =
+        tuo_spec::run_searching(map, sources, scope, selection, Limits::default(), search);
     if mode.is_machine() {
         report_machine(&outcome, map, files, command, mode)
     } else {
@@ -615,6 +623,25 @@ fn assertion_payload(assertion: &AssertionResult, map: &SourceMap) -> Value {
         "range": protocol::range(assertion.span, map),
         "outcome": status,
         "detail": detail,
+        "cases": assertion.cases.as_ref().map(cases_payload),
+    })
+}
+
+/// The payload for an assertion's generated cases (ADR-0053).
+fn cases_payload(cases: &CaseReport) -> Value {
+    json!({
+        "run": cases.run,
+        "planned": cases.planned,
+        "exhaustive": cases.exhaustive,
+        "counterexample": cases.counterexample.as_ref().map(|found| json!({
+            "inputs": found
+                .inputs
+                .iter()
+                .map(|input| json!({ "name": input.name, "value": input.value }))
+                .collect::<Vec<_>>(),
+            "case": found.case,
+            "shrunk": found.shrunk,
+        })),
     })
 }
 
@@ -670,10 +697,11 @@ fn present(report: &SpecReport, map: &SourceMap) -> String {
 fn present_run(out: &mut String, run: &SpecRun, map: &SourceMap) {
     let status = if run.passed() { "ok" } else { "FAILED" };
     out.push_str(&format!(
-        "{status} {} ({}, {})\n",
+        "{status} {} ({}, {}{})\n",
         run.name,
         location(map, run.span),
-        format_duration(run.duration)
+        format_duration(run.duration),
+        cases_tried(run)
     ));
     for assertion in &run.assertions {
         match &assertion.outcome {
@@ -685,6 +713,7 @@ fn present_run(out: &mut String, run: &SpecRun, map: &SourceMap) {
                     assertion.source,
                     location(map, assertion.span)
                 ));
+                present_counterexample(out, assertion);
                 if let (Some(expected), Some(actual)) = (&failure.expected, &failure.actual) {
                     out.push_str(&format!("    expected: {expected}\n"));
                     out.push_str(&format!("    actual:   {actual}\n"));
@@ -700,10 +729,59 @@ fn present_run(out: &mut String, run: &SpecRun, map: &SourceMap) {
                     assertion.source,
                     location(map, assertion.span)
                 ));
+                present_counterexample(out, assertion);
                 present_trap(out, trap, &run.name, map);
             }
         }
     }
+}
+
+/// How many generated inputs a passing spec was checked on, as a suffix for its
+/// line; empty when it has none, or when it failed (the counterexample says).
+/// The assertion that ran the fewest speaks for the spec.
+fn cases_tried(run: &SpecRun) -> String {
+    let fewest = run
+        .assertions
+        .iter()
+        .filter_map(|assertion| assertion.cases.as_ref())
+        .min_by_key(|cases| (cases.run >= cases.planned, cases.run));
+    let Some(cases) = fewest.filter(|_| run.passed()) else {
+        return String::new();
+    };
+    let plural = if cases.planned == 1 { "" } else { "s" };
+    if cases.run < cases.planned {
+        format!(
+            ", {} of {} cases: instruction budget used up",
+            cases.run, cases.planned
+        )
+    } else if cases.exhaustive {
+        format!(", all {} case{plural}", cases.run)
+    } else {
+        format!(", {} case{plural}", cases.run)
+    }
+}
+
+/// Render the generated inputs that made an assertion fail, as the `given`
+/// that would reproduce it.
+fn present_counterexample(out: &mut String, assertion: &AssertionResult) {
+    let Some(cases) = &assertion.cases else {
+        return;
+    };
+    let Some(found) = &cases.counterexample else {
+        return;
+    };
+    let inputs: Vec<String> = found
+        .inputs
+        .iter()
+        .map(|input| format!("{} = {}", input.name, input.value))
+        .collect();
+    out.push_str(&format!(
+        "    given {} (case {} of {}{})\n",
+        inputs.join(", "),
+        found.case,
+        cases.planned,
+        if found.shrunk { ", shrunk" } else { "" }
+    ));
 }
 
 /// Render a trap's cause and TDG call trace.

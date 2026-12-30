@@ -683,7 +683,7 @@ Experimental. The authoritative surface grammar is tracked in `grammar.ebnf`.
 
   ```
   spec "add is commutative" {
-      given a: Int, b: Int;
+      given a: Int in -1000..1000, b: Int in -1000..1000;
       when let s1 = add(a, b);
       when let s2 = add(b, a);
       then s1 == s2;
@@ -696,7 +696,9 @@ Experimental. The authoritative surface grammar is tracked in `grammar.ebnf`.
     is backend-independent.
   - `given` introduces inputs; `when` performs steps/bindings; `then` states
     conditions that must hold. A spec **passes** iff every `then` holds for the
-    covered inputs and no `then` triggers a deterministic panic (§24).
+    covered inputs and no `then` triggers a deterministic panic (§24). An input
+    without a value covers its whole type or range, checked on deterministic
+    generated values (ADR-0053).
   - Specs are **pure with respect to program state**: a spec may not mutate
     global state observable outside it, so running specs is deterministic and
     order-independent.

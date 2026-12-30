@@ -275,7 +275,7 @@ spec add {
 }
 
 spec "add is commutative" {
-    given a: Int, b: Int;
+    given a: Int in -1000..1000, b: Int in -1000..1000;
     when let left = add(a, b);
     when let right = add(b, a);
     then left == right;

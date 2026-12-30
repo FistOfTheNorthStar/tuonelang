@@ -37,7 +37,7 @@ use tuo_package::{
     Lockfile, Manifest, PackageName, ResolveError, ResolvedGraph, add_path_dependency,
     remove_dependency,
 };
-use tuo_spec::Selection;
+use tuo_spec::{Search, Selection};
 
 use crate::output::OutputMode;
 use crate::protocol::{Event, ProtocolCommand, Status};
@@ -213,7 +213,7 @@ pub(crate) fn verify(dir: &Path, mode: OutputMode) -> ExitCode {
             map,
             sources,
             packaged,
-            &Selection::All,
+            (&Selection::All, Search::default()),
             names,
             ProtocolCommand::Verify,
             mode,
@@ -229,7 +229,13 @@ pub(crate) fn verify(dir: &Path, mode: OutputMode) -> ExitCode {
 /// With `mutate`, measure those specs instead (`tuo spec --mutate` over the
 /// package's sources, optionally only `target`'s body): which one-token edits
 /// to the package's functions no spec notices.
-pub(crate) fn test(dir: &Path, mutate: bool, target: Option<&str>, mode: OutputMode) -> ExitCode {
+pub(crate) fn test(
+    dir: &Path,
+    mutate: bool,
+    target: Option<&str>,
+    search: Search,
+    mode: OutputMode,
+) -> ExitCode {
     compile_command(dir, mode, |map, sources, packaged, names, mode| {
         if mutate {
             return spec::mutate_loaded(
@@ -246,7 +252,7 @@ pub(crate) fn test(dir: &Path, mutate: bool, target: Option<&str>, mode: OutputM
             map,
             sources,
             packaged,
-            &Selection::All,
+            (&Selection::All, search),
             names,
             ProtocolCommand::Test,
             mode,

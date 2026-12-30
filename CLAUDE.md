@@ -32,6 +32,7 @@ cargo run -p tuo-cli -- --help # run the CLI
 cargo run -p tuo-cli -- check file.tuo         # parse, resolve, type-check, ownership-check (specs included)
 cargo run -p tuo-cli -- spec file.tuo          # execute the program's specs (MIR interpreter)
 cargo run -p tuo-cli -- spec --target f file.tuo # run only the specs of function `f`
+cargo run -p tuo-cli -- spec --cases 5000 [--seed 7] file.tuo # search further for a failing generated `given` input
 cargo run -p tuo-cli -- spec --mutate [--target f] file.tuo # mutation-test the specs: which one-token edits does no spec notice?
 cargo run -p tuo-cli -- verify file.tuo        # all static checks + execute specs
 cargo run -p tuo-cli -- verify --affected-by a.tuo a.tuo b.tuo # …only specs an edit to a.tuo could affect
@@ -162,7 +163,16 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   latency promise; `verify --affected-by <file>` runs only the specs whose semantic
   dependency closure touches a symbol defined in `<file>` — the specs an edit to it could
   have changed, selected through the incremental dependency graph — and a cold `verify`
-  with no such flag runs every spec), `tuo spec --mutate [--target <name>] <files>`
+  with no such flag runs every spec; since ADR-0053 Stage A a `given` **without
+  a value** means "for every value of the type", or of its `in lo..hi` range:
+  it lowers to a parameter of the spec's synthetic assertion functions
+  (`SpecAssertion::inputs`), and `tuo-spec`'s `generate` module supplies 100
+  deterministic cases — every combination when there are no more than that —
+  seeded from the spec's name and position, never a clock, then shrinks a
+  failure and prints it as pasteable literals; `Bool` and the integer types
+  only, `T0042` otherwise and `T0043` for a bad range; `--cases`/`--seed` on
+  `spec` and `test` search further; pinned by `crates/tuo-spec/tests/generated.rs`),
+  `tuo spec --mutate [--target <name>] <files>`
   (measures the *specs* rather than the program — `tuo_spec::mutate`: one
   edit at a time to the **source** of each function body — `<`/`<=`, `+`/`-`,
   `==`/`!=`, `&&`/`||`, a dropped `!`, a flipped `Bool`, an integer literal

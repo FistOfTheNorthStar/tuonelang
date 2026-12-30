@@ -1,7 +1,7 @@
 (* ==========================================================================
    tuonelang v0 — normative surface grammar (EBNF)
 
-   GRAMMAR-VERSION: 0.3
+   GRAMMAR-VERSION: 0.4
    EDITION: 2024
    (* This grammar is versioned. Any change to a [FROZEN] production is a
       breaking change requiring a new edition and an ADR (Constitution §30);
@@ -118,6 +118,11 @@
    (`T0021`), never a silently-ignored decoration. That is a deliberate choice
    — a misspelled `#[constant_tim]` that compiled clean would leave an author
    believing in a guarantee the compiler never checked.
+
+   0.3 -> 0.4 (ADR-0053): `given_binding` (I) gains the alternative
+   `"in", expression`, the range a generated input is drawn from. `given` is
+   [EXPERIMENTAL], no token was added, and `in` after a `given` type was a
+   syntax error before, so no existing program changes. EDITION stays 2024.
    ========================================================================== *)
 
 
@@ -618,7 +623,7 @@ field_block_pattern = "{", [ field_pattern, { ",", field_pattern }, [ [ ",", ] "
        }
 
        spec "add is commutative" {
-           given a: Int, b: Int;                     // inputs
+           given a: Int in -99..99, b: Int in -99..99;  // every such a and b
            when let s1 = add(a, b);                  // steps/bindings
            when let s2 = add(b, a);
            then s1 == s2;                            // conditions
@@ -641,7 +646,12 @@ spec_statement = given_clause
                | expression_statement ;
 
 given_clause   = "given", given_binding, { ",", given_binding }, ";" ; (* inputs [§27] *)
-given_binding  = IDENT, ":", type, [ "=", expression ] ;          (* typed input, optional concrete value *)
+given_binding  = IDENT, ":", type,
+                 [ "=", expression                                (* this value *)
+                 | "in", expression ] ;                           (* every value in `lo..hi`; with neither,
+                                                                     every value of the type [ADR-0053].
+                                                                     SEMANTIC: `lo` and `hi` are integer
+                                                                     literals, optionally negated (T0043) *)
 
 when_clause    = "when", ( let_statement_inner | expression ), ";" ; (* a step/binding [§27] *)
 let_statement_inner = ( "let" | "var" ), pattern, [ ":", type ], "=", expression ; (* no own `;` — clause supplies it *)

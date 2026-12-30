@@ -306,6 +306,28 @@ fn run_spec_executes_the_specs() {
 }
 
 #[test]
+fn run_spec_reports_the_generated_input_that_fails() {
+    let mut server = Server::new(Box::new(StubFormatter));
+    request(
+        &mut server,
+        1,
+        "set_document",
+        json!({
+            "uri": "p.tuo",
+            "text": "spec \"p\" { given x: Int; then x < 1000; }\nspec \"q\" { then true; }\n",
+        }),
+    );
+    let result = result(&mut server, 2, "run_spec", json!({}));
+    assert_eq!(result["passed"], false);
+    let cases = |run: usize| &result["runs"][run]["assertions"][0]["cases"];
+    assert_eq!(
+        cases(0)["counterexample"]["inputs"],
+        json!([{ "name": "x", "value": "1000" }])
+    );
+    assert!(cases(1).is_null());
+}
+
+#[test]
 fn run_spec_refuses_a_broken_program() {
     let mut server = Server::new(Box::new(StubFormatter));
     request(

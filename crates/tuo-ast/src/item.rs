@@ -696,7 +696,8 @@ impl<'a> GivenClause<'a> {
 }
 
 ast_view! {
-    /// One `name: Type (= value)?` binding of a `given` clause.
+    /// One `name: Type (= value | in lo..hi)?` binding of a `given` clause.
+    /// Without a value, the input is generated (ADR-0053).
     GivenBinding from GivenBinding
 }
 
@@ -723,6 +724,23 @@ impl<'a> GivenBinding<'a> {
     /// The initializer, if present.
     #[must_use]
     pub fn initializer(self) -> Option<Expr<'a>> {
+        if self.ast.has_token(self.node, TokenKind::KwIn) {
+            return None;
+        }
+        self.expr_child()
+    }
+
+    /// What follows `in`, if present: the range a generated input is drawn
+    /// from. The checker accepts only `lo..hi` over integer literals.
+    #[must_use]
+    pub fn range(self) -> Option<Expr<'a>> {
+        self.ast
+            .has_token(self.node, TokenKind::KwIn)
+            .then(|| self.expr_child())
+            .flatten()
+    }
+
+    fn expr_child(self) -> Option<Expr<'a>> {
         let ast = self.ast;
         child_nodes(self.node)
             .find(|node| node.kind.is_expression())

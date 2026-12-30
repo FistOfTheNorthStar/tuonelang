@@ -4,8 +4,9 @@
 //! plus operand functions for `==` comparisons).
 
 use tuo_ast::Ast;
-use tuo_mir::SpecProgram;
+use tuo_mir::{InputDomain, SpecInput, SpecProgram};
 use tuo_source::SourceMap;
+use tuo_types::IntKind;
 
 /// Run the front end and lower specs; panics on any front-end diagnostic.
 fn lower_specs(text: &str) -> SpecProgram {
@@ -225,4 +226,60 @@ fn a_destructuring_let_lowers() {
         "{:?}",
         specs.program.skipped
     );
+}
+
+#[test]
+fn a_given_without_a_value_is_a_parameter_of_every_later_function() {
+    let specs = lower_specs(concat!(
+        "spec \"s\" {\n",
+        "    given x: Int, k: Int = 4;\n",
+        "    then x + k == k + x;\n",
+        "    given y: U8 in 3..9, b: Bool;\n",
+        "    then b;\n",
+        "}\n",
+        "spec \"s\" { then true; }\n",
+    ));
+    assert!(specs.skipped.is_empty(), "{:?}", specs.skipped);
+    let (min, max) = IntKind::I64.range();
+    let x = SpecInput {
+        name: "x".to_owned(),
+        domain: InputDomain::Int {
+            kind: IntKind::I64,
+            min,
+            max,
+        },
+    };
+    // The range's upper bound is excluded, so the greatest value is 8.
+    let y = SpecInput {
+        name: "y".to_owned(),
+        domain: InputDomain::Int {
+            kind: IntKind::U8,
+            min: 3,
+            max: 8,
+        },
+    };
+    let b = SpecInput {
+        name: "b".to_owned(),
+        domain: InputDomain::Bool,
+    };
+    let [first, second] = &specs.specs[0].assertions[..] else {
+        panic!("two assertions");
+    };
+    assert_eq!(first.inputs, std::slice::from_ref(&x));
+    assert_eq!(second.inputs, [x, y, b]);
+    let params = |name: &str| {
+        specs
+            .program
+            .functions
+            .iter()
+            .find(|function| function.name == name)
+            .map(|function| function.params.len())
+    };
+    let comparison = first.comparison.as_ref().expect("a comparison");
+    for name in [&first.condition, &comparison.left, &comparison.right] {
+        assert_eq!(params(name), Some(1), "{name}");
+    }
+    assert_eq!(params(&second.condition), Some(3));
+    // Namesakes are told apart by position.
+    assert_eq!((specs.specs[0].ordinal, specs.specs[1].ordinal), (0, 1));
 }

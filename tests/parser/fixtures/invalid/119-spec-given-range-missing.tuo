@@ -1,0 +1,4 @@
+spec sample {
+    given n: Int in;
+    then n == n;
+}
