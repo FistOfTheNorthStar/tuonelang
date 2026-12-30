@@ -1,0 +1,3034 @@
+// After the last broadcast: a city in the five centuries after its people.
+//
+// Every pixel and every sample is computed here. There are no image, font or
+// sound files: buildings, trees, lettering and wind all come from the
+// functions below. The program writes raw RGB frames, or raw PCM, to standard
+// output; `render.sh` pipes them into ffmpeg, which only compresses them.
+//
+// A frame is a pure function of the film clock, so any thread can draw any
+// frame. The picture is 1000 units high whatever its size in pixels, y points
+// down, and the street begins at y = 800.
+//
+// Arguments: first frame, frame count, frame step, width, height. A first
+// frame of -1 writes the soundtrack instead.
+module after_humans;
+
+const PI: Float = 3.141592653589793;
+/// The picture's width in units: 16 to 9.
+const WIDE: Float = 1777.7777777777778;
+/// The film clock runs from 0 to `LENGTH`, `PACE` of it to a second.
+const LENGTH: Float = 110.0;
+const PACE: Float = 1.35;
+const DAY: Float = 30.0;
+const FPS: Float = 30.0;
+const FRAMES: Int = 2444;
+const WORKERS: Int = 10;
+/// Where the broadcast screen stands; the camera starts and ends on it.
+const SIGN_X: Float = 60.0;
+/// Clear space around a building's sprite.
+const PAD: Float = 50.0;
+const SAMPLE_RATE: Int = 44100;
+
+// ----------------------------------------------------------------------------
+// Scalar helpers.
+// ----------------------------------------------------------------------------
+
+fn clamp(take x: Float, take low: Float, take high: Float) -> Float {
+    if x < low {
+        low
+    } else if x > high {
+        high
+    } else {
+        x
+    }
+}
+
+fn mix(take a: Float, take b: Float, take k: Float) -> Float {
+    a + (b - a) * k
+}
+
+fn smoothstep(take low: Float, take high: Float, take x: Float) -> Float {
+    let t = clamp((x - low) / (high - low), 0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// `x` wrapped into 0..span.
+fn wrap(take x: Float, take span: Float) -> Float {
+    x - std::math::floor(x / span) * span
+}
+
+fn sin(take x: Float) -> Float {
+    std::math::sin(x)
+}
+
+fn cos(take x: Float) -> Float {
+    std::math::cos(x)
+}
+
+/// The next state of a 31-bit linear congruential generator.
+fn next_random(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// A generator state for item `i` of a family.
+fn seeded(take family: Int, take i: Int) -> Int {
+    next_random(next_random((family * 7919 + i * 104729 + 17) % 2147483648))
+}
+
+/// The next number in 0..1.
+fn rand(mut state: Int) -> Float {
+    state = next_random(state);
+    ((state / 256) as Float) / 8388608.0
+}
+
+fn between(mut state: Int, take low: Float, take high: Float) -> Float {
+    low + (high - low) * rand(state)
+}
+
+fn pick(mut state: Int, take n: Int) -> Int {
+    (rand(state) * (n as Float)) as Int
+}
+
+fn millionths(take x: Float) -> Int {
+    std::math::round(x * 1000000.0) as Int
+}
+
+spec "scalar helpers" {
+    then millionths(clamp(7.0, 0.0, 2.0)) == 2000000;
+    then millionths(mix(2.0, 4.0, 0.25)) == 2500000;
+    then millionths(smoothstep(0.0, 2.0, 1.0)) == 500000;
+    then millionths(smoothstep(0.0, 2.0, 9.0)) == 1000000;
+    then millionths(wrap(-1.0, 5.0)) == 4000000;
+    then millionths(wrap(12.0, 5.0)) == 2000000;
+}
+
+// ----------------------------------------------------------------------------
+// The film clock.
+// ----------------------------------------------------------------------------
+
+/// Years since the last broadcast at film time `t`.
+fn year_at(take t: Float) -> Int {
+    let times: [Float; 9] = [0.0, 15.0, 30.0, 45.0, 60.0, 75.0, 90.0, 105.0, 111.0];
+    let years: [Float; 9] = [0.0, 1.0, 12.0, 40.0, 100.0, 200.0, 350.0, 500.0, 500.0];
+    var i = 1;
+    while i < 8 && t > times[i] {
+        i = i + 1;
+    }
+    let k = clamp((t - times[i - 1]) / (times[i] - times[i - 1]), 0.0, 1.0);
+    std::math::round(mix(years[i - 1], years[i], k)) as Int
+}
+
+/// How high the sun stands, -1 to 1. The film opens at dusk.
+fn sun_height(take t: Float) -> Float {
+    -sin(2.0 * PI * t / DAY)
+}
+
+fn rain_at(take t: Float) -> Float {
+    smoothstep(31.0, 35.0, t) * (1.0 - smoothstep(43.0, 47.0, t))
+}
+
+fn strike(take t: Float, take start: Float) -> Float {
+    if t < start || t > start + 0.7 {
+        return 0.0;
+    }
+    let k = 1.0 - (t - start) / 0.7;
+    k * k
+}
+
+/// Lightning: twice, once each.
+fn flash_at(take t: Float) -> Float {
+    strike(t, 36.8) + strike(t, 41.3)
+}
+
+/// Where the river stands on the street.
+fn water_line(take t: Float) -> Float {
+    mix(1012.0, 872.0, smoothstep(60.0, 80.0, t))
+}
+
+/// How far the broadcast screen has slipped, in radians.
+fn sign_tilt(take t: Float) -> Float {
+    let a = t - 66.0;
+    if a < 0.0 {
+        return 0.0;
+    }
+    // A damped swing; the decay stands in for an exponential.
+    let decay = 1.0 / (1.0 + 2.2 * a + 2.4 * a * a);
+    0.085 * (1.0 - decay * cos(a * 7.0))
+}
+
+fn camera_at(take t: Float) -> Float {
+    SIGN_X + 620.0 * sin(PI * t / LENGTH)
+}
+
+spec "the clock reaches its dates" {
+    then year_at(0.0) == 0;
+    then year_at(15.0) == 1;
+    then year_at(45.0) == 40;
+    then year_at(67.5) == 150;
+    then year_at(110.0) == 500;
+}
+
+spec "the film opens at dusk and ends in daylight" {
+    then millionths(sun_height(0.0)) == 0;
+    then sun_height(3.0) < 0.0;
+    then sun_height(22.5) > 0.99;
+    then sun_height(108.0) > 0.5;
+}
+
+spec "the camera returns to where it began" {
+    then millionths(camera_at(0.0)) == 60000000;
+    then millionths(camera_at(110.0)) == 60000000;
+}
+
+spec "the river rises after the towers fall" {
+    then water_line(50.0) > 1000.0;
+    then water_line(90.0) < 880.0;
+    then millionths(sign_tilt(60.0)) == 0;
+    then sign_tilt(100.0) > 0.08;
+}
+
+// ----------------------------------------------------------------------------
+// Colour and light.
+// ----------------------------------------------------------------------------
+
+struct Ink {
+    r: Float,
+    g: Float,
+    b: Float,
+    a: Float,
+}
+
+/// A colour written 0xRRGGBB, at opacity `a`.
+fn ink(take hex: Int, take a: Float) -> Ink {
+    Ink { r: ((hex >> 16) as Float) / 255.0, g: ((hex >> 8 & 255) as Float) / 255.0, b: ((hex & 255) as Float) / 255.0, a: a }
+}
+
+fn blend(take p: Ink, take q: Ink, take k: Float) -> Ink {
+    Ink { r: mix(p.r, q.r, k), g: mix(p.g, q.g, k), b: mix(p.b, q.b, k), a: mix(p.a, q.a, k) }
+}
+
+fn fade(take p: Ink, take a: Float) -> Ink {
+    Ink { r: p.r, g: p.g, b: p.b, a: a }
+}
+
+fn dim(take p: Ink, take k: Float) -> Ink {
+    Ink { r: clamp(p.r * k, 0.0, 1.0), g: clamp(p.g * k, 0.0, 1.0), b: clamp(p.b * k, 0.0, 1.0), a: p.a }
+}
+
+/// What the air does to one layer of the city: night darkens it, a low sun
+/// warms what is near it, and haze lifts it toward the sky's colour.
+/// Positions are pixels.
+struct Light {
+    night: Ink,
+    sun: Ink,
+    sun_x: Float,
+    sun_y: Float,
+    /// One over the square of the sun's reach.
+    reach: Float,
+    haze: Ink,
+    haze_top: Float,
+    haze_span: Float,
+}
+
+/// Light that changes nothing, for things that shine.
+fn plain() -> Light {
+    let none = ink(0, 0.0);
+    Light { night: none, sun: none, sun_x: 0.0, sun_y: 0.0, reach: 1.0, haze: none, haze_top: 0.0, haze_span: 1.0 }
+}
+
+/// The light at one pixel, as a scale and an offset.
+struct Tint {
+    k: Float,
+    r: Float,
+    g: Float,
+    b: Float,
+}
+
+fn tint_at(in light: Light, take x: Float, take y: Float) -> Tint {
+    let n = light.night.a;
+    var k = 1.0 - n;
+    var r = light.night.r * n;
+    var g = light.night.g * n;
+    var b = light.night.b * n;
+    if light.sun.a > 0.0 {
+        let dx = x - light.sun_x;
+        let dy = y - light.sun_y;
+        let q = 1.0 - (dx * dx + dy * dy) * light.reach;
+        if q > 0.0 {
+            let s = light.sun.a * q * q;
+            k = k * (1.0 - s);
+            r = mix(r, light.sun.r, s);
+            g = mix(g, light.sun.g, s);
+            b = mix(b, light.sun.b, s);
+        }
+    }
+    let h = light.haze.a * (0.55 + 0.45 * clamp((y - light.haze_top) / light.haze_span, 0.0, 1.0));
+    Tint { k: k * (1.0 - h), r: mix(r, light.haze.r, h), g: mix(g, light.haze.g, h), b: mix(b, light.haze.b, h) }
+}
+
+spec "colours decode" {
+    then millionths(ink(16711680, 1.0).r) == 1000000;
+    then millionths(ink(16711680, 1.0).g) == 0;
+    then millionths(ink(255, 1.0).b) == 1000000;
+}
+
+spec "plain light changes nothing" {
+    then millionths(tint_at(plain(), 5.0, 5.0).k) == 1000000;
+    then millionths(tint_at(plain(), 5.0, 5.0).r) == 0;
+}
+
+// ----------------------------------------------------------------------------
+// Affine maps.
+// ----------------------------------------------------------------------------
+
+/// x' = a x + c y + e, y' = b x + d y + f.
+struct Map2 {
+    a: Float,
+    b: Float,
+    c: Float,
+    d: Float,
+    e: Float,
+    f: Float,
+}
+
+fn scaled(take k: Float) -> Map2 {
+    Map2 { a: k, b: 0.0, c: 0.0, d: k, e: 0.0, f: 0.0 }
+}
+
+fn shift(take m: Map2, take x: Float, take y: Float) -> Map2 {
+    Map2 { a: m.a, b: m.b, c: m.c, d: m.d, e: m.a * x + m.c * y + m.e, f: m.b * x + m.d * y + m.f }
+}
+
+fn stretch(take m: Map2, take x: Float, take y: Float) -> Map2 {
+    Map2 { a: m.a * x, b: m.b * x, c: m.c * y, d: m.d * y, e: m.e, f: m.f }
+}
+
+fn turn(take m: Map2, take angle: Float) -> Map2 {
+    let s = sin(angle);
+    let c = cos(angle);
+    Map2 { a: m.a * c + m.c * s, b: m.b * c + m.d * s, c: m.c * c - m.a * s, d: m.d * c - m.b * s, e: m.e, f: m.f }
+}
+
+/// Push the top of a plant sideways by `k` per unit of height.
+fn lean(take m: Map2, take k: Float) -> Map2 {
+    Map2 { a: m.a, b: m.b, c: m.c - m.a * k, d: m.d - m.b * k, e: m.e, f: m.f }
+}
+
+spec "maps compose in reading order" {
+    then millionths(shift(scaled(2.0), 3.0, 0.0).e) == 6000000;
+    then millionths(shift(turn(scaled(1.0), 1.5707963267948966), 1.0, 0.0).f) == 1000000;
+}
+
+// ----------------------------------------------------------------------------
+// The canvas: antialiased fills by signed area.
+//
+// Drawing a line adds, to each pixel it crosses, the change in coverage it
+// causes; a running sum along each row then gives exact area coverage. All
+// shapes wind the same way, so shapes added to one path unite.
+// ----------------------------------------------------------------------------
+
+struct Canvas {
+    w: Int,
+    h: Int,
+    /// Premultiplied red, green, blue and alpha.
+    px: Array[F32],
+    /// Coverage changes, `w + 2` to a row; all zero between fills.
+    cover: Array[F32],
+    at: Map2,
+    start_x: Float,
+    start_y: Float,
+    last_x: Float,
+    last_y: Float,
+    left: Float,
+    right: Float,
+    top: Float,
+    bottom: Float,
+}
+
+fn canvas(take w: Int, take h: Int, take unit: Float) -> Canvas {
+    Canvas { w: w, h: h, px: std::array::filled(w * h * 4, 0.0), cover: std::array::filled((w + 2) * (h + 1), 0.0), at: scaled(unit), start_x: 0.0, start_y: 0.0, last_x: 0.0, last_y: 0.0, left: 1000000.0, right: -1000000.0, top: 1000000.0, bottom: -1000000.0 }
+}
+
+fn add_cover(mut cv: Canvas, take i: Int, take v: Float) {
+    cv.cover[i] = cv.cover[i] + (v as F32);
+}
+
+/// Accumulate one edge, in pixels.
+fn edge(mut cv: Canvas, take ax: Float, take ay: Float, take bx: Float, take by: Float) {
+    if ay == by {
+        return;
+    }
+    let down = ay < by;
+    let way = if down {
+        1.0
+    } else {
+        -1.0
+    };
+    let x0 = if down {
+        ax
+    } else {
+        bx
+    };
+    let y0 = if down {
+        ay
+    } else {
+        by
+    };
+    let x1 = if down {
+        bx
+    } else {
+        ax
+    };
+    let y1 = if down {
+        by
+    } else {
+        ay
+    };
+    let high = cv.h as Float;
+    if y1 <= 0.0 || y0 >= high {
+        return;
+    }
+    let slope = (x1 - x0) / (y1 - y0);
+    let wide = cv.w as Float;
+    let first = std::math::fmax(y0, 0.0);
+    let end = std::math::fmin(y1, high);
+    var x = x0 + (first - y0) * slope;
+    var row = first as Int;
+    while row < cv.h && (row as Float) < end {
+        let dy = std::math::fmin((row + 1) as Float, end) - std::math::fmax(row as Float, first);
+        let next = x + slope * dy;
+        let d = dy * way;
+        let lo = clamp(std::math::fmin(x, next), 0.0, wide);
+        let hi = clamp(std::math::fmax(x, next), 0.0, wide);
+        let i0 = lo as Int;
+        let floor0 = i0 as Float;
+        let whole = hi as Int;
+        let i1 = if (whole as Float) < hi {
+            whole + 1
+        } else {
+            whole
+        };
+        let line = row * (cv.w + 2);
+        if i1 <= i0 + 1 {
+            let mid = 0.5 * (lo + hi) - floor0;
+            add_cover(cv, line + i0, d - d * mid);
+            add_cover(cv, line + i0 + 1, d * mid);
+        } else {
+            let s = 1.0 / (hi - lo);
+            let f0 = lo - floor0;
+            let a0 = 0.5 * s * (1.0 - f0) * (1.0 - f0);
+            let f1 = hi - (i1 as Float) + 1.0;
+            let am = 0.5 * s * f1 * f1;
+            add_cover(cv, line + i0, d * a0);
+            if i1 == i0 + 2 {
+                add_cover(cv, line + i0 + 1, d * (1.0 - a0 - am));
+            } else {
+                let a1 = s * (1.5 - f0);
+                add_cover(cv, line + i0 + 1, d * (a1 - a0));
+                var i = i0 + 2;
+                while i < i1 - 1 {
+                    add_cover(cv, line + i, d * s);
+                    i = i + 1;
+                }
+                let a2 = a1 + ((i1 - i0 - 3) as Float) * s;
+                add_cover(cv, line + i1 - 1, d * (1.0 - a2 - am));
+            }
+            add_cover(cv, line + i1, d * am);
+        }
+        x = next;
+        row = row + 1;
+    }
+}
+
+fn line_px(mut cv: Canvas, take x: Float, take y: Float) {
+    let from_x = cv.last_x;
+    let from_y = cv.last_y;
+    edge(cv, from_x, from_y, x, y);
+    cv.last_x = x;
+    cv.last_y = y;
+    cv.left = std::math::fmin(cv.left, x);
+    cv.right = std::math::fmax(cv.right, x);
+    cv.top = std::math::fmin(cv.top, y);
+    cv.bottom = std::math::fmax(cv.bottom, y);
+}
+
+fn close(mut cv: Canvas) {
+    let from_x = cv.last_x;
+    let from_y = cv.last_y;
+    let to_x = cv.start_x;
+    let to_y = cv.start_y;
+    edge(cv, from_x, from_y, to_x, to_y);
+    cv.last_x = cv.start_x;
+    cv.last_y = cv.start_y;
+}
+
+/// Close the shape so far and begin another at `x`, `y`.
+fn move_to(mut cv: Canvas, take x: Float, take y: Float) {
+    close(cv);
+    let m = cv.at;
+    let px = m.a * x + m.c * y + m.e;
+    let py = m.b * x + m.d * y + m.f;
+    cv.start_x = px;
+    cv.start_y = py;
+    cv.last_x = px;
+    cv.last_y = py;
+    line_px(cv, px, py);
+}
+
+fn line_to(mut cv: Canvas, take x: Float, take y: Float) {
+    let m = cv.at;
+    line_px(cv, m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f);
+}
+
+/// A quadratic curve from `x0`, `y0`, where the path already stands.
+fn curve(mut cv: Canvas, take x0: Float, take y0: Float, take cx: Float, take cy: Float, take x: Float, take y: Float) {
+    var i = 1;
+    while i <= 8 {
+        let t = (i as Float) / 8.0;
+        let u = 1.0 - t;
+        line_to(cv, u * u * x0 + 2.0 * u * t * cx + t * t * x, u * u * y0 + 2.0 * u * t * cy + t * t * y);
+        i = i + 1;
+    }
+}
+
+fn bar(mut cv: Canvas, take x: Float, take y: Float, take w: Float, take h: Float) {
+    move_to(cv, x, y);
+    line_to(cv, x, y + h);
+    line_to(cv, x + w, y + h);
+    line_to(cv, x + w, y);
+}
+
+fn oval(mut cv: Canvas, take x: Float, take y: Float, take rx: Float, take ry: Float, take angle: Float, take sides: Int) {
+    let c = cos(angle);
+    let s = sin(angle);
+    var i = 0;
+    while i < sides {
+        let a = -2.0 * PI * (i as Float) / (sides as Float);
+        let u = cos(a) * rx;
+        let v = sin(a) * ry;
+        if i == 0 {
+            move_to(cv, x + u * c - v * s, y + u * s + v * c);
+        } else {
+            line_to(cv, x + u * c - v * s, y + u * s + v * c);
+        }
+        i = i + 1;
+    }
+}
+
+/// A straight stroke; `near` and `far` are its widths at the two ends.
+fn taper(mut cv: Canvas, take x0: Float, take y0: Float, take x1: Float, take y1: Float, take near: Float, take far: Float) {
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let size = std::math::fmax(std::math::sqrt(dx * dx + dy * dy), 0.0001);
+    let nx = -dy / size * 0.5;
+    let ny = dx / size * 0.5;
+    move_to(cv, x0 + nx * near, y0 + ny * near);
+    line_to(cv, x1 + nx * far, y1 + ny * far);
+    line_to(cv, x1 - nx * far, y1 - ny * far);
+    line_to(cv, x0 - nx * near, y0 - ny * near);
+}
+
+fn stroke(mut cv: Canvas, take x0: Float, take y0: Float, take x1: Float, take y1: Float, take width: Float) {
+    taper(cv, x0, y0, x1, y1, width, width);
+}
+
+/// A curved stroke with round joints.
+fn bend(mut cv: Canvas, take x0: Float, take y0: Float, take cx: Float, take cy: Float, take x1: Float, take y1: Float, take near: Float, take far: Float) {
+    var px = x0;
+    var py = y0;
+    var i = 1;
+    while i <= 7 {
+        let t = (i as Float) / 7.0;
+        let u = 1.0 - t;
+        let x = u * u * x0 + 2.0 * u * t * cx + t * t * x1;
+        let y = u * u * y0 + 2.0 * u * t * cy + t * t * y1;
+        let width = mix(near, far, t);
+        taper(cv, px, py, x, y, mix(near, far, t - 1.0 / 7.0), width);
+        if width > 3.0 {
+            oval(cv, x, y, width / 2.0, width / 2.0, 0.0, 8);
+        }
+        px = x;
+        py = y;
+        i = i + 1;
+    }
+}
+
+/// Lay premultiplied colour over the pixel whose first value is `i`.
+fn lay(mut cv: Canvas, take i: Int, take r: Float, take g: Float, take b: Float, take a: Float) {
+    let k = 1.0 - a;
+    cv.px[i] = (r + (cv.px[i] as Float) * k) as F32;
+    cv.px[i + 1] = (g + (cv.px[i + 1] as Float) * k) as F32;
+    cv.px[i + 2] = (b + (cv.px[i + 2] as Float) * k) as F32;
+    cv.px[i + 3] = (a + (cv.px[i + 3] as Float) * k) as F32;
+}
+
+/// Colour that runs from `from` to `to` along a line across the pixels.
+struct Brush {
+    from: Ink,
+    to: Ink,
+    gx: Float,
+    gy: Float,
+    g0: Float,
+    erase: Bool,
+}
+
+fn paint(mut cv: Canvas, in brush: Brush, in light: Light) {
+    close(cv);
+    let row0 = clamp(cv.top, 0.0, cv.h as Float) as Int;
+    let row1 = std::core::min(clamp(cv.bottom, 0.0, cv.h as Float) as Int + 1, cv.h);
+    let col0 = clamp(cv.left, 0.0, cv.w as Float) as Int;
+    let col1 = std::core::min(clamp(cv.right, 0.0, cv.w as Float) as Int + 2, cv.w + 2);
+    let even = brush.gx == 0.0 && brush.gy == 0.0;
+    var row = row0;
+    while row < row1 {
+        let line = row * (cv.w + 2);
+        var sum = 0.0;
+        var col = col0;
+        while col < col1 {
+            let change = cv.cover[line + col] as Float;
+            if change != 0.0 {
+                sum = sum + change;
+                cv.cover[line + col] = 0.0;
+            }
+            let area = std::math::fmin(std::math::fabs(sum), 1.0);
+            if area > 0.002 && col < cv.w {
+                let i = (row * cv.w + col) * 4;
+                let x = (col as Float) + 0.5;
+                let y = (row as Float) + 0.5;
+                let p = if even {
+                    brush.from
+                } else {
+                    blend(brush.from, brush.to, clamp(x * brush.gx + y * brush.gy + brush.g0, 0.0, 1.0))
+                };
+                let a = area * p.a;
+                if brush.erase {
+                    let k = 1.0 - a;
+                    cv.px[i] = ((cv.px[i] as Float) * k) as F32;
+                    cv.px[i + 1] = ((cv.px[i + 1] as Float) * k) as F32;
+                    cv.px[i + 2] = ((cv.px[i + 2] as Float) * k) as F32;
+                    cv.px[i + 3] = ((cv.px[i + 3] as Float) * k) as F32;
+                } else {
+                    let t = tint_at(light, x, y);
+                    lay(cv, i, (p.r * t.k + t.r) * a, (p.g * t.k + t.g) * a, (p.b * t.k + t.b) * a, a);
+                }
+            }
+            col = col + 1;
+        }
+        row = row + 1;
+    }
+    cv.left = 1000000.0;
+    cv.right = -1000000.0;
+    cv.top = 1000000.0;
+    cv.bottom = -1000000.0;
+}
+
+fn fill(mut cv: Canvas, take p: Ink, in light: Light) {
+    paint(cv, Brush { from: p, to: p, gx: 0.0, gy: 0.0, g0: 0.0, erase: false }, light);
+}
+
+fn rub_out(mut cv: Canvas) {
+    let p = ink(0, 1.0);
+    paint(cv, Brush { from: p, to: p, gx: 0.0, gy: 0.0, g0: 0.0, erase: true }, plain());
+}
+
+/// Fill with a gradient from `p` at one point to `q` at another.
+fn ramp(mut cv: Canvas, take p: Ink, take q: Ink, take x0: Float, take y0: Float, take x1: Float, take y1: Float, in light: Light) {
+    let m = cv.at;
+    let ax = m.a * x0 + m.c * y0 + m.e;
+    let ay = m.b * x0 + m.d * y0 + m.f;
+    let dx = m.a * x1 + m.c * y1 + m.e - ax;
+    let dy = m.b * x1 + m.d * y1 + m.f - ay;
+    let k = 1.0 / std::math::fmax(dx * dx + dy * dy, 0.000001);
+    paint(cv, Brush { from: p, to: q, gx: dx * k, gy: dy * k, g0: -(ax * dx + ay * dy) * k, erase: false }, light);
+}
+
+/// A soft round light or puff of dust, `rx` by `ry` units.
+fn glow(mut cv: Canvas, take x: Float, take y: Float, take rx: Float, take ry: Float, take p: Ink, in light: Light) {
+    if p.a < 0.003 || rx <= 0.0 {
+        return;
+    }
+    let m = cv.at;
+    let cx = m.a * x + m.c * y + m.e;
+    let cy = m.b * x + m.d * y + m.f;
+    let size = std::math::sqrt(m.a * m.a + m.b * m.b);
+    let wx = rx * size;
+    let wy = ry * size;
+    let row1 = clamp(cy + wy, 0.0, cv.h as Float) as Int;
+    let col0 = clamp(cx - wx, 0.0, cv.w as Float) as Int;
+    let col1 = clamp(cx + wx, 0.0, cv.w as Float) as Int;
+    var row = clamp(cy - wy, 0.0, cv.h as Float) as Int;
+    while row < row1 {
+        let py = (row as Float) + 0.5;
+        let v = (py - cy) / wy;
+        var col = col0;
+        while col < col1 {
+            let px = (col as Float) + 0.5;
+            let u = (px - cx) / wx;
+            let q = 1.0 - u * u - v * v;
+            if q > 0.0 {
+                let a = p.a * q * q * q;
+                let t = tint_at(light, px, py);
+                lay(cv, (row * cv.w + col) * 4, (p.r * t.k + t.r) * a, (p.g * t.k + t.g) * a, (p.b * t.k + t.b) * a, a);
+            }
+            col = col + 1;
+        }
+        row = row + 1;
+    }
+}
+
+/// The alpha of one pixel, in thousandths.
+fn alpha_at(in cv: Canvas, take x: Int, take y: Int) -> Int {
+    std::math::round((cv.px[(y * cv.w + x) * 4 + 3] as Float) * 1000.0) as Int
+}
+
+fn drawn_bar(take x: Float, take w: Float) -> Canvas {
+    var cv = canvas(6, 4, 1.0);
+    bar(cv, x, 1.0, w, 2.0);
+    fill(cv, ink(16777215, 1.0), plain());
+    cv
+}
+
+spec "a fill covers exactly its area" {
+    then alpha_at(drawn_bar(1.0, 3.0), 2, 1) == 1000;
+    then alpha_at(drawn_bar(1.0, 3.0), 0, 1) == 0;
+    then alpha_at(drawn_bar(1.0, 3.0), 4, 1) == 0;
+    then alpha_at(drawn_bar(1.0, 3.0), 2, 0) == 0;
+    then alpha_at(drawn_bar(1.25, 3.0), 1, 1) == 750;
+    then alpha_at(drawn_bar(1.25, 3.0), 4, 2) == 250;
+    then alpha_at(drawn_bar(-9.0, 40.0), 5, 1) == 1000;
+}
+
+// ----------------------------------------------------------------------------
+// Sprites: pictures drawn once, before the first frame, and lent to every
+// thread.
+// ----------------------------------------------------------------------------
+
+struct Sprite {
+    /// Where its pixels start in the atlas.
+    base: Int,
+    w: Int,
+    h: Int,
+    /// Pixels to a unit, and the unit position of its corner.
+    res: Float,
+    x: Float,
+    y: Float,
+    /// How many ever smaller copies follow this one.
+    smaller: Int,
+}
+
+struct Book {
+    /// Four 15-bit premultiplied channels to a pixel.
+    atlas: Array[Int],
+    sprites: Array[Sprite],
+}
+
+fn channel_code(take x: Float) -> Int {
+    std::math::round(clamp(x, 0.0, 1.0) * 32767.0) as Int
+}
+
+fn pack(take r: Float, take g: Float, take b: Float, take a: Float) -> Int {
+    channel_code(r) | channel_code(g) << 15 | channel_code(b) << 30 | channel_code(a) << 45
+}
+
+/// Channel `n` of a packed pixel, 0..1.
+fn channel_of(take texel: Int, take n: Int) -> Float {
+    ((texel >> n * 15 & 32767) as Float) / 32767.0
+}
+
+spec "pixels survive packing" {
+    then millionths(channel_of(pack(1.0, 0.0, 0.0, 1.0), 0)) == 1000000;
+    then millionths(channel_of(pack(1.0, 0.0, 0.0, 1.0), 1)) == 0;
+    then millionths(channel_of(pack(0.0, 0.0, 1.0, 0.0), 2)) == 1000000;
+    then millionths(channel_of(pack(0.0, 0.0, 0.0, 1.0), 3)) == 1000000;
+}
+
+/// Keep a canvas as a sprite, with `smaller` copies each half the last.
+/// `x`, `y` is where its corner goes when the sprite is stamped.
+fn keep(mut book: Book, in cv: Canvas, take res: Float, take x: Float, take y: Float, take smaller: Int) -> Int {
+    let id = std::array::len(book.sprites);
+    var base = std::array::len(book.atlas);
+    std::array::push(book.sprites, Sprite { base: base, w: cv.w, h: cv.h, res: res, x: x, y: y, smaller: smaller });
+    var i = 0;
+    while i < cv.w * cv.h * 4 {
+        std::array::push(book.atlas, pack(cv.px[i] as Float, cv.px[i + 1] as Float, cv.px[i + 2] as Float, cv.px[i + 3] as Float));
+        i = i + 4;
+    }
+    var w = cv.w;
+    var h = cv.h;
+    var scale = res;
+    var n = 0;
+    while n < smaller {
+        let from = base;
+        base = std::array::len(book.atlas);
+        let w2 = w / 2;
+        let h2 = h / 2;
+        scale = scale / 2.0;
+        std::array::push(book.sprites, Sprite { base: base, w: w2, h: h2, res: scale, x: x, y: y, smaller: smaller - n - 1 });
+        var row = 0;
+        while row < h2 {
+            var col = 0;
+            while col < w2 {
+                let k = from + row * 2 * w + col * 2;
+                let p = book.atlas[k];
+                let q = book.atlas[k + 1];
+                let r = book.atlas[k + w];
+                let s = book.atlas[k + w + 1];
+                std::array::push(book.atlas, pack((channel_of(p, 0) + channel_of(q, 0) + channel_of(r, 0) + channel_of(s, 0)) / 4.0, (channel_of(p, 1) + channel_of(q, 1) + channel_of(r, 1) + channel_of(s, 1)) / 4.0, (channel_of(p, 2) + channel_of(q, 2) + channel_of(r, 2) + channel_of(s, 2)) / 4.0, (channel_of(p, 3) + channel_of(q, 3) + channel_of(r, 3) + channel_of(s, 3)) / 4.0));
+                col = col + 1;
+            }
+            row = row + 1;
+        }
+        w = w2;
+        h = h2;
+        n = n + 1;
+    }
+    id
+}
+
+/// Draw sprite `id` through the canvas's map, at opacity `alpha`.
+fn stamp(mut cv: Canvas, in book: Book, take id: Int, take alpha: Float, in light: Light) {
+    let m = cv.at;
+    let size = std::math::sqrt(std::math::fabs(m.a * m.d - m.b * m.c));
+    var s = book.sprites[id];
+    var which = id;
+    while s.smaller > 0 && size / s.res < 0.62 {
+        which = which + 1;
+        s = book.sprites[which];
+    }
+    if size < 0.00001 || alpha <= 0.0 {
+        return;
+    }
+    let p = stretch(shift(m, s.x, s.y), 1.0 / s.res, 1.0 / s.res);
+    let det = p.a * p.d - p.b * p.c;
+    let ux = p.d / det;
+    let uy = -p.c / det;
+    let vx = -p.b / det;
+    let vy = p.a / det;
+    let w = s.w as Float;
+    let h = s.h as Float;
+    let left = std::math::fmin(0.0, p.a * w) + std::math::fmin(0.0, p.c * h) + p.e;
+    let right = std::math::fmax(0.0, p.a * w) + std::math::fmax(0.0, p.c * h) + p.e;
+    let top = std::math::fmin(0.0, p.b * w) + std::math::fmin(0.0, p.d * h) + p.f;
+    let bottom = std::math::fmax(0.0, p.b * w) + std::math::fmax(0.0, p.d * h) + p.f;
+    let col0 = clamp(left, 0.0, cv.w as Float) as Int;
+    let col1 = std::core::min(clamp(right, 0.0, cv.w as Float) as Int + 1, cv.w);
+    let row1 = std::core::min(clamp(bottom, 0.0, cv.h as Float) as Int + 1, cv.h);
+    let unit = alpha / 32767.0;
+    var row = clamp(top, 0.0, cv.h as Float) as Int;
+    while row < row1 {
+        let y = (row as Float) + 0.5;
+        var u = ux * ((col0 as Float) + 0.5 - p.e) + uy * (y - p.f) - 0.5;
+        var v = vx * ((col0 as Float) + 0.5 - p.e) + vy * (y - p.f) - 0.5;
+        var col = col0;
+        while col < col1 {
+            if u >= 0.0 && v >= 0.0 && u < w - 1.0 && v < h - 1.0 {
+                let iu = u as Int;
+                let iv = v as Int;
+                let k = s.base + iv * s.w + iu;
+                let t00 = book.atlas[k];
+                let t10 = book.atlas[k + 1];
+                let t01 = book.atlas[k + s.w];
+                let t11 = book.atlas[k + s.w + 1];
+                if (t00 | t10 | t01 | t11) != 0 {
+                    let fu = u - (iu as Float);
+                    let fv = v - (iv as Float);
+                    let w11 = fu * fv * unit;
+                    let w10 = fu * unit - w11;
+                    let w01 = fv * unit - w11;
+                    let w00 = unit - fu * unit - w01;
+                    let a = ((t00 >> 45) as Float) * w00 + ((t10 >> 45) as Float) * w10 + ((t01 >> 45) as Float) * w01 + ((t11 >> 45) as Float) * w11;
+                    let r = ((t00 & 32767) as Float) * w00 + ((t10 & 32767) as Float) * w10 + ((t01 & 32767) as Float) * w01 + ((t11 & 32767) as Float) * w11;
+                    let g = ((t00 >> 15 & 32767) as Float) * w00 + ((t10 >> 15 & 32767) as Float) * w10 + ((t01 >> 15 & 32767) as Float) * w01 + ((t11 >> 15 & 32767) as Float) * w11;
+                    let b = ((t00 >> 30 & 32767) as Float) * w00 + ((t10 >> 30 & 32767) as Float) * w10 + ((t01 >> 30 & 32767) as Float) * w01 + ((t11 >> 30 & 32767) as Float) * w11;
+                    let t = tint_at(light, (col as Float) + 0.5, y);
+                    lay(cv, (row * cv.w + col) * 4, r * t.k + t.r * a, g * t.k + t.g * a, b * t.k + t.b * a, a);
+                }
+            }
+            u = u + ux;
+            v = v + vx;
+            col = col + 1;
+        }
+        row = row + 1;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Things that grow.
+// ----------------------------------------------------------------------------
+
+/// Leaf colours: shade, body and lit edge of four kinds; the last is autumn.
+fn leaf_ink(take kind: Int, take tone: Int) -> Ink {
+    let table: [Int; 12] = [0x3d4c27, 0x64753a, 0x8d9a50, 0x2f4026, 0x4d6433, 0x738446, 0x4a5229, 0x747a3c, 0xa39b58, 0x5f3d25, 0x8a5a31, 0xb08246];
+    ink(table[kind * 3 + tone], 1.0)
+}
+
+/// Six clusters of leaves, 96 units across.
+fn grow_leaves(mut book: Book) -> Int {
+    let first = std::array::len(book.sprites);
+    var n = 0;
+    while n < 8 {
+        var seed = seeded(1, n);
+        var cv = canvas(96, 96, 1.0);
+        var i = 0;
+        while i < 74 {
+            let a = rand(seed) * 2.0 * PI;
+            let d = std::math::sqrt(rand(seed)) * 35.0;
+            let x = 48.0 + cos(a) * d;
+            let y = 48.0 + sin(a) * d;
+            let lit = (48.0 - y - (x - 48.0) * 0.6) / 40.0 + rand(seed) * 0.8;
+            let tone = if lit < 0.1 {
+                0
+            } else if lit < 0.8 {
+                1
+            } else {
+                2
+            };
+            let r = between(seed, 5.0, 10.0);
+            oval(cv, x, y, r, r * 0.5, rand(seed) * 3.0, 9);
+            fill(cv, leaf_ink(n / 2, tone), plain());
+            i = i + 1;
+        }
+        keep(book, cv, 1.0, -48.0, -48.0, 4);
+        n = n + 1;
+    }
+    first
+}
+
+/// Four tufts of grass, 120 units high, standing on y = 0.
+fn grow_grass(mut book: Book) -> Int {
+    let first = std::array::len(book.sprites);
+    let kinds: [Int; 4] = [0, 2, 1, 3];
+    var n = 0;
+    while n < 4 {
+        var seed = seeded(2, n);
+        var cv = canvas(160, 124, 1.0);
+        var i = 0;
+        while i < 50 {
+            let x = 80.0 + between(seed, -24.0, 24.0);
+            let tall = between(seed, 30.0, 112.0);
+            let drift = between(seed, -42.0, 42.0);
+            let tone = pick(seed, 3);
+            bend(cv, x, 122.0, x + drift * 0.2, 122.0 - tall * 0.6, x + drift, 122.0 - tall, between(seed, 2.5, 4.5), 0.6);
+            fill(cv, leaf_ink(kinds[n], tone), plain());
+            i = i + 1;
+        }
+        keep(book, cv, 1.0, -80.0, -122.0, 4);
+        n = n + 1;
+    }
+    first
+}
+
+struct Tip {
+    x: Float,
+    y: Float,
+}
+
+fn branch(mut cv: Canvas, mut seed: Int, mut tips: Array[Tip], take x: Float, take y: Float, take angle: Float, take size: Float, take width: Float, take depth: Int) {
+    let ex = x + cos(angle) * size;
+    let ey = y + sin(angle) * size;
+    let mx = (x + ex) / 2.0 + between(seed, -0.13, 0.13) * size;
+    let my = (y + ey) / 2.0;
+    bend(cv, x, y, mx, my, ex, ey, width, width * 0.66);
+    fill(cv, ink(0x3a2c22, 1.0), plain());
+    bend(cv, x - width * 0.24, y, mx - width * 0.24, my, ex - width * 0.16, ey, width * 0.3, width * 0.2);
+    fill(cv, ink(0x7d6750, 1.0), plain());
+    if depth < 4 {
+        std::array::push(tips, Tip { x: ex, y: ey });
+    }
+    if depth > 0 {
+        let arms = if depth > 4 {
+            3
+        } else {
+            2
+        };
+        var i = 0;
+        while i < arms {
+            let spread = ((i as Float) - ((arms - 1) as Float) / 2.0) * between(seed, 0.55, 0.85) + between(seed, -0.14, 0.14);
+            // Branches reach for the light: turn each a little toward upright.
+            let bearing = mix(angle + spread, -PI / 2.0, 0.14);
+            branch(cv, seed, tips, ex, ey, bearing, size * between(seed, 0.68, 0.84), width * 0.62, depth - 1);
+            i = i + 1;
+        }
+    }
+}
+
+/// Five trees, 460 units high, standing on y = 0. The last is bare.
+fn grow_trees(mut book: Book, take leaves: Int) -> Int {
+    let first = std::array::len(book.sprites);
+    let kinds: [Int; 5] = [0, 1, 2, 3, 0];
+    var n = 0;
+    while n < 5 {
+        var seed = seeded(3, n);
+        var cv = canvas(440, 464, 1.0);
+        var tips: Array[Tip] = [];
+        branch(cv, seed, tips, 220.0, 462.0, -PI / 2.0 + between(seed, -0.06, 0.06), 108.0, 21.0, 6);
+        if n < 4 {
+            var layer = 0;
+            while layer < 3 {
+                var i = 0;
+                while i < std::array::len(tips) {
+                    let tip = tips[i];
+                    // Lower leaves first, so the lit crown lies on top.
+                    if (tip.y / 130.0) as Int == 2 - layer || layer == 0 && tip.y > 390.0 {
+                        var k = 0;
+                        while k < 3 {
+                            let s = between(seed, 28.0, 56.0) / 96.0;
+                            cv.at = stretch(shift(scaled(1.0), tip.x + between(seed, -16.0, 16.0), tip.y + between(seed, -14.0, 14.0)), s, s);
+                            stamp(cv, book, leaves + (kinds[n] * 2 + pick(seed, 2)) * 5, 1.0, plain());
+                            k = k + 1;
+                        }
+                    }
+                    i = i + 1;
+                }
+                layer = layer + 1;
+            }
+        }
+        keep(book, cv, 1.0, -220.0, -462.0, 4);
+        n = n + 1;
+    }
+    first
+}
+
+fn make_clouds(mut book: Book) -> Int {
+    let first = std::array::len(book.sprites);
+    var n = 0;
+    while n < 3 {
+        var seed = seeded(4, n);
+        var cv = canvas(300, 120, 0.5);
+        var i = 0;
+        while i < 60 {
+            let u = rand(seed);
+            let middle = 1.0 - std::math::fabs(u - 0.5) * 1.5;
+            let r = between(seed, 30.0, 92.0) * middle;
+            glow(cv, 80.0 + u * 440.0, 150.0 - rand(seed) * 62.0 * middle, r * 1.3, r * 0.75, ink(0xe6eedd, 0.4), plain());
+            i = i + 1;
+        }
+        keep(book, cv, 0.5, 0.0, 0.0, 0);
+        n = n + 1;
+    }
+    first
+}
+
+/// The night sky with the city's light gone: a river of stars.
+fn make_stars(mut book: Book, take unit: Float) -> Int {
+    var seed = seeded(5, 0);
+    let res = unit;
+    var cv = canvas((1860.0 * res) as Int, (800.0 * res) as Int, res);
+    var i = 0;
+    while i < 170 {
+        let u = rand(seed);
+        let r = between(seed, 60.0, 190.0);
+        glow(cv, 150.0 + u * 1650.0, 760.0 - u * 780.0 + between(seed, -85.0, 85.0), r, r, ink(if rand(seed) < 0.6 {
+            0x9fb6cf
+        } else {
+            0xd9cbb8
+        }, between(seed, 0.03, 0.075)), plain());
+        i = i + 1;
+    }
+    i = 0;
+    while i < 1900 {
+        let band = rand(seed) < 0.55;
+        let u = rand(seed);
+        let v = rand(seed);
+        let x = if band {
+            150.0 + u * 1650.0
+        } else {
+            u * 1860.0
+        };
+        let y = if band {
+            760.0 - u * 780.0 + (v - 0.5) * 240.0
+        } else {
+            v * 800.0
+        };
+        let luck = rand(seed);
+        let r = 0.9 + luck * luck * luck * luck * luck * luck * 2.4;
+        let hue = pick(seed, 3);
+        glow(cv, x, y, r * 1.5, r * 1.5, ink(if hue == 0 {
+            0xffffff
+        } else if hue == 1 {
+            0xcfe2ff
+        } else {
+            0xffe6c8
+        }, between(seed, 0.35, 1.0)), plain());
+        i = i + 1;
+    }
+    keep(book, cv, res, 0.0, 0.0, 0)
+}
+
+// ----------------------------------------------------------------------------
+// Buildings.
+// ----------------------------------------------------------------------------
+
+/// A window that was lit on the last night, relative to its building.
+struct Pane {
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    luck: Float,
+}
+
+/// One cluster of a creeper: `up` from the ground, from film time `born`.
+struct Vine {
+    x: Float,
+    up: Float,
+    size: Float,
+    born: Float,
+    leaf: Int,
+}
+
+struct Building {
+    x: Float,
+    w: Float,
+    h: Float,
+    /// When its top comes down; 0 if it stands to the end.
+    fall: Float,
+    /// How much is left standing, and which way the rest goes.
+    stump: Float,
+    way: Float,
+    /// When its district loses power.
+    dark: Float,
+    seed: Int,
+    fresh: Int,
+    aged: Int,
+    low: Int,
+    high: Int,
+    pane0: Int,
+    pane1: Int,
+    vine0: Int,
+    vine1: Int,
+}
+
+struct City {
+    buildings: Array[Building],
+    panes: Array[Pane],
+    vines: Array[Vine],
+}
+
+/// The proportions of a facade, the same when it is drawn new and old.
+struct Plan {
+    w: Float,
+    h: Float,
+    wall: Ink,
+    style: Int,
+    floor: Float,
+    window: Float,
+    /// Setback of the upper storeys: a fraction of the width, and its depth.
+    step: Float,
+    step_h: Float,
+    mast: Bool,
+    /// Where the shaded side begins.
+    side: Float,
+    /// 0 near, 1 middle, 2 far.
+    depth: Int,
+}
+
+fn plan(mut seed: Int, take w: Float, take h: Float, take depth: Int) -> Plan {
+    let walls: [Int; 6] = [0x8a7a6b, 0x75706b, 0x94806a, 0x6d6660, 0xa08a72, 0x7d6a60];
+    let step = if rand(seed) < 0.55 {
+        between(seed, 0.14, 0.3)
+    } else {
+        0.0
+    };
+    Plan { w: w, h: h, wall: ink(walls[pick(seed, 6)], 1.0), style: pick(seed, 3), floor: if depth > 0 {
+        between(seed, 17.0, 26.0)
+    } else {
+        between(seed, 30.0, 38.0)
+    }, window: if depth > 0 {
+        between(seed, 9.0, 14.0)
+    } else {
+        between(seed, 15.0, 24.0)
+    }, step: step, step_h: if step > 0.0 {
+        h * between(seed, 0.12, 0.3)
+    } else {
+        0.0
+    }, mast: rand(seed) < 0.5, side: between(seed, 0.62, 0.8), depth: depth }
+}
+
+/// Draw a facade, new or after a lifetime of weather. New ones note which
+/// windows are lit.
+fn facade(mut cv: Canvas, in p: Plan, take start: Int, take old: Bool, mut panes: Array[Pane]) {
+    var seed = start;
+    let lit = plain();
+    let w = p.w;
+    let h = p.h;
+    let split = w * p.side;
+    bar(cv, 0.0, 0.0, split, h);
+    ramp(cv, blend(p.wall, ink(0xfff0d7, 1.0), 0.2), p.wall, 0.0, 0.0, split, 0.0, lit);
+    bar(cv, split, 0.0, w - split, h);
+    fill(cv, blend(p.wall, ink(0x1c141c, 1.0), 0.45), lit);
+
+    let across = std::core::max(((w - 12.0) / (p.window * 1.5)) as Int, 2);
+    let pitch = (w - 12.0) / (across as Float);
+    var y = 10.0;
+    while y < h - p.floor {
+        bar(cv, 0.0, y - 4.0, split, 1.5);
+        fill(cv, ink(0xfff0d7, 0.1), lit);
+        bar(cv, 0.0, y + p.floor - 7.0, w, 2.0);
+        fill(cv, ink(0x140e14, 0.22), lit);
+        var i = 0;
+        while i < across {
+            let ribbon = p.style == 1;
+            let wx = 6.0 + (i as Float) * pitch + if ribbon {
+                0.0
+            } else {
+                pitch * 0.17
+            };
+            let ww = if ribbon {
+                pitch + 0.5
+            } else {
+                pitch * 0.66
+            };
+            let wh = p.floor * if p.style == 2 {
+                0.8
+            } else {
+                0.55
+            };
+            let k = rand(seed);
+            let hole = rand(seed);
+            let streak = rand(seed);
+            let inside = y >= p.step_h || wx > w * p.step && wx + ww < w * (1.0 - p.step * 0.7);
+            let glass = if old {
+                if k < 0.62 {
+                    0x1d181b
+                } else if k < 0.8 {
+                    0x3b3633
+                } else {
+                    0x5d5a54
+                }
+            } else {
+                if k < 0.5 {
+                    0x3b4246
+                } else if k < 0.8 {
+                    0x4d5759
+                } else {
+                    0x5f6b6b
+                }
+            };
+            bar(cv, wx, y, ww, wh);
+            fill(cv, ink(glass, 1.0), lit);
+            if !old {
+                bar(cv, wx, y, ww, wh * 0.3);
+                fill(cv, ink(0xebe1c8, 0.16), lit);
+                if inside && k > if p.depth > 1 {
+                    0.7
+                } else {
+                    0.52
+                } {
+                    std::array::push(panes, Pane { x: wx, y: y, w: ww, h: wh, luck: hole });
+                }
+            } else {
+                if k > 0.62 {
+                    move_to(cv, wx, y);
+                    line_to(cv, wx, y + wh * 0.6);
+                    line_to(cv, wx + ww * 0.4, y + wh);
+                    line_to(cv, wx + ww * hole, y);
+                    fill(cv, ink(0x1d181b, 1.0), lit);
+                }
+                if streak < 0.28 {
+                    bar(cv, wx + ww * 0.15, y + wh, ww * 0.6, p.floor * 2.4);
+                    ramp(cv, ink(0x261612, 0.45), ink(0x261612, 0.0), 0.0, y + wh, 0.0, y + wh + p.floor * 2.4, lit);
+                }
+                if y < h * 0.7 && hole < 0.17 && k < 0.55 {
+                    move_to(cv, wx - 2.0, y - 3.0);
+                    line_to(cv, wx - 3.0, y + wh * 0.8);
+                    line_to(cv, wx + ww * 0.4, y + wh + 2.0);
+                    line_to(cv, wx + ww, y + wh + 5.0);
+                    line_to(cv, wx + ww + 3.0, y - 1.0);
+                    rub_out(cv);
+                }
+            }
+            i = i + 1;
+        }
+        y = y + p.floor;
+    }
+    if old {
+        var i = 0;
+        while i < 6 {
+            var x = rand(seed) * w;
+            var down = rand(seed) * h * 0.6;
+            var j = 0;
+            while j < 8 {
+                let nx = clamp(x + between(seed, -13.0, 13.0), 2.0, w - 2.0);
+                let ny = std::math::fmin(down + between(seed, 8.0, 30.0), h);
+                stroke(cv, x, down, nx, ny, if p.depth > 0 {
+                    1.0
+                } else {
+                    2.0
+                });
+                x = nx;
+                down = ny;
+                j = j + 1;
+            }
+            fill(cv, ink(0x160f10, 0.6), lit);
+            i = i + 1;
+        }
+    }
+    bar(cv, 0.0, 0.0, if p.depth > 0 {
+        1.5
+    } else {
+        3.0
+    }, h);
+    fill(cv, ink(0xffeccd, 0.28), lit);
+    if p.step > 0.0 {
+        bar(cv, -PAD, -PAD, PAD + w * p.step, PAD + p.step_h);
+        bar(cv, w * (1.0 - p.step * 0.7), -PAD, w, PAD + p.step_h);
+        rub_out(cv);
+    }
+    let roof = if p.depth > 0 {
+        8.0
+    } else {
+        16.0
+    };
+    bar(cv, w * 0.54, -roof, w * 0.12, roof + 1.0);
+    fill(cv, ink(0x584e47, 1.0), lit);
+    if p.mast {
+        stroke(cv, w * 0.42, 1.0, w * 0.42 + if old {
+            9.0
+        } else {
+            0.0
+        }, -44.0, if p.depth > 0 {
+            2.0
+        } else {
+            3.0
+        });
+        fill(cv, ink(0x4a423c, 1.0), lit);
+    }
+}
+
+/// The torn edge where a tower breaks: everything above it, or below.
+fn tear(mut cv: Canvas, take seed0: Int, take w: Float, take h: Float, take stump: Float, take above: Bool) {
+    var seed = seed0;
+    let far = if above {
+        -PAD
+    } else {
+        h + PAD
+    };
+    move_to(cv, -PAD, far);
+    var i = 0;
+    while i <= 9 {
+        let y = h - stump + between(seed, -0.1, 0.1) * h + if i < 4 {
+            -0.03
+        } else {
+            0.03
+        } * h;
+        if i == 0 {
+            line_to(cv, -PAD, y);
+        }
+        line_to(cv, w * (i as Float) / 9.0, y);
+        if i == 9 {
+            line_to(cv, w + PAD, y);
+        }
+        i = i + 1;
+    }
+    line_to(cv, w + PAD, far);
+    rub_out(cv);
+}
+
+/// Bent reinforcement along the torn edge.
+fn rebar(mut cv: Canvas, take seed0: Int, take w: Float, take h: Float, take stump: Float, take depth: Int) {
+    var seed = seed0;
+    var i = 0;
+    while i <= 9 {
+        let y = h - stump + between(seed, -0.1, 0.1) * h + if i < 4 {
+            -0.03
+        } else {
+            0.03
+        } * h;
+        let x = clamp(w * (i as Float) / 9.0, 5.0, w - 5.0);
+        let wide = if depth > 0 {
+            1.2
+        } else {
+            2.2
+        };
+        let sway = sin((i * 5) as Float) * 13.0;
+        bend(cv, x, y + 16.0, x, y - 8.0, x + sway, y - 20.0 - sway * 0.4, wide, wide * 0.6);
+        i = i + 1;
+    }
+    fill(cv, ink(0x3c2a22, 1.0), plain());
+}
+
+fn build(mut book: Book, mut city: City, take start: Int, take x: Float, take w: Float, take h: Float, take unit: Float, take fall: Float, take depth: Int) {
+    var seed = start;
+    let p = plan(seed, w, h, depth);
+    let look = next_random(seed);
+    let stump = h * between(seed, 0.3, 0.6);
+    let torn = next_random(seed);
+    let pw = ((w + PAD * 2.0) * unit) as Int + 2;
+    let ph = ((h + PAD * 2.0) * unit) as Int + 2;
+    let at = shift(scaled(unit), PAD, PAD);
+    let pane0 = std::array::len(city.panes);
+
+    var cv = canvas(pw, ph, unit);
+    cv.at = at;
+    facade(cv, p, look, false, city.panes);
+    let fresh = keep(book, cv, unit, -PAD, -h - PAD, 0);
+    cv = canvas(pw, ph, unit);
+    cv.at = at;
+    facade(cv, p, look, true, city.panes);
+    let aged = keep(book, cv, unit, -PAD, -h - PAD, 0);
+    var low = aged;
+    var high = aged;
+    if fall > 0.0 {
+        tear(cv, torn, w, h, stump, true);
+        rebar(cv, torn, w, h, stump, depth);
+        low = keep(book, cv, unit, -PAD, -h - PAD, 0);
+        cv = canvas(pw, ph, unit);
+        cv.at = shift(scaled(unit), PAD, PAD + h);
+        stamp(cv, book, aged, 1.0, plain());
+        cv.at = at;
+        tear(cv, torn, w, h, stump, false);
+        high = keep(book, cv, unit, -PAD, -h - PAD, 0);
+    }
+
+    let vine0 = std::array::len(city.vines);
+    if depth < 2 {
+        let limit = if fall > 0.0 {
+            stump * 0.8
+        } else {
+            h * 0.85
+        };
+        let gap = if depth > 0 {
+            19.0
+        } else {
+            22.0
+        };
+        let strands = (w / 25.0) as Int;
+        var i = 0;
+        while i < strands {
+            let sx = rand(seed) * w;
+            let tall = limit * between(seed, 0.15, 1.0);
+            let born = between(seed, 22.0, 42.0);
+            let climb = between(seed, 18.0, 36.0);
+            var up = 0.0;
+            while up < tall {
+                let size = if depth > 0 {
+                    between(seed, 20.0, 36.0)
+                } else {
+                    between(seed, 30.0, 58.0)
+                };
+                std::array::push(city.vines, Vine { x: sx + sin(up * 0.03 + (i as Float)) * 12.0 + between(seed, -7.0, 7.0), up: up, size: size * (1.0 - up / tall * 0.45), born: born + up / tall * climb, leaf: pick(seed, 6) });
+                up = up + gap;
+            }
+            i = i + 1;
+        }
+    }
+    let dark = mix(4.0, 12.5, clamp((x + 1300.0) / 3300.0, 0.0, 1.0)) + between(seed, -1.0, 1.0);
+    std::array::push(city.buildings, Building { x: x, w: w, h: h, fall: fall, stump: stump, way: if rand(seed) < 0.5 {
+        -1.0
+    } else {
+        1.0
+    }, dark: dark, seed: next_random(seed), fresh: fresh, aged: aged, low: low, high: high, pane0: pane0, pane1: std::array::len(city.panes), vine0: vine0, vine1: std::array::len(city.vines) });
+}
+
+fn empty_city() -> City {
+    City { buildings: std::array::empty(), panes: std::array::empty(), vines: std::array::empty() }
+}
+
+/// The skyline: many slim towers, more than half of which will fall.
+fn far_city(mut book: Book, take unit: Float) -> City {
+    var city = empty_city();
+    var seed = seeded(10, 3);
+    var x = -1100.0;
+    var i = 0;
+    while x < 1250.0 {
+        let w = between(seed, 46.0, 110.0);
+        let tall = rand(seed);
+        let fall = if rand(seed) < 0.55 {
+            between(seed, 48.0, 82.0)
+        } else {
+            0.0
+        };
+        build(book, city, seeded(11, i), x, w, mix(190.0, 570.0, tall * tall * 0.6 + tall * 0.4), unit, fall, 2);
+        x = x + w + 14.0 * rand(seed);
+        i = i + 1;
+    }
+    city
+}
+
+fn middle_city(mut book: Book, take unit: Float) -> City {
+    var city = empty_city();
+    var seed = seeded(12, 1);
+    var x = -1100.0;
+    var i = 0;
+    while x < 1400.0 {
+        let w = between(seed, 105.0, 190.0);
+        let h = between(seed, 230.0, 520.0);
+        let fall = if rand(seed) < 0.5 {
+            between(seed, 47.0, 72.0)
+        } else {
+            0.0
+        };
+        build(book, city, seeded(13, i), x, w, h, unit, fall, 1);
+        x = x + w + 60.0 * rand(seed);
+        i = i + 1;
+    }
+    city
+}
+
+/// The street front, placed by hand to frame the screen.
+fn near_city(mut book: Book, take unit: Float) -> City {
+    var city = empty_city();
+    let xs: [Float; 7] = [-1010.0, -640.0, 390.0, 690.0, 1200.0, 1490.0, -1330.0];
+    let ws: [Float; 7] = [290.0, 280.0, 262.0, 268.0, 236.0, 300.0, 280.0];
+    let hs: [Float; 7] = [560.0, 668.0, 440.0, 640.0, 700.0, 590.0, 600.0];
+    let falls: [Float; 7] = [57.0, 69.0, 0.0, 0.0, 55.0, 62.0, 0.0];
+    var i = 0;
+    while i < 7 {
+        build(book, city, seeded(14, i + 3), xs[i], ws[i], hs[i], unit, falls[i], 0);
+        i = i + 1;
+    }
+    city
+}
+
+// ----------------------------------------------------------------------------
+// The street.
+// ----------------------------------------------------------------------------
+
+enum Kind {
+    Car,
+    Lamp,
+    Barrier,
+    Tree,
+    Tuft,
+}
+
+/// Something standing on the street, drawn in order of `y`.
+struct Prop {
+    kind: Kind,
+    x: Float,
+    y: Float,
+    size: Float,
+    born: Float,
+    span: Float,
+    look: Int,
+    way: Float,
+}
+
+fn street_props() -> Array[Prop] {
+    var props: Array[Prop] = [];
+    let cars: [Float; 7] = [-560.0, -250.0, 340.0, 640.0, 905.0, 1270.0, 1620.0];
+    var i = 0;
+    while i < 7 {
+        std::array::push(props, Prop { kind: Kind::Car, x: cars[i], y: 868.0 + ((i * 13 % 20) as Float), size: 0.9 + 0.03 * ((i % 3) as Float), born: 0.0, span: 0.0, look: i, way: if i % 2 == 0 {
+            1.0
+        } else {
+            -1.0
+        } });
+        i = i + 1;
+    }
+    let lamps: [Float; 5] = [-820.0, -380.0, 440.0, 980.0, 1450.0];
+    let leans: [Float; 5] = [0.06, -0.1, 0.16, -0.07, 0.12];
+    let barriers: [Float; 5] = [-90.0, 40.0, 170.0, 1060.0, 1190.0];
+    i = 0;
+    while i < 5 {
+        std::array::push(props, Prop { kind: Kind::Lamp, x: lamps[i], y: 836.0, size: leans[i], born: 0.0, span: 0.0, look: 0, way: 1.0 });
+        std::array::push(props, Prop { kind: Kind::Barrier, x: barriers[i], y: 852.0 + ((i % 2 * 6) as Float), size: 1.0, born: 0.0, span: 0.0, look: 0, way: 1.0 });
+        i = i + 1;
+    }
+    var seed = seeded(20, 7);
+    let kinds: [Int; 8] = [0, 1, 2, 0, 1, 3, 2, 4];
+    i = 0;
+    while i < 30 {
+        let x = -1050.0 + ((i * 97) as Float) + rand(seed) * 60.0;
+        let open = x > -190.0 && x < 310.0;
+        let size = if open {
+            between(seed, 80.0, 140.0)
+        } else {
+            between(seed, 170.0, 400.0)
+        };
+        std::array::push(props, Prop { kind: Kind::Tree, x: x, y: between(seed, 808.0, 846.0), size: size, born: between(seed, 26.0, 62.0), span: between(seed, 26.0, 44.0), look: kinds[pick(seed, 8)], way: if rand(seed) < 0.5 {
+            -1.0
+        } else {
+            1.0
+        } });
+        i = i + 1;
+    }
+    i = 0;
+    while i < 290 {
+        let u = rand(seed);
+        let y = mix(806.0, 985.0, u);
+        std::array::push(props, Prop { kind: Kind::Tuft, x: between(seed, -900.0, 1650.0), y: y, size: between(seed, 24.0, 46.0) * mix(0.8, 1.5, u), born: between(seed, 14.0, 56.0), span: 14.0, look: if rand(seed) < 0.1 {
+            3
+        } else {
+            pick(seed, 3)
+        }, way: 1.0 });
+        i = i + 1;
+    }
+    back_to_front(props);
+    props
+}
+
+/// Sort by `y`, by insertion.
+fn back_to_front(mut props: Array[Prop]) {
+    var i = 1;
+    while i < std::array::len(props) {
+        var j = i;
+        while j > 0 && props[j - 1].y > props[j].y {
+            let held = props[j];
+            props[j] = props[j - 1];
+            props[j - 1] = held;
+            j = j - 1;
+        }
+        i = i + 1;
+    }
+}
+
+fn tuft_at(take y: Float) -> Prop {
+    Prop { kind: Kind::Tuft, x: 0.0, y: y, size: 1.0, born: 0.0, span: 1.0, look: 0, way: 1.0 }
+}
+
+fn sorted_tufts(take a: Float, take b: Float, take c: Float) -> Array[Prop] {
+    var props: Array[Prop] = [tuft_at(a), tuft_at(b), tuft_at(c)];
+    back_to_front(props);
+    props
+}
+
+/// Whether the props run back to front.
+fn in_order(in props: Array[Prop]) -> Bool {
+    var i = 1;
+    while i < std::array::len(props) {
+        if props[i - 1].y > props[i].y {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec "the street is drawn back to front" {
+    then in_order(sorted_tufts(3.0, 1.0, 2.0));
+    then in_order(sorted_tufts(2.0, 3.0, 1.0));
+    then !in_order([tuft_at(2.0), tuft_at(1.0)]);
+}
+
+fn draw_car(mut cv: Canvas, take p: Prop, take t: Float, in light: Light) {
+    let colours: [Int; 7] = [0x8d9a99, 0xa23b2c, 0xb8a27a, 0x5a6a70, 0x7f8a68, 0x97928c, 0x5d4650];
+    let k = smoothstep(12.0, 60.0, t);
+    let home = cv.at;
+    cv.at = turn(stretch(shift(home, p.x, p.y + 4.0 * k), p.way * p.size, p.size), 0.02 * k);
+    oval(cv, 0.0, 1.0, 94.0, 8.0, 0.0, 24);
+    fill(cv, ink(0x0c080c, 0.4), light);
+    oval(cv, -52.0, -12.0 + 3.0 * k, 15.0, 15.0, 0.0, 20);
+    oval(cv, 54.0, -12.0 + 3.0 * k, 15.0, 15.0, 0.0, 20);
+    fill(cv, ink(0x1c1819, 1.0), light);
+    oval(cv, -52.0, -12.0 + 3.0 * k, 7.0, 7.0, 0.0, 14);
+    oval(cv, 54.0, -12.0 + 3.0 * k, 7.0, 7.0, 0.0, 14);
+    fill(cv, ink(0x6d645c, 1.0), light);
+    move_to(cv, -88.0, -14.0);
+    curve(cv, -88.0, -14.0, -92.0, -36.0, -72.0, -40.0);
+    line_to(cv, -48.0, -43.0);
+    curve(cv, -48.0, -43.0, -30.0, -66.0, -8.0, -67.0);
+    curve(cv, -8.0, -67.0, 26.0, -68.0, 46.0, -42.0);
+    curve(cv, 46.0, -42.0, 84.0, -38.0, 88.0, -28.0);
+    line_to(cv, 89.0, -13.0);
+    line_to(cv, 72.0, -13.0);
+    curve(cv, 72.0, -13.0, 54.0, -46.0, 36.0, -13.0);
+    line_to(cv, -34.0, -13.0);
+    curve(cv, -34.0, -13.0, -52.0, -46.0, -70.0, -13.0);
+    let body = blend(ink(colours[p.look], 1.0), ink(0x6a4a38, 1.0), 0.68 * k);
+    ramp(cv, blend(body, ink(0xfff0d7, 1.0), 0.22), dim(body, 0.62), 0.0, -66.0, 0.0, -14.0, light);
+    move_to(cv, -40.0, -43.0);
+    line_to(cv, 0.0, -43.0);
+    line_to(cv, 0.0, -61.0);
+    line_to(cv, -8.0, -61.0);
+    curve(cv, -8.0, -61.0, -26.0, -61.0, -40.0, -43.0);
+    move_to(cv, 5.0, -61.0);
+    line_to(cv, 5.0, -43.0);
+    line_to(cv, 37.0, -43.0);
+    curve(cv, 37.0, -43.0, 24.0, -60.0, 5.0, -61.0);
+    fill(cv, blend(ink(0x56666b, 1.0), ink(0x1a1517, 1.0), k), light);
+    bar(cv, 1.5, -42.0, 1.4, 28.0);
+    bar(cv, -40.0, -42.0, 1.4, 24.0);
+    fill(cv, ink(0x140c10, 0.45), light);
+    var seed = seeded(21, p.look);
+    var i = 0;
+    while i < 7 {
+        oval(cv, between(seed, -74.0, 76.0), between(seed, -36.0, -20.0), between(seed, 5.0, 17.0), between(seed, 2.5, 6.0), between(seed, -0.3, 0.3), 12);
+        i = i + 1;
+    }
+    fill(cv, ink(0x4a2716, 0.6 * k), light);
+    cv.at = home;
+}
+
+fn draw_lamp(mut cv: Canvas, take p: Prop, take t: Float, in light: Light) {
+    let home = cv.at;
+    cv.at = turn(shift(home, p.x, p.y), p.size * smoothstep(28.0, 85.0, t));
+    stroke(cv, 0.0, 0.0, 0.0, -250.0, 7.0);
+    bend(cv, 0.0, -250.0, 0.0, -282.0, 62.0, -284.0, 7.0, 6.0);
+    bar(cv, 40.0, -290.0, 38.0, 9.0);
+    fill(cv, ink(0x4b4441, 1.0), light);
+    stroke(cv, -2.4, 0.0, -2.4, -250.0, 1.5);
+    fill(cv, ink(0x8d8176, 1.0), light);
+    cv.at = home;
+}
+
+fn draw_barrier(mut cv: Canvas, take p: Prop, take t: Float, in light: Light) {
+    let k = smoothstep(14.0, 60.0, t);
+    let home = cv.at;
+    cv.at = shift(home, p.x, p.y);
+    move_to(cv, -58.0, 0.0);
+    line_to(cv, 58.0, 0.0);
+    line_to(cv, 58.0, -12.0);
+    line_to(cv, 48.0, -22.0);
+    line_to(cv, 46.0, -52.0);
+    line_to(cv, -46.0, -52.0);
+    line_to(cv, -48.0, -22.0);
+    line_to(cv, -58.0, -12.0);
+    let concrete = blend(ink(0xb5a898, 1.0), ink(0x7d7565, 1.0), k);
+    ramp(cv, concrete, dim(concrete, 0.6), 0.0, -24.0, 0.0, 0.0, light);
+    var i = 0;
+    while i < 3 {
+        let x = -44.0 + ((i * 30) as Float);
+        move_to(cv, x, -27.0);
+        line_to(cv, x + 13.0, -27.0);
+        line_to(cv, x + 26.0, -46.0);
+        line_to(cv, x + 13.0, -46.0);
+        i = i + 1;
+    }
+    fill(cv, blend(ink(0xc23a2a, 1.0), ink(0x7b5d4d, 1.0), k), light);
+    bar(cv, -46.0, -52.0, 92.0, 2.0);
+    fill(cv, ink(0xfff0d7, 0.35), light);
+    cv.at = home;
+}
+
+fn sway(take t: Float, take x: Float) -> Float {
+    sin(t * 1.1 + x * 0.01) * 0.018 + sin(t * 2.7 + x * 0.03) * 0.007
+}
+
+/// What every render thread reads and none may change.
+struct Scene {
+    first: Int,
+    count: Int,
+    step: Int,
+    w: Int,
+    h: Int,
+    /// Pixels to a unit.
+    unit: Float,
+    book: Book,
+    /// Where each family of sprites begins.
+    leaves: Int,
+    grass: Int,
+    trees: Int,
+    clouds: Int,
+    stars: Int,
+    far: City,
+    middle: City,
+    near: City,
+    props: Array[Prop],
+}
+
+fn draw_tree(mut cv: Canvas, in scene: Scene, take p: Prop, take t: Float, in light: Light) {
+    let grown = smoothstep(0.0, 1.0, (t - p.born) / p.span);
+    if grown < 0.02 {
+        return;
+    }
+    let s = p.size * grown / 460.0;
+    let home = cv.at;
+    oval(cv, p.x, p.y, 90.0 * s, 9.0 * s, 0.0, 16);
+    fill(cv, ink(0x100e0e, 0.3), light);
+    cv.at = stretch(lean(shift(home, p.x, p.y), sway(t, p.x)), s * p.way, s);
+    stamp(cv, scene.book, scene.trees + p.look * 5, 1.0, light);
+    cv.at = home;
+}
+
+fn draw_tuft(mut cv: Canvas, in scene: Scene, take p: Prop, take t: Float, in light: Light) {
+    let k = clamp((t - p.born) / p.span, 0.0, 1.0);
+    if k <= 0.0 {
+        return;
+    }
+    let s = p.size * (1.0 - (1.0 - k) * (1.0 - k)) / 100.0;
+    let home = cv.at;
+    cv.at = stretch(lean(shift(home, p.x, p.y), sway(t * 1.3, p.x) * 3.0), s, s);
+    stamp(cv, scene.book, scene.grass + p.look * 5, 1.0, light);
+    cv.at = home;
+}
+
+fn draw_leaf(mut cv: Canvas, in scene: Scene, take x: Float, take y: Float, take size: Float, take kind: Int, in light: Light) {
+    let home = cv.at;
+    cv.at = stretch(shift(home, x, y), size / 96.0, size / 96.0);
+    stamp(cv, scene.book, scene.leaves + kind * 5, 1.0, light);
+    cv.at = home;
+}
+
+fn draw_building(mut cv: Canvas, in scene: Scene, in city: City, take b: Building, take t: Float, in light: Light) {
+    let home = cv.at;
+    let a = if b.fall > 0.0 {
+        t - b.fall
+    } else {
+        -99.0
+    };
+    let age = smoothstep(12.0, 44.0, t);
+    if a < 0.0 {
+        let shake = if a > -1.2 {
+            sin(t * 50.0) * 1.3 * (a + 1.2)
+        } else {
+            0.0
+        };
+        cv.at = shift(home, b.x + shake, 802.0);
+        if age > 0.0 {
+            stamp(cv, scene.book, b.aged, 1.0, light);
+        }
+        stamp(cv, scene.book, b.fresh, 1.0 - age, light);
+    } else {
+        if a < 3.2 {
+            let hinge = b.w * if b.way > 0.0 {
+                0.8
+            } else {
+                0.2
+            };
+            cv.at = shift(turn(shift(home, b.x + hinge, 802.0 - b.stump + 95.0 * a * a), b.way * 0.13 * a * a), -hinge, b.stump);
+            stamp(cv, scene.book, b.high, 1.0 - smoothstep(2.2, 3.2, a), light);
+        }
+        cv.at = shift(home, b.x, 802.0);
+        stamp(cv, scene.book, b.low, 1.0, light);
+        // The heap at its foot.
+        let k = smoothstep(0.8, 2.6, a);
+        var seed = b.seed;
+        var i = 0;
+        while i < 30 {
+            let u = rand(seed);
+            let peak = std::math::fmax(1.0 - std::math::fabs(u - 0.5) * 1.8, 0.05);
+            let y = -peak * b.h * 0.13 * rand(seed) * k;
+            let size = between(seed, 6.0, 6.0 + b.w * 0.11) * k;
+            cv.at = turn(shift(home, b.x - b.w * 0.1 + u * b.w * 1.2, 802.0 + y), rand(seed) * 3.0);
+            bar(cv, -size / 2.0, -size * 0.3, size, size * 0.6);
+            let tone = rand(seed);
+            fill(cv, ink(if tone < 0.4 {
+                0x6b5f55
+            } else if tone < 0.75 {
+                0x544a44
+            } else {
+                0x87786a
+            }, 1.0), light);
+            i = i + 1;
+        }
+    }
+    cv.at = home;
+    var i = b.vine0;
+    while i < b.vine1 {
+        let v = city.vines[i];
+        let grown = clamp((t - v.born) / 7.0, 0.0, 1.0);
+        if grown > 0.0 {
+            draw_leaf(cv, scene, b.x + v.x, 800.0 - v.up, v.size * grown, v.leaf, light);
+        }
+        i = i + 1;
+    }
+    if a > 0.0 && a < 9.0 {
+        var seed = next_random(b.seed);
+        i = 0;
+        while i < 22 {
+            let px = rand(seed) * b.w;
+            let up = rand(seed);
+            let drift = between(seed, -0.45, 0.45) * b.w;
+            let size = between(seed, 0.3, 0.75) * b.w;
+            let u = (a - rand(seed) * 1.6) / 6.5;
+            if u > 0.0 && u < 1.0 {
+                let e = 1.0 - (1.0 - u) * (1.0 - u);
+                let r = size * (0.5 + e * 1.5) * 0.62;
+                glow(cv, b.x + px + drift * e * 1.6, 802.0 - b.stump * up * (1.0 - u * 0.5) - e * 70.0, r, r, ink(0xa89a88, 0.85 * (1.0 - u)), light);
+            }
+            i = i + 1;
+        }
+    }
+}
+
+fn draw_city(mut cv: Canvas, in scene: Scene, in city: City, take centre: Float, take t: Float, in light: Light) {
+    var i = 0;
+    while i < std::array::len(city.buildings) {
+        let b = city.buildings[i];
+        if b.x - 90.0 < centre + WIDE / 2.0 && b.x + b.w + 90.0 > centre - WIDE / 2.0 {
+            draw_building(cv, scene, city, b, t, light);
+        }
+        i = i + 1;
+    }
+}
+
+/// Lit windows, until each district fails.
+fn draw_windows(mut cv: Canvas, in city: City, take centre: Float, take t: Float, take night: Float) {
+    if t > 16.0 || night < 0.05 {
+        return;
+    }
+    var i = 0;
+    while i < std::array::len(city.buildings) {
+        let b = city.buildings[i];
+        if b.x < centre + WIDE / 2.0 && b.x + b.w > centre - WIDE / 2.0 {
+            var j = b.pane0;
+            while j < b.pane1 {
+                let p = city.panes[j];
+                let off = b.dark + p.luck * 1.1;
+                let failing = t > off - 0.7 && sin(t * 28.0 + p.luck * 50.0) < 0.0;
+                if t < off && !failing {
+                    bar(cv, b.x + p.x, 802.0 - b.h + p.y, p.w, p.h);
+                    fill(cv, ink(if p.luck < 0.6 {
+                        0xffcf8a
+                    } else {
+                        0xf6e6c4
+                    }, night * (0.45 + p.luck * 0.5)), plain());
+                }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+}
+
+/// The elevated road, which loses three spans.
+fn draw_highway(mut cv: Canvas, in scene: Scene, take t: Float, in light: Light) {
+    let home = cv.at;
+    var i = 0;
+    while i < 8 {
+        let x = 300.0 + ((i * 200) as Float);
+        let fall = if i == 2 {
+            58.0
+        } else if i == 3 {
+            59.2
+        } else if i == 6 {
+            73.0
+        } else {
+            999.0
+        };
+        let a = std::math::fmax(t - fall, 0.0);
+        bar(cv, x + 82.0, 638.0, 34.0, 192.0);
+        ramp(cv, ink(0x82776d, 1.0), ink(0x4d4440, 1.0), x + 82.0, 0.0, x + 116.0, 0.0, light);
+        move_to(cv, x + 50.0, 636.0);
+        line_to(cv, x + 80.0, 664.0);
+        line_to(cv, x + 118.0, 664.0);
+        line_to(cv, x + 148.0, 636.0);
+        fill(cv, ink(0x675d55, 1.0), light);
+        cv.at = turn(shift(home, x, 612.0 + std::math::fmin(150.0, 80.0 * a * a)), std::math::fmin(0.3, a * a * 0.17) * if i == 3 {
+            -1.0
+        } else {
+            1.0
+        });
+        bar(cv, 0.0, 0.0, 201.0, 26.0);
+        ramp(cv, ink(0x9a8d80, 1.0), ink(0x4f4642, 1.0), 0.0, 4.0, 0.0, 26.0, light);
+        bar(cv, 0.0, -14.0, 201.0, 2.0);
+        var j = 0;
+        while j < 9 {
+            bar(cv, (j * 25) as Float, -13.0, 2.0, 13.0);
+            j = j + 1;
+        }
+        fill(cv, ink(0x5f564f, 1.0), light);
+        cv.at = home;
+        j = 0;
+        while j < 9 {
+            let size = 38.0 + (((i * 37 + j * 53) % 60) as Float);
+            let grown = clamp((t - 30.0 - ((j * 2 + i) as Float)) / 24.0, 0.0, 1.0);
+            var d = 0.0;
+            while a <= 0.0 && d < size * grown {
+                draw_leaf(cv, scene, x + ((j * 23) as Float) + 12.0, 626.0 + d, 26.0 - d * 0.12, (i + j) % 6, light);
+                d = d + 15.0;
+            }
+            if a > 0.0 && a < 7.0 {
+                let u = a / 7.0;
+                let r = (60.0 + u * 170.0) * 0.6;
+                glow(cv, x + ((j * 24) as Float) + sin((j * 9) as Float) * 50.0 * u, 790.0 - u * 70.0, r, r, ink(0xa89a88, 0.65 * (1.0 - u)), light);
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+}
+
+fn draw_street(mut cv: Canvas, take centre: Float, take t: Float, in light: Light) {
+    let x0 = centre - WIDE / 2.0 - 5.0;
+    let wide = WIDE + 10.0;
+    bar(cv, x0, 800.0, wide, 35.0);
+    ramp(cv, ink(0x93877b, 1.0), ink(0x7b7168, 1.0), 0.0, 800.0, 0.0, 835.0, light);
+    bar(cv, x0, 834.0, wide, 170.0);
+    ramp(cv, ink(0x5c544f, 1.0), ink(0x373231, 1.0), 0.0, 838.0, 0.0, 1000.0, light);
+    bar(cv, x0, 833.0, wide, 5.0);
+    fill(cv, ink(0x332d2b, 1.0), light);
+    var x = std::math::floor(x0 / 90.0) * 90.0;
+    while x < x0 + wide {
+        bar(cv, x, 801.0, 2.0, 32.0);
+        x = x + 90.0;
+    }
+    fill(cv, ink(0x1e1618, 0.35), light);
+    x = std::math::floor(x0 / 210.0) * 210.0;
+    while x < x0 + wide {
+        move_to(cv, x, 930.0);
+        line_to(cv, x - 10.0, 940.0);
+        line_to(cv, x + 102.0, 940.0);
+        line_to(cv, x + 110.0, 930.0);
+        x = x + 210.0;
+    }
+    fill(cv, ink(0xd6c4a0, 0.6 * (1.0 - smoothstep(15.0, 55.0, t))), light);
+    // Moss spreads in from the edges, then roots open the surface.
+    var seed = seeded(22, 1);
+    var i = 0;
+    while i < 90 {
+        let mx = between(seed, -950.0, 1700.0);
+        let my = between(seed, 806.0, 1000.0);
+        let born = between(seed, 20.0, 62.0);
+        let size = between(seed, 60.0, 210.0);
+        let hue = rand(seed);
+        let k = clamp((t - born) / 22.0, 0.0, 1.0);
+        if k > 0.0 && std::math::fabs(mx - centre) < WIDE / 2.0 + size {
+            oval(cv, mx, my, size * k, size * 0.14 * k, 0.0, 28);
+            fill(cv, ink(if hue < 0.5 {
+                0x525c33
+            } else if hue < 0.8 {
+                0x434f2d
+            } else {
+                0x6b6b3c
+            }, 0.8 * k), light);
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < 46 {
+        var cx = between(seed, -900.0, 1650.0);
+        var cy = between(seed, 812.0, 960.0);
+        let grown = clamp((t - between(seed, 14.0, 46.0)) / 9.0, 0.0, 1.0) * 7.0;
+        var j = 0;
+        while j < 7 {
+            let nx = cx + between(seed, -18.0, 42.0);
+            let ny = cy + between(seed, -10.0, 12.0);
+            if (j as Float) < grown {
+                stroke(cv, cx, cy, nx, ny, 0.8 + grown * 0.3);
+            }
+            cx = nx;
+            cy = ny;
+            j = j + 1;
+        }
+        fill(cv, ink(0x1e1819, 0.9), light);
+        i = i + 1;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Lettering: strokes on a grid 4 wide and 8 high.
+// ----------------------------------------------------------------------------
+
+/// Points as pairs of digits; `;` lifts the pen.
+fn glyph(take code: Int) -> Str {
+    match code {
+        48 => "103041473818070110",
+        49 => "122028",
+        50 => "01103041430848",
+        51 => "01103041433414;344547381807",
+        52 => "38300646",
+        53 => "4000043445473808",
+        54 => "4130100107183847453404",
+        55 => "004018",
+        56 => "14030110304143341405071838474534",
+        57 => "4414030110304147381807",
+        65 => "0802204248;0545",
+        68 => "08003042463808",
+        69 => "40000848;0434",
+        72 => "0008;4048;0444",
+        73 => "2028",
+        76 => "000848",
+        77 => "0800244048",
+        78 => "08004840",
+        79 => "103041473818070110",
+        80 => "08003041433404",
+        82 => "08003041433404;2448",
+        83 => "413010010314344547381807",
+        84 => "0040;2028",
+        87 => "0018243840",
+        89 => "002440;2428",
+        _ => "",
+    }
+}
+
+/// Add one letter to the path, its top left corner at `x`, `y`.
+fn letter(mut cv: Canvas, take code: Int, take x: Float, take y: Float, take w: Float, take h: Float, take pen: Float) {
+    let points = glyph(code);
+    var lifted = true;
+    var px = 0.0;
+    var py = 0.0;
+    var i = 0;
+    while i + 1 < std::str::len(points) {
+        if std::str::byte_at(points, i) == 59 {
+            lifted = true;
+            i = i + 1;
+        } else {
+            let nx = x + ((std::str::byte_at(points, i) - 48) as Float) / 4.0 * w;
+            let ny = y + ((std::str::byte_at(points, i + 1) - 48) as Float) / 8.0 * h;
+            if !lifted {
+                stroke(cv, px, py, nx, ny, pen);
+            }
+            oval(cv, nx, ny, pen / 2.0, pen / 2.0, 0.0, 8);
+            px = nx;
+            py = ny;
+            lifted = false;
+            i = i + 2;
+        }
+    }
+}
+
+/// Whether every character of `text` can be drawn.
+fn drawable(in text: Str) -> Bool {
+    var i = 0;
+    while i < std::str::len(text) {
+        let code = std::str::byte_at(text, i);
+        if code != 32 && std::str::len(glyph(code)) == 0 {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec "every message has its letters" {
+    then drawable("REMAIN INDOORS");
+    then drawable("HELP IS ON THE WAY");
+    then drawable("YEAR 0123456789");
+    then !drawable("?");
+}
+
+// ----------------------------------------------------------------------------
+// The broadcast screen.
+// ----------------------------------------------------------------------------
+
+/// The map onto the screen's own centre, following its slip.
+fn on_sign(take m: Map2, take t: Float) -> Map2 {
+    shift(turn(shift(m, SIGN_X - 180.0, 470.0), sign_tilt(t)), 180.0, -120.0)
+}
+
+fn draw_sign(mut cv: Canvas, in scene: Scene, take t: Float, in light: Light) {
+    let k = smoothstep(14.0, 60.0, t);
+    let home = cv.at;
+    let steel = blend(ink(0x5d5753, 1.0), ink(0x6a4130, 1.0), k);
+    var side = 0;
+    while side < 2 {
+        let x = SIGN_X + if side == 0 {
+            -155.0
+        } else {
+            155.0
+        };
+        bar(cv, x - 9.0, 470.0, 18.0, 345.0);
+        ramp(cv, blend(steel, ink(0xffeccd, 1.0), 0.25), dim(steel, 0.55), x - 9.0, 0.0, x + 9.0, 0.0, light);
+        side = side + 1;
+    }
+    var y = 490.0;
+    while y < 700.0 {
+        stroke(cv, SIGN_X - 155.0, y, SIGN_X + 155.0, y + 150.0, 5.0);
+        if t < 70.0 || y > 500.0 {
+            stroke(cv, SIGN_X + 155.0, y, SIGN_X - 155.0, y + 150.0, 5.0);
+        }
+        y = y + 150.0;
+    }
+    fill(cv, steel, light);
+    cv.at = on_sign(home, t);
+    bar(cv, -228.0, -112.0, 456.0, 224.0);
+    fill(cv, ink(0x2f2827, 1.0), light);
+    bar(cv, -228.0, -112.0, 456.0, 5.0);
+    fill(cv, ink(0x5a504c, 1.0), light);
+    bar(cv, -217.0, -101.0, 434.0, 202.0);
+    fill(cv, ink(0x130e0e, 1.0), light);
+    var row = 0;
+    while row < 25 {
+        bar(cv, -217.0, -98.0 + ((row * 8) as Float), 434.0, 2.5);
+        row = row + 1;
+    }
+    fill(cv, ink(0xffffff, 0.03), light);
+    if t > 40.0 {
+        bar(cv, 150.0, 40.0, 67.0, 61.0);
+        fill(cv, ink(0x2f2827, 1.0), light);
+        stroke(cv, 217.0, -101.0, 150.0, -62.0, 1.5);
+        stroke(cv, 150.0, -62.0, 80.0, -78.0, 1.5);
+        stroke(cv, 150.0, -62.0, 172.0, 26.0, 1.5);
+        stroke(cv, 172.0, 26.0, 90.0, 52.0, 1.5);
+        fill(cv, ink(0xb4a08c, 0.35), light);
+    }
+    bar(cv, -235.0, 112.0, 470.0, 7.0);
+    fill(cv, steel, light);
+    // Creeper follows the frame, never the lettering.
+    let edge: [Float; 40] = [-228.0, 100.0, -200.0, 108.0, -170.0, 112.0, -228.0, 60.0, -215.0, 92.0, 222.0, 100.0, 190.0, 112.0, 224.0, 60.0, -230.0, -20.0, -230.0, -62.0, -130.0, 113.0, -80.0, 116.0, 150.0, 113.0, 228.0, 14.0, -206.0, -108.0, -170.0, -114.0, -40.0, 117.0, 110.0, 115.0, -130.0, -116.0, 206.0, 88.0];
+    var i = 0;
+    while i < 20 {
+        let grown = clamp((t - 38.0 - (i as Float) * 2.3) / 12.0, 0.0, 1.0);
+        if grown > 0.0 {
+            draw_leaf(cv, scene, edge[i * 2], edge[i * 2 + 1], 62.0 * grown, i % 6, light);
+        }
+        i = i + 1;
+    }
+    cv.at = home;
+    side = 0;
+    while side < 2 {
+        let x = SIGN_X + if side == 0 {
+            -155.0
+        } else {
+            155.0
+        };
+        var d = 0.0;
+        while d < 330.0 {
+            let grown = clamp((t - 26.0 - d * 0.09) / 8.0, 0.0, 1.0);
+            if grown > 0.0 {
+                draw_leaf(cv, scene, x + sin(d * 0.05 + x) * 9.0, 808.0 - d, (48.0 - d * 0.05) * grown, ((d / 19.0) as Int + side) % 6, light);
+            }
+            d = d + 19.0;
+        }
+        side = side + 1;
+    }
+}
+
+/// When each letter of the message dies. The last to go spell something else.
+fn letter_end(take i: Int) -> Float {
+    let ends: [Float; 14] = [92.0, 91.0, 90.5, 92.5, 90.0, 91.5, 0.0, 22.0, 33.0, 28.0, 41.0, 37.0, 52.0, 93.0];
+    ends[i]
+}
+
+fn draw_broadcast(mut cv: Canvas, take t: Float, take night: Float) {
+    let message = "REMAIN INDOORS";
+    let under = "HELP IS ON THE WAY";
+    let home = cv.at;
+    cv.at = on_sign(home, t);
+    let weak = if t > 12.0 && sin(t * 2.1) + sin(t * 3.7) > 1.55 {
+        0.45
+    } else {
+        1.0
+    };
+    if t < 93.0 {
+        glow(cv, 0.0, -10.0, 420.0, 300.0, ink(0xff4632, (0.1 + 0.32 * night) * weak * (1.0 - 0.6 * smoothstep(40.0, 92.0, t))), plain());
+    }
+    var i = 0;
+    while i < 14 {
+        let end = letter_end(i);
+        let dying = t > end - 3.0 && sin(t * 9.0 + (i as Float)) < 0.0;
+        letter(cv, std::str::byte_at(message, i), -197.0 + ((i * 29) as Float), -70.0, 18.0, 78.0, 6.6);
+        if t < end && !dying {
+            fill(cv, ink(0xff5038, weak), plain());
+        } else {
+            fill(cv, ink(0xff5038, 0.07 + 0.03 * night), plain());
+        }
+        i = i + 1;
+    }
+    let left = 1.0 - smoothstep(24.0, 27.0, t);
+    if left > 0.0 {
+        i = 0;
+        while i < 18 {
+            letter(cv, std::str::byte_at(under, i), -158.0 + ((i * 18) as Float), 40.0, 10.5, 34.0, 3.4);
+            i = i + 1;
+        }
+        fill(cv, ink(0xf6dcc2, left * weak), plain());
+    }
+    cv.at = home;
+}
+
+// ----------------------------------------------------------------------------
+// What still moves.
+// ----------------------------------------------------------------------------
+
+struct Drone {
+    x: Float,
+    y: Float,
+    /// Sideways speed, -1 to 1.
+    speed: Float,
+    /// 1 once it has settled on the screen for good.
+    landed: Float,
+}
+
+fn drone_at(take t: Float, take camera: Float) -> Drone {
+    let a = t * 0.42 + 0.6;
+    let landed = smoothstep(94.0, 99.0, t);
+    let tilt = sign_tilt(t);
+    let x = camera + 40.0 + sin(a) * 520.0;
+    let y = 215.0 + sin(t * 0.9) * 22.0 + sin(t * 0.31) * 50.0;
+    // The perch: a point on the screen's upper edge.
+    let px = SIGN_X - 180.0 + 200.0 * cos(tilt) + 232.0 * sin(tilt);
+    let py = 470.0 + 200.0 * sin(tilt) - 232.0 * cos(tilt) - 22.0;
+    Drone { x: mix(x, px, landed), y: mix(y, py, landed) - sin(landed * PI) * 40.0, speed: cos(a) * (1.0 - landed), landed: landed }
+}
+
+/// How bright the drone's eye is; it goes out for good at sunrise.
+fn eye_at(take t: Float) -> Float {
+    if t > 103.0 {
+        clamp(1.0 - (t - 103.0) / 0.9, 0.0, 1.0)
+    } else if t > 98.0 {
+        0.35 + 0.65 * std::math::fmax(0.0, sin(t * 2.4))
+    } else {
+        1.0
+    }
+}
+
+spec "the last machine stops" {
+    then millionths(eye_at(50.0)) == 1000000;
+    then millionths(eye_at(106.0)) == 0;
+    then millionths(drone_at(100.0, 60.0).landed) == 1000000;
+}
+
+fn draw_beam(mut cv: Canvas, take t: Float, take d: Drone, take night: Float) {
+    let a = (0.08 + 0.34 * night) * (1.0 - d.landed);
+    if a < 0.02 {
+        return;
+    }
+    let home = cv.at;
+    let angle = sin(t * 0.8) * 0.36;
+    cv.at = turn(shift(home, d.x, d.y + 8.0), angle);
+    let long = 760.0;
+    var i = 0;
+    while i < 3 {
+        let half = 55.0 + ((i * 28) as Float);
+        move_to(cv, -5.0, 0.0);
+        line_to(cv, -half, long);
+        line_to(cv, half, long);
+        line_to(cv, 5.0, 0.0);
+        ramp(cv, ink(0xecf0dc, a * 0.62), ink(0xecf0dc, 0.0), 0.0, 0.0, 0.0, long, plain());
+        i = i + 1;
+    }
+    cv.at = home;
+    let reach = (852.0 - d.y) * sin(angle) / cos(angle);
+    glow(cv, d.x - reach, 852.0, 190.0, 40.0, ink(0xecf0dc, a * 0.9), plain());
+}
+
+fn draw_drone(mut cv: Canvas, in scene: Scene, take t: Float, take d: Drone, take day: Float) {
+    let dark = ink(0x14121a, 1.0);
+    let k = 0.3 + 0.7 * day;
+    let lit = plain();
+    let home = cv.at;
+    cv.at = stretch(turn(shift(home, d.x, d.y), d.speed * 0.13 + d.landed * sign_tilt(t)), 1.12, 1.12);
+    stroke(cv, -58.0, -8.0, 58.0, -8.0, 6.0);
+    stroke(cv, -20.0, 10.0, -27.0, 22.0, 3.0);
+    stroke(cv, 20.0, 10.0, 27.0, 22.0, 3.0);
+    bar(cv, -63.0, -19.0, 10.0, 15.0);
+    bar(cv, 53.0, -19.0, 10.0, 15.0);
+    fill(cv, blend(dark, ink(0x4a4543, 1.0), k), lit);
+    let parked = d.landed > 0.98;
+    var side = 0;
+    while side < 2 {
+        let x = if side == 0 {
+            -58.0
+        } else {
+            58.0
+        };
+        let span = if parked {
+            34.0
+        } else {
+            34.0 * std::math::fabs(sin(t * 27.0 + x)) + 5.0
+        };
+        oval(cv, x, -20.0, span, 2.2, 0.0, 16);
+        side = side + 1;
+    }
+    fill(cv, blend(ink(0x5a5a60, if parked {
+        0.9
+    } else {
+        0.55
+    }), ink(0xd7cdbe, if parked {
+        0.9
+    } else {
+        0.55
+    }), day), lit);
+    move_to(cv, -34.0, -8.0);
+    curve(cv, -34.0, -8.0, -28.0, 13.0, 0.0, 14.0);
+    curve(cv, 0.0, 14.0, 28.0, 13.0, 34.0, -8.0);
+    curve(cv, 34.0, -8.0, 30.0, -23.0, 0.0, -24.0);
+    curve(cv, 0.0, -24.0, -30.0, -23.0, -34.0, -8.0);
+    let shell = blend(dark, ink(if t > 60.0 {
+        0x7a6350
+    } else {
+        0x8f8780
+    }, 1.0), k);
+    ramp(cv, blend(shell, ink(0xffffff, 1.0), 0.18), dim(shell, 0.5), 0.0, -24.0, 0.0, 14.0, lit);
+    oval(cv, 0.0, 3.0, 9.0, 9.0, 0.0, 18);
+    fill(cv, ink(0x120d0e, 1.0), lit);
+    let eye = eye_at(t);
+    if eye > 0.0 {
+        glow(cv, 0.0, 3.0, 52.0, 52.0, ink(0xff4632, 0.6 * eye), lit);
+        oval(cv, 0.0, 3.0, 5.0, 5.0, 0.0, 14);
+        fill(cv, ink(0xff5a44, eye), lit);
+    }
+    let moss = smoothstep(62.0, 88.0, t);
+    if moss > 0.0 {
+        let night = Light { night: ink(0x070914, 0.6 * (1.0 - day)), sun: ink(0, 0.0), sun_x: 0.0, sun_y: 0.0, reach: 1.0, haze: ink(0, 0.0), haze_top: 0.0, haze_span: 1.0 };
+        draw_leaf(cv, scene, -16.0, -22.0, 24.0 * moss, 1, night);
+        draw_leaf(cv, scene, 2.0, -25.0, 30.0 * moss, 2, night);
+        draw_leaf(cv, scene, 18.0, -20.0, 20.0 * moss, 0, night);
+    }
+    cv.at = home;
+}
+
+/// One deer, mid-stride. `phase` turns its legs; it faces left.
+fn draw_deer(mut cv: Canvas, take x: Float, take y: Float, take size: Float, take phase: Float, take stag: Bool, in light: Light) {
+    let home = cv.at;
+    cv.at = stretch(shift(home, x, y), -size, size);
+    let coat = ink(0x8a5f3c, 1.0);
+    let hips: [Float; 4] = [-25.0, 25.0, -20.0, 30.0];
+    let beats: [Float; 4] = [0.0, 0.9, 1.0, 1.9];
+    var i = 0;
+    while i < 4 {
+        let p = phase + beats[i] * PI;
+        let a = sin(p) * 0.42;
+        let fold = std::math::fmax(0.0, cos(p)) * 0.6;
+        let kx = hips[i] + sin(a) * 24.0;
+        let ky = -44.0 + cos(a) * 24.0;
+        let fx = kx + sin(a - fold * if i % 2 == 0 {
+            -0.5
+        } else {
+            1.0
+        }) * 24.0;
+        let fy = std::math::fmin(0.0, ky + cos(a - fold) * 24.0);
+        taper(cv, hips[i], -50.0, kx, ky, 11.0, 5.0);
+        taper(cv, kx, ky, fx, fy, 5.0, 3.4);
+        fill(cv, dim(coat, if i < 2 {
+            0.5
+        } else {
+            0.8
+        }), light);
+        i = i + 1;
+    }
+    let nod = sin(phase * 2.0) * 1.5;
+    move_to(cv, -36.0, -62.0);
+    curve(cv, -36.0, -62.0, -40.0, -46.0, -28.0, -42.0);
+    curve(cv, -28.0, -42.0, -10.0, -38.0, 18.0, -43.0);
+    curve(cv, 18.0, -43.0, 36.0, -40.0, 42.0, -58.0);
+    curve(cv, 42.0, -58.0, 48.0, -84.0 + nod, 56.0, -90.0 + nod);
+    curve(cv, 56.0, -90.0 + nod, 68.0, -89.0 + nod, 68.0, -95.0 + nod);
+    curve(cv, 68.0, -95.0 + nod, 52.0, -108.0 + nod, 42.0, -104.0 + nod);
+    line_to(cv, 36.0, -92.0 + nod);
+    curve(cv, 36.0, -92.0 + nod, 26.0, -68.0, 8.0, -67.0);
+    curve(cv, 8.0, -67.0, -20.0, -72.0, -36.0, -62.0);
+    ramp(cv, dim(coat, 1.25), dim(coat, 0.7), 0.0, -80.0, 0.0, -40.0, light);
+    oval(cv, -36.0, -56.0, 4.0, 8.0, 0.3, 12);
+    fill(cv, ink(0xd9c3a4, 1.0), light);
+    oval(cv, 37.0, -106.0 + nod, 3.0, 8.0, -0.9, 10);
+    fill(cv, dim(coat, 0.85), light);
+    if stag {
+        i = 0;
+        while i < 2 {
+            let d = (i * 5) as Float;
+            bend(cv, 42.0 + d, -105.0 + nod, 26.0 + d, -122.0 + nod, 38.0 + d, -144.0 + nod, 3.0, 1.6);
+            stroke(cv, 34.0 + d, -122.0 + nod, 47.0 + d, -135.0 + nod, 2.0);
+            stroke(cv, 34.0 + d, -129.0 + nod, 23.0 + d, -142.0 + nod, 2.0);
+            i = i + 1;
+        }
+        fill(cv, ink(0xc9b08c, 1.0), light);
+    }
+    cv.at = home;
+}
+
+fn draw_herd(mut cv: Canvas, take t: Float, take camera: Float, in light: Light) {
+    let offsets: [Float; 6] = [0.0, 150.0, 262.0, 410.0, 540.0, 640.0];
+    let sizes: [Float; 6] = [1.3, 1.08, 1.15, 1.02, 1.3, 0.72];
+    let beats: [Float; 6] = [0.0, 1.3, 2.4, 0.6, 3.1, 2.0];
+    var i = 0;
+    while i < 6 {
+        let x = camera + WIDE / 2.0 + 90.0 + offsets[i] - (t - 76.0) * 160.0;
+        draw_deer(cv, x, 850.0 + ((i % 3 * 5) as Float), sizes[i], t * 5.2 + beats[i], i % 4 == 0, light);
+        i = i + 1;
+    }
+}
+
+fn draw_birds(mut cv: Canvas, take t: Float, take day: Float) {
+    let starts: [Float; 7] = [15.0, 24.0, 46.0, 53.0, 76.0, 84.0, 104.0];
+    let heights: [Float; 7] = [250.0, 380.0, 190.0, 330.0, 220.0, 300.0, 280.0];
+    let speeds: [Float; 7] = [150.0, -120.0, 170.0, -130.0, -140.0, 120.0, 190.0];
+    let colour = blend(ink(0x08080e, 0.9), ink(0x2a2022, 0.9), day);
+    var flock = 0;
+    while flock < 7 {
+        let a = t - starts[flock];
+        var seed = seeded(30, flock);
+        var i = 0;
+        while a > 0.0 && i < 17 {
+            let along = -80.0 + a * std::math::fabs(speeds[flock]) - rand(seed) * 330.0;
+            let x = if speeds[flock] > 0.0 {
+                along
+            } else {
+                WIDE - along
+            };
+            let beat = rand(seed) * 6.0;
+            let y = heights[flock] + between(seed, -65.0, 65.0) + sin(a * 0.7 + beat) * 18.0 - a * 6.0;
+            let s = between(seed, 8.0, 15.0);
+            let wing = sin(a * between(seed, 8.0, 11.0) + beat);
+            if x > -30.0 && x < WIDE + 30.0 {
+                bend(cv, x, y, x - s * 0.4, y - s * 0.25 - wing * 2.0, x - s, y - wing * s * 0.7, 2.8, 1.0);
+                bend(cv, x, y, x + s * 0.4, y - s * 0.25 - wing * 2.0, x + s, y - wing * s * 0.7, 2.8, 1.0);
+                fill(cv, colour, plain());
+            }
+            i = i + 1;
+        }
+        flock = flock + 1;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// The sky.
+// ----------------------------------------------------------------------------
+
+/// Everything the hour and the century decide about the light.
+struct Sky {
+    top: Ink,
+    middle: Ink,
+    bottom: Ink,
+    /// The sun's height, daylight 0..1, and how clear the air has become.
+    height: Float,
+    day: Float,
+    clear: Float,
+    rain: Float,
+    flash: Float,
+    sun: Ink,
+    sun_x: Float,
+    sun_y: Float,
+}
+
+/// One band of the sky at one hour, from three colours for night, dusk and day.
+fn hour(take night: Int, take dusk: Int, take day: Int, take height: Float) -> Ink {
+    if height < 0.0 {
+        blend(ink(night, 1.0), ink(dusk, 1.0), smoothstep(-0.42, 0.0, height))
+    } else {
+        blend(ink(dusk, 1.0), ink(day, 1.0), smoothstep(0.0, 0.5, height))
+    }
+}
+
+fn sky_at(take t: Float) -> Sky {
+    let height = sun_height(t);
+    let clear = smoothstep(30.0, 80.0, t);
+    let rain = rain_at(t);
+    let storm = ink(0x1a1c22, 1.0);
+    let wet = rain * 0.45;
+    let low = 1.0 - smoothstep(0.0, 0.5, height);
+    let along = wrap(t / DAY + 0.5, 1.0) * 2.0;
+    let shine = 0.55 * smoothstep(-0.05, 0.15, height) * (1.0 - rain * 0.8);
+    Sky { top: blend(blend(hour(0x0b0a11, 0x38222d, 0x6f6856, height), hour(0x040916, 0x2d325b, 0x3a7a92, height), clear), storm, wet), middle: blend(blend(hour(0x1c1519, 0x963e30, 0xb49a69, height), hour(0x0b1c2f, 0xb9596a, 0x8dbab6, height), clear), storm, wet), bottom: blend(blend(hour(0x40261f, 0xe58c4e, 0xe2c98f, height), hour(0x1d3f49, 0xf6b587, 0xe8e8ca, height), clear), storm, wet), height: height, day: smoothstep(-0.28, 0.2, height), clear: clear, rain: rain, flash: flash_at(t), sun: fade(blend(ink(0xffecc4, 1.0), ink(0xff965c, 1.0), low), shine), sun_x: WIDE * (0.1 + 0.8 * wrap(along, 1.0)), sun_y: 790.0 - 590.0 * sin(PI * wrap(along, 1.0)) }
+}
+
+/// The light on a layer: how much haze, darkness and sun reach it.
+fn light_for(in sky: Sky, take unit: Float, take haze: Float, take night: Float, take sun: Float) -> Light {
+    let n = clamp((1.0 - sky.day) * night - sky.flash * 0.35, 0.0, 1.0);
+    Light { night: ink(0x070914, n), sun: fade(sky.sun, sky.sun.a * sun), sun_x: sky.sun_x * unit, sun_y: sky.sun_y * unit, reach: 1.0 / (900.0 * 900.0 * unit * unit), haze: fade(blend(sky.bottom, sky.middle, 0.35), std::math::fmin(0.94, haze * (1.15 - 0.3 * sky.clear))), haze_top: 150.0 * unit, haze_span: 670.0 * unit }
+}
+
+fn draw_sky(mut cv: Canvas, in scene: Scene, in sky: Sky, take t: Float) {
+    let unit = scene.unit;
+    let lit = plain();
+    // The lower half goes behind the upper, so no seam shows between them.
+    bar(cv, -1.0, -1.0, WIDE + 2.0, 1002.0);
+    ramp(cv, sky.middle, sky.bottom, 0.0, 440.0, 0.0, 800.0, lit);
+    bar(cv, -1.0, -1.0, WIDE + 2.0, 441.0);
+    ramp(cv, sky.top, sky.middle, 0.0, 0.0, 0.0, 440.0, lit);
+    let stars = (1.0 - sky.day) * (0.12 + 0.88 * sky.clear) * (1.0 - sky.rain);
+    if stars > 0.02 {
+        cv.at = shift(scaled(unit), -8.0 - wrap(t * 1.1, 60.0), -4.0);
+        stamp(cv, scene.book, scene.stars, stars, lit);
+        cv.at = scaled(unit);
+    }
+    let along = wrap(t / DAY + 0.5, 1.0) * 2.0;
+    let x = sky.sun_x;
+    let y = sky.sun_y;
+    if along < 1.0 {
+        let v = 1.0 - sky.rain * 0.85;
+        let low = 1.0 - smoothstep(0.0, 0.5, sky.height);
+        glow(cv, x, y, 560.0, 560.0, fade(sky.sun, 0.55 * v), lit);
+        glow(cv, x, y, 170.0, 170.0, fade(sky.sun, 0.6 * v), lit);
+        oval(cv, x, y, 34.0 + low * 14.0, 34.0 + low * 14.0, 0.0, 48);
+        fill(cv, fade(blend(sky.sun, ink(0xffffff, 1.0), 0.25), v), lit);
+    } else {
+        let u = along - 1.0;
+        let v = (1.0 - sky.rain) * smoothstep(0.0, 0.12, std::math::fmin(u, 1.0 - u));
+        glow(cv, x, y, 250.0, 250.0, ink(0xc9dbe6, 0.32 * v), lit);
+        oval(cv, x, y, 27.0, 27.0, 0.0, 40);
+        fill(cv, ink(0xe4e6dc, v), lit);
+        oval(cv, x - 9.0, y - 6.0, 7.0, 7.0, 0.0, 14);
+        oval(cv, x + 7.0, y + 6.0, 9.0, 8.0, 0.0, 14);
+        oval(cv, x + 9.0, y - 12.0, 4.0, 4.0, 0.0, 10);
+        oval(cv, x - 6.0, y + 13.0, 5.0, 4.0, 0.0, 10);
+        fill(cv, ink(0x788088, 0.4 * v), lit);
+    }
+    let light = light_for(sky, unit, 0.3, 0.86, 1.3);
+    var seed = seeded(31, 5);
+    var i = 0;
+    while i < 13 {
+        let a = rand(seed);
+        let cy = between(seed, 10.0, 520.0);
+        let size = between(seed, 460.0, 1000.0);
+        let speed = between(seed, 7.0, 18.0);
+        let kind = pick(seed, 3);
+        let cx = wrap(a * (WIDE + 1100.0) + t * speed, WIDE + 1100.0) - 1050.0;
+        cv.at = stretch(shift(scaled(unit), cx, cy), size / 600.0, size / 600.0);
+        stamp(cv, scene.book, scene.clouds + kind, clamp(0.3 + 0.7 * sky.rain, 0.0, 1.0), light);
+        i = i + 1;
+    }
+    i = 0;
+    while sky.rain > 0.0 && i < 9 {
+        let cx = wrap(((i * 330) as Float) + t * 22.0, WIDE + 900.0) - 950.0;
+        cv.at = stretch(shift(scaled(unit), cx, -120.0 + ((i % 3 * 50) as Float)), 1.8, 1.5);
+        stamp(cv, scene.book, scene.clouds + i % 3, sky.rain, light);
+        i = i + 1;
+    }
+    cv.at = scaled(unit);
+    if sky.flash > 0.25 {
+        seed = seeded(32, t as Int);
+        var bx = WIDE * between(seed, 0.3, 0.75);
+        var by = 110.0;
+        while by < 640.0 {
+            let nx = bx + between(seed, -36.0, 36.0);
+            let ny = by + between(seed, 18.0, 56.0);
+            stroke(cv, bx, by, nx, ny, 3.2);
+            bx = nx;
+            by = ny;
+        }
+        fill(cv, ink(0xe8f0ff, std::math::fmin(1.0, sky.flash)), lit);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Water and air.
+// ----------------------------------------------------------------------------
+
+/// Flood everything below the water line with a rippled, darkened reflection.
+fn draw_water(mut cv: Canvas, in sky: Sky, take t: Float, take camera: Float, take unit: Float) {
+    let line = water_line(t);
+    if line >= 1000.0 {
+        return;
+    }
+    let shore = line * unit;
+    let deep = blend(blend(sky.top, sky.middle, 0.35), ink(0x0a1216, 1.0), 0.5);
+    let last = (cv.w - 2) as Float;
+    var row = shore as Int + 1;
+    while row < cv.h {
+        let d = ((row as Float) - shore) / unit;
+        let swell = 1.2 + d * 0.085;
+        let slide = (sin(d * 0.33 - t * 2.2) * swell + sin(d * 0.12 + t * 1.3) * swell * 0.7) * unit;
+        let up = shore - (d * 2.3 + 1.0 + sin(d * 0.5 - t * 3.0) * swell * 0.8) * unit;
+        let from = clamp(up, 0.0, shore) as Int;
+        let murk = clamp(0.2 + d / 128.0 * 0.5, 0.0, 0.8);
+        // The first few units lap over what stands in the water.
+        let k = smoothstep(0.0, 5.0, d);
+        var col = 0;
+        while col < cv.w {
+            let x = clamp((col as Float) + slide, 0.0, last);
+            let ix = x as Int;
+            let f = x - (ix as Float);
+            let a = (from * cv.w + ix) * 4;
+            let i = (row * cv.w + col) * 4;
+            let r = mix(cv.px[a] as Float, cv.px[a + 4] as Float, f);
+            let g = mix(cv.px[a + 1] as Float, cv.px[a + 5] as Float, f);
+            let b = mix(cv.px[a + 2] as Float, cv.px[a + 6] as Float, f);
+            lay(cv, i, mix(r, deep.r, murk) * k, mix(g, deep.g, murk) * k, mix(b, deep.b, murk) * k, k);
+            col = col + 1;
+        }
+        row = row + 1;
+    }
+    let shine = blend(sky.bottom, ink(0xffffff, 1.0), 0.25);
+    var i = 0;
+    while i < 40 {
+        let d = wrap(((i * i) as Float) * 0.71, 1000.0 - line);
+        let w = 34.0 + ((i * 47 % 130) as Float);
+        let x = wrap(((i * 211) as Float) + sin(t * 0.5 + (i as Float)) * 30.0 - camera * 0.95, WIDE + 260.0) - 180.0;
+        oval(cv, x + w / 2.0, line + 3.0 + d, w / 2.0, 0.9, 0.0, 12);
+        fill(cv, fade(shine, 0.12 + 0.12 * sin(t * 1.4 + ((i * 2) as Float))), plain());
+        i = i + 1;
+    }
+}
+
+fn draw_foreground(mut cv: Canvas, in scene: Scene, take centre: Float, take t: Float, in light: Light) {
+    let home = cv.at;
+    let x0 = centre - WIDE / 2.0;
+    let sag = smoothstep(20.0, 80.0, t);
+    // The cordon.
+    var i = std::math::floor(x0 / 420.0) as Int;
+    while ((i * 420) as Float) < x0 + WIDE + 420.0 {
+        let x = (i * 420) as Float;
+        let tilt = sin((i * 7) as Float) * 0.3 * sag;
+        cv.at = turn(shift(home, x, 1010.0), tilt);
+        bar(cv, -5.0, -118.0, 10.0, 130.0);
+        cv.at = home;
+        if t < 58.0 {
+            bend(cv, x + sin(tilt) * 105.0, 907.0, x + 210.0, 930.0 + sag * 50.0, x + 420.0, 911.0, 2.2, 2.2);
+            bend(cv, x + sin(tilt) * 75.0, 937.0, x + 210.0, 960.0 + sag * 50.0, x + 420.0, 941.0, 2.2, 2.2);
+        }
+        fill(cv, ink(0x1f191b, 1.0), light);
+        i = i + 1;
+    }
+    // Reeds gather in clumps and leave the water open between them.
+    i = std::math::floor(x0 / 44.0) as Int - 2;
+    while ((i * 44) as Float) < x0 + WIDE + 100.0 {
+        var seed = seeded(33, i + 1000);
+        let luck = rand(seed);
+        let clump = sin((i as Float) * 0.23) * 0.5 + 0.5;
+        let k = clamp((t - 13.0 - luck * 30.0) / 34.0, 0.0, 1.0);
+        let s = mix(0.35, 1.35, clump * clump) * between(seed, 0.75, 1.15) * k;
+        if s > 0.05 {
+            let x = (i * 44) as Float + luck * 30.0;
+            cv.at = stretch(lean(shift(home, x, 1016.0), sway(t * 1.2, x) * 3.0), s, s);
+            stamp(cv, scene.book, scene.grass + pick(seed, 4) * 5, 1.0, light);
+        }
+        i = i + 1;
+    }
+    cv.at = home;
+}
+
+/// Ash at first, then rain, and fireflies at the end.
+fn draw_air(mut cv: Canvas, in sky: Sky, take t: Float) {
+    var seed = seeded(34, 2);
+    let ash = 1.0 - smoothstep(16.0, 30.0, t);
+    var i = 0;
+    while ash > 0.0 && i < 150 {
+        let a = rand(seed);
+        let b = rand(seed);
+        let z = rand(seed);
+        let x = wrap(a * WIDE + t * (14.0 + z * 30.0) + sin(t + (i as Float)) * 14.0, WIDE);
+        let y = wrap(b * 1000.0 + t * (22.0 + z * 34.0), 1000.0);
+        let ember = z < 0.12 && sky.day < 0.7;
+        oval(cv, x, y, 1.0 + z * 2.2, 1.0 + z * 2.2, 0.0, 8);
+        fill(cv, ink(if ember {
+            0xff8a5a
+        } else {
+            0xcdbfae
+        }, ash * (0.3 + z * 0.5)), plain());
+        i = i + 1;
+    }
+    i = 0;
+    if sky.rain > 0.02 {
+        while i < 360 {
+            let a = rand(seed);
+            let z = rand(seed);
+            let y = wrap(rand(seed) * 1100.0 + t * (1300.0 + z * 600.0), 1100.0) - 60.0;
+            let x = wrap(a * (WIDE + 300.0) - y * 0.16, WIDE + 300.0) - 100.0;
+            stroke(cv, x, y, x - 7.0, y + 34.0 + z * 22.0, 1.3);
+            if i % 40 == 39 {
+                fill(cv, fade(blend(sky.bottom, ink(0xd7e1eb, 1.0), 0.6), 0.32 * sky.rain), plain());
+            }
+            i = i + 1;
+        }
+    }
+    let flies = smoothstep(90.0, 94.0, t) * (1.0 - sky.day);
+    i = 0;
+    while flies > 0.02 && i < 54 {
+        let n = i as Float;
+        let x = rand(seed) * WIDE + sin(t * 0.6 + n) * 46.0;
+        let y = between(seed, 660.0, 950.0) + cos(t * 0.8 + n * 2.0) * 26.0;
+        let on = flies * std::math::fmax(0.0, sin(t * 1.7 + n * 1.9));
+        let r = between(seed, 11.0, 22.0);
+        glow(cv, x, y, r, r, ink(0xe6f58c, 0.7 * on), plain());
+        oval(cv, x, y, 1.8, 1.8, 0.0, 8);
+        fill(cv, ink(0xf6ffc4, on), plain());
+        i = i + 1;
+    }
+}
+
+fn draw_year(mut cv: Canvas, take t: Float) {
+    let word = "YEAR";
+    let colour = ink(0xf3ead9, 0.92);
+    var i = 0;
+    while i < 4 {
+        letter(cv, std::str::byte_at(word, i), 64.0 + ((i * 25) as Float), 903.0, 15.0, 42.0, 3.6);
+        i = i + 1;
+    }
+    let year = year_at(t);
+    var x = 182.0;
+    var unit = if year >= 100 {
+        100
+    } else if year >= 10 {
+        10
+    } else {
+        1
+    };
+    while unit > 0 {
+        letter(cv, 48 + year / unit % 10, x, 903.0, 15.0, 42.0, 3.6);
+        x = x + 25.0;
+        unit = unit / 10;
+    }
+    fill(cv, colour, plain());
+}
+
+// ----------------------------------------------------------------------------
+// The film.
+// ----------------------------------------------------------------------------
+
+/// The map for a layer that moves `near` as fast as the street.
+fn layer(in scene: Scene, take camera: Float, take near: Float) -> Map2 {
+    shift(scaled(scene.unit), WIDE / 2.0 - camera * near, 0.0)
+}
+
+fn draw(mut cv: Canvas, in scene: Scene, take t: Float) {
+    let unit = scene.unit;
+    let sky = sky_at(t);
+    let night = 1.0 - sky.day;
+    let camera = camera_at(t);
+    cv.at = scaled(unit);
+    draw_sky(cv, scene, sky, t);
+
+    let far = light_for(sky, unit, 0.74, 0.42, 0.8);
+    cv.at = layer(scene, camera, 0.2);
+    draw_city(cv, scene, scene.far, camera * 0.2, t, far);
+    draw_windows(cv, scene.far, camera * 0.2, t, night * 0.7);
+
+    let middle = light_for(sky, unit, 0.45, 0.58, 0.6);
+    cv.at = layer(scene, camera, 0.5);
+    draw_city(cv, scene, scene.middle, camera * 0.5, t, middle);
+    draw_windows(cv, scene.middle, camera * 0.5, t, night * 0.9);
+    draw_highway(cv, scene, t, middle);
+    var seed = seeded(35, 1);
+    var i = 0;
+    while i < 28 {
+        let x = -1000.0 + ((i * 88) as Float) + rand(seed) * 60.0;
+        let tree = Prop { kind: Kind::Tree, x: x, y: 804.0, size: between(seed, 80.0, 230.0), born: between(seed, 28.0, 66.0), span: between(seed, 24.0, 40.0), look: pick(seed, 4), way: if rand(seed) < 0.5 {
+            -1.0
+        } else {
+            1.0
+        } };
+        if std::math::fabs(x - camera * 0.5) < WIDE / 2.0 + 150.0 {
+            draw_tree(cv, scene, tree, t, middle);
+        }
+        i = i + 1;
+    }
+
+    let near = light_for(sky, unit, 0.12, 0.68, 0.4);
+    cv.at = layer(scene, camera, 1.0);
+    draw_city(cv, scene, scene.near, camera, t, near);
+    draw_windows(cv, scene.near, camera, t, night);
+    draw_sign(cv, scene, t, near);
+    draw_broadcast(cv, t, night);
+    draw_street(cv, camera, t, near);
+    var herd = t > 76.0 && t < 95.0;
+    i = 0;
+    while i < std::array::len(scene.props) {
+        let p = scene.props[i];
+        if herd && p.y > 850.0 {
+            draw_herd(cv, t, camera, near);
+            herd = false;
+        }
+        if std::math::fabs(p.x - camera) < WIDE / 2.0 + 230.0 {
+            match p.kind {
+                Kind::Car => draw_car(cv, p, t, near),
+                Kind::Lamp => draw_lamp(cv, p, t, near),
+                Kind::Barrier => draw_barrier(cv, p, t, near),
+                Kind::Tree => draw_tree(cv, scene, p, t, near),
+                Kind::Tuft => draw_tuft(cv, scene, p, t, near),
+            }
+            let off = 5.0 + wrap(p.x + 900.0, 7.0) * 0.6;
+            let lit = match p.kind {
+                Kind::Lamp => t < off && !(t > off - 0.8 && sin(t * 30.0) < 0.0),
+                _ => false,
+            };
+            if lit {
+                glow(cv, p.x + 60.0, 556.0, 105.0, 105.0, ink(0xffdca0, 0.8 * night), plain());
+                glow(cv, p.x + 60.0, 842.0, 210.0, 44.0, ink(0xffdca0, 0.42 * night), plain());
+            }
+        }
+        i = i + 1;
+    }
+    let drone = drone_at(t, camera);
+    draw_beam(cv, t, drone, night);
+    draw_drone(cv, scene, t, drone, sky.day);
+
+    cv.at = scaled(unit);
+    draw_birds(cv, t, sky.day);
+    let low = 1.0 - smoothstep(0.0, 0.55, std::math::fabs(sky.height));
+    let mist = 0.06 + 0.12 * (1.0 - sky.clear) + 0.2 * low * sky.clear;
+    let vapour = blend(sky.bottom, ink(0xe6eedd, 1.0), 0.3 + 0.3 * sky.day);
+    i = 0;
+    while i < 7 {
+        let r = 380.0 + ((i * 40) as Float);
+        let x = wrap(((i * 390) as Float) + t * ((9 + i * 3) as Float), WIDE + r * 2.0) - r;
+        glow(cv, x, 792.0 + ((i % 3 * 20) as Float), r, 58.0, fade(vapour, mist), plain());
+        i = i + 1;
+    }
+    draw_water(cv, sky, t, camera, unit);
+    cv.at = layer(scene, camera, 1.5);
+    draw_foreground(cv, scene, camera * 1.5, t, light_for(sky, unit, 0.03, 0.72, 0.3));
+    cv.at = scaled(unit);
+    draw_air(cv, sky, t);
+    draw_year(cv, t);
+}
+
+/// The finished picture as packed RGB bytes, darkened toward its corners and
+/// dithered so the skies do not band.
+fn develop(in cv: Canvas, take frame: Int, take t: Float) -> String {
+    let shown = 255.0 * smoothstep(0.0, 1.2, t + 0.25) * (1.0 - smoothstep(LENGTH - 1.6, LENGTH - 0.1, t));
+    var out = std::string::empty();
+    var noise = next_random(frame * 7919 + 1);
+    var row = 0;
+    while row < cv.h {
+        let v = ((row as Float) + 0.5) / (cv.h as Float) - 0.48;
+        var col = 0;
+        while col < cv.w {
+            let u = ((col as Float) + 0.5) / (cv.w as Float) - 0.5;
+            let edge = std::math::fmax((u * u + v * v) * 2.0 - 0.24, 0.0);
+            let k = shown * (1.0 - 0.75 * edge);
+            noise = next_random(noise);
+            let grain = ((noise / 256) as Float) / 8388608.0;
+            let i = (row * cv.w + col) * 4;
+            std::string::push_byte(out, clamp((cv.px[i] as Float) * k + grain, 0.0, 255.0) as Int);
+            std::string::push_byte(out, clamp((cv.px[i + 1] as Float) * k + grain, 0.0, 255.0) as Int);
+            std::string::push_byte(out, clamp((cv.px[i + 2] as Float) * k + grain, 0.0, 255.0) as Int);
+            col = col + 1;
+        }
+        row = row + 1;
+    }
+    out
+}
+
+/// One thread's place in the ring that keeps frames in order.
+struct Turn {
+    place: Int,
+    /// The channel this thread waits on, and the one it wakes next.
+    mine: Int,
+    next: Int,
+}
+
+/// One render thread: every `WORKERS`th frame, written when its turn comes.
+/// A token goes round the ring of threads; whoever holds it writes.
+fn worker(in scene: Scene, in turn: Turn) -> Int {
+    var failures = 0;
+    var cv = canvas(scene.w, scene.h, scene.unit);
+    var i = turn.place;
+    while i < scene.count {
+        let frame = scene.first + i * scene.step;
+        let t = (frame as Float) / FPS * PACE;
+        draw(cv, scene, t);
+        let picture = develop(cv, frame, t);
+        std::sync::recv(turn.mine);
+        if std::rt::write_string(1, picture) < 0 {
+            failures = failures + 1;
+        }
+        std::sync::send(turn.next, 1);
+        i = i + WORKERS;
+    }
+    failures
+}
+
+// ----------------------------------------------------------------------------
+// The soundtrack: filtered noise and a few sine waves, 16-bit stereo.
+// ----------------------------------------------------------------------------
+
+/// How much falling masonry is heard at `t`.
+fn rumble_at(take t: Float) -> Float {
+    let falls: [Float; 9] = [48.5, 51.0, 55.0, 57.0, 59.0, 62.0, 66.0, 69.0, 73.0];
+    var sum = flash_at(t - 0.5) * 1.5;
+    for fall in falls {
+        if t > fall && t < fall + 5.0 {
+            let k = 1.0 - (t - fall) / 5.0;
+            sum = sum + k * k;
+        }
+    }
+    std::math::fmin(sum, 1.6)
+}
+
+spec "the towers are heard" {
+    then millionths(rumble_at(20.0)) == 0;
+    then rumble_at(55.5) > 0.5;
+    then rumble_at(37.5) > 0.5;
+}
+
+fn push_sample(mut out: String, take x: Float) {
+    let code = (clamp(x, -1.0, 1.0) * 32000.0) as Int;
+    std::string::push_byte(out, code & 255);
+    std::string::push_byte(out, code >> 8 & 255);
+}
+
+/// Write the whole soundtrack, a little at a time.
+///
+/// Filters carry state from one sample to the next, so the track is made on
+/// one thread.
+fn soundtrack() -> Int {
+    let rate = SAMPLE_RATE as Float;
+    let total = FRAMES * SAMPLE_RATE / 30;
+    var seed = 20261230;
+    var low: [Float; 2] = [0.0, 0.0];
+    var band: [Float; 2] = [0.0, 0.0];
+    var deep: [Float; 2] = [0.0, 0.0];
+    var deeper: [Float; 2] = [0.0, 0.0];
+    var last: [Float; 2] = [0.0, 0.0];
+    var siren = 0.0;
+    var hum = 0.0;
+    var beep = 0.0;
+    var gust = 0.0;
+    var pitch = 0.0;
+    var wet = 0.0;
+    var quake = 0.0;
+    var wail = 0.0;
+    var alarm = 0.0;
+    var tone = 0.0;
+    var all = 0.0;
+    var failures = 0;
+    var out = std::string::empty();
+    var i = 0;
+    while i < total {
+        let t = (i as Float) / rate * PACE;
+        if i % 64 == 0 {
+            gust = 0.4 + 0.2 * sin(t * 0.6) + 0.13 * sin(t * 1.7);
+            pitch = 2.0 * sin(PI * (340.0 + 150.0 * sin(t * 0.43) + 80.0 * sin(t * 1.1)) / rate);
+            wet = 0.1 * rain_at(t);
+            quake = rumble_at(t);
+            // A distant siren, failing with the grid.
+            wail = 0.05 * (1.0 - smoothstep(7.0, 13.0, t));
+            alarm = (300.0 + 110.0 * sin(t * 0.7)) * (1.0 - 0.5 * smoothstep(8.0, 13.0, t));
+            let since = wrap(t, 4.0);
+            tone = if t < 103.0 && since < 0.2 {
+                0.05 * sin(PI * since / 0.2)
+            } else {
+                0.0
+            };
+            all = smoothstep(0.0, 2.0, t) * (1.0 - smoothstep(LENGTH - 4.0, LENGTH - 0.3, t));
+        }
+        siren = wrap(siren + alarm / rate, 1.0);
+        hum = wrap(hum + 55.0 / rate, 2.0);
+        beep = wrap(beep + 880.0 / rate, 1.0);
+        let voice = wail * (sin(2.0 * PI * siren) + 0.3 * sin(4.0 * PI * siren)) + tone * sin(2.0 * PI * beep) + 0.07 * sin(2.0 * PI * hum) + 0.035 * sin(3.0 * PI * hum) * (1.0 - smoothstep(80.0, 105.0, t));
+        var ear = 0;
+        while ear < 2 {
+            let white = rand(seed) * 2.0 - 1.0;
+            // A state-variable filter: `band` is the wind.
+            low[ear] = low[ear] + pitch * band[ear];
+            band[ear] = band[ear] + pitch * (white - low[ear] - 0.55 * band[ear]);
+            deep[ear] = deep[ear] + 0.012 * (white - deep[ear]);
+            deeper[ear] = deeper[ear] + 0.012 * (deep[ear] - deeper[ear]);
+            let hiss = white - last[ear];
+            last[ear] = white;
+            push_sample(out, all * (voice + gust * 1.2 * band[ear] + wet * hiss * 0.5 + quake * 5.0 * deeper[ear]));
+            ear = ear + 1;
+        }
+        i = i + 1;
+        if std::string::len(out) >= 1048576 || i == total {
+            if std::rt::write_string(1, out) < 0 {
+                failures = failures + 1;
+            }
+            out = std::string::empty();
+        }
+    }
+    failures
+}
+
+// ----------------------------------------------------------------------------
+
+fn argument(take i: Int, take fallback: Int) -> Int {
+    let text = std::process::arg(i);
+    std::core::ok_or(std::str::parse_int(std::string::as_str(text)), fallback)
+}
+
+fn build_scene() -> Scene {
+    let h = argument(5, 1080);
+    let unit = (h as Float) / 1000.0;
+    var book = Book { atlas: std::array::empty(), sprites: std::array::empty() };
+    let leaves = grow_leaves(book);
+    let grass = grow_grass(book);
+    let trees = grow_trees(book, leaves);
+    let clouds = make_clouds(book);
+    let stars = make_stars(book, unit);
+    let far = far_city(book, unit);
+    let middle = middle_city(book, unit);
+    let near = near_city(book, unit);
+    Scene { first: argument(1, 0), count: argument(2, FRAMES), step: argument(3, 1), w: argument(4, 1920), h: h, unit: unit, book: book, leaves: leaves, grass: grass, trees: trees, clouds: clouds, stars: stars, far: far, middle: middle, near: near, props: street_props() }
+}
+
+fn main() -> Int {
+    if argument(1, 0) < 0 {
+        return soundtrack();
+    }
+    let scene = build_scene();
+    var channels: Array[Int] = [];
+    var i = 0;
+    while i < WORKERS {
+        std::array::push(channels, std::sync::channel());
+        i = i + 1;
+    }
+    var turns: Array[Turn] = [];
+    i = 0;
+    while i < WORKERS {
+        std::array::push(turns, Turn { place: i, mine: channels[i], next: channels[(i + 1) % WORKERS] });
+        i = i + 1;
+    }
+    std::sync::send(channels[0], 1);
+    let failures = std::sync::par_map_with(worker, scene, turns, WORKERS);
+    if std::collections::sum(failures) == 0 {
+        0
+    } else {
+        1
+    }
+}

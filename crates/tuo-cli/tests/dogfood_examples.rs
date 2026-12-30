@@ -598,6 +598,47 @@ fn moon_render_checks_specs_and_refuses_to_run_without_maps() {
     assert_runs_to(&[&main], 2);
 }
 
+/// after-humans: the animated film. Its specs cover the clock, the light and the
+/// fills. The full film is gigabytes of frames, so what runs here is two small
+/// ones, which both backends must draw byte for byte the same.
+#[test]
+fn after_humans_checks_specs_and_draws_the_same_on_both_backends() {
+    let dir = example_dir("after-humans");
+    let main = dir.join("src/main.tuo");
+    assert_checks(&[&main]);
+    assert_specs_green(&dir);
+
+    let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("after-humans");
+    std::fs::create_dir_all(&scratch).expect("scratch dir is creatable");
+    let source = main.display().to_string();
+    let draw = |name: &str, release: bool| {
+        let binary = scratch.join(name).display().to_string();
+        let mut args = vec!["build", "-o", &binary];
+        if release {
+            args.push("--release");
+        }
+        args.push(&source);
+        expect_ok(&tuo(&args), &format!("tuo {args:?}"));
+        // Two frames, 1200 apart, 160 by 90.
+        let out = Command::new(&binary)
+            .args(["600", "2", "1200", "160", "90"])
+            .output()
+            .expect("the renderer runs");
+        assert_eq!(out.status.code(), Some(0), "the renderer failed");
+        out.stdout
+    };
+    let debug = draw("debug", false);
+    assert_eq!(debug.len(), 2 * 160 * 90 * 3, "two whole RGB frames");
+    assert!(
+        debug.iter().any(|&byte| byte > 100),
+        "the frames must not be black"
+    );
+    assert!(
+        debug == draw("release", true),
+        "the backends drew different frames"
+    );
+}
+
 /// gguf-reader vendors the catalog's `std::str`, which must equal the
 /// `tuo-stdlib` original byte-for-byte.
 #[test]
