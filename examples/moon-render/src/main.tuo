@@ -5,9 +5,9 @@
 // curve. The program writes raw RGB frames to standard output; `render.sh`
 // pipes them into ffmpeg, which only compresses them.
 //
-// The surface is NASA's: LOLA laser altimetry and the LROC colour map, packed
-// by `tools/pack.tuo` into modules whose `data()` is one long `Str` literal.
-// Relief is true scale. Distances are kilometres, angles radians.
+// The surface is NASA's: LOLA laser altimetry and the LROC colour map, read
+// from `data/` once and lent to every render thread. Relief is true scale.
+// Distances are kilometres, angles radians.
 //
 // Axes: +X is the middle of the near side (longitude 0, where the Earth is),
 // +Y is longitude 90 east, +Z is north.
@@ -160,18 +160,23 @@ spec "east is to the right of north, seen from outside" {
 // The maps: equirectangular, longitude -180 at the left, north at the top.
 // ----------------------------------------------------------------------------
 
-/// Sample `index` of a packed map: three base-56 characters, 0..65535.
-fn sample(in map: Str, take index: Int) -> Float {
-    let i = index * 3;
-    let a = std::str::byte_at(map, i) - 36;
-    let b = std::str::byte_at(map, i + 1) - 36;
-    let c = std::str::byte_at(map, i + 2) - 36;
-    ((a * 56 + b) * 56 + c) as Float
+/// The rasters `fetch-maps.sh` leaves in `data/`: 16-bit little-endian samples.
+struct Maps {
+    height: String,
+    albedo: String,
+    /// Red, green, and blue interleaved.
+    tint: String,
+}
+
+/// Sample `index` of a map, 0..65535.
+fn sample(in map: String, take index: Int) -> Float {
+    let bytes = std::string::as_str(map);
+    (std::str::byte_at(bytes, index * 2) + 256 * std::str::byte_at(bytes, index * 2 + 1)) as Float
 }
 
 spec sample {
-    then sample("$$$8V3", 0) == 0.0;
-    then sample("$$$8V3", 1) == 65535.0;
+    then sample(std::string::from_str("  !A"), 0) == 8224.0;
+    then sample(std::string::from_str("  !A"), 1) == 16673.0;
 }
 
 /// Where a point falls on a map: a texel and the fraction past its centre.
@@ -211,7 +216,7 @@ spec texel {
     then texel(2, 0 - 3, 8, 4) == 2;
 }
 
-fn bilinear(in map: Str, take at: Spot, take w: Int, take h: Int) -> Float {
+fn bilinear(in map: String, take at: Spot, take w: Int, take h: Int) -> Float {
     let a = sample(map, texel(at.column, at.row, w, h));
     let b = sample(map, texel(at.column + 1, at.row, w, h));
     let c = sample(map, texel(at.column, at.row + 1, w, h));
@@ -231,9 +236,9 @@ fn kilometres(take raw: Float) -> Float {
 }
 
 /// The terrain's height under a point, in kilometres relative to `RADIUS`.
-fn height_under(take p: Vec) -> Float {
+fn height_under(in maps: Maps, take p: Vec) -> Float {
     let at = spot(latitude(p), std::math::atan2(p.y, p.x), MAP_W, MAP_H);
-    kilometres(bilinear(height_map::data(), at, MAP_W, MAP_H))
+    kilometres(bilinear(maps.height, at, MAP_W, MAP_H))
 }
 
 /// The Catmull-Rom weights at fraction `t`, then the weights of its slope.
@@ -251,11 +256,10 @@ spec "Catmull-Rom weights interpolate" {
 }
 
 /// The terrain's unit normal at a surface point, from a bicubic fit.
-fn terrain_normal(take p: Vec) -> Vec {
+fn terrain_normal(in maps: Maps, take p: Vec) -> Vec {
     let up = unit(p);
     let lat = latitude(p);
     let at = spot(lat, std::math::atan2(p.y, p.x), MAP_W, MAP_H);
-    let map = height_map::data();
     let wx = weights(at.fx);
     let wy = weights(at.fy);
     var du = 0.0;
@@ -266,7 +270,7 @@ fn terrain_normal(take p: Vec) -> Vec {
         var slope = 0.0;
         var i = 0;
         while i < 4 {
-            let s = sample(map, texel(at.column + i - 1, at.row + j - 1, MAP_W, MAP_H));
+            let s = sample(maps.height, texel(at.column + i - 1, at.row + j - 1, MAP_W, MAP_H));
             value = value + s * wx[i];
             slope = slope + s * wx[i + 4];
             i = i + 1;
@@ -287,19 +291,18 @@ fn terrain_normal(take p: Vec) -> Vec {
 }
 
 /// The surface's colour in linear light.
-fn albedo(take p: Vec) -> Vec {
+fn albedo(in maps: Maps, take p: Vec) -> Vec {
     let lat = latitude(p);
     let lon = std::math::atan2(p.y, p.x);
-    let bright = bilinear(albedo_map::data(), spot(lat, lon, MAP_W, MAP_H), MAP_W, MAP_H);
+    let bright = bilinear(maps.albedo, spot(lat, lon, MAP_W, MAP_H), MAP_W, MAP_H);
     let level = srgb_decode(bright / 65535.0);
-    // The tint map interleaves red, green, and blue; only its ratios are used.
+    // Only the ratios of the tint map's colours are used.
     let at = spot(lat, lon, TINT_W, TINT_H);
-    let tint = tint_map::data();
     let base = texel(at.column, at.row, TINT_W, TINT_H) * 3;
     let right = texel(at.column + 1, at.row, TINT_W, TINT_H) * 3;
-    let r = sample(tint, base) * (1.0 - at.fx) + sample(tint, right) * at.fx;
-    let g = sample(tint, base + 1) * (1.0 - at.fx) + sample(tint, right + 1) * at.fx;
-    let b = sample(tint, base + 2) * (1.0 - at.fx) + sample(tint, right + 2) * at.fx;
+    let r = sample(maps.tint, base) * (1.0 - at.fx) + sample(maps.tint, right) * at.fx;
+    let g = sample(maps.tint, base + 1) * (1.0 - at.fx) + sample(maps.tint, right + 1) * at.fx;
+    let b = sample(maps.tint, base + 2) * (1.0 - at.fx) + sample(maps.tint, right + 2) * at.fx;
     vec(level * srgb_decode(r / g), level, level * srgb_decode(b / g))
 }
 
@@ -324,13 +327,13 @@ spec sphere {
 }
 
 /// How far `p` is above the terrain.
-fn clearance(take p: Vec) -> Float {
-    length(p) - RADIUS - height_under(p)
+fn clearance(in maps: Maps, take p: Vec) -> Float {
+    length(p) - RADIUS - height_under(maps, p)
 }
 
 /// The distance along a ray to the terrain, or -1 for a ray into the sky.
 /// `pixel` is the angle a pixel covers, which sets how finely to look.
-fn ground(take origin: Vec, take d: Vec, take pixel: Float) -> Float {
+fn ground(in maps: Maps, take origin: Vec, take d: Vec, take pixel: Float) -> Float {
     let entry = sphere(origin, d, RADIUS + HIGHEST);
     if entry < 0.0 {
         return 0.0 - 1.0;
@@ -343,7 +346,7 @@ fn ground(take origin: Vec, take d: Vec, take pixel: Float) -> Float {
         var t = plain;
         var i = 0;
         while i < 3 {
-            t = sphere(origin, d, RADIUS + height_under(along(origin, d, t)));
+            t = sphere(origin, d, RADIUS + height_under(maps, along(origin, d, t)));
             i = i + 1;
         }
         return t;
@@ -361,12 +364,12 @@ fn ground(take origin: Vec, take d: Vec, take pixel: Float) -> Float {
     var above = entry;
     var t = entry + step;
     while t < exit + step {
-        if clearance(along(origin, d, t)) < 0.0 {
+        if clearance(maps, along(origin, d, t)) < 0.0 {
             var under = t;
             var i = 0;
             while i < 7 {
                 let half = (above + under) / 2.0;
-                if clearance(along(origin, d, half)) < 0.0 {
+                if clearance(maps, along(origin, d, half)) < 0.0 {
                     under = half;
                 } else {
                     above = half;
@@ -382,7 +385,7 @@ fn ground(take origin: Vec, take d: Vec, take pixel: Float) -> Float {
 }
 
 /// How much of the Sun's disc a surface point sees over the terrain, 0..1.
-fn sunlight(take p: Vec, take sun: Vec) -> Float {
+fn sunlight(in maps: Maps, take p: Vec, take sun: Vec) -> Float {
     let rise = dot(unit(p), sun);
     if rise > 0.5 {
         return 1.0;
@@ -399,7 +402,7 @@ fn sunlight(take p: Vec, take sun: Vec) -> Float {
         if length(q) > RADIUS + HIGHEST {
             t = 1000.0;
         } else {
-            let room = clearance(q);
+            let room = clearance(maps, q);
             margin = std::math::fmin(margin, room / t);
             if margin < 0.0 - SUN_RADIUS {
                 return 0.0;
@@ -423,9 +426,9 @@ fn sunlight(take p: Vec, take sun: Vec) -> Float {
 /// full Moon is as bright at its edge as in the middle. That is the
 /// Lommel-Seeliger law, blended toward Lambert's as the phase angle grows
 /// (McEwen's lunar-Lambert).
-fn shade(take p: Vec, take d: Vec, take sun: Vec) -> Vec {
-    let n = terrain_normal(p);
-    let colour = albedo(p);
+fn shade(in maps: Maps, take p: Vec, take d: Vec, take sun: Vec) -> Vec {
+    let n = terrain_normal(maps, p);
+    let colour = albedo(maps, p);
     let view = std::math::fmax(0.0 - dot(n, d), 0.03);
     let incidence = dot(n, sun);
     var light = 0.0;
@@ -433,7 +436,7 @@ fn shade(take p: Vec, take d: Vec, take sun: Vec) -> Vec {
         let lunar = clamp(0.5 - 0.5 * dot(d, sun), 0.0, 1.0);
         let seeliger = 2.0 * incidence / (incidence + view);
         let reflected = lunar * seeliger + (1.0 - lunar) * incidence;
-        light = reflected * sunlight(p, sun);
+        light = reflected * sunlight(maps, p, sun);
     }
     // Earthshine: the Earth hangs over longitude 0 and is full at new Moon.
     let earth = std::math::fmax(n.x, 0.0) * (0.5 - 0.5 * sun.x) * 0.045;
@@ -638,8 +641,17 @@ fn job() -> Job {
     Job { first: argument(1, 0), count: argument(2, 780), step: argument(3, 1), w: argument(4, 1920), h: argument(5, 1080), grid: argument(6, 3) }
 }
 
+/// What every render thread reads and none may change.
+struct Scene {
+    job: Job,
+    maps: Maps,
+    /// The tone curve, from `tone_table`.
+    tone: Array[Float],
+}
+
 /// Frame `frame` as packed RGB bytes, up to `job.grid` squared rays to a pixel.
-fn render(in job: Job, in table: Array[Float], take frame: Int) -> String {
+fn render(in scene: Scene, take frame: Int) -> String {
+    let job = scene.job;
     let t = (frame as Float) / FPS;
     let eye = camera(t);
     let sun = toward(animate(8, t), 1.2);
@@ -678,9 +690,9 @@ fn render(in job: Job, in table: Array[Float], take frame: Int) -> String {
                 let x = ((column as Float) + ox - (job.w as Float) / 2.0) * pixel;
                 let y = (height / 2.0 - (row as Float) - oy) * pixel;
                 let d = unit(plus(eye.forward, plus(times(eye.right, x), times(eye.up, y))));
-                let hit = ground(eye.at, d, pixel);
+                let hit = ground(scene.maps, eye.at, d, pixel);
                 if hit > 0.0 {
-                    let c = shade(along(eye.at, d, hit), d, sun);
+                    let c = shade(scene.maps, along(eye.at, d, hit), d, sun);
                     red = red + c.x;
                     green = green + c.y;
                     blue = blue + c.z;
@@ -691,9 +703,9 @@ fn render(in job: Job, in table: Array[Float], take frame: Int) -> String {
             let open = (1.0 - (hits as Float) / rays) * sky[row * job.w + column] * fade;
             noise = next_random(noise);
             let dither = fraction(noise);
-            std::string::push_byte(out, code(table, red / rays * exposure + open, dither));
-            std::string::push_byte(out, code(table, green / rays * exposure + open, dither));
-            std::string::push_byte(out, code(table, blue / rays * exposure + open, dither));
+            std::string::push_byte(out, code(scene.tone, red / rays * exposure + open, dither));
+            std::string::push_byte(out, code(scene.tone, green / rays * exposure + open, dither));
+            std::string::push_byte(out, code(scene.tone, blue / rays * exposure + open, dither));
             column = column + 1;
         }
         row = row + 1;
@@ -701,48 +713,64 @@ fn render(in job: Job, in table: Array[Float], take frame: Int) -> String {
     out
 }
 
+/// One thread's place in the ring that keeps frames in order.
+struct Turn {
+    place: Int,
+    /// The channel this thread waits on, and the one it wakes next.
+    mine: Int,
+    next: Int,
+}
+
 /// One render thread: every `WORKERS`th frame, written when its turn comes.
 ///
 /// Frames must reach standard output in order while their threads finish in
 /// any order, so the threads stand in a ring, each with a channel, and pass a
-/// token around it: receive on your own channel, write, send on the next. The
-/// task packs this thread's place and both channel handles into its one `Int`.
-fn worker(take task: Int) -> Int {
-    let place = task % 1024;
-    let mine = task / 1024 % 1048576;
-    let next = task / 1024 / 1048576;
-    let job = job();
-    let table = tone_table();
+/// token around it: receive on your own channel, write, send on the next.
+fn worker(in scene: Scene, in turn: Turn) -> Int {
     var failures = 0;
-    var i = place;
-    while i < job.count {
-        let picture = render(job, table, job.first + i * job.step);
-        std::sync::recv(mine);
+    var i = turn.place;
+    while i < scene.job.count {
+        let picture = render(scene, scene.job.first + i * scene.job.step);
+        std::sync::recv(turn.mine);
         if std::rt::write_string(1, picture) < 0 {
             failures = failures + 1;
         }
-        std::sync::send(next, 1);
+        std::sync::send(turn.next, 1);
         i = i + WORKERS;
     }
     failures
 }
 
+/// The map at `path`, or an empty string when it cannot be read.
+fn load(in path: Str) -> String {
+    match std::fs::read(path) {
+        Ok { value } => value,
+        Err { error: _ } => std::string::empty(),
+    }
+}
+
 fn main() -> Int {
+    let maps = Maps { height: load("data/height.le16"), albedo: load("data/albedo.le16"), tint: load("data/tint.le16") };
+    let texels = MAP_W * MAP_H;
+    if std::string::len(maps.height) != 2 * texels || std::string::len(maps.albedo) != 2 * texels || std::string::len(maps.tint) != 6 * TINT_W * TINT_H {
+        std::rt::write(2, "moon-render: data/ lacks a complete map; run fetch-maps.sh\n");
+        return 2;
+    }
+    let scene = Scene { job: job(), maps: maps, tone: tone_table() };
     var channels: Array[Int] = [];
     var i = 0;
     while i < WORKERS {
         std::array::push(channels, std::sync::channel());
         i = i + 1;
     }
-    var tasks: Array[Int] = [];
+    var turns: Array[Turn] = [];
     i = 0;
     while i < WORKERS {
-        let next = channels[(i + 1) % WORKERS];
-        std::array::push(tasks, i + 1024 * (channels[i] + 1048576 * next));
+        std::array::push(turns, Turn { place: i, mine: channels[i], next: channels[(i + 1) % WORKERS] });
         i = i + 1;
     }
     std::sync::send(channels[0], 1);
-    let failures = std::sync::par_map(worker, tasks, WORKERS);
+    let failures = std::sync::par_map_with(worker, scene, turns, WORKERS);
     if std::collections::sum(failures) == 0 {
         0
     } else {

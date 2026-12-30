@@ -84,7 +84,7 @@ module router;
 // (`R0007` keeps the sandbox pure); pinned instead by the dogfood test, which
 // asserts the exact response bytes a real client receives.
 //
-// The seam between the tiers is one line — `route(method, path)` — and it
+// The seam between the tiers is one line, `route_in(table, method, path)`, and it
 // needs no adapter, because the router already speaks the borrowed `Str`s a
 // request line is made of. `http-service` cannot do this: its `route` takes
 // pre-tagged `Int`s, so its socket shell must convert a path to a tag before
@@ -563,8 +563,7 @@ fn dispatch(in table: Map[Str, Int], in request: Request) -> Response {
 /// Step 3 runs second on purpose: a literal route must always win over a
 /// parameterized interpretation of the same path, or registering `/users/new`
 /// would become unreachable the moment `/users` existed.
-fn route(in method: Str, in target: Str) -> Response {
-    let table = routes();
+fn route_in(in table: Map[Str, Int], in method: Str, in target: Str) -> Response {
     let path = target_path(target);
     let query = target_query(target);
     let tag = method_tag(method);
@@ -576,6 +575,13 @@ fn route(in method: Str, in target: Str) -> Response {
         return dispatch(table, Request { method: tag, path: parent, query: query, param: last_segment(path) });
     }
     dispatch(table, Request { method: tag, path: path, query: query, param: "" })
+}
+
+/// Route one request against the registry, built for the occasion: the
+/// spelling the specs use. A server builds the registry once instead and calls
+/// `route_in`.
+fn route(in method: Str, in target: Str) -> Response {
+    route_in(routes(), method, target)
 }
 
 /// Route a request and report only its status — the spelling every caller
@@ -1055,12 +1061,12 @@ fn write_response(take conn: Int, take response: Response, take keep_alive: Bool
 /// unchanged.
 ///
 /// Read the request line, split it into method and target, hand both to
-/// `route` as the borrowed `Str`s the router already speaks, drain the
+/// `route_in` as the borrowed `Str`s the router already speaks, drain the
 /// request, and write a complete response. Returns the routed status, or -1
 /// when no request line arrived within the bound — which on a kept-alive
 /// connection is the ordinary signal that the client is done, not an error.
 ///
-/// The line worth noticing is `route(method, target)`: the pure router is
+/// The line worth noticing is `route_in(table, method, target)`: the pure router is
 /// called here exactly as the specs call it, with no adapter and no
 /// re-encoding. `http-service` cannot do this — its `route` takes pre-tagged
 /// `Int`s, so its socket shell must convert a path into a tag before routing,
@@ -1068,7 +1074,7 @@ fn write_response(take conn: Int, take response: Response, take keep_alive: Bool
 /// what lets the wire layer stay this thin.
 ///
 /// Effectful, so no spec (`R0007`); pinned natively by the dogfood test.
-fn serve_exchange(take conn: Int, take keep_alive: Bool, take first_on_conn: Bool) -> Int {
+fn serve_exchange(in table: Map[Str, Int], take conn: Int, take keep_alive: Bool, take first_on_conn: Bool) -> Int {
     var read_ok = false;
     // The FIRST request on a connection gets the full I/O bound: the client
     // has just connected and is expected to be mid-write. A SUBSEQUENT one
@@ -1115,7 +1121,7 @@ fn serve_exchange(take conn: Int, take keep_alive: Bool, take first_on_conn: Boo
     if second > 0 {
         target = std::str::slice(raw, first + 1, second);
     }
-    let response = route(method, target);
+    let response = route_in(table, method, target);
     let status = response.status;
     // `drain_request` reports -1 when it could not leave the stream at a
     // request boundary — a short or stalled body, an unterminated header
@@ -1184,7 +1190,7 @@ fn max_keep_alive_requests() -> Int {
 /// and test that read a single status from a single connection still does.
 ///
 /// Effectful, so no spec (`R0007`); pinned natively by the dogfood test.
-fn serve_once(take conn: Int) -> Int {
+fn serve_once(in table: Map[Str, Int], take conn: Int) -> Int {
     var first_status = 0 - 1;
     var served = 0;
     var serving = true;
@@ -1193,7 +1199,7 @@ fn serve_once(take conn: Int) -> Int {
         // learns the connection is ending from the response it already
         // expects rather than from a socket that stops answering.
         let last = served + 1 >= max_keep_alive_requests();
-        let status = serve_exchange(conn, !last, served == 0);
+        let status = serve_exchange(table, conn, !last, served == 0);
         if status < 0 {
             // -2 means a response WAS written and the connection must now
             // close; -1 means no request arrived at all. Both end the loop,
@@ -1231,7 +1237,7 @@ fn serve_once(take conn: Int) -> Int {
 /// hanging CI, and the descriptors are closed on the failure paths too.
 ///
 /// Effectful, so no spec (`R0007`).
-fn live_once(in method: Str, in path: Str) -> Int {
+fn live_once(in table: Map[Str, Int], in method: Str, in path: Str) -> Int {
     let listener = std::rt::listen(0);
     if listener < 0 {
         return 0 - 1;
@@ -1256,7 +1262,7 @@ fn live_once(in method: Str, in path: Str) -> Int {
     std::rt::write(client, " ");
     std::rt::write(client, path);
     std::rt::write(client, " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
-    let served = serve_once(conn);
+    let served = serve_once(table, conn);
     var reply_ok = false;
     let reply = read_line_from(client, reply_ok);
     let headers = drain_header_block(client);
@@ -1271,7 +1277,7 @@ fn live_once(in method: Str, in path: Str) -> Int {
     // The body on the wire must equal the body the pure table produced for
     // the same request — the property that makes bodies real rather than
     // decorative. A 204 produces an empty one, and both sides agree on that.
-    let expected = route(method, path);
+    let expected = route_in(table, method, path);
     let matches = std::string::as_str(body) == std::string::as_str(expected.body);
     if reply_ok && headers == 2 && matches && std::string::as_str(reply) == response_line(served) {
         served
@@ -1289,12 +1295,13 @@ fn live_once(in method: Str, in path: Str) -> Int {
 /// `report()` if every route, every method-refusal, and the fallback all
 /// survived the round trip through parsing, framing, and the socket.
 fn live_report() -> Int {
-    let a = live_once("GET", "/");
-    let b = live_once("GET", "/health");
-    let c = live_once("GET", "/users");
-    let d = live_once("POST", "/users");
-    let e = live_once("GET", "/missing");
-    let f = live_once("DELETE", "/health");
+    let table = routes();
+    let a = live_once(table, "GET", "/");
+    let b = live_once(table, "GET", "/health");
+    let c = live_once(table, "GET", "/users");
+    let d = live_once(table, "POST", "/users");
+    let e = live_once(table, "GET", "/missing");
+    let f = live_once(table, "DELETE", "/health");
     ((((a + b) + c) + d) + (e + f)) - 1540
 }
 
@@ -1312,6 +1319,7 @@ fn live_report() -> Int {
 ///
 /// Effectful, so no spec (`R0007`); pinned natively by the dogfood test.
 fn serve_on(take port: Int, take n: Int) -> Int {
+    let table = routes();
     let listener = std::rt::listen(port);
     if listener < 0 {
         return 0 - 1;
@@ -1344,7 +1352,7 @@ fn serve_on(take port: Int, take n: Int) -> Int {
             }
         } else {
             idle_strikes = 0;
-            let status = serve_once(conn);
+            let status = serve_once(table, conn);
             if status > 0 {
                 served = served + 1;
                 remaining = remaining - 1;
@@ -1400,6 +1408,7 @@ fn is_timeout(take result: Int) -> Bool {
 /// the listener-error path. Effectful, so no spec (`R0007`); pinned natively
 /// by the dogfood test, which runs it and kills it.
 fn serve_forever(take port: Int) -> Int {
+    let table = routes();
     let listener = std::rt::listen(port);
     if listener < 0 {
         return 0 - 1;
@@ -1415,7 +1424,7 @@ fn serve_forever(take port: Int) -> Int {
                 running = false;
             }
         } else {
-            serve_once(conn);
+            serve_once(table, conn);
             served = served + 1;
         }
     }
@@ -1441,7 +1450,7 @@ fn serve_forever(take port: Int) -> Int {
 //
 // A worker pool does not need the task set to be the *requests*. It needs it
 // to be the **workers**, and each worker to find its own work. Since a socket
-// descriptor is an `Int`, the shared listener is an ordinary `par_map` task
+// descriptor is an `Int`, the shared listener is an ordinary `par_map_with` task
 // value: hand the same listener to N workers and let each one race `accept`
 // on it, exactly as `concurrent-worker`'s `drain_queue` races `chan_recv` on
 // a shared channel. The kernel's accept queue *is* the work queue, so no
@@ -1500,7 +1509,7 @@ fn pool_idle_ms() -> Int {
     1000
 }
 
-fn pool_worker(take listener: Int) -> Int {
+fn pool_worker(in table: Map[Str, Int], in listener: Int) -> Int {
     var served = 0;
     var remaining = per_worker_budget();
     var idle_strikes = 0;
@@ -1529,7 +1538,7 @@ fn pool_worker(take listener: Int) -> Int {
             }
         } else {
             idle_strikes = 0;
-            let status = serve_once(conn);
+            let status = serve_once(table, conn);
             if status > 0 {
                 served = served + 1;
             }
@@ -1549,12 +1558,12 @@ fn pool_worker(take listener: Int) -> Int {
 /// and the reason a pool is worth having.
 ///
 /// No data race is expressible here by construction, which is ADR-0007's
-/// guarantee doing real work: the workers share only the listener descriptor,
-/// an `Int` the kernel synchronizes internally, and every connection is owned
-/// by exactly one worker from `accept` to `close`. The router itself is pure,
-/// so there is no shared mutable state for the threads to contend over — a
-/// property worth noticing, because it is what makes a routing table safe to
-/// serve from N threads without a single lock.
+/// guarantee doing real work: the workers share the listener descriptor, an
+/// `Int` the kernel synchronizes internally, and a read-only table, and every connection is owned
+/// by exactly one worker from `accept` to `close`. The route registry is built
+/// once and lent to every thread as `par_map_with`'s context (ADR-0034 D2).
+/// Nothing can write through an `in` borrow, which is what makes a routing
+/// table safe to serve from N threads without a single lock.
 ///
 /// Effectful, so no spec (`R0007`); pinned natively by the dogfood test.
 fn serve_pool(take port: Int) -> Int {
@@ -1570,7 +1579,7 @@ fn serve_pool(take port: Int) -> Int {
         std::array::push(workers, listener);
         w = w + 1;
     }
-    let served = std::rt::par_map(pool_worker, workers, pool_workers());
+    let served = std::rt::par_map_with(pool_worker, routes(), workers, pool_workers());
     var total = 0;
     var i = 0;
     while i < std::array::len(served) {

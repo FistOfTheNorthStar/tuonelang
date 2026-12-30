@@ -32,9 +32,9 @@
       "label": "edit-function-body",
       "command": "tuo check <package> (re-run after edit)",
       "reexecuted": [
-        "fn_body(sym92)",
         "fn_body(sym93)",
         "fn_body(sym94)",
+        "fn_body(sym95)",
         "interface(file#0)",
         "parse(file#0)",
         "resolution()",
@@ -46,17 +46,17 @@
       "label": "edit-function-signature",
       "command": "tuo check <package> (re-run after edit)",
       "reexecuted": [
-        "fn_body(sym92)",
         "fn_body(sym93)",
         "fn_body(sym94)",
+        "fn_body(sym95)",
         "interface(file#0)",
-        "mir_of(sym92)",
+        "mir_of(sym93)",
         "parse(file#0)",
         "resolution()",
         "spec_graph()",
-        "type_of(sym92)",
         "type_of(sym93)",
-        "type_of(sym94)"
+        "type_of(sym94)",
+        "type_of(sym95)"
       ],
       "reexecuted_count": 11
     },
@@ -64,9 +64,9 @@
       "label": "edit-single-spec",
       "command": "tuo verify <package> (re-run after spec edit)",
       "reexecuted": [
-        "fn_body(sym92)",
         "fn_body(sym93)",
         "fn_body(sym94)",
+        "fn_body(sym95)",
         "interface(file#0)",
         "parse(file#0)",
         "resolution()",
@@ -78,7 +78,7 @@
       "label": "affected-spec-verify",
       "command": "tuo verify --affected-by <file> <package>",
       "reexecuted": [
-        "spec:95"
+        "spec:96"
       ],
       "reexecuted_count": 1
     }
@@ -1045,6 +1045,19 @@
       "label": "parallel-reduction",
       "workers": 4,
       "expected_exit": 64,
+      "tuonelang": {
+        "verdict": "skipped",
+        "reason": "example report: no live toolchain; run the lab locally to measure"
+      },
+      "c": {
+        "verdict": "skipped",
+        "reason": "example report: no live toolchain; run the lab locally to measure"
+      }
+    },
+    {
+      "label": "shared-table",
+      "workers": 4,
+      "expected_exit": 211,
       "tuonelang": {
         "verdict": "skipped",
         "reason": "example report: no live toolchain; run the lab locally to measure"

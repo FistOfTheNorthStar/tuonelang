@@ -1,0 +1,49 @@
+// shared-table (serial baseline) — four walks over one read-only lookup table,
+// computed on ONE thread. The table holds 65536 pseudo-random slots; walk `w`
+// follows it for 2000000 steps, each step's slot chosen by the last value
+// read, and folds what it saw. The parallel sibling lends the SAME table to
+// four threads through `std::rt::par_map_with`. Exit byte: 211.
+
+fn table_size() -> Int {
+    65536
+}
+
+fn steps() -> Int {
+    2000000
+}
+
+fn build_table() -> Array[Int] {
+    var table = std::array::empty();
+    var x = 1;
+    var i = 0;
+    while i < table_size() {
+        x = (x * 69069 + 12345) % 4294967296;
+        std::array::push(table, x / 65536);
+        i = i + 1;
+    }
+    table
+}
+
+fn walk(in table: Array[Int], in w: Int) -> Int {
+    var slot = w * 9973;
+    var total = 0;
+    var k = 0;
+    while k < steps() {
+        let value = table[slot];
+        total = (total + value) % 1048576;
+        slot = (value + k) % table_size();
+        k = k + 1;
+    }
+    total
+}
+
+fn main() -> Int {
+    let table = build_table();
+    var total = 0;
+    var w = 0;
+    while w < 4 {
+        total = total + walk(table, w);
+        w = w + 1;
+    }
+    total
+}

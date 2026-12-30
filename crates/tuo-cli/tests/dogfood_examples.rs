@@ -586,6 +586,18 @@ fn gguf_reader_checks_specs_and_walks_a_container() {
     assert_runs_to(&refs, 2);
 }
 
+/// moon-render: the ray tracer that lends NASA's maps to ten threads through
+/// `par_map_with` (ADR-0034 D2). Its specs cover the mathematics. The maps are a
+/// 775 MB download, so what runs here is the refusal to draw without them.
+#[test]
+fn moon_render_checks_specs_and_refuses_to_run_without_maps() {
+    let dir = example_dir("moon-render");
+    let main = dir.join("src/main.tuo");
+    assert_checks(&[&main]);
+    assert_specs_green(&dir);
+    assert_runs_to(&[&main], 2);
+}
+
 /// gguf-reader vendors the catalog's `std::str`, which must equal the
 /// `tuo-stdlib` original byte-for-byte.
 #[test]

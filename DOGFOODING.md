@@ -646,11 +646,16 @@ alone, so every engine computes the same bits. Checked on 6,000 inputs against
 70-digit arithmetic, `sin` and `cos` were within 0.76 of a unit in the last
 place and `atan2` within 1.21. A library addition, needing no ADR.
 
-**Threads cannot share data that was loaded.** This one is still open. ADR-0034
-D2 already proposes the answer, and now records this program as evidence for
-it. Until then the maps are `Str` literals in the executable; the compiler
-takes 200 MB of generated source in about two seconds, which was a pleasant
-surprise.
+**Threads could not share data that was loaded.** `par_map` handed a worker one
+`Int`, so the maps had to be `Str` literals compiled into the executable.
+ADR-0034 D2 already proposed the answer, and is now accepted and landed:
+`main` loads the maps once and lends them to ten threads through
+`std::sync::par_map_with`. The frames are byte-identical, and the step that
+turned the maps into source is gone.
+
+Dropping that step hid a fourth finding rather than fixing it: a **debug** build
+of `tuo` overflows its stack on a string literal of a megabyte. The release
+build compiles 100 MB of one.
 
 ## A finding that produced no ADR — `gguf-reader`
 

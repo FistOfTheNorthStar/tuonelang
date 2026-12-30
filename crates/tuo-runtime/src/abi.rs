@@ -125,7 +125,10 @@ use tuo_types::{FloatKind, IntKind, Ty, TypeckResult, WrapperKind};
 /// layout changes, but the runtime now grows a `String`'s buffer itself, so
 /// its header and allocation size are a contract with the shim and not only
 /// between the two backends.
-pub const ABI_VERSION: u32 = 17;
+///
+/// `18` — replaces `tuo_rt_par_map` with `tuo_rt_par_for` (ADR-0034 D2), which
+/// runs a backend-generated body per task and knows no element type.
+pub const ABI_VERSION: u32 = 18;
 
 /// The pointer width, in bytes, of the ABI's supported hosts.
 ///
@@ -578,7 +581,7 @@ mod tests {
         // Version 16 added the owned `String` map value and its
         // per-live-entry `drop_value` callback to `tuo_rt_map_drop`
         // (ADR-0023 Stage B2.2).
-        assert_eq!(ABI_VERSION, 17);
+        assert_eq!(ABI_VERSION, 18);
     }
 
     #[test]

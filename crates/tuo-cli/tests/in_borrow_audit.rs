@@ -59,8 +59,17 @@ const AUDIT: &[(Builtin, Lowering)] = &[
     (
         Builtin::RtParMap,
         Lowering::Shims(&[Shim {
-            symbol: effect::PAR_MAP_SYMBOL,
-            in_params: &["tasks"],
+            symbol: effect::PAR_FOR_SYMBOL,
+            in_params: &["env"],
+        }]),
+    ),
+    // The generated body passes the context's and the task's addresses to the
+    // user's function, whose parameters `check` holds to `in`.
+    (
+        Builtin::RtParMapWith,
+        Lowering::Shims(&[Shim {
+            symbol: effect::PAR_FOR_SYMBOL,
+            in_params: &["env"],
         }]),
     ),
     (

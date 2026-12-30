@@ -1,9 +1,8 @@
 # ADR-0034: Shared state across threads — what may cross `par_map`, atomic `Shared`, and one atomic cell
 
 - **Status:** proposed (Stage A items 1–2 **landed** 2026-10-16; D1 **accepted**
-  and Stage A item 3 **landed** 2026-12-01; Stage B's point-2 `in` audit
-  **landed** as `crates/tuo-cli/tests/in_borrow_audit.rs`; D2, D3 and D4
-  proposed)
+  and Stage A item 3 **landed** 2026-12-01; D2 **accepted** and Stage B
+  **landed** 2026-12-30; D3 and D4 proposed)
 - **Date:** 2026-10-14
 
 ## Context
@@ -53,7 +52,8 @@ ten render threads all read the same 200 MB of maps, which are never written.
 Rebuilding them per thread would take 2 GB, so the maps are compiled into the
 executable as `Str` literals: static data is the one thing every thread can
 already see. That works only because the data is known before the program is
-built. D2's `par_map_with` would let it load the maps once and lend them.
+built. *Since Stage B landed it loads the maps once and lends them, and the
+router builds its table once.*
 
 ### Finding 2 — a shared counter is written as a channel round-trip
 
@@ -265,14 +265,13 @@ Benchmark plan still stands for Stage D, when a tuonelang program can
 construct a `Shared` and be measured against these same peers. The figures
 above are a record of one machine on one day, not a promise.
 
-### D2 — `par_map` takes `in` elements and an `in` context
+### D2 — `par_map` takes `in` elements and an `in` context — accepted 2026-12-30
 
-The following signatures are **proposed**. The builtins are element-generic
+The builtins are element-generic
 over the checker-accepted element set, in the same way as `std::array`
 (ADR-0012), so ADR-0027 monomorphization isn't needed:
 
 ```
-// proposed
 std::rt::par_map(take f: fn(in T) -> R, in tasks: Array[T],
                  take workers: Int) -> Array[R]
 std::rt::par_map_with(take f: fn(in C, in T) -> R, in ctx: C,
@@ -430,8 +429,23 @@ unchanged), and `concurrent-worker` stays green.
 
 *The point-2 audit has landed:* `crates/tuo-cli/tests/in_borrow_audit.rs`
 checks its table against `Builtin::param_modes` and every listed shim
-parameter against the runtime's C source. The rest of Stage B (`in`
-elements and context, the router table) is still open.
+parameter against the runtime's C source.
+
+*Stage B landed 2026-12-30* (ABI 18). `par_map` and `par_map_with` are
+builtins over any task and result an `Array` can hold, `std::sync` gains a
+generic `par_map_with`, and the shim is the type-agnostic `tuo_rt_par_for`,
+called with one generated body per task-function type. Two details the
+decision left open:
+
+- The results array is sized by the compiled program before the threads start,
+  not by the shim, so its size overflow traps like any other array's.
+- A `par_map_with` context is always lent by address, even when it is a `Copy`
+  scalar, so there is one way for a context to arrive.
+
+`std::sync::par_map` keeps its `fn(take Int) -> Int` signature: a generic
+wrapper would have to choose `in` or `take` for the task and refuse the other.
+The router now builds its table once per server, and `examples/moon-render`
+loads its maps once and lends them to ten threads.
 
 ### Stage C — `Atomic` (D3)
 
@@ -489,6 +503,7 @@ compiler, and none is promised here.
   `parallel-reduction` (`benchmarks/runtime/programs/parallel/`) to show
   whether sharing context costs anything beyond the pointer. The measurement
   goes through the existing `TimedRunner`, which times only execution.
+  *Landed 2026-12-30* as `shared-table`.
 - **`channels`** (Stage E) is measured with both the handle form and
   `Channel[Int]`, plus a `Channel[String]` variant against Go's `chan string`.
   This is the evidence the handle channel's retirement decision needs.

@@ -196,13 +196,62 @@ fn main_may_be_effectful_without_any_diagnostic() {
     assert!(types.is_effectful(function(&resolution, "main")));
     assert_eq!(
         types.effectful_functions().count(),
-        35,
-        "the thirty-four `std::rt` effect builtins (ADR-0006's three plus \
+        36,
+        "the thirty-five `std::rt` effect builtins (ADR-0006's three plus \
          ADR-0009's `write_string` plus ADR-0007's `par_map` plus ADR-0013's \
          six OS-boundary primitives plus ADR-0014's four socket primitives \
          plus ADR-0015's seven channel/mutex primitives plus ADR-0017's three \
-         bounded-wait, two IPv6, and five UDP primitives, plus ADR-0019 Stage B's entropy primitive, plus ADR-0052's bulk read) plus `main`"
+         bounded-wait, two IPv6, and five UDP primitives, plus ADR-0019 Stage B's entropy primitive, plus ADR-0052's bulk read, plus ADR-0034's `par_map_with`) plus `main`"
     );
+}
+
+/// ADR-0034 D2: the fork-join primitives take any task and result an array
+/// holds, lend the context and tasks `in`, and tell a mismatched function the
+/// type it should have had — once, with no follow-on inference error.
+#[test]
+fn par_map_calls_are_generic_and_refuse_a_mismatched_task_function() {
+    let program = |call: &str| {
+        format!(
+            "struct Job {{ n: Int }}\n\
+             fn run(in bias: Int, in j: Job) -> String {{ std::string::empty() }}\n\
+             fn alone(in j: Job) -> Bool {{ true }}\n\
+             fn owned(take x: Int) -> Int {{ x }}\n\
+             fn bump(mut bias: Int, in j: Job) -> Int {{ 0 }}\n\
+             fn nothing(in x: Int) {{ }}\n\
+             fn main() -> Int {{\n    let jobs = [Job {{ n: 1 }}];\n    \
+             var js = std::array::empty();\n    std::array::push(js, Job {{ n: 1 }});\n    \
+             let xs: Array[Int] = [1];\n    let out = {call};\n    std::array::len(out)\n}}\n"
+        )
+    };
+    for accepted in [
+        "std::rt::par_map_with(run, 1, js, 2)",
+        "std::rt::par_map(alone, js, 2)",
+        "std::rt::par_map(owned, xs, 2)",
+    ] {
+        let (_, types) = check(&program(accepted));
+        assert_eq!(types.diagnostics(), &[], "{accepted}");
+    }
+    for (refused, code, text) in [
+        (
+            "std::rt::par_map_with(bump, 1, js, 2)",
+            "T0001",
+            "mismatched",
+        ),
+        ("std::rt::par_map(run, js, 2)", "T0001", "mismatched"),
+        ("std::rt::par_map(alone, xs, 2)", "T0001", "mismatched"),
+        ("std::rt::par_map(nothing, xs, 2)", "T0001", "`Array[()]`"),
+        ("std::rt::par_map(owned, xs)", "T0002", "3 arguments"),
+    ] {
+        let (_, types) = check(&program(refused));
+        let found: Vec<_> = types
+            .diagnostics()
+            .iter()
+            .map(|d| (d.code.to_string(), d.message.clone()))
+            .collect();
+        assert_eq!(found.len(), 1, "{refused}: {found:?}");
+        assert_eq!(found[0].0, code, "{refused}: {found:?}");
+        assert!(found[0].1.contains(text), "{refused}: {found:?}");
+    }
 }
 
 /// ADR-0032 Stage B: a spec that calls an impl member by its interface path

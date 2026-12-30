@@ -562,7 +562,7 @@ the negative fixture corpus:
 |------|---------|
 | `O0001` | Use of moved value. |
 | `O0002` | Use of possibly moved value (branch join or loop back edge). |
-| `O0003` | Move out of a borrowed (`in`/`mut`) parameter. |
+| `O0003` | Move out of a borrowed (`in`/`mut`) parameter, or out of the task array `par_map` borrows (a task function that `take`s a non-`Copy` task). |
 | `O0004` | Mutation of an immutable place (`let` binding, `in` parameter, or a field of one), or a `mut` argument that is not a place at all (a literal, a struct literal, a call result). |
 | `O0005` | Conflicting borrows of overlapping places in one argument list. |
 | `O0006` | Move of a place that is borrowed in the same argument list. |

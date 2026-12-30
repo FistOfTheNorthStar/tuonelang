@@ -232,6 +232,24 @@ pub fn par_map(take f: fn(take Int) -> Int, in tasks: Array[Int], take workers: 
     std::rt::par_map(f, tasks, workers)
 }
 
+/// EFFECT (runs natively; no spec): `par_map` for a function that also needs
+/// shared data. `ctx` is lent read-only to every task on every thread: it is
+/// built once, never copied, and still the caller's afterwards. To share more
+/// than one value, put them in a struct.
+///
+/// Tasks and results may be any array element, and both the context and each
+/// task reach `f` as `in`. Pinned natively on both backends by
+/// `crates/tuo-cli/tests/stdlib.rs` (`par_map_with_runs_natively`).
+///
+/// # Example
+/// ```tuo
+/// // fn price(in table: Map[Str, Int], in item: String) -> Int { ... }
+/// // let prices = std::sync::par_map_with(price, table, items, 4);
+/// ```
+pub fn par_map_with[C, T, R](take f: fn(in C, in T) -> R, in ctx: C, in tasks: Array[T], take workers: Int) -> Array[R] {
+    std::rt::par_map_with(f, ctx, tasks, workers)
+}
+
 // ----------------------------------------------------------------------------
 // Specs — executable tier only (the pure state models).
 // ----------------------------------------------------------------------------

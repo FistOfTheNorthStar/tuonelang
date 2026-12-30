@@ -461,23 +461,18 @@ fn builtin_signature(builtin: Builtin) -> (Vec<Ty>, Ty) {
         Builtin::RtWriteString => (vec![Ty::int(), Ty::String], Ty::int()),
         // ADR-0052: the bulk read, appending to a `mut` `String`.
         Builtin::RtReadInto => (vec![Ty::int(), Ty::String, Ty::int()], Ty::int()),
-        // ADR-0007: the structured fork-join primitive. The task function is
-        // a non-capturing `fn(take Int) -> Int` value (ADR-0008 Tier 1) — the
-        // only callable that may cross a thread boundary in v0.
-        Builtin::RtParMap => (
-            vec![
-                Ty::Fn(Box::new(FnTy {
-                    params: vec![FnParam {
-                        mode: ParamMode::Take,
-                        ty: Ty::int(),
-                    }],
-                    ret: Ty::int(),
-                })),
-                Ty::Array(Box::new(Ty::int())),
-                Ty::int(),
-            ],
-            Ty::Array(Box::new(Ty::int())),
-        ),
+        // ADR-0007/ADR-0034 D2: structured fork-join. Every real call is
+        // checked by `check_par_map_call`, generic over the context, task,
+        // and result types; these `Int` shapes are only the seed.
+        Builtin::RtParMap | Builtin::RtParMapWith => {
+            let with_context = builtin == Builtin::RtParMapWith;
+            let context = with_context.then(Ty::int);
+            let task = par_map_fn(context.clone(), ParamMode::In, Ty::int(), Ty::int());
+            let mut params = vec![task];
+            params.extend(context);
+            params.extend([int_array(), Ty::int()]);
+            (params, int_array())
+        }
         // ADR-0013: the OS effect boundary — clock, argv, and file
         // open/close/remove. All scalar-or-`Str` in, `Int` out; errors are
         // negative return values, never traps.
@@ -3435,6 +3430,61 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Check a `std::rt::par_map`/`par_map_with` call (ADR-0034 D2), generic
+    /// over the context `C`, the task `T`, and the result `R`. Tasks reach the
+    /// function `in`; one that `take`s its task is accepted too, and the
+    /// ownership pass holds `T` to being `Copy` there. Returns `None` for any
+    /// other builtin.
+    fn check_par_map_call(
+        &mut self,
+        builtin: Builtin,
+        args: &[Expr<'_>],
+        span: Span,
+    ) -> Option<Ty> {
+        let with_context = match builtin {
+            Builtin::RtParMap => false,
+            Builtin::RtParMapWith => true,
+            _ => return None,
+        };
+        let actuals: Vec<(Ty, Span)> = args
+            .iter()
+            .map(|arg| (self.expr(*arg), self.at(value_span(arg))))
+            .collect();
+        let arity = if with_context { 4 } else { 3 };
+        if actuals.len() != arity {
+            self.arity_mismatch(arity, actuals.len(), span);
+            return Some(Ty::Array(Box::new(Ty::Error)));
+        }
+        // The data arguments settle `C` and `T` before the function is
+        // compared, so a mismatched one is told the type it should have had.
+        let context = with_context.then(|| self.fresh(span));
+        let task = self.fresh(span);
+        let data = context
+            .iter()
+            .cloned()
+            .chain([Ty::Array(Box::new(task.clone())), Ty::int()]);
+        for (expected, (actual, at)) in data.zip(actuals.iter().skip(1)) {
+            self.expect_ty(&expected, actual, *at);
+        }
+        let (function, at) = &actuals[0];
+        let (mode, ret) = match self.icx.view(function) {
+            Ty::Fn(fn_ty) => (
+                match fn_ty.params.last().map(|param| param.mode) {
+                    Some(ParamMode::Take) => ParamMode::Take,
+                    _ => ParamMode::In,
+                },
+                fn_ty.ret.clone(),
+            ),
+            Ty::Var(_) => (ParamMode::In, self.fresh(span)),
+            _ => (ParamMode::In, Ty::Error),
+        };
+        let expected = par_map_fn(context, mode, task.clone(), ret.clone());
+        self.expect_ty(&expected, function, *at);
+        self.reject_unsupported_array_element(&task, span);
+        self.reject_unsupported_array_element(&ret, span);
+        Some(Ty::Array(Box::new(ret)))
+    }
+
     /// Check a `std::int` builtin call (ADR-0031), generic over the integer
     /// type `T` its operands share — as `+` is — and, for a rotation, over the
     /// amount's own integer type `N`, as a shift's is. A non-integer `T` or
@@ -4014,7 +4064,8 @@ impl<'a> Checker<'a> {
                             None => self
                                 .check_map_builtin_call(builtin, &args, span)
                                 .or_else(|| self.check_box_builtin_call(builtin, &args, span))
-                                .or_else(|| self.check_int_builtin_call(builtin, &args, span)),
+                                .or_else(|| self.check_int_builtin_call(builtin, &args, span))
+                                .or_else(|| self.check_par_map_call(builtin, &args, span)),
                         };
                         self.current_callee = outer;
                         if let Some(ret) = ret {
@@ -4130,6 +4181,20 @@ impl<'a> Checker<'a> {
 struct Shape {
     ty: Ty,
     fields: Vec<(String, Ty)>,
+}
+
+/// The type of a fork-join task function: `fn([in C,] <mode> T) -> R`
+/// (ADR-0034 D2).
+fn par_map_fn(context: Option<Ty>, mode: ParamMode, task: Ty, ret: Ty) -> Ty {
+    let context = context.map(|ty| FnParam {
+        mode: ParamMode::In,
+        ty,
+    });
+    let params = context
+        .into_iter()
+        .chain([FnParam { mode, ty: task }])
+        .collect();
+    Ty::Fn(Box::new(FnTy { params, ret }))
 }
 
 /// Coverage gathered from a match's unguarded arms.

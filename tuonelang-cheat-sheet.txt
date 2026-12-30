@@ -790,6 +790,7 @@ std::sync
   fn lock(take m: Int) -> Int
   fn unlock(take m: Int) -> Int
   fn par_map(take f: fn(take Int) -> Int, in tasks: Array[Int], take workers: Int) -> Array[Int]
+  fn par_map_with[C, T, R](take f: fn(in C, in T) -> R, in ctx: C, in tasks: Array[T], take workers: Int) -> Array[R]
 
 std::test
   fn eq(take actual: Int, take expected: Int) -> Bool
@@ -852,7 +853,9 @@ spec that touches an effect is refused with R0007):
   * `std::time` now
   * `std::fs` read / write / exists / remove
   * `std::net` TCP and UDP sockets, including bounded-wait timeouts and IPv6
-  * `std::sync` par_map (structured fork-join), channels, mutexes
+  * `std::sync` par_map (structured fork-join over `Int` tasks), par_map_with
+    (any task type, plus one read-only value lent to every thread), channels,
+    mutexes
 
 DOES NOT EXIST — do not write these, they are refused, never mis-compiled:
   * capturing closures (function values must capture nothing)
@@ -867,7 +870,9 @@ DOES NOT EXIST — do not write these, they are refused, never mis-compiled:
   * recursive struct/enum types without an indirection (refused with T0016)
 
 Concurrency is ONE model, uniformly: structured fork-join via
-`std::sync::par_map`, which forks, runs, and joins before returning. Channels
+`std::sync::par_map`, which forks, runs, and joins before returning. To share
+data between the threads, lend it: `par_map_with(f, ctx, tasks, workers)` passes
+the same `in ctx` to every call of `fn f(in ctx: C, in task: T) -> R`. Channels
 and mutexes exist for communication. There is no async/await, no actor system,
 and no detached spawn — do not mix in a paradigm from another language.
 

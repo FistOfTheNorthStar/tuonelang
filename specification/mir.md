@@ -218,7 +218,8 @@ types are fixed per op and verified (§7.1, `M0011`):
 | `Exit` | `Value code: I64` | Nothing — the process terminates with `code & 0xff` as its exit status; `dest` is never observably written because control never continues. |
 | `WriteString` (ADR-0009) | `Value fd: I64`, `Borrow s: String` | Bytes written, or a negative value on host error. Never traps. The `String` is **lent read-only** for the statement — a `Borrow` place, exactly as an `in` call argument — so the effect consumes nothing and the caller drops the string where it always would. |
 | `ReadInto` (ADR-0052) | `Value fd: I64`, `Value max: I64`, `BorrowMut into: String` | How many bytes one host read appended to `into` (at most `max`; `0` only when `max < 1`), `-1` on end of input, or another negative value on host error. Never traps. The one effect with a `BorrowMut` argument: `into` must be initialized before and stays initialized after, exactly as a `mut` call argument is. |
-| `ParMap` (ADR-0007) | `Value f: fn(take I64) -> I64`, `Value workers: I64`, `Borrow tasks: Array[I64]` | An `Array[I64]` of `f`'s results **in task order** — the one effect whose destination is not `I64`. Tasks distribute round-robin over `workers` OS threads (task `i` on thread `i % workers`; `workers < 1` behaves as 1); every thread joins before the statement completes (structured fork-join — nothing outlives it). The tasks array is **lent read-only**; the result is deterministic whenever `f` is pure. Never traps. |
+| `ParMap` (ADR-0007, ADR-0034 D2) | `Value f: fn(in T) -> R`, `Value workers: I64`, `Borrow tasks: Array[T]` | An `Array[R]` of each task's result, in task order, computed on `workers` OS threads. `f` may `take` a `Copy` `T`. Never traps itself, except on a result array too large to size (`IntegerOverflow`). |
+| `ParMapWith` (ADR-0034 D2) | `Value f: fn(in C, in T) -> R`, `Value workers: I64`, `Borrow ctx: C`, `Borrow tasks: Array[T]` | `ParMap`, lending every call the same context. |
 | `NowNanos` (ADR-0013) | — | The monotonic clock, in nanoseconds since an arbitrary process-local epoch; only differences are meaningful. Never traps. |
 | `ArgCount` (ADR-0013) | — | The number of process arguments, including the program name. Never traps. |
 | `ArgByte` (ADR-0013) | `Value i: I64`, `Value j: I64` | Byte `j` (`0..=255`) of process argument `i`, or `-1` when `i` is out of range or `j` is past that argument's end. Never traps. |
@@ -259,8 +260,8 @@ signals — never a silent no-op and never a real effect. Effectful programs run
 `Effect` to a direct call to the matching runtime symbol (`tuo_rt_write`/
 `tuo_rt_read_byte`/`tuo_rt_exit`, `abi.md` "Effect symbols"). `WriteString`
 lands natively with **ADR-0009 Stage B**, and `ParMap` with **ADR-0007** —
-both backends lower it to `tuo_rt_par_map` (`abi.md` "Effect symbols"), the
-runtime's pthreads fork-join. `ReadInto` lowers to `tuo_rt_read_into`, which
+both backends lower it, and ADR-0034's `ParMapWith`, to `tuo_rt_par_for`
+(`abi.md` "Effect symbols"), the runtime's pthreads fork-join. `ReadInto` lowers to `tuo_rt_read_into`, which
 receives the address of the `String`'s header. The six ADR-0013 OS-boundary ops lower to their
 matching `tuo_rt_now_nanos`/`tuo_rt_arg_count`/`tuo_rt_arg_byte`/`tuo_rt_open`/
 `tuo_rt_close`/`tuo_rt_remove_file` symbols (`abi.md` "OS-boundary effect

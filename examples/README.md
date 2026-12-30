@@ -43,6 +43,7 @@ Nothing here pretends to do what the language cannot.
 | [`postgres-auth/`](postgres-auth/) | PostgreSQL v3 auth handshake *(wire framing + SCRAM-SHA-256 vs RFC 7677, and the legacy MD5 challenge)* | runs natively | 48 |
 | [`postgres-client/`](postgres-client/) | PostgreSQL client *(connects to a **real server**, SCRAM-SHA-256 over TCP, runs a query)* | runs natively | 42 |
 | [`gguf-reader/`](gguf-reader/) | GGUF container parsing *(little-endian 64-bit file format: header, metadata, tensor descriptors)* | runs natively | 2 |
+| [`moon-render/`](moon-render/) | ray-traced film of the Moon *(ten threads sharing NASA's maps through `par_map_with`)* | runs natively; needs a 775 MB download to draw | 0 (2 without the maps) |
 
 ## Running them
 

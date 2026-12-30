@@ -520,52 +520,36 @@ impl TimedRunner for BuildThenTimeRunner {
 #[test]
 fn parallel_speedup_measures_live_through_the_real_cli() {
     let results = parallel::measure(&BuildThenTimeRunner);
-    assert_eq!(results.len(), 1);
-    let entry = &results[0];
-    match &entry.tuonelang {
-        SpeedupVerdict::Measured {
-            serial_nanos,
-            parallel_nanos,
-        } => {
-            #[expect(clippy::print_stdout, reason = "measurement output under --nocapture")]
-            {
-                let ratio = entry
-                    .tuonelang
-                    .speedup()
-                    .map_or_else(|| "n/a".to_string(), |r| format!("{r:.2}x"));
-                println!(
-                    "parallel-reduction (tuonelang, {} workers): serial {serial_nanos} ns, \
-                     parallel {parallel_nanos} ns, ratio {ratio}",
-                    entry.workers
-                );
+    assert_eq!(results.len(), parallel::workloads().len());
+    for entry in &results {
+        for (language, side) in [("tuonelang", &entry.tuonelang), ("C", &entry.c)] {
+            match side {
+                SpeedupVerdict::Measured {
+                    serial_nanos,
+                    parallel_nanos,
+                } => {
+                    let ratio = side
+                        .speedup()
+                        .map_or_else(|| "n/a".to_string(), |r| format!("{r:.2}x"));
+                    #[expect(clippy::print_stdout, reason = "measurement output under --nocapture")]
+                    {
+                        println!(
+                            "{} ({language}, {} workers): serial {serial_nanos} ns, parallel \
+                             {parallel_nanos} ns, ratio {ratio}",
+                            entry.label, entry.workers
+                        );
+                    }
+                }
+                // No C toolchain: an honest recorded skip, exactly like the
+                // other cross-language comparisons.
+                SpeedupVerdict::Skipped { reason } if language == "C" => {
+                    assert!(!reason.trim().is_empty());
+                }
+                SpeedupVerdict::Skipped { reason } => panic!(
+                    "{}: the tuonelang pair must measure on a host with the real CLI: {reason}",
+                    entry.label
+                ),
             }
-        }
-        SpeedupVerdict::Skipped { reason } => {
-            panic!("the tuonelang pair must measure on a host with the real CLI: {reason}")
-        }
-    }
-    match &entry.c {
-        SpeedupVerdict::Measured {
-            serial_nanos,
-            parallel_nanos,
-        } => {
-            #[expect(clippy::print_stdout, reason = "measurement output under --nocapture")]
-            {
-                let ratio = entry
-                    .c
-                    .speedup()
-                    .map_or_else(|| "n/a".to_string(), |r| format!("{r:.2}x"));
-                println!(
-                    "parallel-reduction (C, {} workers): serial {serial_nanos} ns, \
-                     parallel {parallel_nanos} ns, ratio {ratio}",
-                    entry.workers
-                );
-            }
-        }
-        // No C toolchain: an honest recorded skip, exactly like the other
-        // cross-language comparisons.
-        SpeedupVerdict::Skipped { reason } => {
-            assert!(!reason.trim().is_empty());
         }
     }
 }

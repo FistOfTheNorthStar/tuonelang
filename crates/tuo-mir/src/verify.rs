@@ -411,8 +411,8 @@ impl Verifier<'_> {
     /// each argument of its fixed kind and type, and an `I64` destination
     /// (`specification/mir.md` §4.2). `WriteString`'s `String` must be an
     /// `Arg::Borrow` place and `ReadInto`'s an `Arg::BorrowMut` one; every
-    /// other effect argument but `ParMap`'s tasks must be an `Arg::Value`
-    /// operand.
+    /// other effect argument but a `par_map`'s context and tasks must be an
+    /// `Arg::Value` operand.
     fn check_effect_types(&mut self, block: usize, op: EffectOp, args: &[Arg], dest: &Place) {
         let name = self.fn_name().to_owned();
         if args.len() != op.arg_count() {
@@ -427,6 +427,7 @@ impl Verifier<'_> {
             );
             return;
         }
+        let mut par_map_result = None;
         let expected: Vec<(EffectArg, Ty)> = match op {
             EffectOp::Write => vec![(EffectArg::Value, Ty::int()), (EffectArg::Value, Ty::Str)],
             EffectOp::ReadByte | EffectOp::Exit => vec![(EffectArg::Value, Ty::int())],
@@ -440,23 +441,32 @@ impl Verifier<'_> {
                 (EffectArg::Value, Ty::int()),
                 (EffectArg::BorrowMut, Ty::String),
             ],
-            // ADR-0007: the two by-value operands (the `fn(take I64) -> I64`
-            // task function, the worker count) then the borrowed tasks array,
-            // matching the lowering's operands-then-borrow convention.
-            EffectOp::ParMap => vec![
-                (
-                    EffectArg::Value,
-                    Ty::Fn(Box::new(tuo_types::FnTy {
-                        params: vec![tuo_types::FnParam {
-                            mode: tuo_types::ParamMode::Take,
-                            ty: Ty::int(),
-                        }],
-                        ret: Ty::int(),
-                    })),
-                ),
-                (EffectArg::Value, Ty::int()),
-                (EffectArg::Borrow, Ty::Array(Box::new(Ty::int()))),
-            ],
+            // ADR-0007/ADR-0034 D2: the task function and worker count, then
+            // the borrowed context and tasks. The function's own type names
+            // the others; an ill-shaped one matches nothing.
+            EffectOp::ParMap | EffectOp::ParMapWith => {
+                let Some(task) = self.par_map_task(op, args) else {
+                    self.error(
+                        code::EFFECT,
+                        format!(
+                            "fn `{name}`: bb{block} passes effect `{}` an ill-shaped task function",
+                            op.name()
+                        ),
+                    );
+                    return;
+                };
+                let mut expected = vec![
+                    (EffectArg::Value, Ty::Fn(Box::new(task.clone()))),
+                    (EffectArg::Value, Ty::int()),
+                ];
+                if op == EffectOp::ParMapWith {
+                    expected.push((EffectArg::Borrow, task.params[0].ty.clone()));
+                }
+                let element = task.params[op.arg_count() - 3].ty.clone();
+                expected.push((EffectArg::Borrow, Ty::Array(Box::new(element))));
+                par_map_result = Some(task.ret);
+                expected
+            }
             // ADR-0013: the OS-boundary effects — all by-value operands.
             EffectOp::NowNanos | EffectOp::ArgCount | EffectOp::RandomByte => Vec::new(),
             EffectOp::ArgByte => vec![(EffectArg::Value, Ty::int()), (EffectArg::Value, Ty::int())],
@@ -535,11 +545,11 @@ impl Verifier<'_> {
                 );
             }
         }
-        // Every effect's destination is `I64` except `par_map`, whose
-        // results materialize as an `Array[I64]` (ADR-0007).
-        let want_dest = match op {
-            EffectOp::ParMap => Ty::Array(Box::new(Ty::int())),
-            _ => Ty::int(),
+        // Every effect's destination is `I64` except a `par_map`'s, the array
+        // of its function's results.
+        let want_dest = match par_map_result {
+            Some(result) => Ty::Array(Box::new(result)),
+            None => Ty::int(),
         };
         if let Some(ty) = self.place_ty(dest)
             && !types_agree(&ty, &want_dest)
@@ -552,6 +562,26 @@ impl Verifier<'_> {
                 ),
             );
         }
+    }
+
+    /// The type of a `par_map`'s task function, when it has the shape its
+    /// engines rely on: a context parameter exactly when `op` has one, lent
+    /// `in`, then a task lent `in` or, only if it is `Copy`, passed `take`.
+    fn par_map_task(&self, op: EffectOp, args: &[Arg]) -> Option<tuo_types::FnTy> {
+        let Some(Arg::Value(function)) = args.first() else {
+            return None;
+        };
+        let Some(Ty::Fn(fn_ty)) = self.operand_ty(function) else {
+            return None;
+        };
+        let (task, context) = fn_ty.params.split_last()?;
+        let lent = |mode| matches!(mode, tuo_types::ParamMode::In);
+        let task_ok = lent(task.mode)
+            || (matches!(task.mode, tuo_types::ParamMode::Take)
+                && tuo_ownership::is_copy(self.types, &task.ty));
+        let context_ok =
+            context.len() == op.arg_count() - 3 && context.iter().all(|param| lent(param.mode));
+        (task_ok && context_ok).then(|| (*fn_ty).clone())
     }
 
     /// Type-check a `HeapMutate` statement: the target place is the op's
@@ -2642,6 +2672,79 @@ mod tests {
             codes(&program(int_array(), Arg::BorrowMut(buffer()))),
             effect
         );
+    }
+
+    /// A `par_map` (ADR-0034 D2) is typed by its own function value: the
+    /// context and tasks are lent, a task is `take`n only if it is `Copy`,
+    /// and the destination is an array of the function's result.
+    #[test]
+    fn par_map_with_is_typed_by_its_task_function() {
+        use tuo_types::{FnParam, FnTy, ParamMode};
+        let array = |ty: Ty| Ty::Array(Box::new(ty));
+        let program = |modes: [ParamMode; 2], task: Ty, tasks: Ty, dest: Ty, lend: bool| {
+            let function = Ty::Fn(Box::new(FnTy {
+                params: vec![
+                    FnParam {
+                        mode: modes[0],
+                        ty: Ty::Str,
+                    },
+                    FnParam {
+                        mode: modes[1],
+                        ty: task,
+                    },
+                ],
+                ret: Ty::Bool,
+            }));
+            let context = Place::local(LocalId(1));
+            func(
+                vec![PassMode::Value, PassMode::Value, PassMode::Borrow],
+                vec![
+                    local(function),
+                    local(Ty::Str),
+                    local(tasks),
+                    local(dest.clone()),
+                ],
+                vec![BasicBlock {
+                    statements: vec![Statement::Effect {
+                        op: EffectOp::ParMapWith,
+                        args: vec![
+                            Arg::Value(Operand::Copy(Place::local(LocalId(0)))),
+                            Arg::Value(int(4)),
+                            if lend {
+                                Arg::Borrow(context)
+                            } else {
+                                Arg::Value(Operand::Copy(context))
+                            },
+                            Arg::Borrow(Place::local(LocalId(2))),
+                        ],
+                        dest: Place::local(LocalId(3)),
+                    }],
+                    terminator: Terminator::Return(Operand::Move(Place::local(LocalId(3)))),
+                }],
+                dest,
+            )
+        };
+        let (lent, taken) = (ParamMode::In, ParamMode::Take);
+        let string = || array(Ty::String);
+        let bools = || array(Ty::Bool);
+        for clean in [
+            program([lent, lent], Ty::String, string(), bools(), true),
+            program([lent, taken], Ty::int(), int_array(), bools(), true),
+        ] {
+            assert!(codes(&clean).is_empty());
+        }
+        for wrong in [
+            // A non-`Copy` task moved out of the borrowed array.
+            program([lent, taken], Ty::String, string(), bools(), true),
+            // A context that is not lent, by the function or by the call.
+            program([taken, lent], Ty::String, string(), bools(), true),
+            program([lent, lent], Ty::String, string(), bools(), false),
+            // Tasks and results of some other type.
+            program([lent, lent], Ty::String, int_array(), bools(), true),
+            program([lent, lent], Ty::String, string(), int_array(), true),
+        ] {
+            assert_eq!(codes(&wrong), vec![super::code::EFFECT]);
+        }
     }
 
     // ----- ADR-0009 Stage A: HeapOp rvalues, HeapMutate, WriteString -----

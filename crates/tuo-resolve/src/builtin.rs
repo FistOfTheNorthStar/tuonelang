@@ -46,19 +46,23 @@ pub enum Builtin {
     /// input, or another negative value on host error, exactly
     /// [`Self::RtReadByte`]'s codes. Never traps. **Effectful.** (ADR-0052.)
     RtReadInto,
-    /// `std::rt::par_map(take f: fn(take Int) -> Int, in tasks: Array[Int],
-    /// take workers: Int) -> Array[Int]` — apply the non-capturing function
+    /// `std::rt::par_map(take f: fn(in T) -> R, in tasks: Array[T],
+    /// take workers: Int) -> Array[R]` — apply the non-capturing function
     /// value `f` to every task, distributing the tasks round-robin over
     /// `workers` OS threads (task `i` runs on thread `i % workers`; a
     /// `workers` below 1 is treated as 1), and return the results **in task
-    /// order**. The call joins every thread before returning (structured
-    /// fork-join — nothing outlives the call), and the only values that
-    /// cross a thread boundary are the `Copy` code pointer, `Copy` `Int`
-    /// tasks read from a shared read-only buffer, and each thread's own
-    /// disjoint result slot — so no data race is expressible through it
-    /// (ADR-0007). Deterministic in its result whenever `f` is pure. Never
-    /// traps. **Effectful** (spawning is a typed effect).
+    /// order**. A `Copy` task may also be passed `take`. The call joins every
+    /// thread before returning (structured fork-join — nothing outlives the
+    /// call), every task is lent read-only, and each thread writes only its
+    /// own disjoint result slots — so no data race is expressible through it
+    /// (ADR-0007, ADR-0034 D2). Deterministic in its result whenever `f` is
+    /// pure. **Effectful** (spawning is a typed effect).
     RtParMap,
+    /// `std::rt::par_map_with(take f: fn(in C, in T) -> R, in ctx: C,
+    /// in tasks: Array[T], take workers: Int) -> Array[R]` —
+    /// [`Self::RtParMap`] with one value lent read-only to every task, on
+    /// every thread, without a copy (ADR-0034 D2). **Effectful.**
+    RtParMapWith,
     /// `std::rt::now_nanos() -> Int` — the monotonic clock, in nanoseconds
     /// since an arbitrary process-local epoch; only differences are
     /// meaningful. Never traps. **Effectful** (non-deterministic).
@@ -399,13 +403,14 @@ impl BuiltinParamMode {
 
 impl Builtin {
     /// Every builtin, in a fixed installation order.
-    pub const ALL: [Self; 75] = [
+    pub const ALL: [Self; 76] = [
         Self::RtWrite,
         Self::RtReadByte,
         Self::RtExit,
         Self::RtWriteString,
         Self::RtReadInto,
         Self::RtParMap,
+        Self::RtParMapWith,
         Self::RtNowNanos,
         Self::RtRandomByte,
         Self::RtArgCount,
@@ -487,6 +492,7 @@ impl Builtin {
             | Self::RtWriteString
             | Self::RtReadInto
             | Self::RtParMap
+            | Self::RtParMapWith
             | Self::RtNowNanos
             | Self::RtRandomByte
             | Self::RtArgCount
@@ -565,6 +571,7 @@ impl Builtin {
             Self::RtWriteString => "write_string",
             Self::RtReadInto => "read_into",
             Self::RtParMap => "par_map",
+            Self::RtParMapWith => "par_map_with",
             Self::RtNowNanos => "now_nanos",
             Self::RtRandomByte => "random_byte",
             Self::RtArgCount => "arg_count",
@@ -639,6 +646,7 @@ impl Builtin {
             Self::RtWriteString => "std::rt::write_string",
             Self::RtReadInto => "std::rt::read_into",
             Self::RtParMap => "std::rt::par_map",
+            Self::RtParMapWith => "std::rt::par_map_with",
             Self::RtNowNanos => "std::rt::now_nanos",
             Self::RtRandomByte => "std::rt::random_byte",
             Self::RtArgCount => "std::rt::arg_count",
@@ -725,6 +733,7 @@ impl Builtin {
                 | Self::RtWriteString
                 | Self::RtReadInto
                 | Self::RtParMap
+                | Self::RtParMapWith
                 | Self::RtNowNanos
                 | Self::RtRandomByte
                 | Self::RtArgCount
@@ -851,6 +860,7 @@ impl Builtin {
             Self::RtWriteString => &[Take, In],
             Self::RtReadInto => &[Take, Mut, Take],
             Self::RtParMap => &[Take, In, Take],
+            Self::RtParMapWith => &[Take, In, In, Take],
             Self::RtNowNanos | Self::RtArgCount | Self::RtRandomByte => &[],
             Self::RtArgByte => &[Take, Take],
             Self::RtOpen => &[In, Take],
