@@ -1,21 +1,22 @@
 task = """
-Instrumented variant: count the project's basic operation. Causal delivery \
-repeatedly merges the delivered clock with a delivered message's stamp, \
-taking the entrywise max. Over three processes, the buffer of k messages \
-is held flat as `buffer: Array[Int]` of length 3k. Write \
-`count_merged_entries(in buffer: Array[Int], in clock: Array[Int]) -> \
-Int`, which replays the delivery of every ready message in arrival order \
-— merging its stamp into the running clock — and returns how many entries \
-of the running clock strictly grew across all those merges. A message is \
-ready when no entry of its stamp is above the running clock; a not-ready \
-message is skipped and does not count. `main` exits with the number of \
-entries that grow when [2, 0, 0] then [0, 1, 0] then [3, 1, 0] are \
-delivered into [1, 0, 0], which is 3."""
+Instrumented variant: count the project's basic operation, the entrywise \
+merge of vector clocks. An observer watches three processes without having \
+events of its own, so it never ticks: it only merges each stamp it sees \
+into its running clock, entry by entry, keeping the larger value. The k \
+stamps it sees are held flat in arrival order as `stamps: Array[Int]` of \
+length 3k. Write `count_merged_entries(in stamps: Array[Int], in clock: \
+Array[Int]) -> Int`, which merges every stamp in turn into a copy of \
+`clock` and returns how many times an entry of the running clock strictly \
+grew, over all the merges. An entry that is equal to or below the running \
+clock does not count, and no stamps means 0. `main` exits with the count \
+when [2, 0, 0] then [0, 1, 0] then [3, 1, 0] are merged into [1, 0, 0], \
+which is 3."""
 notes = """
-Flat storage sidesteps v0's element-type limit (ADR-0012). Each delivery \
-compares entry by entry, counts the strict grows, and writes the max in. \
-The count is the spec-pinned observable."""
+The clock comes in as `in`, a read-only borrow, so the function builds its \
+own running copy to write to. The count depends on arrival order even \
+though the final clock does not: stamps that arrive oldest first grow an \
+entry in several small steps, newest first in one."""
 run_exit = 3
 tier = "executable"
 difficulty = 3
-stdlib_deps = ["core"]
+stdlib_deps = []

@@ -1,195 +1,293 @@
 module app;
 
-/// The entrywise maximum of two equal-length clocks: what a receive
-/// merges into its own clock before ticking.
-fn merge(in a: Array[Int], in b: Array[Int]) -> Array[Int] {
-    var out: Array[Int] = [];
-    var i = 0;
-    while i < std::array::len(a) {
-        std::array::push(out, std::core::max(std::array::get(a, i), std::array::get(b, i)));
-        i = i + 1;
-    }
-    out
+const LOCAL: Int = 0;
+const SEND: Int = 1;
+const RECEIVE: Int = 2;
+
+/// One step of the scripted history: the process it happens on, its kind
+/// (local, send or receive), and for a receive the index of the send step
+/// whose message arrives. Other steps carry -1 in `from`.
+struct Step {
+    process: Int,
+    kind: Int,
+    from: Int,
 }
 
-/// The clock of `p` after a tick: p's own entry incremented, every
-/// other entry copied.
-fn tick(in v: Array[Int], take p: Int) -> Array[Int] {
-    var out: Array[Int] = [];
+/// Whether the history can be replayed over `n` processes: processes and
+/// kinds are in range, and every receive names a send that came earlier.
+fn well_formed(in hist: Array[Step], take n: Int) -> Bool {
     var i = 0;
-    while i < std::array::len(v) {
-        if i == p {
-            std::array::push(out, std::array::get(v, i) + 1);
-        } else {
-            std::array::push(out, std::array::get(v, i));
+    while i < std::array::len(hist) {
+        let step = std::array::get(hist, i);
+        if step.process < 0 || step.process >= n {
+            return false;
         }
-        i = i + 1;
-    }
-    out
-}
-
-/// Whether clock `a` happened before clock `b`: entrywise at most with
-/// at least one strictly below. Equal clocks are one event, not a pair.
-fn before(in a: Array[Int], in b: Array[Int]) -> Bool {
-    var all_le = true;
-    var any_lt = false;
-    var i = 0;
-    while i < std::array::len(a) {
-        let x = std::array::get(a, i);
-        let y = std::array::get(b, i);
-        if x > y {
-            all_le = false;
+        if step.kind < LOCAL || step.kind > RECEIVE {
+            return false;
         }
-        if x < y {
-            any_lt = true;
-        }
-        i = i + 1;
-    }
-    all_le && any_lt
-}
-
-/// Whether two clocks are concurrent: neither dominates the other.
-fn concurrent(in a: Array[Int], in b: Array[Int]) -> Bool {
-    var a_wins = false;
-    var b_wins = false;
-    var i = 0;
-    while i < std::array::len(a) {
-        let x = std::array::get(a, i);
-        let y = std::array::get(b, i);
-        if x > y {
-            a_wins = true;
-        }
-        if x < y {
-            b_wins = true;
-        }
-        i = i + 1;
-    }
-    a_wins && b_wins
-}
-
-/// Replay the flat history over `n` processes from all-zero clocks and
-/// return the final clocks flattened: process p's clock is entries
-/// p * n..p * n + n of the result. A step is four entries of `hist`:
-/// process, kind, and the first two stamp entries (the third stamp
-/// entry is zero in this history). A local or send ticks the process's
-/// own entry; a receive merges the stamp entrywise and then ticks.
-fn replay_final(in hist: Array[Int], take n: Int) -> Array[Int] {
-    var flat: Array[Int] = std::array::filled(n * n, 0);
-    var s = 0;
-    while s * 4 + 3 < std::array::len(hist) {
-        let p = std::array::get(hist, s * 4);
-        let kind = std::array::get(hist, s * 4 + 1);
-        var own: Array[Int] = [];
-        var i = 0;
-        while i < n {
-            std::array::push(own, std::array::get(flat, p * n + i));
-            i = i + 1;
-        }
-        var stamp: Array[Int] = [];
-        if kind == 2 {
-            var j = 0;
-            while j < n {
-                if j < 2 {
-                    std::array::push(stamp, std::array::get(hist, s * 4 + 2 + j));
-                } else {
-                    std::array::push(stamp, 0);
-                }
-                j = j + 1;
+        if step.kind == RECEIVE {
+            if step.from < 0 || step.from >= i {
+                return false;
+            }
+            let source = std::array::get(hist, step.from);
+            if source.kind != SEND {
+                return false;
             }
         }
-        var next: Array[Int] = [];
-        if kind == 2 {
-            next = merge(own, stamp);
-        } else {
-            next = tick(own, p);
+        i = i + 1;
+    }
+    true
+}
+
+/// The Lamport time of every event, in history order. A receive raises its
+/// process's clock to the send's time before the tick every event takes.
+/// Assumes a well-formed history.
+fn lamport_stamps(in hist: Array[Step], take n: Int) -> Array[Int] {
+    var clocks: Array[Int] = std::array::filled(n, 0);
+    var times: Array[Int] = [];
+    for step in hist {
+        var time = clocks[step.process];
+        if step.kind == RECEIVE {
+            time = std::core::max(time, times[step.from]);
         }
+        time = time + 1;
+        clocks[step.process] = time;
+        std::array::push(times, time);
+    }
+    times
+}
+
+/// The vector stamp of every event, flat: event i's stamp is entries
+/// i * n..i * n + n. A receive merges the stamp of the send it names, and
+/// every event then ticks its own process's entry. Assumes a well-formed
+/// history.
+fn vector_stamps(in hist: Array[Step], take n: Int) -> Array[Int] {
+    var clocks: Array[Int] = std::array::filled(n * n, 0);
+    var stamps: Array[Int] = [];
+    for step in hist {
         var k = 0;
         while k < n {
-            std::array::set(flat, p * n + k, std::array::get(next, k));
+            var entry = clocks[step.process * n + k];
+            if step.kind == RECEIVE {
+                entry = std::core::max(entry, stamps[step.from * n + k]);
+            }
+            if k == step.process && step.kind != RECEIVE {
+                entry = entry + 1;
+            }
+            clocks[step.process * n + k] = entry;
+            std::array::push(stamps, entry);
             k = k + 1;
         }
-        s = s + 1;
     }
-    flat
+    stamps
 }
 
-/// How many unordered pairs of processes ended concurrent: their final
-/// clocks neither order (one happened before the other) nor match.
-fn concurrent_pairs(in hist: Array[Int], take n: Int) -> Int {
-    let flat = replay_final(hist, n);
+/// Whether event `i` happened before event `j`: no entry of i's stamp is
+/// above j's, and at least one is below.
+fn before(in stamps: Array[Int], take n: Int, take i: Int, take j: Int) -> Bool {
+    var smaller = false;
+    var k = 0;
+    while k < n {
+        if stamps[i * n + k] > stamps[j * n + k] {
+            return false;
+        }
+        if stamps[i * n + k] < stamps[j * n + k] {
+            smaller = true;
+        }
+        k = k + 1;
+    }
+    smaller
+}
+
+/// Whether events `i` and `j` are concurrent: each stamp is ahead of the
+/// other in some entry, so neither process had heard of the other's event.
+fn concurrent(in stamps: Array[Int], take n: Int, take i: Int, take j: Int) -> Bool {
+    var i_ahead = false;
+    var j_ahead = false;
+    var k = 0;
+    while k < n {
+        if stamps[i * n + k] > stamps[j * n + k] {
+            i_ahead = true;
+        }
+        if stamps[i * n + k] < stamps[j * n + k] {
+            j_ahead = true;
+        }
+        k = k + 1;
+    }
+    i_ahead && j_ahead
+}
+
+/// How many pairs (i, j) have event i happening before event j.
+fn ordered_pairs(in stamps: Array[Int], take n: Int) -> Int {
+    let events = std::array::len(stamps) / n;
     var count = 0;
-    var p = 0;
-    while p < n {
-        var q = p + 1;
-        while q < n {
-            var a: Array[Int] = [];
-            var b: Array[Int] = [];
-            var i = 0;
-            while i < n {
-                std::array::push(a, std::array::get(flat, p * n + i));
-                std::array::push(b, std::array::get(flat, q * n + i));
-                i = i + 1;
-            }
-            if concurrent(a, b) {
+    var i = 0;
+    while i < events {
+        var j = 0;
+        while j < events {
+            if before(stamps, n, i, j) {
                 count = count + 1;
             }
-            q = q + 1;
+            j = j + 1;
         }
-        p = p + 1;
+        i = i + 1;
     }
     count
 }
 
-spec merge {
-    then std::array::get(merge([1, 0, 2], [0, 3, 2]), 0) == 1;
-    then std::array::get(merge([1, 0, 2], [0, 3, 2]), 1) == 3;
-    then std::array::get(merge([1, 0, 2], [0, 3, 2]), 2) == 2;
+/// How many unordered pairs of events are concurrent. Each pair is looked
+/// at once, with the later event second.
+fn concurrent_pairs(in stamps: Array[Int], take n: Int) -> Int {
+    let events = std::array::len(stamps) / n;
+    var count = 0;
+    var i = 0;
+    while i < events {
+        var j = i + 1;
+        while j < events {
+            if concurrent(stamps, n, i, j) {
+                count = count + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    count
 }
 
-spec tick {
-    then std::array::get(tick([1, 0, 2], 1), 0) == 1;
-    then std::array::get(tick([1, 0, 2], 1), 1) == 1;
-    then std::array::get(tick([1, 0, 2], 1), 2) == 2;
+/// Whether the two clocks agree the way Lamport's clock condition says:
+/// an event that happened before another has the smaller Lamport time. The
+/// reverse is not promised, so it is not checked.
+fn clock_condition(in stamps: Array[Int], in lamport: Array[Int], take n: Int) -> Bool {
+    var i = 0;
+    while i < std::array::len(lamport) {
+        var j = 0;
+        while j < std::array::len(lamport) {
+            if before(stamps, n, i, j) && lamport[i] >= lamport[j] {
+                return false;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// The history of the task: three local events, then process 1 receives
+/// from process 0 and process 0 receives from process 2.
+fn example() -> Array[Step] {
+    [Step { process: 0, kind: LOCAL, from: -1 }, Step { process: 1, kind: LOCAL, from: -1 }, Step { process: 2, kind: LOCAL, from: -1 }, Step { process: 0, kind: SEND, from: -1 }, Step { process: 1, kind: RECEIVE, from: 3 }, Step { process: 2, kind: SEND, from: -1 }, Step { process: 0, kind: RECEIVE, from: 5 }]
+}
+
+spec example {
+    then std::array::len(example()) == 7;
+    then std::array::get(example(), 4).from == 3;
+    then std::array::get(example(), 6).from == 5;
+}
+
+spec well_formed {
+    then well_formed(example(), 3) == true;
+    then well_formed([], 3) == true;
+    // the send may be the very first step
+    then well_formed([Step { process: 0, kind: 1, from: -1 }, Step { process: 1, kind: 2, from: 0 }], 2) == true;
+    // process 2 does not exist among two processes
+    then well_formed(example(), 2) == false;
+    then well_formed([Step { process: 0, kind: 3, from: -1 }], 1) == false;
+    // a receive of itself, of a step that is not a send, and of nothing
+    then well_formed([Step { process: 0, kind: 2, from: 0 }], 1) == false;
+    then well_formed([Step { process: 0, kind: 0, from: -1 }, Step { process: 1, kind: 2, from: 0 }], 2) == false;
+    then well_formed([Step { process: 0, kind: 2, from: -1 }], 1) == false;
+}
+
+spec lamport_stamps {
+    let times = lamport_stamps(example(), 3);
+    then std::array::len(times) == 7;
+    then times[0] == 1 && times[1] == 1 && times[2] == 1;
+    then times[3] == 2;
+    then times[4] == 3;
+    then times[5] == 2;
+    then times[6] == 3;
+}
+
+spec vector_stamps {
+    let stamps = vector_stamps(example(), 3);
+    then std::array::len(stamps) == 21;
+    // p0's send is [2, 0, 0], and p1 receives it at [2, 2, 0]
+    then stamps[9] == 2 && stamps[10] == 0 && stamps[11] == 0;
+    then stamps[12] == 2 && stamps[13] == 2 && stamps[14] == 0;
+    // p2's send is [0, 0, 2], and p0 receives it at [3, 0, 2]
+    then stamps[15] == 0 && stamps[16] == 0 && stamps[17] == 2;
+    then stamps[18] == 3 && stamps[19] == 0 && stamps[20] == 2;
+}
+
+spec "a relayed message carries what the relay had heard" {
+    // p0 sends to p1, which sends to p2: p2 learns of p0 without hearing from it
+    let hist: Array[Step] = [Step { process: 0, kind: 1, from: -1 }, Step { process: 1, kind: 2, from: 0 }, Step { process: 1, kind: 1, from: -1 }, Step { process: 2, kind: 2, from: 2 }];
+    let stamps = vector_stamps(hist, 3);
+    then stamps[9] == 1 && stamps[10] == 2 && stamps[11] == 1;
+    then before(stamps, 3, 0, 3) == true;
+    then concurrent_pairs(stamps, 3) == 0;
 }
 
 spec before {
-    then before([2, 0, 0], [2, 1, 0]) == true;
-    then before([2, 1, 0], [2, 0, 0]) == false;
-    then before([1, 1], [1, 1]) == false;
+    then before([2, 0, 0, 2, 2, 0], 3, 0, 1) == true;
+    then before([2, 0, 0, 2, 2, 0], 3, 1, 0) == false;
+    then before([2, 2, 0, 3, 0, 2], 3, 0, 1) == false;
+    then before([1, 1], 2, 0, 0) == false;
 }
 
 spec concurrent {
-    then concurrent([1, 1, 0], [0, 0, 2]) == true;
-    then concurrent([2, 0, 0], [2, 1, 0]) == false;
-    then concurrent([1, 1], [1, 1]) == false;
+    then concurrent([2, 2, 0, 3, 0, 2], 3, 0, 1) == true;
+    then concurrent([2, 0, 0, 2, 2, 0], 3, 0, 1) == false;
+    then concurrent([2, 0, 0, 2, 2, 0], 3, 1, 0) == false;
+    // events 1 and 2 of three, over two processes
+    then concurrent([9, 9, 1, 0, 0, 1], 2, 1, 2) == true;
+    then concurrent([1, 1], 2, 0, 0) == false;
 }
 
-spec replay_final {
-    // [p0 local, p1 local, p2 local, p0 send, p1 receive [1,0,0], p2 send,
-    //  p0 receive [0,1,1]]
-    let hist: Array[Int] = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 2, 1, 0, 2, 1, 0, 0, 0, 2, 0, 1];
-    let flat = replay_final(hist, 3);
-    then std::array::get(flat, 0) == 3;
-    then std::array::get(flat, 1) == 1;
-    then std::array::get(flat, 2) == 0;
-    then std::array::get(flat, 3) == 1;
-    then std::array::get(flat, 4) == 2;
-    then std::array::get(flat, 5) == 0;
-    then std::array::get(flat, 6) == 0;
-    then std::array::get(flat, 7) == 0;
-    then std::array::get(flat, 8) == 2;
-}
-
-spec concurrent_pairs {
-    let hist: Array[Int] = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 2, 1, 0, 2, 1, 0, 0, 0, 2, 0, 1];
-    then concurrent_pairs(hist, 3) == 3;
+spec "every pair of distinct events is ordered or concurrent" {
+    let stamps = vector_stamps(example(), 3);
+    then ordered_pairs(stamps, 3) == 9;
+    then concurrent_pairs(stamps, 3) == 12;
+    then ordered_pairs([], 3) == 0;
+    // the pair counts even when the later event is listed first
+    then ordered_pairs([2, 1], 1) == 1;
     then concurrent_pairs([], 3) == 0;
 }
 
-/// The task's example replayed over three processes: p0 ends at
-/// [3, 1, 0], p1 at [1, 2, 0] and p2 at [0, 0, 2]; all three pairs are
-/// concurrent, so main exits 3.
+spec clock_condition {
+    let stamps = vector_stamps(example(), 3);
+    then clock_condition(stamps, lamport_stamps(example(), 3), 3) == true;
+    // the receive at step 4 may not share its send's time
+    then clock_condition(stamps, [1, 1, 1, 2, 2, 2, 3], 3) == false;
+    // nor may the first event share the time of the send after it
+    then clock_condition(stamps, [2, 1, 1, 2, 3, 2, 3], 3) == false;
+}
+
+spec "a smaller Lamport time does not mean happened before" {
+    // p1's local event and p0's receive: times 1 and 3, yet concurrent
+    let times = lamport_stamps(example(), 3);
+    let stamps = vector_stamps(example(), 3);
+    then times[1] < times[6];
+    then before(stamps, 3, 1, 6) == false;
+    then concurrent(stamps, 3, 1, 6) == true;
+}
+
+/// Replays the example with both clocks and exits with its 12 concurrent
+/// pairs, or with 101, 102 or 103 when the history is malformed, the
+/// Lamport times contradict the vector stamps, or the pairs do not add up.
 fn main() -> Int {
-    let hist: Array[Int] = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 2, 1, 0, 2, 1, 0, 0, 0, 2, 0, 1];
-    concurrent_pairs(hist, 3)
+    let hist = example();
+    if !well_formed(hist, 3) {
+        return 101;
+    }
+    let stamps = vector_stamps(hist, 3);
+    if !clock_condition(stamps, lamport_stamps(hist, 3), 3) {
+        return 102;
+    }
+    let events = std::array::len(hist);
+    let pairs = concurrent_pairs(stamps, 3);
+    if ordered_pairs(stamps, 3) + pairs != events * (events - 1) / 2 {
+        return 103;
+    }
+    pairs
 }
