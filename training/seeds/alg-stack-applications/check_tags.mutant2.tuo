@@ -1,0 +1,132 @@
+module app;
+
+const SLASH: Int = 47;
+const LESS: Int = 60;
+const GREATER: Int = 62;
+const LETTER_A: Int = 97;
+const LETTER_Z: Int = 122;
+
+/// Whether `s` is a tag name: one or more lowercase letters.
+fn is_name(in s: Str) -> Bool {
+    var i = 0;
+    while i < std::str::len(s) {
+        let b = std::str::byte_at(s, i);
+        if b < LETTER_A || b > LETTER_Z {
+            return false;
+        }
+        i = i + 1;
+    }
+    i > 0
+}
+
+/// The position of the first `>` in `page` at or after `from`, or -1.
+fn tag_end(in page: Str, take from: Int) -> Int {
+    var i = from;
+    while i < std::str::len(page) {
+        if std::str::byte_at(page, i) == GREATER {
+            return i;
+        }
+        i = i + 1;
+    }
+    0 - 1
+}
+
+/// The number of elements in `page` when its tags nest correctly, or the
+/// first thing wrong with them. Time O(n): each tag is read a fixed number of
+/// times. Loop invariant: `names` holds the names of the elements open at `i`,
+/// outermost first, and `elements` counts the tags before `i` that opened one
+/// or stand alone.
+fn check_tags(in page: Str) -> Result[Int, Str] {
+    let n = std::str::len(page);
+    var names: Array[Str] = [];
+    var elements = 0;
+    var i = 0;
+    while i < n {
+        if std::str::byte_at(page, i) != LESS {
+            i = i + 1;
+            continue;
+        }
+        let end = tag_end(page, i);
+        if end < 0 {
+            return Err { error: "broken tag" };
+        }
+        let inside = std::str::slice(page, i + 1, end);
+        let size = std::str::len(inside);
+        if is_name(inside) {
+            std::array::push(names, inside);
+            elements = elements + 1;
+        } else if size > 1 && std::str::byte_at(inside, 0) == SLASH && is_name(std::str::slice(inside, 1, size)) {
+            match std::array::pop(names) {
+                Some { value } => {
+                    if value != std::str::slice(inside, 1, size) {
+                        return Err { error: "wrong name" };
+                    }
+                },
+                None => return Err { error: "nothing open" },
+            }
+        } else if size > 1 && std::str::byte_at(inside, size - 1) == SLASH && is_name(std::str::slice(inside, 0, size - 1)) {
+            elements = elements + 1;
+        } else {
+            return Err { error: "broken tag" };
+        }
+        i = end + 1;
+    }
+    Ok { value: elements }
+}
+
+/// The error in `page`, or "" when its tags nest.
+fn fault(in page: Str) -> Str {
+    match check_tags(page) {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+spec check_tags {
+    then std::core::ok_or(check_tags("<p>hello</p>"), 99) == 1;
+    then std::core::ok_or(check_tags("<ul><li>a</li><li>b</li></ul>"), 99) == 3;
+    then std::core::ok_or(check_tags("<a><a><a></a></a></a>"), 99) == 3;
+    then std::core::ok_or(check_tags("<p>one<br/>two<br/></p>"), 99) == 3;
+    then fault("<b><i>x</b></i>") == "wrong name";
+    then fault("<b>x</i>") == "wrong name";
+    then fault("<b>x</bb>") == "wrong name";
+}
+
+spec "check_tags on pages without tags and on broken ones" {
+    then std::core::ok_or(check_tags(""), 99) == 0;
+    then std::core::ok_or(check_tags("1 > 0"), 99) == 0;
+    then std::core::ok_or(check_tags("<br/>"), 99) == 1;
+    then fault("</p>") == "nothing open";
+    then fault("<p></p></p>") == "nothing open";
+    then fault("<p>") == "left open";
+    then fault("<p><br/>") == "left open";
+    then fault("<p") == "broken tag";
+    then fault("<>") == "broken tag";
+    then fault("</>") == "broken tag";
+    then fault("<h1></h1>") == "broken tag";
+    then fault("<p></p/>") == "broken tag";
+}
+
+spec is_name {
+    then is_name("li");
+    then !is_name("");
+    then !is_name("h1");
+    then !is_name("/p");
+}
+
+spec tag_end {
+    then tag_end("<p>a</p>", 0) == 2;
+    then tag_end("<p>a</p>", 4) == 7;
+    then tag_end("<p", 0) == 0 - 1;
+}
+
+spec fault {
+    then fault("<p></p>") == "";
+    then fault("<p>") == "left open";
+}
+
+/// Checks a small page and exits with its number of elements, 7, or with 255
+/// when its tags do not nest.
+fn main() -> Int {
+    std::core::ok_or(check_tags("<html><head/><body><p>1 <b>2</b></p><hr/><p/></body></html>"), 255)
+}
