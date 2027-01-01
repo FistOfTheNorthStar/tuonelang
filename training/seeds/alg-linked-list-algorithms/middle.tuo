@@ -1,0 +1,63 @@
+module app;
+
+/// The slot of the middle node of the list that starts at slot `head`, or
+/// -1 for the empty list. With an even number of nodes it is the second of
+/// the two middle ones. `nexts[i]` is the slot after slot `i`, -1 at the
+/// end.
+///
+/// Running time: O(n) for n nodes, in one pass of n / 2 steps and without
+/// counting the nodes first. Invariant: when `slow` has moved s times,
+/// `fast` is 2 * s nodes from the head, so `slow` stands in the middle when
+/// `fast` runs out of list.
+fn middle(in nexts: Array[Int], take head: Int) -> Int {
+    var slow = head;
+    var fast = head;
+    while fast != -1 && nexts[fast] != -1 {
+        slow = nexts[slow];
+        fast = nexts[nexts[fast]];
+    }
+    slow
+}
+
+/// The links of a list of `n` nodes that starts at slot `n - 1` and runs
+/// down to slot 0.
+fn downhill(take n: Int) -> Array[Int] {
+    var nexts: Array[Int] = [];
+    while std::array::len(nexts) < n {
+        std::array::push(nexts, std::array::len(nexts) - 1);
+    }
+    nexts
+}
+
+spec "middle of an odd number of nodes" {
+    then middle([3, -1, 1, 4, 2], 0) == 4;
+    then middle([1, 2, -1], 0) == 1;
+    then middle(downhill(9), 8) == 4;
+}
+
+spec "middle of an even number of nodes is the second of the two" {
+    then middle([2, -1, 3, 1], 0) == 3;
+    then middle([-1, 0], 1) == 0;
+    then middle(downhill(10), 9) == 4;
+}
+
+spec "middle of one node and of none" {
+    then middle([-1], 0) == 0;
+    then middle([2, -1, -1], 1) == 1;
+    then middle([], -1) == -1;
+}
+
+spec downhill {
+    when let nexts = downhill(3);
+    then std::array::len(nexts) == 3;
+    then nexts[2] == 1;
+    then nexts[1] == 0;
+    then nexts[0] == -1;
+    then std::array::len(downhill(0)) == 0;
+}
+
+/// The middle slot of a list of 201 nodes that runs from slot 200 down to
+/// slot 0. It is 100, the exit status.
+fn main() -> Int {
+    middle(downhill(201), 200)
+}

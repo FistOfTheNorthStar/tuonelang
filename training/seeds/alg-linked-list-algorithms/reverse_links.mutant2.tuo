@@ -58,8 +58,10 @@ spec "reversing twice gives the original links" {
 
 spec "the empty list, one node, and a neighbour list" {
     when var nexts: Array[Int] = [-1, 2, -1];
-    then reverse_links(nexts, -1) == -1;
-    then reverse_links(nexts, 0) == 0;
+    when let none = reverse_links(nexts, -1);
+    then none == -1;
+    when let one = reverse_links(nexts, 0);
+    then one == 0;
     then nexts[0] == -1;
     then nexts[1] == 2;
     then nexts[2] == -1;

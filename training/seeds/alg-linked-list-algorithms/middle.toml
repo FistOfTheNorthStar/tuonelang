@@ -1,0 +1,19 @@
+task = """
+Two cursors start on the first node of a list; one moves a single node per \
+step and the other two nodes. Use them to find the middle of the list in \
+one pass, without counting its nodes. The list is kept in an arena where \
+`nexts[i]` is the slot of the node after slot i, or -1 at the end. Write \
+`middle(in nexts: Array[Int], take head: Int) -> Int`, which returns a \
+slot. With an even number of nodes return the second of the two in the \
+middle, and for the empty list, whose head is -1, return -1. The helper \
+`downhill(take n: Int) -> Array[Int]` gives the links of a list that starts \
+at slot n - 1 and goes down to slot 0. `main` exits with the middle slot of \
+such a list of 201 nodes, 100."""
+notes = """
+Cursors into an arena are plain `Int` slots, so both can be kept in `var`s \
+and moved freely. The condition tests `fast` and then the link behind it; \
+`&&` stops at the first false operand, which matters because `nexts[-1]` \
+would trap."""
+run_exit = 100
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,113 @@
+module app;
+
+/// Merges two ascending lists of one arena by rewriting links and returns
+/// the slot of the merged list's first node. `keys[i]` is the key at slot
+/// `i` and `nexts[i]` the slot after it, -1 at the end; `a` and `b` are the
+/// first slots, -1 for an empty list. Equal keys keep the nodes of `a` in
+/// front.
+///
+/// Running time: O(n + m) for lists of n and m nodes, with no key moved.
+/// Invariant: `last` ends an ascending list of every node passed so far,
+/// and no key waiting at `x` or `y` is smaller than `keys[last]`.
+fn merge_sorted(in keys: Array[Int], mut nexts: Array[Int], take a: Int, take b: Int) -> Int {
+    if a == -1 {
+        return b;
+    }
+    if b == -1 {
+        return a;
+    }
+    var x = a;
+    var y = b;
+    var head = a;
+    if keys[b] < keys[a] {
+        head = b;
+        y = nexts[b];
+    } else {
+        x = nexts[a];
+    }
+    var last = head;
+    while x != -1 && y != -1 {
+        if keys[y] <= keys[x] {
+            nexts[last] = y;
+            last = y;
+            y = nexts[y];
+        } else {
+            nexts[last] = x;
+            last = x;
+            x = nexts[x];
+        }
+    }
+    if x != -1 {
+        nexts[last] = x;
+    } else {
+        nexts[last] = y;
+    }
+    head
+}
+
+/// The slots on the list from `head`, read as the digits of a number in
+/// base 10. For arenas of at most ten slots; the empty list reads 0.
+fn route(in nexts: Array[Int], take head: Int) -> Int {
+    var seen = 0;
+    var at = head;
+    while at != -1 {
+        seen = seen * 10 + at;
+        at = nexts[at];
+    }
+    seen
+}
+
+spec "merging lists of different lengths" {
+    when let keys: Array[Int] = [10, 40, 20, 30, 50, 60];
+    when var nexts: Array[Int] = [1, -1, 3, 4, 5, -1];
+    when let head = merge_sorted(keys, nexts, 0, 2);
+    then route(nexts, head) == 23145;
+    when var other: Array[Int] = [1, -1, 3, 4, 5, -1];
+    when let same = merge_sorted(keys, other, 2, 0);
+    then route(other, same) == 23145;
+}
+
+spec "on a tie the first list goes first" {
+    when let keys: Array[Int] = [0, 5, 5, 5, 7, 5];
+    when var nexts: Array[Int] = [-1, 4, 3, -1, -1, -1];
+    when let head = merge_sorted(keys, nexts, 1, 2);
+    then route(nexts, head) == 1234;
+    when var turned: Array[Int] = [-1, 4, 3, -1, -1, -1];
+    when let other = merge_sorted(keys, turned, 2, 1);
+    then route(turned, other) == 2314;
+}
+
+spec "merging with an empty list" {
+    when var nexts: Array[Int] = [-1, 2, -1];
+    when let second = merge_sorted([0, 1, 2], nexts, -1, 1);
+    then second == 1;
+    when let first = merge_sorted([0, 1, 2], nexts, 1, -1);
+    then first == 1;
+    when let neither = merge_sorted([0, 1, 2], nexts, -1, -1);
+    then neither == -1;
+    then route(nexts, 1) == 12;
+}
+
+spec "merging two single nodes" {
+    when var nexts: Array[Int] = [-1, -1];
+    when let head = merge_sorted([8, 3], nexts, 0, 1);
+    then head == 1;
+    then nexts[1] == 0;
+    then nexts[0] == -1;
+}
+
+spec route {
+    then route([2, -1, 1], 0) == 21;
+    then route([2, -1, 1], 2) == 21;
+    then route([-1, -1, -1, 1], 3) == 31;
+    then route([2, -1, 1], -1) == 0;
+}
+
+/// Merges the keys 2, 3, 9 at slots 0 to 2 with the keys 1, 4 at slots 3
+/// and 4. The order of the slots is 3, 0, 1, 4, 2, so the exit status is
+/// 30142 % 256 = 190.
+fn main() -> Int {
+    var nexts: Array[Int] = [1, 2, -1, 4, -1];
+    let head = merge_sorted([2, 3, 9, 1, 4], nexts, 0, 3);
+    route(nexts, head) % 256
+}

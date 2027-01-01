@@ -1,0 +1,20 @@
+task = """
+Merge two sorted linked lists by relinking their nodes: no key is copied, \
+and nothing is sorted afterwards. Both lists live in one arena, where \
+`keys[i]` is the key of slot i and `nexts[i]` the slot after it (-1 at the \
+end), and each is ascending. `merge_sorted(in keys: Array[Int], mut nexts: \
+Array[Int], take a: Int, take b: Int) -> Int` gets the first slots of the \
+two lists and returns the first slot of the merged one. On a tie the node \
+of list `a` goes first. Either list may be empty, written -1: the other one \
+is then the answer, unchanged, and two empty lists give -1. Add \
+`route(in nexts: Array[Int], take head: Int) -> Int`, the slots of a list \
+in order read as decimal digits (0 for the empty list), so that specs can \
+compare whole orders. `main` merges the keys 2, 3, 9 at slots 0 to 2 with 1, \
+4 at slots 3 and 4 and exits with the route modulo 256, 190."""
+notes = """
+`keys` is an `in` parameter and `nexts` a `mut` one, so the signature itself \
+says that a merge rewrites links and leaves the keys alone. When one list \
+runs out, a single link write attaches everything left of the other."""
+run_exit = 190
+tier = "executable"
+difficulty = 3
