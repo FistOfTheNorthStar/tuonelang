@@ -1,0 +1,224 @@
+module app;
+
+const SPACE: Int = 32;
+const OPEN: Int = 40;
+const CLOSE: Int = 41;
+const TIMES: Int = 42;
+const PLUS: Int = 43;
+const MINUS: Int = 45;
+const DIVIDE: Int = 47;
+const ZERO: Int = 48;
+
+/// No value on the way may be further from 0 than this. The product of two
+/// values within the limit is at most 10^18, which an `Int` holds.
+const LIMIT: Int = 1000000000;
+
+/// The two stacks of an expression read halfway: the values no operator has
+/// used yet, and the operators and open parentheses still waiting.
+struct Desk {
+    values: Array[Int],
+    waiting: Array[Int],
+}
+
+/// How tightly the operator `b` binds: 2 for `*` and `/`, 1 for `+` and
+/// `-`, 0 for a parenthesis or any other byte.
+fn rank(take b: Int) -> Int {
+    if b == TIMES || b == DIVIDE {
+        2
+    } else if b == PLUS || b == MINUS {
+        1
+    } else {
+        0
+    }
+}
+
+/// Applies the operator on top of `d.waiting` to the top two values and
+/// leaves the result in their place. Returns "" when that worked, and
+/// otherwise why it did not: "division by zero" or "out of range". Needs an
+/// operator and two values.
+fn reduce(mut d: Desk) -> Str {
+    let op = std::core::unwrap_or(std::array::pop(d.waiting), 0);
+    let right = std::core::unwrap_or(std::array::pop(d.values), 0);
+    let left = std::core::unwrap_or(std::array::pop(d.values), 0);
+    if op == DIVIDE && right == 0 {
+        return "division by zero";
+    }
+    let result = if op == PLUS {
+        left + right
+    } else if op == MINUS {
+        left - right
+    } else if op == TIMES {
+        left * right
+    } else {
+        left / right
+    };
+    std::array::push(d.values, result);
+    if result > LIMIT || result < 0 - LIMIT {
+        "out of range"
+    } else {
+        ""
+    }
+}
+
+/// Reduces while the operator on top of `d.waiting` binds at least as
+/// tightly as `floor`, which must be positive. Returns "" or the first
+/// failure of `reduce`.
+fn settle(mut d: Desk, take floor: Int) -> Str {
+    while std::array::len(d.waiting) > 0 && rank(d.waiting[std::array::len(d.waiting) - 1]) >= floor {
+        let fault = reduce(d);
+        if fault != "" {
+            return fault;
+        }
+    }
+    ""
+}
+
+/// Evaluates the infix expression `text` in one pass, or says what is wrong
+/// with it. Time O(n): every operator is stacked once and reduced once. Loop
+/// invariant: between two open parentheses the waiting operators bind ever
+/// tighter towards the top, and reducing everything that waits, from the
+/// top, gives the value of the text before `i`.
+fn eval_infix(in text: Str) -> Result[Int, Str] {
+    var d = Desk { values: [], waiting: [] };
+    var after_value = false;
+    var i = 0;
+    while i < std::str::len(text) {
+        let b = std::str::byte_at(text, i);
+        i = i + 1;
+        if b == SPACE {
+            continue;
+        }
+        let starts_value = b == OPEN || std::str::is_digit(b);
+        if !starts_value && b != CLOSE && rank(b) == 0 {
+            return Err { error: "unknown character" };
+        }
+        if starts_value && after_value {
+            return Err { error: "missing operator" };
+        }
+        if !starts_value && !after_value {
+            return Err { error: "missing operand" };
+        }
+        if b == OPEN {
+            std::array::push(d.waiting, b);
+        } else if starts_value {
+            std::array::push(d.values, b - ZERO);
+            after_value = true;
+        } else {
+            let fault = settle(d, std::core::max(rank(b), 1));
+            if fault != "" {
+                return Err { error: fault };
+            }
+            if b != CLOSE {
+                std::array::push(d.waiting, b);
+                after_value = false;
+            } else if std::core::is_none(std::array::pop(d.waiting)) {
+                return Err { error: "unmatched parenthesis" };
+            }
+        }
+    }
+    if !after_value {
+        return Err { error: "missing operand" };
+    }
+    let fault = settle(d, 1);
+    if fault != "" {
+        return Err { error: fault };
+    }
+    if std::array::len(d.waiting) > 0 {
+        return Err { error: "unmatched parenthesis" };
+    }
+    Ok { value: d.values[0] }
+}
+
+/// The value in `r`, or `LIMIT + 1`, which no expression has, for an error.
+fn value_of(in r: Result[Int, Str]) -> Int {
+    std::core::ok_or(r, LIMIT + 1)
+}
+
+/// The complaint in `r`, or "fine" when it holds a value.
+fn complaint(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "fine",
+        Err { error } => error,
+    }
+}
+
+spec eval_infix {
+    then value_of(eval_infix("8-3")) == 5;
+    then value_of(eval_infix("8/3")) == 2;
+    then value_of(eval_infix("8-3-2")) == 3;
+    then value_of(eval_infix("8/4/2")) == 1;
+    then value_of(eval_infix("2+3*4")) == 14;
+    then value_of(eval_infix("2*3+4")) == 10;
+    then value_of(eval_infix("(2+3)*4")) == 20;
+    then value_of(eval_infix("8-(3-2)")) == 7;
+    then value_of(eval_infix("2 * (9 - 4 * (1 + 1)) - 7")) == 0 - 5;
+}
+
+spec "eval_infix on the shortest and on malformed texts" {
+    then value_of(eval_infix("6")) == 6;
+    then value_of(eval_infix("((6))")) == 6;
+    then complaint(eval_infix("")) == "missing operand";
+    then complaint(eval_infix("   ")) == "missing operand";
+    then complaint(eval_infix("()")) == "missing operand";
+    then complaint(eval_infix("8-")) == "missing operand";
+    then complaint(eval_infix("*8")) == "missing operand";
+    then complaint(eval_infix("8 3")) == "missing operator";
+    then complaint(eval_infix("8(3)")) == "missing operator";
+    then complaint(eval_infix("8%3")) == "unknown character";
+    then complaint(eval_infix("(8-3")) == "unmatched parenthesis";
+    then complaint(eval_infix("8-3)")) == "unmatched parenthesis";
+    then complaint(eval_infix("8/0")) == "division by zero";
+    then complaint(eval_infix("8/(3-3)+1")) == "division by zero";
+}
+
+spec "eval_infix within its limit" {
+    then value_of(eval_infix("8*5*5*5*(8*5*5*5)*(8*5*5*5)")) == LIMIT;
+    then complaint(eval_infix("8*5*5*5*(8*5*5*5)*(8*5*5*5)+1")) == "out of range";
+    then value_of(eval_infix("0-8*5*5*5*(8*5*5*5)*(8*5*5*5)")) == 0 - LIMIT;
+    then complaint(eval_infix("0-8*5*5*5*(8*5*5*5)*(8*5*5*5)-1")) == "out of range";
+}
+
+spec reduce {
+    when var d = Desk { values: [1, 9, 2], waiting: [PLUS, MINUS] };
+    when let fault = reduce(d);
+    then fault == "";
+    then d.values[1] == 7;
+    then std::array::len(d.values) == 2;
+    then std::array::len(d.waiting) == 1;
+    when var bad = Desk { values: [1, 0], waiting: [DIVIDE] };
+    then reduce(bad) == "division by zero";
+}
+
+spec settle {
+    when var d = Desk { values: [2, 3, 4], waiting: [PLUS, TIMES] };
+    when let first = settle(d, 2);
+    then first == "";
+    then d.values[1] == 12;
+    then std::array::len(d.waiting) == 1;
+    when let second = settle(d, 1);
+    then second == "";
+    then d.values[0] == 14;
+}
+
+spec rank {
+    then rank(TIMES) == 2 && rank(DIVIDE) == 2;
+    then rank(PLUS) == 1 && rank(MINUS) == 1;
+    then rank(OPEN) == 0 && rank(CLOSE) == 0;
+}
+
+spec value_of {
+    then value_of(Ok { value: 4 }) == 4;
+    then value_of(Err { error: "out of range" }) == 1000000001;
+}
+
+spec complaint {
+    then complaint(Ok { value: 4 }) == "fine";
+    then complaint(Err { error: "out of range" }) == "out of range";
+}
+
+/// Evaluates one expression that needs precedence, grouping to the left and
+/// parentheses, and exits with its value, 9 * 8 - 6 / 2 - (7 - 5) = 67, or
+/// with 255 when it is refused.
+fn main() -> Int {
+    std::core::ok_or(eval_infix("9 * 8 - 6 / 2 - (7 - 5)"), 255)
+}
