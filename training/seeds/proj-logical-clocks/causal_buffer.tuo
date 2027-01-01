@@ -1,50 +1,42 @@
 module app;
 
-/// How far the delivered clock `clock` sits behind the FIRST message's
-/// stamp in the flat buffer, entry by entry, listing only the entries
-/// that are behind. A message is causally ready exactly when this list
-/// is empty: the receiver has already delivered everything the sender
-/// had seen when it sent. The buffer holds one three-entry stamp after
-/// another, so the first stamp is entries 0..3.
-fn missing_predecessors(in buffer: Array[Int], in clock: Array[Int]) -> Array[Int] {
-    var gaps: Array[Int] = [];
-    var i = 0;
-    while i < 3 {
-        let need = std::array::get(buffer, i);
-        let have = std::array::get(clock, i);
-        if have < need {
-            std::array::push(gaps, need - have);
+/// How many earlier messages a receiver at `clock` must still deliver
+/// before message `m` of the flat buffer: for each process, how far the
+/// clock is behind the stamp. The sender's own entry counts message `m`
+/// itself, which is not its own predecessor, so one is taken off there.
+/// Assumes `m` names a message in the buffer.
+fn missing_predecessors(in buffer: Array[Int], in clock: Array[Int], take m: Int) -> Int {
+    let sender = buffer[m * 4];
+    var missing = 0;
+    var k = 0;
+    while k < 3 {
+        var need = buffer[m * 4 + 1 + k];
+        if k == sender {
+            need = need - 1;
         }
-        i = i + 1;
+        if need > clock[k] {
+            missing = missing + (need - clock[k]);
+        }
+        k = k + 1;
     }
-    gaps
+    missing
 }
 
-/// Whether the first buffered message may be delivered at a receiver
-/// whose delivered clock is `clock`: no entry of its stamp is ahead of
-/// what the receiver has already delivered.
-fn head_ready(in buffer: Array[Int], in clock: Array[Int]) -> Bool {
-    std::array::len(missing_predecessors(buffer, clock)) == 0
+/// Whether message `m` may be delivered at `clock`: it is the next message
+/// from its sender, and nothing it depends on is missing. A message the
+/// clock already counts is a duplicate and is never ready.
+fn is_ready(in buffer: Array[Int], in clock: Array[Int], take m: Int) -> Bool {
+    let sender = buffer[m * 4];
+    let is_new = buffer[m * 4 + 1 + sender] > clock[sender];
+    is_new && missing_predecessors(buffer, clock, m) == 0
 }
 
-/// The position of the first ready message in the flat buffer, counting
-/// messages from 0, or -1 when the buffer is empty or every message is
-/// still waiting on predecessors. The scan walks stamp by stamp, so the
-/// answer is an index of a message, not of an entry.
+/// The position of the first ready message, counting messages from 0, or
+/// -1 when the buffer is empty or every message is waiting or delivered.
 fn deliverable_at(in buffer: Array[Int], in clock: Array[Int]) -> Int {
     var m = 0;
-    while m * 3 < std::array::len(buffer) {
-        var ready = true;
-        var i = 0;
-        while i < 3 {
-            let need = std::array::get(buffer, m * 3 + i);
-            let have = std::array::get(clock, i);
-            if have < need {
-                ready = false;
-            }
-            i = i + 1;
-        }
-        if ready {
+    while m * 4 < std::array::len(buffer) {
+        if is_ready(buffer, clock, m) {
             return m;
         }
         m = m + 1;
@@ -52,38 +44,103 @@ fn deliverable_at(in buffer: Array[Int], in clock: Array[Int]) -> Int {
     -1
 }
 
-spec missing_predecessors {
-    then std::array::len(missing_predecessors([1, 1, 0, 2, 0, 0, 0, 2, 1], [1, 0, 0])) == 1;
-    then std::array::get(missing_predecessors([1, 1, 0, 2, 0, 0, 0, 2, 1], [1, 0, 0]), 0) == 1;
-    then std::array::len(missing_predecessors([2, 0, 0], [1, 0, 0])) == 1;
-    then std::array::get(missing_predecessors([2, 0, 0], [1, 0, 0]), 0) == 1;
-    then std::array::len(missing_predecessors([1, 0, 0], [1, 0, 0])) == 0;
-    then std::array::len(missing_predecessors([0, 2, 1], [1, 0, 0])) == 2;
-    then std::array::get(missing_predecessors([0, 2, 1], [1, 0, 0]), 0) == 2;
-    then std::array::get(missing_predecessors([0, 2, 1], [1, 0, 0]), 1) == 1;
+/// The senders of the buffered messages in the order a receiver starting
+/// at `clock` delivers them. Each delivery raises the sender's entry by
+/// one, which may make a held message ready. A message whose predecessors
+/// never arrive stays in the buffer and is left out.
+fn delivery_order(in buffer: Array[Int], in clock: Array[Int]) -> Array[Int] {
+    var running: Array[Int] = [];
+    for entry in clock {
+        std::array::push(running, entry);
+    }
+    var order: Array[Int] = [];
+    var at = deliverable_at(buffer, running);
+    while at >= 0 {
+        let sender = buffer[at * 4];
+        running[sender] = running[sender] + 1;
+        std::array::push(order, sender);
+        at = deliverable_at(buffer, running);
+    }
+    order
 }
 
-spec head_ready {
-    then head_ready([1, 0, 0], [1, 0, 0]) == true;
-    then head_ready([1, 1, 0], [1, 0, 0]) == false;
-    then head_ready([2, 0, 0], [1, 0, 0]) == false;
-    then head_ready([0, 2, 1], [1, 0, 0]) == false;
-    then head_ready([0, 0, 0], [0, 0, 0]) == true;
+spec missing_predecessors {
+    // the next message from process 0 waits on nothing
+    then missing_predecessors([0, 2, 0, 0], [1, 0, 0], 0) == 0;
+    // process 1 had already seen process 0's second message
+    then missing_predecessors([1, 2, 1, 0], [1, 0, 0], 0) == 1;
+    then missing_predecessors([2, 2, 1, 1], [1, 0, 0], 0) == 2;
+    // a gap in the sender's own messages counts too
+    then missing_predecessors([0, 4, 0, 0], [1, 0, 0], 0) == 2;
+    then missing_predecessors([0, 1, 0, 2], [0, 0, 0], 0) == 2;
+    // the second row is read when m is 1
+    then missing_predecessors([0, 2, 0, 0, 2, 2, 1, 1], [1, 0, 0], 1) == 2;
+}
+
+spec is_ready {
+    then is_ready([0, 1, 0, 0], [0, 0, 0], 0) == true;
+    then is_ready([1, 1, 1, 0], [1, 0, 0], 0) == true;
+    then is_ready([1, 1, 1, 0], [0, 0, 0], 0) == false;
+    // one of two predecessors has arrived, which is not enough
+    then is_ready([2, 1, 1, 1], [1, 0, 0], 0) == false;
+    then is_ready([2, 1, 1, 1], [1, 1, 0], 0) == true;
+    // already delivered
+    then is_ready([0, 1, 0, 0], [1, 0, 0], 0) == false;
 }
 
 spec deliverable_at {
     then deliverable_at([], [1, 0, 0]) == -1;
-    then deliverable_at([2, 1, 0, 1, 0, 0, 0, 2, 1], [1, 0, 0]) == 1;
-    then deliverable_at([1, 1, 0, 0, 2, 1], [1, 0, 0]) == -1;
-    then deliverable_at([1, 0, 0, 1, 1, 0], [1, 0, 0]) == 0;
-    then deliverable_at([0, 2, 1], [1, 2, 1]) == 0;
+    then deliverable_at([1, 2, 1, 0, 0, 2, 0, 0, 2, 2, 1, 1], [1, 0, 0]) == 1;
+    then deliverable_at([1, 2, 1, 0, 2, 2, 1, 1], [1, 0, 0]) == -1;
+    then deliverable_at([0, 2, 0, 0, 1, 0, 1, 0], [1, 0, 0]) == 0;
+    // four duplicates come before the one new message
+    then deliverable_at([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0], [1, 0, 0]) == 4;
 }
 
-/// The task's example: a receiver at [1, 0, 0] holding stamps [2, 1, 0],
-/// [1, 0, 0], [0, 2, 1] in one flat buffer can deliver the second
-/// message, at position 1: the first still waits on two predecessors,
-/// the second is fully covered.
+spec "every arrival order delivers causally related messages the same way" {
+    // 0 broadcasts, 1 answers having seen it, 2 answers having seen both
+    let sent = delivery_order([0, 1, 0, 0, 1, 1, 1, 0, 2, 1, 1, 1], [0, 0, 0]);
+    let reversed = delivery_order([2, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 0], [0, 0, 0]);
+    let mixed = delivery_order([1, 1, 1, 0, 2, 1, 1, 1, 0, 1, 0, 0], [0, 0, 0]);
+    then std::array::len(sent) == 3;
+    then std::array::len(reversed) == 3;
+    then std::array::len(mixed) == 3;
+    then sent[0] == 0 && sent[1] == 1 && sent[2] == 2;
+    then reversed[0] == 0 && reversed[1] == 1 && reversed[2] == 2;
+    then mixed[0] == 0 && mixed[1] == 1 && mixed[2] == 2;
+}
+
+spec "a message whose predecessor never arrives is held back" {
+    let order = delivery_order([2, 1, 1, 1, 0, 1, 0, 0], [0, 0, 0]);
+    then std::array::len(order) == 1;
+    then order[0] == 0;
+    then std::array::len(delivery_order([], [0, 0, 0])) == 0;
+}
+
+spec "one sender's messages are delivered in the order it sent them" {
+    then std::array::len(delivery_order([0, 1, 0, 0, 0, 2, 0, 0], [0, 0, 0])) == 2;
+    then std::array::len(delivery_order([0, 2, 0, 0, 0, 1, 0, 0], [0, 0, 0])) == 2;
+    // the second message never came, so the third stays held
+    then std::array::len(delivery_order([0, 3, 0, 0, 0, 1, 0, 0], [0, 0, 0])) == 1;
+}
+
+/// A receiver at [1, 0, 0] holds a message from process 1, one from process
+/// 0 and one from process 2. Only the second is ready; it releases the
+/// first, and both release the third. Exits with the 3 deliveries, or with
+/// 10 or 11 when the first pick or the order is wrong.
 fn main() -> Int {
-    let buffer: Array[Int] = [2, 1, 0, 1, 0, 0, 0, 2, 1];
-    deliverable_at(buffer, [1, 0, 0])
+    let buffer: Array[Int] = [1, 2, 1, 0, 0, 2, 0, 0, 2, 2, 1, 1];
+    let clock: Array[Int] = [1, 0, 0];
+    if deliverable_at(buffer, clock) != 1 {
+        return 10;
+    }
+    let order = delivery_order(buffer, clock);
+    var i = 0;
+    while i < std::array::len(order) {
+        if order[i] != i {
+            return 11;
+        }
+        i = i + 1;
+    }
+    std::array::len(order)
 }

@@ -13,8 +13,8 @@ notes = """
 Numbers are rendered by repeated division: the digits come off least \
 significant first and are appended in reverse, so a two-digit entry needs \
 the reversal loop. `render_pair` is pure string assembly over \
-`render_clock`; the task's example [12, 3] vs [4, 56] is 6 + 4 + 6 = 16 \
-bytes: \"[12, 3]\" is 6, \" vs \" is 4, \"[4, 56]\" is 6."""
+`render_clock`; the task's example [12, 3] vs [4, 56] is 7 + 4 + 7 = 18 \
+bytes: \"[12, 3]\" is 7, \" vs \" is 4, \"[4, 56]\" is 7."""
 run_exit = 18
 tier = "executable"
 difficulty = 4

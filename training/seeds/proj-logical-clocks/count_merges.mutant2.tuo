@@ -1,0 +1,64 @@
+module app;
+
+/// How many times an entry of the running clock strictly grew while every
+/// stamp in the flat `stamps` was merged into it in arrival order. Stamp
+/// m is entries 3m..3m+3, and the running clock starts as a copy of
+/// `clock`, which must have three entries.
+fn count_merged_entries(in stamps: Array[Int], in clock: Array[Int]) -> Int {
+    var running: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(clock) {
+        std::array::push(running, std::array::get(clock, i));
+        i = i + 1;
+    }
+    var moved = 0;
+    var m = 0;
+    while m * 3 < std::array::len(stamps) {
+        var k = 0;
+        while k < 3 {
+            let have = std::array::get(running, k);
+            let seen = std::array::get(stamps, m * 3 + k);
+            if seen >= have {
+                std::array::set(running, k, seen);
+                moved = moved + 1;
+            }
+            k = k + 1;
+        }
+        m = m + 1;
+    }
+    moved
+}
+
+spec count_merged_entries {
+    then count_merged_entries([], [1, 0, 0]) == 0;
+    then count_merged_entries([2, 0, 0], [1, 0, 0]) == 1;
+    then count_merged_entries([2, 1, 0], [1, 0, 0]) == 2;
+    then count_merged_entries([2, 1, 1], [1, 0, 0]) == 3;
+    then count_merged_entries([5, 0, 0], [1, 0, 0]) == 1;
+    then count_merged_entries([2, 0, 0, 3, 0, 0, 4, 0, 0, 5, 0, 0], [1, 0, 0]) == 4;
+    then count_merged_entries([2, 0, 0, 0, 1, 0, 3, 1, 0], [1, 0, 0]) == 3;
+}
+
+spec "a stamp at or below the clock moves nothing" {
+    then count_merged_entries([1, 0, 0], [1, 0, 0]) == 0;
+    then count_merged_entries([0, 0, 0], [1, 0, 0]) == 0;
+    then count_merged_entries([1, 0, 0, 1, 0, 0], [1, 0, 0]) == 0;
+}
+
+spec "a repeated stamp is counted once" {
+    then count_merged_entries([2, 1, 0, 2, 1, 0], [1, 0, 0]) == 2;
+    then count_merged_entries([2, 0, 0, 1, 0, 0, 0, 2, 1], [1, 0, 0]) == 3;
+}
+
+spec "the count depends on the order the stamps arrive in" {
+    then count_merged_entries([2, 0, 0, 3, 1, 0], [1, 0, 0]) == 3;
+    then count_merged_entries([3, 1, 0, 2, 0, 0], [1, 0, 0]) == 2;
+}
+
+/// The task's example: merging [2, 0, 0] moves entry 0 (1 -> 2), then
+/// [0, 1, 0] moves entry 1 (0 -> 1), then [3, 1, 0] moves entry 0
+/// (2 -> 3): three entries grew in total.
+fn main() -> Int {
+    let stamps: Array[Int] = [2, 0, 0, 0, 1, 0, 3, 1, 0];
+    count_merged_entries(stamps, [1, 0, 0])
+}

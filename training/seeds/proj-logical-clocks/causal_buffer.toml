@@ -1,25 +1,35 @@
 task = """
 Causal broadcast holds a message back until every message that happened \
-before it has been delivered. A message carries its sender's vector clock \
-at send time; a buffer of messages over three processes is held flat: one \
-`Array[Int]` of length 3k holding k messages' stamps one after another. \
-Write `missing_predecessors(in buffer: Array[Int], in clock: Array[Int]) \
--> Array[Int]`, the entries where the delivered clock `clock` is still \
-behind the buffer's FIRST message's stamp: for each such index, how far \
-behind (stamp minus clock). An empty result means the first message is \
-ready. Write `head_ready(in buffer: Array[Int], in clock: Array[Int]) -> \
-Bool`, true exactly when that list is empty. Write `deliverable_at(in \
-buffer: Array[Int], in clock: Array[Int]) -> Int`, the position of the \
-first message in the buffer that is ready, counting messages from 0, or \
--1 when the buffer is empty or no message is ready. `main` exits with \
-the position of the first ready message when a receiver at [1, 0, 0] \
-buffers the stamps [1, 1, 0], [2, 0, 0], [0, 2, 1] (in that order), which \
-is 1."""
+before it has been delivered. Three processes broadcast; a message carries \
+its sender's vector clock, ticked for the send itself, and a receiver's \
+clock counts how many messages it has delivered from each process. A \
+buffer of k messages is one flat `Array[Int]` of length 4k: message m is \
+the row [sender, stamp 0, stamp 1, stamp 2] starting at entry 4m. Message \
+m is ready at `clock` when it is the very next one from its sender (its \
+stamp's sender entry is exactly one above the clock's) and its other two \
+entries are at most the clock's. Write `missing_predecessors(in buffer: \
+Array[Int], in clock: Array[Int], take m: Int) -> Int`, how many earlier \
+messages the receiver still has to deliver before message m: the sum over \
+the three processes of how far the clock is behind the stamp, not counting \
+message m itself in its sender's entry. Write `is_ready(in buffer: \
+Array[Int], in clock: Array[Int], take m: Int) -> Bool`; a message already \
+delivered is not ready. Write `deliverable_at(in buffer: Array[Int], in \
+clock: Array[Int]) -> Int`, the position of the first ready message, \
+counting messages from 0, or -1 when there is none. Write \
+`delivery_order(in buffer: Array[Int], in clock: Array[Int]) -> \
+Array[Int]`, which delivers the first ready message, adds it to a copy of \
+the clock, and repeats until nothing is ready; it returns the sender of \
+each message in the order delivered. `main` starts a receiver at \
+[1, 0, 0] with the buffer [1, 2, 1, 0], [0, 2, 0, 0], [2, 2, 1, 1] and \
+exits with the number of messages delivered, 3, after checking that \
+position 1 is ready first (exit 10 if not) and that the senders come out \
+as 0, 1, 2 (exit 11 if not)."""
 notes = """
-Flat storage sidesteps v0's element-type limit (ADR-0012): a buffer is \
-one growable array of ints, and message i's stamp lives at 3i..3i+3. The \
-scan walks the buffer three entries at a time."""
-run_exit = 1
+A row of four ints per message keeps the buffer one growable array, since \
+arrays do not nest. `delivery_order` needs no list of delivered flags: \
+once a message is added to the clock its own entry is no longer one above \
+it, so `is_ready` refuses it from then on and the loop ends."""
+run_exit = 3
 tier = "executable"
 difficulty = 3
-stdlib_deps = ["core"]
+stdlib_deps = []

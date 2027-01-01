@@ -1,27 +1,41 @@
 task = """
-The whole project in one program. A scripted history drives three \
-processes. The history is flat: `hist: Array[Int]` of length 4k holds k \
-steps, each step four entries — process, kind (0 local, 1 send, 2 \
-receive), and the first two entries of the sender's vector clock at send \
-time (a receive over three processes carries stamp entries 0 and 1 there, \
-entry 2 is always 0 at send time in this history; local and send steps \
-carry zeros). Write `replay_final(in hist: Array[Int], take n: Int) -> \
-Array[Int]`, which replays over `n` processes from all-zero clocks — a \
-local or send on p ticks p's own entry, a receive on p merges the stamp \
-entrywise and ticks — and returns the final clocks flattened: process \
-p's clock is entries p*n..p*n+n. Write `concurrent_pairs(in hist: \
-Array[Int], take n: Int) -> Int`, the number of unordered pairs of \
-processes whose final clocks are concurrent (neither happened before \
-the other, and not equal). `main` replays the history [p0 local, p1 \
-local, p2 local, p0 send, p1 receive stamp [1, 0, 0], p2 send, p0 \
-receive stamp [0, 1, 1]] over three processes and exits with the number \
-of concurrent final pairs, which is 3."""
+The whole project in one program: replay a scripted history of sends and \
+receives, timestamp every event with both a Lamport clock and a vector \
+clock, and count the concurrent pairs of events. A step is `Step { \
+process: Int, kind: Int, from: Int }`, with kind 0 for local, 1 for send \
+and 2 for receive. A receive's `from` is the index in the history of the \
+send it receives; every other step carries -1. Write \
+`well_formed(in hist: Array[Step], take n: Int) -> Bool`, true when every \
+process is in 0..n, every kind is 0, 1 or 2, and every receive names an \
+earlier step that is a send. The other functions assume a well-formed \
+history and n at least 1. Write `lamport_stamps(in hist: Array[Step], \
+take n: Int) -> Array[Int]`, each event's Lamport time in history order: \
+one more than its process's clock, where a receive first raises that clock \
+to the time of its send if that is larger. Write `vector_stamps(in hist: \
+Array[Step], take n: Int) -> Array[Int]`, each event's vector clock, flat, \
+event i at entries i*n..i*n+n: a receive takes the entrywise maximum with \
+its send's stamp, and then every event adds one to its own process's \
+entry. Write `before(in stamps: Array[Int], take n: Int, take i: Int, \
+take j: Int) -> Bool`, whether event i happened before event j: entrywise \
+at most, and smaller somewhere. Write `concurrent(in stamps: Array[Int], \
+take n: Int, take i: Int, take j: Int) -> Bool`, whether each event is \
+ahead of the other in some entry. Write `ordered_pairs(in stamps: \
+Array[Int], take n: Int) -> Int`, the number of (i, j) where i happened \
+before j, and `concurrent_pairs(in stamps: Array[Int], take n: Int) -> \
+Int`, the number of unordered concurrent pairs. Write \
+`clock_condition(in stamps: Array[Int], in lamport: Array[Int], take n: \
+Int) -> Bool`, true when every event that happened before another also has \
+the smaller Lamport time. `main` replays, over three processes, p0 local, \
+p1 local, p2 local, p0 send, p1 receives step 3, p2 send, p0 receives step \
+5. It exits with 101 if the history is not well formed, 102 if the clock \
+condition fails, 103 if the ordered and concurrent pairs do not add up to \
+all 21 pairs, and otherwise with the number of concurrent pairs, 12."""
 notes = """
-Flat storage keeps every array a scalar array (ADR-0012). Final clocks, \
-verified by hand: p0 [3, 1, 1], p1 [1, 2, 0], p2 [0, 0, 2] — all three \
-pairs concurrent. The stamp field is fixed-width two entries because this \
-history's senders never tick their own third entry before sending."""
-run_exit = 3
+A receive names its send by index instead of carrying a copied timestamp, \
+so the script cannot contain a stamp no process ever sent. Arrays do not \
+nest, so all vector stamps share one flat array, and the replay reads a \
+send's stamp back out of the array it is still appending to."""
+run_exit = 12
 tier = "executable"
 difficulty = 5
 stdlib_deps = ["core"]
