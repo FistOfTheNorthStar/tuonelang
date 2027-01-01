@@ -1,0 +1,26 @@
+task = """
+Write a checker for the state of a two-heap running median that says \
+which rule is broken, not just that one is. \
+`inspect_halves(in low: Array[Int], in high: Array[Int]) -> Finding` takes \
+the array of a binary max-heap and of a binary min-heap and returns \
+`enum Finding { Sound, LowOrder { slot: Int }, HighOrder { slot: Int }, \
+Sizes { lead: Int }, Overlap { below: Int, above: Int } }`. It tests, in \
+this order: that no value of `low` exceeds its parent, that no value of \
+`high` is less than its parent (`slot` is the first child out of order), \
+that `low` has as many values as `high` or one more (`lead` is the \
+difference), and that no low value exceeds a high one (the two values at \
+the border). Two empty halves are `Sound`. The heap orders come from \
+`misplaced(in heap: Array[Int], take largest_first: Bool) -> Int`, the \
+first slot out of order with its parent or -1. Add \
+`is_sound(in f: Finding) -> Bool` and \
+`describe(in f: Finding) -> Int`, a code for specs and exit bytes: 0 for \
+`Sound`, otherwise 100 for `LowOrder`, 200 for `HighOrder`, 300 for \
+`Sizes` and 400 for `Overlap`, plus the slot, the lead, or the amount by \
+which `below` exceeds `above`."""
+notes = """
+An enum variant carries its own named fields, so the slot only exists \
+where a slot makes sense and `match` makes every caller deal with each \
+rule. Specs compare scalars, which is why `describe` turns a finding into \
+one `Int`."""
+tier = "executable"
+difficulty = 2

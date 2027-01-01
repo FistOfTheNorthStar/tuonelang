@@ -1,0 +1,167 @@
+/// The `k` largest values of a stream in ascending order, or every value
+/// while fewer than `k` have arrived.
+struct Podium {
+    k: Int,
+    best: Array[Int],
+}
+
+/// A podium with `k` places, all free.
+fn podium(take k: Int) -> Podium {
+    Podium { k: k, best: [] }
+}
+
+/// Shows the podium one more value. Time O(k). Invariant: `best` is
+/// ascending and holds the `k` largest values so far, so when it is full
+/// its first slot is the k-th largest.
+fn admit(mut p: Podium, take value: Int) -> () {
+    let n = std::array::len(p.best);
+    if n < p.k {
+        std::array::push(p.best, value);
+        var i = n;
+        while i > 0 && p.best[i - 1] > value {
+            p.best[i] = p.best[i - 1];
+            i = i - 1;
+        }
+        p.best[i] = value;
+        return;
+    }
+    if n == 0 || value <= p.best[0] {
+        return;
+    }
+    var i = 0;
+    while i + 1 < n && p.best[i + 1] < value {
+        p.best[i] = p.best[i + 1];
+        i = i + 1;
+    }
+    p.best[i] = value;
+}
+
+/// The k-th largest value so far, or `None` while there are fewer than `k`
+/// values or when `k` is below 1.
+fn kth(in p: Podium) -> Option[Int] {
+    if p.k < 1 || std::array::len(p.best) < p.k {
+        None
+    } else {
+        Some { value: p.best[0] }
+    }
+}
+
+/// Admits `value` and returns the k-th largest value after it.
+fn report(mut p: Podium, take value: Int) -> Option[Int] {
+    admit(p, value);
+    kth(p)
+}
+
+/// Whether no element of `xs` is smaller than the one before it.
+fn ascending(in xs: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(xs) {
+        if xs[i] < xs[i - 1] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec report {
+    when var p = podium(3);
+    when let a = report(p, 4);
+    then std::core::is_none(a);
+    when let b = report(p, 5);
+    then std::core::is_none(b);
+    when let c = report(p, 8);
+    then std::core::unwrap_or(c, 0) == 4;
+    when let d = report(p, 2);
+    then std::core::unwrap_or(d, 0) == 4;
+    when let e = report(p, 3);
+    then std::core::unwrap_or(e, 0) == 4;
+    then ascending(p.best);
+    when let f = report(p, 5);
+    then std::core::unwrap_or(f, 0) == 5;
+    when let g = report(p, 10);
+    then std::core::unwrap_or(g, 0) == 5;
+    then ascending(p.best);
+    when let h = report(p, 9);
+    then std::core::unwrap_or(h, 0) == 8;
+    when let i = report(p, 4);
+    then std::core::unwrap_or(i, 0) == 8;
+    then ascending(p.best);
+    then std::array::len(p.best) == 3;
+}
+
+spec "the smallest k" {
+    when var top = podium(1);
+    when let a = report(top, -6);
+    then std::core::unwrap_or(a, 0) == -6;
+    when let b = report(top, -9);
+    then std::core::unwrap_or(b, 0) == -6;
+    when let c = report(top, 2);
+    then std::core::unwrap_or(c, 0) == 2;
+    when var none = podium(0);
+    when let d = report(none, 7);
+    then std::core::is_none(d);
+    then std::array::len(none.best) == 0;
+    when var below = podium(-1);
+    when let e = report(below, 7);
+    then std::core::is_none(e);
+}
+
+spec "equal values each take a place" {
+    when var p = podium(2);
+    when let a = report(p, 5);
+    then std::core::is_none(a);
+    when let b = report(p, 5);
+    then std::core::unwrap_or(b, 0) == 5;
+    when let c = report(p, 3);
+    then std::core::unwrap_or(c, 0) == 5;
+    when let d = report(p, 6);
+    then std::core::unwrap_or(d, 0) == 5;
+    when let e = report(p, 6);
+    then std::core::unwrap_or(e, 0) == 6;
+}
+
+spec admit {
+    when var p = Podium { k: 4, best: [2, 6, 9] };
+    when admit(p, 7);
+    then p.best[1] == 6;
+    then p.best[2] == 7;
+    then p.best[3] == 9;
+    when admit(p, 8);
+    then p.best[0] == 6;
+    then p.best[1] == 7;
+    then p.best[2] == 8;
+    then p.best[3] == 9;
+    when admit(p, 1);
+    then p.best[0] == 6;
+    then std::array::len(p.best) == 4;
+}
+
+spec kth {
+    then std::core::is_none(kth(podium(2)));
+    then std::core::is_none(kth(Podium { k: 2, best: [4] }));
+    then std::core::unwrap_or(kth(Podium { k: 2, best: [4, 7] }), 0) == 4;
+}
+
+spec podium {
+    then podium(3).k == 3;
+    then std::array::len(podium(3).best) == 0;
+}
+
+spec ascending {
+    then ascending([]);
+    then ascending([1, 1, 4]);
+    then ascending([1, 4, 3]) == false;
+}
+
+/// Streams nine values and exits with the sum of the 3rd largest after
+/// each: 4 + 4 + 4 + 5 + 5 + 8 + 8 = 38, the first two reports being
+/// `None`.
+fn main() -> Int {
+    var p = podium(3);
+    var sum = 0;
+    for v in [4, 5, 8, 2, 3, 5, 10, 9, 4] {
+        sum = sum + std::core::unwrap_or(report(p, v), 0);
+    }
+    sum
+}

@@ -1,0 +1,20 @@
+task = """
+Compute the median of every full window of a fixed width as it slides \
+over an array, by the naive method: copy each window, sort the copy, take \
+its middle. `window_medians(in xs: Array[Int], take width: Int) -> Array[Int]` \
+returns one value per window, `len(xs) - width + 1` in all, in order; an \
+even width gives the lower median, index `(width - 1) / 2` of the sorted \
+window. A width below 1 or above `len(xs)` has no full window and gives \
+an empty array. Write the sort yourself as a selection sort, \
+`select_sort(mut ys: Array[Int]) -> ()`, and the copy as \
+`window_at(in xs: Array[Int], take start: Int, take width: Int) -> Array[Int]`, \
+which the caller only uses for windows that fit. `main` runs widths 3 and \
+4 over 1 3 -1 -3 5 3 6 7 and exits with ten times the sum of the first \
+result plus the sum of the second, 135."""
+notes = """
+`xs` comes in as an `in` borrow, which cannot be sorted in place, and \
+that is what the algorithm wants: each window is sorted in its own copy, \
+so the next window still sees the values in stream order."""
+run_exit = 135
+tier = "executable"
+difficulty = 2

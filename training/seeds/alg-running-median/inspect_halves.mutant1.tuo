@@ -1,0 +1,115 @@
+/// What the checker found: nothing wrong, or the first broken rule.
+enum Finding {
+    Sound,
+    LowOrder { slot: Int },
+    HighOrder { slot: Int },
+    Sizes { lead: Int },
+    Overlap { below: Int, above: Int },
+}
+
+/// The first slot whose value should stand above its parent, or -1 when
+/// the heap is in order. `largest_first` tells a max-heap from a min-heap.
+fn misplaced(in heap: Array[Int], take largest_first: Bool) -> Int {
+    var slot = 1;
+    while slot < std::array::len(heap) {
+        let parent = heap[(slot - 1) / 2];
+        let wrong = if largest_first {
+            heap[slot] > parent
+        } else {
+            heap[slot] < parent
+        };
+        if wrong {
+            return slot;
+        }
+        slot = slot + 1;
+    }
+    -1
+}
+
+/// Checks the invariant of a two-heap running median: `low` is a max-heap,
+/// `high` a min-heap, `low` has as many values as `high` or one more, and
+/// every low value is at most every high one. Time O(n). The last rule
+/// needs only the two tops, because by then both orders are known to hold
+/// and the tops are the largest low and the smallest high value.
+fn inspect_halves(in low: Array[Int], in high: Array[Int]) -> Finding {
+    let low_slot = misplaced(low, true);
+    if low_slot > 0 {
+        return Finding::LowOrder { slot: low_slot };
+    }
+    let high_slot = misplaced(high, false);
+    if high_slot > 0 {
+        return Finding::HighOrder { slot: high_slot };
+    }
+    let lead = std::array::len(low) - std::array::len(high);
+    if lead < 0 || lead > 2 {
+        return Finding::Sizes { lead: lead };
+    }
+    if std::array::len(high) > 0 && low[0] > high[0] {
+        return Finding::Overlap { below: low[0], above: high[0] };
+    }
+    Finding::Sound
+}
+
+/// Whether the finding is that nothing is wrong.
+fn is_sound(in f: Finding) -> Bool {
+    match f {
+        Finding::Sound => true,
+        _ => false,
+    }
+}
+
+/// The finding as one number: the rule in the hundreds, its detail below.
+fn describe(in f: Finding) -> Int {
+    match f {
+        Finding::Sound => 0,
+        Finding::LowOrder { slot } => 100 + slot,
+        Finding::HighOrder { slot } => 200 + slot,
+        Finding::Sizes { lead } => 300 + lead,
+        Finding::Overlap { below, above } => 400 + below - above,
+    }
+}
+
+spec inspect_halves {
+    then is_sound(inspect_halves([5, 2, 4], [6, 9, 7]));
+    then is_sound(inspect_halves([5, 2, 4], [5, 8]));
+    then is_sound(inspect_halves([5, 5], [5, 5]));
+    then describe(inspect_halves([5, 2, 4, 3], [6, 9, 7])) == 103;
+    then describe(inspect_halves([5, 2, 4], [6, 9, 5])) == 202;
+    then describe(inspect_halves([5, 2, 4], [6])) == 302;
+    then describe(inspect_halves([5], [6, 9])) == 299;
+    then describe(inspect_halves([7, 2], [6, 9])) == 401;
+}
+
+spec "inspect_halves on empty halves" {
+    then is_sound(inspect_halves([], []));
+    then is_sound(inspect_halves([5], []));
+    then describe(inspect_halves([], [5])) == 299;
+    then describe(inspect_halves([5, 4], [])) == 302;
+}
+
+spec "the first broken rule is the one reported" {
+    then describe(inspect_halves([1, 2, 3], [9, 8])) == 101;
+    then describe(inspect_halves([9, 8, 7], [5])) == 302;
+}
+
+spec misplaced {
+    then misplaced([], true) == -1;
+    then misplaced([4], false) == -1;
+    then misplaced([9, 7, 8, 7, 1], true) == -1;
+    then misplaced([9, 7, 8, 1, 8], true) == 4;
+    then misplaced([1, 3, 2, 3], false) == -1;
+    then misplaced([1, 3, 2, 2], false) == 3;
+}
+
+spec is_sound {
+    then is_sound(Finding::Sound);
+    then is_sound(Finding::Sizes { lead: 2 }) == false;
+}
+
+spec describe {
+    then describe(Finding::Sound) == 0;
+    then describe(Finding::LowOrder { slot: 4 }) == 104;
+    then describe(Finding::HighOrder { slot: 1 }) == 201;
+    then describe(Finding::Sizes { lead: -1 }) == 299;
+    then describe(Finding::Overlap { below: 8, above: 3 }) == 405;
+}
