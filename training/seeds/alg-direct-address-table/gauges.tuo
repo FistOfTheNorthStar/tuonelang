@@ -1,0 +1,167 @@
+module app;
+
+/// The number of channels; channel numbers are `0..CHANNELS`.
+const CHANNELS: Int = 8;
+
+/// At most one reading for each channel: `reading[c]` counts only while
+/// `live[c]` is true.
+struct Gauges {
+    live: [Bool; 8],
+    reading: [Float; 8],
+}
+
+/// A board on which no channel has a reading.
+fn silent() -> Gauges {
+    Gauges { live: [false; 8], reading: [0.0; 8] }
+}
+
+/// Whether the board has a channel of this number.
+fn on_board(take channel: Int) -> Bool {
+    channel >= 0 && channel < CHANNELS
+}
+
+/// Stores `value` as the reading of `channel`, over any earlier one. Returns
+/// false when there is no such channel.
+///
+/// Running time: O(1), like `reading_of` and `forget`; `mean` looks at all
+/// eight channels. Invariant: a channel is live exactly when a reading was
+/// recorded on it and not forgotten since.
+fn record(mut g: Gauges, take channel: Int, take value: Float) -> Bool {
+    if !on_board(channel) {
+        return false;
+    }
+    g.live[channel] = true;
+    g.reading[channel] = value;
+    true
+}
+
+/// The reading of `channel`, or `None` when it has none or does not exist.
+fn reading_of(in g: Gauges, take channel: Int) -> Option[Float] {
+    if on_board(channel) && g.live[channel] {
+        Some { value: g.reading[channel] }
+    } else {
+        None
+    }
+}
+
+/// Drops the reading of `channel` and returns whether there was one.
+fn forget(mut g: Gauges, take channel: Int) -> Bool {
+    if !on_board(channel) {
+        return false;
+    }
+    let had = g.live[channel];
+    g.live[channel] = false;
+    had
+}
+
+/// The average of the readings on the board, or `None` without any.
+fn mean(in g: Gauges) -> Option[Float] {
+    var sum = 0.0;
+    var heard = 0;
+    var c = 0;
+    while c < CHANNELS {
+        if g.live[c] {
+            sum = sum + g.reading[c];
+            heard = heard + 1;
+        }
+        c = c + 1;
+    }
+    if heard == 0 {
+        return None;
+    }
+    Some { value: sum / (heard as Float) }
+}
+
+/// The number in `o`, or `fallback` when there is none.
+fn float_or(in o: Option[Float], take fallback: Float) -> Float {
+    match o {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+spec record {
+    when var g = silent();
+    when let first = record(g, 2, 1.5);
+    when let over = record(g, 2, -4.0);
+    then first && over;
+    then float_or(reading_of(g, 2), 99.0) == -4.0;
+    then float_or(reading_of(g, 1), 99.0) == 99.0;
+}
+
+spec "the end channels and numbers off the board" {
+    when var g = silent();
+    when let low = record(g, 0, 0.0);
+    when let high = record(g, 7, 7.25);
+    when let below = record(g, -1, 1.0);
+    when let above = record(g, 8, 1.0);
+    then low && high;
+    then !below && !above;
+    then float_or(reading_of(g, 0), 99.0) == 0.0;
+    then float_or(reading_of(g, 7), 99.0) == 7.25;
+    then float_or(reading_of(g, -1), 99.0) == 99.0;
+    then float_or(reading_of(g, 8), 99.0) == 99.0;
+}
+
+spec reading_of {
+    when let g = Gauges { live: [true, false, false, false, false, false, false, true], reading: [2.5; 8] };
+    then float_or(reading_of(g, 0), 99.0) == 2.5;
+    then float_or(reading_of(g, 1), 99.0) == 99.0;
+    then float_or(reading_of(g, 7), 99.0) == 2.5;
+}
+
+spec forget {
+    when var g = silent();
+    when let stored = record(g, 5, 3.5);
+    when let dropped = forget(g, 5);
+    then stored && dropped;
+    then float_or(reading_of(g, 5), 99.0) == 99.0;
+    when let again = forget(g, 5);
+    when let below = forget(g, -1);
+    when let above = forget(g, 8);
+    then !again && !below && !above;
+}
+
+spec mean {
+    then float_or(mean(silent()), 99.0) == 99.0;
+    when var g = silent();
+    when let stored = record(g, 1, 3.0) && record(g, 6, 6.0);
+    then stored;
+    then float_or(mean(g), 99.0) == 4.5;
+    when let dropped = forget(g, 6);
+    then dropped;
+    then float_or(mean(g), 99.0) == 3.0;
+}
+
+spec on_board {
+    then on_board(0);
+    then on_board(7);
+    then !on_board(8);
+    then !on_board(-1);
+}
+
+spec silent {
+    when let g = silent();
+    then !g.live[0];
+    then !g.live[7];
+}
+
+spec float_or {
+    then float_or(Some { value: 0.5 }, 9.0) == 0.5;
+    then float_or(None, 9.0) == 9.0;
+}
+
+spec main {
+    then main() == 43;
+}
+
+/// Records 20.5, 22.5 and 90.0, forgets the last and exits with twice the
+/// mean of the other two, 2 * 21.5 = 43.
+fn main() -> Int {
+    var g = silent();
+    let stored = record(g, 0, 20.5) && record(g, 7, 22.5) && record(g, 3, 90.0);
+    if !stored || !forget(g, 3) {
+        return 255;
+    }
+    (float_or(mean(g), 0.0) * 2.0) as Int
+}

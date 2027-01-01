@@ -1,0 +1,25 @@
+task = """
+A control board has exactly eight sensor channels, numbered 0 to 7, and \
+each holds at most one `Float` reading. Keep them in a direct-address \
+table made of fixed arrays, \
+`struct Gauges { live: [Bool; 8], reading: [Float; 8] }`, with no \
+growable array anywhere. Write `silent() -> Gauges` (no readings), \
+`record(mut g: Gauges, take channel: Int, take value: Float) -> Bool`, \
+`reading_of(in g: Gauges, take channel: Int) -> Option[Float]`, \
+`forget(mut g: Gauges, take channel: Int) -> Bool`, true when there was \
+a reading to drop, and `mean(in g: Gauges) -> Option[Float]`, the \
+average over the channels that have one. A channel outside 0 to 7 makes \
+`record` and `forget` return false and `reading_of` return `None`; \
+`mean` is `None` when no channel has a reading. \
+`float_or(in o: Option[Float], take fallback: Float) -> Float` unpacks \
+the results. `main` records 20.5, 22.5 and 90.0 on channels 0, 7 and 3, \
+forgets channel 3 and exits with twice the mean, 43."""
+notes = """
+The universe is fixed by the type: `[Bool; 8]` lives on the stack and \
+its length is known when compiling, so there is no allocation and no \
+size field. A channel number is still a run-time `Int`, and indexing with \
+8 or -1 would trap, hence `on_board`. The library's `unwrap_or` is for `Option[Int]` \
+only, so an `Option[Float]` needs its own unpacking `match`."""
+run_exit = 43
+tier = "executable"
+difficulty = 2

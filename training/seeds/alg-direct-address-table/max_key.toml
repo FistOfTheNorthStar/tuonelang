@@ -1,0 +1,24 @@
+task = """
+Extend a direct-address set of keys so that its largest member is always \
+at hand. Use `struct MaxSet { present: Array[Bool], top: Int }`, where \
+`top` is the largest key present and -1 stands for an empty set, and \
+write `max_set(take m: Int) -> MaxSet` for the empty set over `0..m`, \
+`insert(mut s: MaxSet, take key: Int) -> Bool`, \
+`delete(mut s: MaxSet, take key: Int) -> Bool`, \
+`contains(in s: MaxSet, take key: Int) -> Bool`, \
+`maximum(in s: MaxSet) -> Option[Int]` and \
+`highest_from(in present: Array[Bool], take start: Int) -> Int`, the \
+largest key at or below `start` whose flag is set, or -1. `maximum` of \
+an empty set is `None`. `insert` and `delete` return whether the set \
+changed, so false for a key that was already there, was not there, or \
+lies outside `0..m`. `main` inserts 12, 40, 7 and 33 into a set over \
+`0..41`, deletes 40, then 12, and exits with the maximum, 33."""
+notes = """
+Inside the struct -1 is a convenient `top`, because a scan that runs off \
+the low end stops there by itself and any key compares larger. It does \
+not leave the module's functions: `maximum` turns it into `None`, so a \
+caller who forgets the empty case is stopped by the type checker, not by \
+a wrong key."""
+run_exit = 33
+tier = "executable"
+difficulty = 2
