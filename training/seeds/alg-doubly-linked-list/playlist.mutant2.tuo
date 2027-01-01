@@ -1,0 +1,310 @@
+module app;
+
+/// One node: a song and the positions of the songs around it, -1 for none.
+struct Song {
+    id: Int,
+    seconds: Int,
+    prev: Int,
+    next: Int,
+}
+
+/// A doubly linked list of songs in one array, played from `first` to
+/// `last`. Skipped songs stay in the array with no links.
+struct Playlist {
+    songs: Array[Song],
+    first: Int,
+    last: Int,
+}
+
+/// A playlist with no songs.
+fn no_songs() -> Playlist {
+    Playlist { songs: [], first: -1, last: -1 }
+}
+
+/// Stores `to` as the position before the song at `at`.
+fn set_prev(mut p: Playlist, take at: Int, take to: Int) -> () {
+    let changed = Song { id: p.songs[at].id, seconds: p.songs[at].seconds, prev: to, next: p.songs[at].next };
+    std::array::set(p.songs, at, changed);
+}
+
+/// Stores `to` as the position after the song at `at`.
+fn set_next(mut p: Playlist, take at: Int, take to: Int) -> () {
+    let changed = Song { id: p.songs[at].id, seconds: p.songs[at].seconds, prev: -1, next: to };
+    std::array::set(p.songs, at, changed);
+}
+
+/// Adds a song at the end and returns its position. Time O(1), amortized.
+fn enqueue(mut p: Playlist, take id: Int, take seconds: Int) -> Int {
+    let at = std::array::len(p.songs);
+    let last = p.last;
+    std::array::push(p.songs, Song { id, seconds, prev: last, next: -1 });
+    if last == -1 {
+        p.first = at;
+    } else {
+        set_next(p, last, at);
+    }
+    p.last = at;
+    at
+}
+
+/// Whether the song at `at` is still to be played.
+fn is_queued(in p: Playlist, take at: Int) -> Bool {
+    if at < 0 || at >= std::array::len(p.songs) {
+        return false;
+    }
+    at == p.first || p.songs[at].prev != -1
+}
+
+/// Unlinks the song at `at` and returns `true`, or returns `false` when it
+/// is not queued. Time O(1). Structural invariant: if `next` of one queued
+/// song is another, then `prev` of that other song is the first one.
+fn skip(mut p: Playlist, take at: Int) -> Bool {
+    if !is_queued(p, at) {
+        return false;
+    }
+    let before = p.songs[at].prev;
+    let after = p.songs[at].next;
+    if before == -1 {
+        p.first = after;
+    } else {
+        set_next(p, before, after);
+    }
+    if after == -1 {
+        p.last = before;
+    } else {
+        set_prev(p, after, before);
+    }
+    set_prev(p, at, -1);
+    set_next(p, at, -1);
+    true
+}
+
+/// The playing time of the songs after the one at `at`.
+fn seconds_after(in p: Playlist, take at: Int) -> Int {
+    if !is_queued(p, at) {
+        return 0;
+    }
+    var total = 0;
+    var here = p.songs[at].next;
+    while here != -1 {
+        total = total + p.songs[here].seconds;
+        here = p.songs[here].next;
+    }
+    total
+}
+
+/// The playing time of the songs before the one at `at`.
+fn seconds_before(in p: Playlist, take at: Int) -> Int {
+    if !is_queued(p, at) {
+        return 0;
+    }
+    var total = 0;
+    var here = p.songs[at].prev;
+    while here != -1 {
+        total = total + p.songs[here].seconds;
+        here = p.songs[here].prev;
+    }
+    total
+}
+
+/// The ids in playing order, or from the last song to the first.
+fn ids(in p: Playlist, take backward: Bool) -> Array[Int] {
+    var out: Array[Int] = [];
+    var here = if backward {
+        p.last
+    } else {
+        p.first
+    };
+    while here != -1 {
+        std::array::push(out, p.songs[here].id);
+        here = if backward {
+            p.songs[here].prev
+        } else {
+            p.songs[here].next
+        };
+    }
+    out
+}
+
+/// Whether the forward ids are `a`, `b`, `c` and the backward ones `c`, `b`,
+/// `a`, leaving out every 0.
+fn plays(in p: Playlist, take a: Int, take b: Int, take c: Int) -> Bool {
+    var wanted: Array[Int] = [];
+    for id in [a, b, c] {
+        if id != 0 {
+            std::array::push(wanted, id);
+        }
+    }
+    let there = ids(p, false);
+    let back = ids(p, true);
+    let n = std::array::len(wanted);
+    if std::array::len(there) != n || std::array::len(back) != n {
+        return false;
+    }
+    for i in 0 .. n {
+        if there[i] != wanted[i] || back[n - 1 - i] != wanted[i] {
+            return false;
+        }
+    }
+    true
+}
+
+spec skip {
+    when var p = no_songs();
+    when enqueue(p, 11, 200);
+    when enqueue(p, 22, 180);
+    when enqueue(p, 33, 240);
+    when enqueue(p, 44, 150);
+    when let middle = skip(p, 1);
+    then middle;
+    then p.songs[1].prev == -1;
+    then p.songs[1].next == -1;
+    then ids(p, false)[1] == 33;
+    then ids(p, true)[1] == 33;
+    then ids(p, true)[2] == 11;
+    then plays(p, 11, 33, 44);
+    when let first = skip(p, 0);
+    then first;
+    then p.first == 2;
+    then plays(p, 33, 44, 0);
+    when let last = skip(p, 3);
+    then last;
+    then p.last == 2;
+    then plays(p, 33, 0, 0);
+    when let only = skip(p, 2);
+    then only;
+    then p.first == -1;
+    then p.last == -1;
+    then plays(p, 0, 0, 0);
+}
+
+spec "a song is skipped only while it is queued" {
+    when var p = no_songs();
+    when let nothing = skip(p, 0);
+    then nothing == false;
+    when enqueue(p, 11, 200);
+    when enqueue(p, 22, 180);
+    when let once = skip(p, 0);
+    when let twice = skip(p, 0);
+    when let negative = skip(p, -1);
+    when let past_end = skip(p, 2);
+    then once;
+    then twice == false;
+    then negative == false;
+    then past_end == false;
+    then plays(p, 22, 0, 0);
+    when skip(p, 1);
+    when enqueue(p, 33, 90);
+    then plays(p, 33, 0, 0);
+    then p.first == 2;
+}
+
+spec enqueue {
+    when var p = no_songs();
+    when let a = enqueue(p, 7, 100);
+    then a == 0;
+    then plays(p, 7, 0, 0);
+    when let b = enqueue(p, 8, 120);
+    then b == 1;
+    then p.songs[0].next == 1;
+    then p.songs[1].prev == 0;
+    then p.songs[1].seconds == 120;
+    then plays(p, 7, 8, 0);
+}
+
+spec seconds_after {
+    when var p = no_songs();
+    when enqueue(p, 1, 100);
+    when enqueue(p, 2, 30);
+    when enqueue(p, 3, 7);
+    then seconds_after(p, 0) == 37;
+    then seconds_after(p, 1) == 7;
+    then seconds_after(p, 2) == 0;
+    then seconds_after(p, 3) == 0;
+    when skip(p, 1);
+    then seconds_after(p, 0) == 7;
+    then seconds_after(p, 1) == 0;
+}
+
+spec seconds_before {
+    when var p = no_songs();
+    when enqueue(p, 1, 100);
+    when enqueue(p, 2, 30);
+    when enqueue(p, 3, 7);
+    then seconds_before(p, 2) == 130;
+    then seconds_before(p, 0) == 0;
+    then seconds_before(p, -1) == 0;
+    when skip(p, 1);
+    then seconds_before(p, 2) == 100;
+}
+
+spec is_queued {
+    when let p = Playlist { songs: [Song { id: 5, seconds: 1, prev: -1, next: -1 }, Song { id: 6, seconds: 1, prev: 2, next: -1 }, Song { id: 7, seconds: 1, prev: -1, next: 1 }], first: 2, last: 1 };
+    then is_queued(p, 0) == false;
+    then is_queued(p, 1);
+    then is_queued(p, 2);
+    then is_queued(p, 3) == false;
+    then is_queued(p, -1) == false;
+}
+
+spec set_prev {
+    when var p = no_songs();
+    when enqueue(p, 5, 60);
+    when set_prev(p, 0, 9);
+    then p.songs[0].prev == 9;
+    then p.songs[0].next == -1;
+    then p.songs[0].id == 5;
+    then p.songs[0].seconds == 60;
+}
+
+spec set_next {
+    when var p = no_songs();
+    when enqueue(p, 5, 60);
+    when set_next(p, 0, 9);
+    then p.songs[0].next == 9;
+    then p.songs[0].prev == -1;
+    then p.songs[0].id == 5;
+    then p.songs[0].seconds == 60;
+}
+
+spec ids {
+    when var p = no_songs();
+    then std::array::len(ids(p, false)) == 0;
+    then std::array::len(ids(p, true)) == 0;
+    when enqueue(p, 4, 10);
+    when enqueue(p, 9, 10);
+    then ids(p, false)[0] == 4;
+    then ids(p, true)[0] == 9;
+}
+
+spec plays {
+    when var p = no_songs();
+    then plays(p, 0, 0, 0);
+    when enqueue(p, 4, 10);
+    when enqueue(p, 9, 10);
+    then plays(p, 4, 9, 0);
+    then plays(p, 9, 4, 0) == false;
+    then plays(p, 4, 9, 1) == false;
+    when set_prev(p, 1, -1);
+    then plays(p, 4, 9, 0) == false;
+}
+
+spec no_songs {
+    then no_songs().first == -1;
+    then no_songs().last == -1;
+    then std::array::len(no_songs().songs) == 0;
+}
+
+/// Queues five songs and skips the first, the third and the last. Of songs 2
+/// and 4, which are left, 4 has the 195 seconds of song 2 before it and
+/// nothing after it, and the program exits with 195 + 0.
+fn main() -> Int {
+    var p = no_songs();
+    for id in 1 .. 6 {
+        enqueue(p, id, 175 + 10 * id);
+    }
+    if !skip(p, 0) || !skip(p, 2) || !skip(p, 4) || skip(p, 2) {
+        return 255;
+    }
+    seconds_before(p, 3) + seconds_after(p, 3)
+}

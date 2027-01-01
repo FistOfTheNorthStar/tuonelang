@@ -1,0 +1,24 @@
+task = """
+Traverse a doubly linked list from its tail. The list is `struct Track { \
+values: Array[Int], prevs: Array[Int], nexts: Array[Int], head: Int, tail: \
+Int }`, where a link is an index into the arrays and -1 ends the list: since \
+no tuonelang value can be owned from two sides, the arrays own the nodes and \
+the links only count. `walk_back(in l: Track) -> Array[Int]` returns the \
+values from tail to head and `walk_forward(in l: Track) -> Array[Int]` from \
+head to tail; each follows only its own set of links, and each returns an \
+empty array for an empty list. `last_values(in l: Track, take n: Int) -> \
+Array[Int]` returns the last `n` values, the tail's first, in O(n) however \
+long the list is; it returns all of them when there are fewer, and none when \
+`n` is below 1. `link_up(in xs: Array[Int]) -> Track` makes a list of the \
+values in order, `drop_tail(mut l: Track) -> Option[Int]` removes the last \
+node in O(1), `None` for an empty list, and sets the removed node's links to \
+-1. `mirrored(in xs: Array[Int], in ys: Array[Int]) -> Bool` says whether one \
+array is the other reversed. The specs check the mirror property on generated \
+lists and on a list whose nodes are out of order in the arrays."""
+notes = """
+`given xs: Array[Int] in -50..50;` makes the compiler check a spec on many \
+generated arrays, the empty one among them. A list built from an array has \
+its nodes in array order, though, so a written-out `Track { ... }` with \
+shuffled links is still needed to show that the walk follows the links."""
+tier = "executable"
+difficulty = 2

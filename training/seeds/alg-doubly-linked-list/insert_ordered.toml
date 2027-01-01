@@ -1,0 +1,25 @@
+task = """
+Keep a doubly linked list of `Float` readings in order while they arrive, \
+with the order passed in as a function. `struct Ranked { values: \
+Array[Float], prevs: Array[Int], nexts: Array[Int], head: Int, tail: Int }` \
+is an arena: the arrays own the readings and links are plain indices, -1 for \
+none, since an owning link in each direction would give a node two owners. \
+`insert_ordered(mut l: Ranked, take x: Float, take before: fn(take Float, \
+take Float) -> Bool) -> Int` walks backward from the tail past every value \
+that `x` belongs before, links `x` in there and returns its index. An empty \
+list takes `x` as its only node. Equal readings stay in order of arrival, and \
+a reading that arrives in order costs O(1). `before(a, b)` must be a strict \
+order and say `false` for equal values; a list must be given the same one \
+every time. `rising(take a: Float, take b: Float) -> Bool` puts smaller \
+readings first and `falling` larger ones. `ranked(in xs: Array[Float], take \
+before: fn(take Float, take Float) -> Bool) -> Ranked` inserts all of `xs` \
+into an empty list. `nodes(in l: Ranked, take backward: Bool) -> String` \
+lists the indices, each followed by a space, from either end, so that equal \
+readings can be told apart. There is no removal."""
+notes = """
+A function value captures nothing, so the order cannot be stored with data of \
+its own, but a plain `fn` name is enough: `ranked(xs, falling)`. Its type \
+spells out the modes, `fn(take Float, take Float) -> Bool`, and a comparison \
+declared with `in` parameters would not fit it."""
+tier = "executable"
+difficulty = 3

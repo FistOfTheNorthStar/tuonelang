@@ -1,0 +1,165 @@
+module app;
+
+/// A doubly linked list of titles. Node `i` is the book `titles[i]` with the
+/// book `prevs[i]` before it and `nexts[i]` after it, -1 for neither.
+struct Shelf {
+    titles: Array[Str],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    tail: Int,
+}
+
+/// A list of the titles in the order given, with title `i` in node `i`.
+fn shelve(in titles: Array[Str]) -> Shelf {
+    var l = Shelf { titles: [], prevs: [], nexts: [], head: -1, tail: -1 };
+    for title in titles {
+        let node = std::array::len(l.titles);
+        std::array::push(l.titles, title);
+        std::array::push(l.prevs, node - 1);
+        std::array::push(l.nexts, -1);
+        if node == 0 {
+            l.head = 0;
+        } else {
+            l.nexts[node - 1] = node;
+        }
+        l.tail = node;
+    }
+    l
+}
+
+/// Makes `node` the head and returns `true`, or returns `false` when there
+/// is no such node. Time O(1). Structural invariant: the nodes other than
+/// `node` keep their order, and every node keeps its index and its title.
+fn move_to_front(mut l: Shelf, take node: Int) -> Bool {
+    if node < 0 || node >= std::array::len(l.titles) {
+        return false;
+    }
+    if node == l.head {
+        return true;
+    }
+    // Not the head, so there is a node before this one.
+    let before = l.prevs[node];
+    let after = l.nexts[node];
+    l.nexts[before] = after;
+    if after == -1 {
+        l.tail = before;
+    } else {
+        l.prevs[after] = before;
+    }
+    let old_head = l.head;
+    l.nexts[node] = old_head;
+    l.prevs[node] = -1;
+    l.head = node;
+    true
+}
+
+/// The titles from the head on, with "/" between them.
+fn in_order(in l: Shelf) -> String {
+    var text = std::str::builder();
+    var node = l.head;
+    while node != -1 {
+        if node != l.head {
+            std::str::push(text, "/");
+        }
+        std::str::push(text, l.titles[node]);
+        node = l.nexts[node];
+    }
+    text
+}
+
+/// The titles from the tail back, with "/" between them.
+fn in_reverse(in l: Shelf) -> String {
+    var text = std::str::builder();
+    var node = l.tail;
+    while node != -1 {
+        if node != l.tail {
+            std::str::push(text, "/");
+        }
+        std::str::push(text, l.titles[node]);
+        node = l.prevs[node];
+    }
+    text
+}
+
+spec move_to_front {
+    when var l = shelve(["Emma", "Ulysses", "Dune", "Ivanhoe"]);
+    when let middle = move_to_front(l, 2);
+    then middle;
+    then std::string::as_str(in_order(l)) == "Dune/Emma/Ulysses/Ivanhoe";
+    then std::string::as_str(in_reverse(l)) == "Ivanhoe/Ulysses/Emma/Dune";
+    then l.head == 2;
+    then l.titles[2] == "Dune";
+    when let last = move_to_front(l, 3);
+    then last;
+    then std::string::as_str(in_order(l)) == "Ivanhoe/Dune/Emma/Ulysses";
+    then std::string::as_str(in_reverse(l)) == "Ulysses/Emma/Dune/Ivanhoe";
+    then l.head == 3;
+    then l.tail == 1;
+    then l.titles[3] == "Ivanhoe";
+}
+
+spec "moving the head changes nothing" {
+    when var l = shelve(["Emma", "Ulysses", "Dune"]);
+    when let moved = move_to_front(l, 0);
+    then moved;
+    then l.head == 0;
+    then l.titles[0] == "Emma";
+    then std::string::as_str(in_order(l)) == "Emma/Ulysses/Dune";
+    then std::string::as_str(in_reverse(l)) == "Dune/Ulysses/Emma";
+    when var one = shelve(["Emma"]);
+    when let alone = move_to_front(one, 0);
+    then alone;
+    then one.head == 0;
+    then one.tail == 0;
+    then std::string::as_str(in_reverse(one)) == "Emma";
+}
+
+spec "moving the tail of two swaps the ends, twice brings them back" {
+    when var l = shelve(["Dune", "Emma"]);
+    when move_to_front(l, 1);
+    then l.tail == 0;
+    then std::string::as_str(in_order(l)) == "Emma/Dune";
+    then std::string::as_str(in_reverse(l)) == "Dune/Emma";
+    when move_to_front(l, 0);
+    then l.tail == 1;
+    then std::string::as_str(in_order(l)) == "Dune/Emma";
+    then std::string::as_str(in_reverse(l)) == "Emma/Dune";
+    then std::array::len(l.titles) == 2;
+}
+
+spec "a book that is not on the shelf is not moved" {
+    when var none = shelve([]);
+    when let nothing = move_to_front(none, 0);
+    then nothing == false;
+    then none.head == -1;
+    when var l = shelve(["Dune", "Emma"]);
+    when let negative = move_to_front(l, -1);
+    when let past_end = move_to_front(l, 2);
+    then negative == false;
+    then past_end == false;
+    then std::string::as_str(in_order(l)) == "Dune/Emma";
+    then std::string::as_str(in_reverse(l)) == "Emma/Dune";
+}
+
+spec shelve {
+    when let l = shelve(["b", "a"]);
+    then l.head == 0;
+    then l.tail == 1;
+    then l.titles[1] == "a";
+    then l.nexts[0] == 1;
+    then l.prevs[1] == 0;
+    then shelve([]).tail == -1;
+}
+
+spec in_order {
+    then std::string::as_str(in_order(shelve([]))) == "";
+    when let l = Shelf { titles: ["c", "a", "b"], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    then std::string::as_str(in_order(l)) == "a/b/c";
+}
+
+spec in_reverse {
+    then std::string::as_str(in_reverse(shelve([]))) == "";
+    when let l = Shelf { titles: ["c", "a", "b"], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    then std::string::as_str(in_reverse(l)) == "c/b/a";
+}

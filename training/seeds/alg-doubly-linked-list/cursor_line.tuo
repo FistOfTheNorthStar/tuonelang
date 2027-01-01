@@ -1,0 +1,222 @@
+module app;
+
+/// A letter and the chain of letters behind it, seen from the cursor.
+struct Letter {
+    byte: Int,
+    rest: Option[Box[Letter]],
+}
+
+/// A line of text with a cursor in it. `left` starts with the letter just
+/// before the cursor and runs to the beginning of the line; `right` starts
+/// with the letter just after it and runs to the end.
+struct Line {
+    left: Option[Box[Letter]],
+    right: Option[Box[Letter]],
+}
+
+/// A line without letters.
+fn blank() -> Line {
+    Line { left: None, right: None }
+}
+
+/// The chain that has `byte` in front of `rest`.
+fn chain(take byte: Int, take rest: Option[Box[Letter]]) -> Option[Box[Letter]] {
+    Some { value: std::boxed::new(Letter { byte, rest }) }
+}
+
+/// The line with the letter `byte` typed before the cursor.
+fn put(take l: Line, take byte: Int) -> Line {
+    let Line { left, right } = l;
+    Line { left: chain(byte, left), right }
+}
+
+/// The line with the cursor one letter further left, or the same line when
+/// the cursor is at its beginning. Time O(1). Structural invariant: `left`
+/// reversed and followed by `right` is the text, and moving a letter from
+/// the front of one chain to the front of the other does not change that.
+fn go_left(take l: Line) -> Line {
+    let Line { left, right } = l;
+    match left {
+        None => Line { left: None, right },
+        Some { value } => {
+            let Letter { byte, rest } = std::boxed::into(value);
+            Line { left: rest, right: chain(byte, right) }
+        },
+    }
+}
+
+/// The line with the cursor one letter further right, or the same line when
+/// the cursor is at its end. Time O(1).
+fn go_right(take l: Line) -> Line {
+    let Line { left, right } = l;
+    match right {
+        None => Line { left, right: None },
+        Some { value } => {
+            let Letter { byte, rest } = std::boxed::into(value);
+            Line { left: chain(byte, left), right: rest }
+        },
+    }
+}
+
+/// The line without the letter before the cursor, or the same line when
+/// there is none. Time O(1).
+fn erase(take l: Line) -> Line {
+    let Line { left, right } = l;
+    match left {
+        None => Line { left: None, right },
+        Some { value } => {
+            let Letter { byte, rest } = std::boxed::into(value);
+            Line { left: rest, right }
+        },
+    }
+}
+
+/// The letters of a chain from its far end to the cursor. Time O(n) for n
+/// letters, with calls nested n deep.
+fn spell(in side: Option[Box[Letter]]) -> String {
+    match side {
+        None => std::string::empty(),
+        Some { value } => spell_to(std::boxed::get(value)),
+    }
+}
+
+/// The letters behind `letter`, far end first, and then `letter` itself.
+fn spell_to(in letter: Letter) -> String {
+    var out = spell(letter.rest);
+    std::string::push_byte(out, letter.byte);
+    out
+}
+
+/// The whole line in reading order, wherever the cursor is. Time O(n). The
+/// far end of `left` is the beginning of the line, but the far end of
+/// `right` is its end, so those letters are added last one first. Loop
+/// invariant: `out` is the line without its last `i` letters.
+fn text(in l: Line) -> String {
+    var out = spell(l.left);
+    let behind = spell(l.right);
+    var i = std::string::len(behind);
+    while i > 0 {
+        i = i - 1;
+        std::string::push_byte(out, std::string::byte_at(behind, i));
+    }
+    out
+}
+
+/// The text left after the keys in `keys`, where `<` and `>` move the
+/// cursor, `#` erases and any other byte is typed. Time O(k) for k keys.
+/// Loop invariant: `l` is the line after the first `i` keys.
+fn edit(in keys: Str) -> String {
+    var l = blank();
+    for i in 0 .. std::str::len(keys) {
+        let key = std::str::byte_at(keys, i);
+        if key == 60 {
+            l = go_left(l);
+        } else if key == 62 {
+            l = go_right(l);
+        } else if key == 35 {
+            l = erase(l);
+        } else {
+            l = put(l, key);
+        }
+    }
+    text(l)
+}
+
+spec edit {
+    then std::string::as_str(edit("word")) == "word";
+    then std::string::as_str(edit("wrd<<o")) == "word";
+    then std::string::as_str(edit("wrd<<o>>s")) == "words";
+    then std::string::as_str(edit("wofd<#r")) == "word";
+    then std::string::as_str(edit("b<a>c")) == "abc";
+}
+
+spec "the cursor stops at both ends" {
+    then std::string::as_str(edit("")) == "";
+    then std::string::as_str(edit("<>#")) == "";
+    then std::string::as_str(edit("ab<<<<x")) == "xab";
+    then std::string::as_str(edit("ab<>>>x")) == "abx";
+    then std::string::as_str(edit("ab<<#")) == "ab";
+}
+
+spec erase {
+    when var l = put(put(put(put(blank(), 97), 98), 99), 100);
+    when l = erase(l);
+    then std::string::as_str(text(l)) == "abc";
+    when l = erase(go_left(l));
+    then std::string::as_str(text(l)) == "ac";
+    when l = erase(l);
+    then std::string::as_str(text(l)) == "c";
+    when l = erase(l);
+    then std::string::as_str(text(l)) == "c";
+    when l = erase(go_right(l));
+    then std::string::as_str(text(l)) == "";
+    when l = put(l, 122);
+    then std::string::as_str(text(l)) == "z";
+}
+
+spec "walking over the line and back leaves the text alone" {
+    when var l = put(put(put(blank(), 97), 98), 99);
+    when l = go_left(go_left(go_left(l)));
+    then std::string::as_str(text(l)) == "abc";
+    when l = go_right(go_right(l));
+    then std::string::as_str(text(l)) == "abc";
+    when l = put(l, 45);
+    then std::string::as_str(text(l)) == "ab-c";
+}
+
+spec go_left {
+    when let l = go_left(put(put(blank(), 97), 98));
+    then std::string::as_str(spell(l.left)) == "a";
+    then std::string::as_str(spell(l.right)) == "b";
+    then std::string::len(text(go_left(blank()))) == 0;
+}
+
+spec go_right {
+    when let l = go_right(go_left(go_left(put(put(blank(), 97), 98))));
+    then std::string::as_str(spell(l.left)) == "a";
+    then std::string::as_str(text(l)) == "ab";
+    then std::string::len(text(go_right(blank()))) == 0;
+}
+
+spec put {
+    then std::string::as_str(text(put(blank(), 97))) == "a";
+    then std::string::as_str(text(put(go_left(put(blank(), 97)), 98))) == "ba";
+}
+
+spec spell {
+    then std::string::as_str(spell(chain(99, chain(98, chain(97, None))))) == "abc";
+    then std::string::as_str(spell(chain(97, None))) == "a";
+    then std::string::as_str(spell(None)) == "";
+}
+
+spec spell_to {
+    then std::string::as_str(spell_to(Letter { byte: 99, rest: chain(98, chain(97, None)) })) == "abc";
+    then std::string::as_str(spell_to(Letter { byte: 99, rest: None })) == "c";
+}
+
+spec text {
+    then std::string::as_str(text(blank())) == "";
+    when let l = Line { left: chain(98, chain(97, None)), right: chain(99, chain(100, None)) };
+    then std::string::as_str(text(l)) == "abcd";
+}
+
+spec chain {
+    when let one = Line { left: None, right: chain(104, None) };
+    then std::string::as_str(text(one)) == "h";
+    when let two = Line { left: None, right: chain(104, chain(105, None)) };
+    then std::string::as_str(text(two)) == "hi";
+}
+
+spec blank {
+    then std::string::len(text(blank())) == 0;
+}
+
+/// Types `cart`, erases the `r` and puts an `o` after the `c`. Exits with
+/// the second byte of `coat`, an `o`, 111.
+fn main() -> Int {
+    let line = edit("cart<#<o");
+    if std::string::as_str(line) != "coat" {
+        return 255;
+    }
+    std::string::byte_at(line, 1)
+}

@@ -1,0 +1,225 @@
+module app;
+
+/// A circular doubly linked list around the sentinel node 0. Nodes that are
+/// taken out keep their links and are stacked in `hidden`, last one on top.
+struct Deck {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    hidden: Array[Int],
+}
+
+/// A list of `values` in order, value `i` in node `i + 1`, with none hidden.
+fn deck_of(in values: Array[Int]) -> Deck {
+    var d = Deck { values: [0], prevs: [0], nexts: [0], hidden: [] };
+    for value in values {
+        let node = std::array::len(d.values);
+        std::array::push(d.values, value);
+        std::array::push(d.prevs, node - 1);
+        std::array::push(d.nexts, 0);
+        d.nexts[node - 1] = node;
+        d.prevs[0] = node;
+    }
+    d
+}
+
+/// Takes `node` out and returns `true`, or returns `false` when it is not in
+/// the list. Time O(1). Structural invariant: the two links of a hidden node
+/// name the nodes that were around it, and these are neighbours again as
+/// soon as every node hidden later is back.
+fn hide(mut d: Deck, take node: Int) -> Bool {
+    if node < 1 || node >= std::array::len(d.values) || d.nexts[d.prevs[node]] != node {
+        return false;
+    }
+    let before = d.prevs[node];
+    let after = d.nexts[node];
+    d.nexts[before] = after;
+    d.prevs[after] = before;
+    std::array::push(d.hidden, node);
+    true
+}
+
+/// Puts the node hidden last back between its old neighbours and returns it,
+/// or returns 0 when no node is hidden. Time O(1).
+fn restore(mut d: Deck) -> Int {
+    let node = match std::array::pop(d.hidden) {
+        Some { value } => value,
+        None => return 0,
+    };
+    let before = d.prevs[node];
+    let after = d.nexts[node];
+    d.nexts[before] = node;
+    node
+}
+
+/// The values in the list as the digits of a number, in either direction.
+fn digits(in d: Deck, take backward: Bool) -> Int {
+    var number = 0;
+    var node = if backward {
+        d.prevs[0]
+    } else {
+        d.nexts[0]
+    };
+    while node != 0 {
+        number = 10 * number + d.values[node];
+        node = if backward {
+            d.prevs[node]
+        } else {
+            d.nexts[node]
+        };
+    }
+    number
+}
+
+/// How many arrangements of the values in the list have no two neighbours
+/// that differ by 1 or less, `last` standing before the first one unless it
+/// is -1. Time O(n!) at worst. Loop invariant: `total` counts the
+/// arrangements that begin with a node before `node`, and all nodes that
+/// were in the list at the call are in it.
+fn spread_orders(mut d: Deck, take last: Int) -> Int {
+    if d.nexts[0] == 0 {
+        return 1;
+    }
+    var total = 0;
+    var node = d.nexts[0];
+    while node != 0 {
+        let value = d.values[node];
+        if last == -1 || std::core::abs(value - last) > 1 {
+            hide(d, node);
+            total = total + spread_orders(d, value);
+            restore(d);
+        }
+        node = d.nexts[node];
+    }
+    total
+}
+
+spec hide {
+    when var d = deck_of([1, 2, 3, 4]);
+    when let middle = hide(d, 2);
+    then middle;
+    then digits(d, false) == 134;
+    then digits(d, true) == 431;
+    then d.prevs[2] == 1;
+    then d.nexts[2] == 3;
+    when let first = hide(d, 1);
+    then first;
+    then digits(d, false) == 34;
+    then digits(d, true) == 43;
+    when let last = hide(d, 4);
+    then last;
+    then digits(d, false) == 3;
+    then digits(d, true) == 3;
+    when let only = hide(d, 3);
+    then only;
+    then d.nexts[0] == 0;
+    then d.prevs[0] == 0;
+    then digits(d, false) == 0;
+}
+
+spec restore {
+    when var d = deck_of([1, 2, 3, 4]);
+    when hide(d, 3);
+    when hide(d, 2);
+    when hide(d, 4);
+    when hide(d, 1);
+    then digits(d, false) == 0;
+    when let one = restore(d);
+    then one == 1;
+    then digits(d, false) == 1;
+    then digits(d, true) == 1;
+    when let four = restore(d);
+    then four == 4;
+    then digits(d, false) == 14;
+    then digits(d, true) == 41;
+    when let two = restore(d);
+    then two == 2;
+    then digits(d, false) == 124;
+    then digits(d, true) == 421;
+    when let three = restore(d);
+    then three == 3;
+    then digits(d, false) == 1234;
+    then digits(d, true) == 4321;
+}
+
+spec "what cannot be hidden or restored" {
+    when var d = deck_of([7, 8]);
+    when let none = restore(d);
+    then none == 0;
+    when let sentinel = hide(d, 0);
+    when let negative = hide(d, -1);
+    when let past_end = hide(d, 3);
+    then sentinel == false;
+    then negative == false;
+    then past_end == false;
+    when let once = hide(d, 1);
+    when let twice = hide(d, 1);
+    then once;
+    then twice == false;
+    then std::array::len(d.hidden) == 1;
+    when restore(d);
+    then digits(d, false) == 78;
+    then digits(d, true) == 87;
+}
+
+spec spread_orders {
+    when var four = deck_of([1, 2, 3, 4]);
+    when let ways = spread_orders(four, -1);
+    then ways == 2;
+    then digits(four, false) == 1234;
+    then digits(four, true) == 4321;
+    then std::array::len(four.hidden) == 0;
+    when let after_three = spread_orders(four, 3);
+    then after_three == 0;
+    when let after_nine = spread_orders(four, 9);
+    then after_nine == 2;
+    when var five = deck_of([5, 4, 3, 2, 1]);
+    when let more = spread_orders(five, -1);
+    then more == 14;
+    then digits(five, false) == 54321;
+}
+
+spec "spread_orders of few values" {
+    when var none = deck_of([]);
+    when let nothing = spread_orders(none, -1);
+    then nothing == 1;
+    when var one = deck_of([3]);
+    when let alone = spread_orders(one, -1);
+    when let too_close = spread_orders(one, 2);
+    when let apart = spread_orders(one, 5);
+    then alone == 1;
+    then too_close == 0;
+    then apart == 1;
+    when var two = deck_of([1, 2]);
+    when let neighbours = spread_orders(two, -1);
+    then neighbours == 0;
+}
+
+spec digits {
+    when let d = Deck { values: [0, 7, 5, 6], prevs: [1, 3, 0, 2], nexts: [2, 0, 3, 1], hidden: [] };
+    then digits(d, false) == 567;
+    then digits(d, true) == 765;
+    then digits(deck_of([]), false) == 0;
+}
+
+spec deck_of {
+    when let d = deck_of([4, 9]);
+    then d.nexts[0] == 1;
+    then d.prevs[0] == 2;
+    then d.nexts[2] == 0;
+    then d.prevs[2] == 1;
+    then deck_of([]).nexts[0] == 0;
+    then deck_of([]).prevs[0] == 0;
+}
+
+/// Exits with the number of arrangements of 1 to 6 in which no two
+/// neighbours are consecutive numbers, 90, or with 255 if the search does
+/// not leave the list as it found it.
+fn main() -> Int {
+    var d = deck_of([1, 2, 3, 4, 5, 6]);
+    let ways = spread_orders(d, -1);
+    if digits(d, false) != 123456 || digits(d, true) != 654321 {
+        return 255;
+    }
+    ways
+}

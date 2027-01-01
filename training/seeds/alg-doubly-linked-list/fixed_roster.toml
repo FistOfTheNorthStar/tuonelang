@@ -1,0 +1,23 @@
+task = """
+Build a doubly linked list that never allocates: six seats in fixed arrays, \
+`struct Roster { names: [Str; 6], prevs: [Int; 6], nexts: [Int; 6], taken: \
+[Bool; 6], head: Int, tail: Int }`. Neighbours in such a list would each have \
+to own the node between them, which tuonelang does not allow, so the arrays \
+hold the nodes and a link is a seat number from 0 to 5, or -1. `no_one() -> \
+Roster` has every seat free. `join(mut r: Roster, take name: Str) -> \
+Option[Int]` links `name` in at the tail, in the free seat with the lowest \
+number, and returns the seat, or `None` with nothing changed when all six are \
+taken. `leave(mut r: Roster, take seat: Int) -> Bool` unlinks a seat in O(1), \
+frees it for the next to join and clears its links to -1; it is `false` for a \
+free seat or a number outside 0 to 5, so for every seat of an empty roster. \
+`free_seat(in r: Roster) -> Option[Int]` finds the free seat. `roll(in r: \
+Roster) -> String` calls the names in order of joining, each followed by a \
+full stop, and `roll_back(in r: Roster) -> String` in the opposite order; \
+both are \"\" when nobody is there."""
+notes = """
+`[Str; 6]` is a value inside the struct, not a block on the heap, and its \
+length is part of its type. That is why there is no `push` for it and why the \
+program needs `taken`: every seat exists from the start, and something has to \
+say which ones mean anything."""
+tier = "executable"
+difficulty = 3

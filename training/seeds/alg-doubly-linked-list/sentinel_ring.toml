@@ -1,0 +1,27 @@
+task = """
+Implement a circular doubly linked list whose node 0 is a sentinel: it holds \
+no value, comes before the first node and after the last, and links to itself \
+when the list is empty. Two links cannot both own a node in tuonelang, so the \
+ring is stored as parallel arrays and its links are indices into them: \
+`struct Ring { values: Array[Int], prevs: Array[Int], nexts: Array[Int] }`, \
+with no head or tail field and no nil. `new_ring() -> Ring` holds only the \
+sentinel. `is_linked(in r: Ring, take node: Int) -> Bool` says whether a node \
+is in the ring, the sentinel included. `insert_next(mut r: Ring, take at: \
+Int, take value: Int) -> Int` adds a node after `at` and returns its index, \
+or -1 when `at` is not linked; `add_first` and `add_last` have the signature \
+`(mut r: Ring, take value: Int) -> Int` and use it. `unlink(mut r: Ring, take \
+node: Int) -> Bool` removes a node in O(1) and is `false`, changing nothing, \
+for the sentinel, an index out of range or a node already removed; a removed \
+node's links become 0. Neither insertion nor removal may test for the first \
+or the last node. `clockwise(in r: Ring) -> Int` and `counterclockwise` read \
+the values, each a digit from 1 to 9, as a decimal number from the first node \
+on and from the last node back, 0 for an empty ring. `main` empties a ring, \
+fills it again with 1 and 2, and exits with the sum of the two readings."""
+notes = """
+The sentinel needs a slot in `values` although it has no value, because the \
+three arrays must stay the same length for one index to mean the same node in \
+each. `new_ring` therefore starts every array as `[0]` and not as `[]`, and \
+the first `push` already lands at index 1."""
+run_exit = 33
+tier = "executable"
+difficulty = 2

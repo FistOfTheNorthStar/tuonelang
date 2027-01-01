@@ -1,0 +1,267 @@
+module app;
+
+/// Ends the list in both directions, and the chain of freed slots.
+const NIL: Int = -1;
+
+/// Stands in `prevs` for a slot that is not in the list.
+const FREED: Int = -2;
+
+/// A doubly linked list that recycles its slots. The nodes run from `head`
+/// to `tail`; the freed slots run from `free` through `nexts`.
+struct Pool {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    tail: Int,
+    free: Int,
+}
+
+/// A list with no nodes and no slots.
+fn new_pool() -> Pool {
+    Pool { values: [], prevs: [], nexts: [], head: NIL, tail: NIL, free: NIL }
+}
+
+/// A slot holding `value` with no neighbours: the one freed last, or a new
+/// one at the end of the arrays when no slot is free.
+fn take_slot(mut l: Pool, take value: Int) -> Int {
+    if l.free == NIL {
+        std::array::push(l.values, value);
+        std::array::push(l.prevs, NIL);
+        std::array::push(l.nexts, NIL);
+        return std::array::len(l.values) - 1;
+    }
+    let slot = l.free;
+    l.free = l.nexts[slot];
+    l.values[slot] = value;
+    l.prevs[slot] = NIL;
+    l.nexts[slot] = NIL;
+    slot
+}
+
+/// Puts `value` before the head and returns its slot. Time O(1), amortized.
+fn push_front(mut l: Pool, take value: Int) -> Int {
+    let node = take_slot(l, value);
+    if l.head == NIL {
+        l.tail = node;
+    } else {
+        l.prevs[l.head] = node;
+        l.nexts[node] = l.head;
+    }
+    l.head = node;
+    node
+}
+
+/// Puts `value` after the tail and returns its slot. Time O(1), amortized.
+fn push_back(mut l: Pool, take value: Int) -> Int {
+    let node = take_slot(l, value);
+    if l.tail == NIL {
+        l.head = node;
+    } else {
+        l.nexts[l.tail] = node;
+        l.prevs[node] = l.tail;
+    }
+    l.tail = node;
+    node
+}
+
+/// Unlinks `node`, puts its slot on the free chain and returns `true`, or
+/// returns `false` when `node` is not in the list. Time O(1). Structural
+/// invariant: every slot is either reached from `head` or reached from
+/// `free`, never both, and `prevs` is `FREED` exactly for the second kind.
+fn remove(mut l: Pool, take node: Int) -> Bool {
+    if node < 0 || node >= std::array::len(l.values) || l.prevs[node] == FREED {
+        return false;
+    }
+    let before = l.prevs[node];
+    let after = l.nexts[node];
+    l.prevs[node] = FREED;
+    l.nexts[node] = l.free;
+    l.free = node;
+    if before == NIL {
+        l.head = after;
+    } else {
+        l.nexts[before] = after;
+    }
+    if after == NIL {
+        l.tail = before;
+    } else {
+        l.prevs[after] = before;
+    }
+    true
+}
+
+/// The values separated by single spaces, from the head or from the tail.
+fn listing(in l: Pool, take from_tail: Bool) -> String {
+    var text = std::string::empty();
+    var node = if from_tail {
+        l.tail
+    } else {
+        l.head
+    };
+    while node != NIL {
+        if std::string::len(text) > 0 {
+            std::string::append(text, " ");
+        }
+        std::str::push_int(text, l.values[node]);
+        node = if from_tail {
+            l.prevs[node]
+        } else {
+            l.nexts[node]
+        };
+    }
+    text
+}
+
+spec remove {
+    when var l = new_pool();
+    when push_back(l, 10);
+    when let b = push_back(l, 20);
+    when push_back(l, 30);
+    when let d = push_back(l, 40);
+    when let middle = remove(l, b);
+    then middle;
+    then std::string::as_str(listing(l, false)) == "10 30 40";
+    then std::string::as_str(listing(l, true)) == "40 30 10";
+    then l.free == b;
+    when let first = remove(l, 0);
+    then first;
+    then std::string::as_str(listing(l, false)) == "30 40";
+    then std::string::as_str(listing(l, true)) == "40 30";
+    when let last = remove(l, d);
+    then last;
+    then std::string::as_str(listing(l, false)) == "30";
+    then std::string::as_str(listing(l, true)) == "30";
+    then l.head == 2;
+    then l.tail == 2;
+}
+
+spec "a freed slot is used before the arrays grow" {
+    when var l = new_pool();
+    when push_back(l, 10);
+    when let b = push_back(l, 20);
+    when push_back(l, 30);
+    when remove(l, b);
+    when let again = push_back(l, 40);
+    then again == 1;
+    then std::array::len(l.values) == 3;
+    then std::array::len(l.nexts) == 3;
+    then std::string::as_str(listing(l, false)) == "10 30 40";
+    then std::string::as_str(listing(l, true)) == "40 30 10";
+    when let grown = push_front(l, 50);
+    then grown == 3;
+    then std::array::len(l.values) == 4;
+    then std::string::as_str(listing(l, false)) == "50 10 30 40";
+    then std::string::as_str(listing(l, true)) == "40 30 10 50";
+}
+
+spec "slots come back in the reverse order of their release" {
+    when var l = new_pool();
+    when push_back(l, 1);
+    when push_back(l, 2);
+    when push_back(l, 3);
+    when remove(l, 2);
+    when remove(l, 0);
+    when remove(l, 1);
+    then l.head == NIL;
+    then l.tail == NIL;
+    then std::string::len(listing(l, false)) == 0;
+    then std::string::len(listing(l, true)) == 0;
+    when let x = push_back(l, 4);
+    when let y = push_back(l, 5);
+    when let z = push_back(l, 6);
+    then x == 1;
+    then y == 0;
+    then z == 2;
+    then l.free == NIL;
+    then std::array::len(l.values) == 3;
+    then std::string::as_str(listing(l, false)) == "4 5 6";
+    then std::string::as_str(listing(l, true)) == "6 5 4";
+}
+
+spec "what is not in the list is not removed" {
+    when var l = new_pool();
+    when let empty = remove(l, 0);
+    then empty == false;
+    when let a = push_back(l, 7);
+    when let negative = remove(l, -1);
+    when let past_end = remove(l, 1);
+    then negative == false;
+    then past_end == false;
+    when let once = remove(l, a);
+    when let twice = remove(l, a);
+    then once;
+    then twice == false;
+    then l.free == a;
+    then l.nexts[a] == NIL;
+}
+
+spec take_slot {
+    when var l = new_pool();
+    when let first = take_slot(l, 5);
+    when let second = take_slot(l, 6);
+    then first == 0;
+    then second == 1;
+    then l.values[1] == 6;
+    when var used = Pool { values: [5, 6, 7], prevs: [-2, -1, -2], nexts: [-1, -1, 0], head: 1, tail: 1, free: 2 };
+    when let recycled = take_slot(used, 8);
+    then recycled == 2;
+    then used.free == 0;
+    then used.values[2] == 8;
+    then used.prevs[2] == NIL;
+    then used.nexts[2] == NIL;
+}
+
+spec push_front {
+    when var l = new_pool();
+    when push_front(l, 2);
+    when push_front(l, 1);
+    then l.tail == 0;
+    then std::string::as_str(listing(l, false)) == "1 2";
+    then std::string::as_str(listing(l, true)) == "2 1";
+}
+
+spec push_back {
+    when var l = new_pool();
+    when push_back(l, 1);
+    when push_back(l, 2);
+    then l.head == 0;
+    then std::string::as_str(listing(l, false)) == "1 2";
+    then std::string::as_str(listing(l, true)) == "2 1";
+}
+
+spec listing {
+    then std::string::as_str(listing(new_pool(), false)) == "";
+    when let l = Pool { values: [30, 0, 9], prevs: [2, -2, -1], nexts: [-1, -1, 0], head: 2, tail: 0, free: 1 };
+    then std::string::as_str(listing(l, false)) == "9 30";
+    then std::string::as_str(listing(l, true)) == "30 9";
+}
+
+spec new_pool {
+    then new_pool().head == NIL;
+    then new_pool().free == NIL;
+    then std::array::len(new_pool().values) == 0;
+}
+
+/// Pushes 1 to 200, removing the head whenever there are four nodes. Exits
+/// with the number of slots, 4, plus the sum of the values left, 197 + 198 +
+/// 199 + 200 = 794, modulo 100: 4 + 94 = 98.
+fn main() -> Int {
+    var l = new_pool();
+    var value = 1;
+    while value <= 200 {
+        if value > 4 {
+            let oldest = l.head;
+            remove(l, oldest);
+        }
+        push_back(l, value);
+        value = value + 1;
+    }
+    var sum = 0;
+    var node = l.head;
+    while node != NIL {
+        sum = sum + l.values[node];
+        node = l.nexts[node];
+    }
+    std::array::len(l.values) + sum % 100
+}

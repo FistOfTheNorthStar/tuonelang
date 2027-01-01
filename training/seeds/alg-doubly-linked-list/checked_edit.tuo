@@ -1,0 +1,339 @@
+module app;
+
+/// A doubly linked list that remembers which of its nodes are still linked.
+/// The links are indices into the arrays, or -1 at the ends.
+struct Guarded {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    live: Array[Bool],
+    head: Int,
+    tail: Int,
+}
+
+/// An empty list.
+fn guarded() -> Guarded {
+    Guarded { values: [], prevs: [], nexts: [], live: [], head: -1, tail: -1 }
+}
+
+/// What is wrong with `node` as an index into `l`, or "" when it names a
+/// node that is in the list.
+fn fault_of(in l: Guarded, take node: Int) -> Str {
+    if node < 0 || node >= std::array::len(l.live) {
+        "no such node"
+    } else if l.live[node] {
+        ""
+    } else {
+        "already removed"
+    }
+}
+
+/// Links the loose node `node` between the neighbours `before` and `after`,
+/// where -1 stands for the end of the list. Time O(1).
+fn attach(mut l: Guarded, take node: Int, take before: Int, take after: Int) -> () {
+    l.prevs[node] = before;
+    l.nexts[node] = after;
+    if before == -1 {
+        l.head = node;
+    } else {
+        l.nexts[before] = node;
+    }
+    if after == -1 {
+        l.tail = node;
+    } else {
+        l.prevs[after] = node;
+    }
+}
+
+/// Links the neighbours of `node` to each other and leaves it loose. Time
+/// O(1).
+fn detach(mut l: Guarded, take node: Int) -> () {
+    let before = l.prevs[node];
+    let after = l.nexts[node];
+    if before == -1 {
+        l.head = after;
+    } else {
+        l.nexts[before] = after;
+    }
+    if after == -1 {
+        l.tail = before;
+    } else {
+        l.prevs[after] = before;
+    }
+    l.prevs[node] = -1;
+    l.nexts[node] = -1;
+}
+
+/// A new loose node holding `value`.
+fn new_node(mut l: Guarded, take value: Int) -> Int {
+    std::array::push(l.values, value);
+    std::array::push(l.prevs, -1);
+    std::array::push(l.nexts, -1);
+    std::array::push(l.live, true);
+    std::array::len(l.values) - 1
+}
+
+/// Adds `value` at the tail and returns the index of its node.
+fn push(mut l: Guarded, take value: Int) -> Int {
+    let node = new_node(l, value);
+    let last = l.tail;
+    attach(l, node, last, -1);
+    node
+}
+
+/// Removes `node` and returns its value, or says why it cannot. Time O(1).
+/// Structural invariant: `live[i]` is true exactly for the nodes reached
+/// from `head`, and a node that is not live has no links.
+fn take_out(mut l: Guarded, take node: Int) -> Result[Int, Str] {
+    let fault = fault_of(l, node);
+    if fault != "" {
+        return Err { error: fault };
+    }
+    detach(l, node);
+    l.live[node] = false;
+    Ok { value: l.values[node] }
+}
+
+/// Adds `value` right before `node` and returns the index of the new node,
+/// or says why it cannot. Time O(1), amortized.
+fn put_before(mut l: Guarded, take node: Int, take value: Int) -> Result[Int, Str] {
+    let fault = fault_of(l, node);
+    if fault != "" {
+        return Err { error: fault };
+    }
+    let fresh = new_node(l, value);
+    let before = l.prevs[node];
+    attach(l, fresh, before, node);
+    Ok { value: fresh }
+}
+
+/// Moves `node` to the place right after `target` and returns `node`, or
+/// says why it cannot. Time O(1). The node after `target` is read once
+/// `node` is loose, since it may have been `node` itself.
+fn move_after(mut l: Guarded, take node: Int, take target: Int) -> Result[Int, Str] {
+    let fault = fault_of(l, node);
+    if fault != "" {
+        return Err { error: fault };
+    }
+    let target_fault = fault_of(l, target);
+    if target_fault != "" {
+        return Err { error: target_fault };
+    }
+    if node == target {
+        return Err { error: "same node" };
+    }
+    detach(l, node);
+    let after = l.nexts[target];
+    attach(l, node, target, after);
+    Ok { value: node }
+}
+
+/// The value of `node`, or `None` when it is not in the list.
+fn value_at(in l: Guarded, take node: Int) -> Option[Int] {
+    if fault_of(l, node) == "" {
+        Some { value: l.values[node] }
+    } else {
+        None
+    }
+}
+
+/// The values as the digits of a number, from the head or from the tail.
+fn digits(in l: Guarded, take backward: Bool) -> Int {
+    var number = 0;
+    var node = if backward {
+        l.tail
+    } else {
+        l.head
+    };
+    while node != -1 {
+        number = number * 10 + l.values[node];
+        node = if backward {
+            l.prevs[node]
+        } else {
+            l.nexts[node]
+        };
+    }
+    number
+}
+
+/// "ok" for a result with a value, and otherwise its error.
+fn outcome(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "ok",
+        Err { error } => error,
+    }
+}
+
+spec take_out {
+    when var l = guarded();
+    when push(l, 1);
+    when push(l, 2);
+    when push(l, 3);
+    when push(l, 4);
+    when let middle = take_out(l, 1);
+    then std::core::ok_or(middle, -1) == 2;
+    then digits(l, false) == 134;
+    then digits(l, true) == 431;
+    when let first = take_out(l, 0);
+    then std::core::ok_or(first, -1) == 1;
+    then digits(l, false) == 34;
+    then digits(l, true) == 43;
+    when let last = take_out(l, 3);
+    then std::core::ok_or(last, -1) == 4;
+    then digits(l, false) == 3;
+    then digits(l, true) == 3;
+    when let only = take_out(l, 2);
+    then std::core::ok_or(only, -1) == 3;
+    then l.head == -1;
+    then l.tail == -1;
+}
+
+spec "a bad index is an error and changes nothing" {
+    when var l = guarded();
+    when let nothing = take_out(l, 0);
+    then outcome(nothing) == "no such node";
+    when push(l, 5);
+    when push(l, 6);
+    when push(l, 7);
+    when take_out(l, 1);
+    when let twice = take_out(l, 1);
+    then outcome(twice) == "already removed";
+    when let negative = put_before(l, -1, 9);
+    then outcome(negative) == "no such node";
+    when let beside_removed = put_before(l, 1, 9);
+    then outcome(beside_removed) == "already removed";
+    then std::array::len(l.values) == 3;
+    when let onto_removed = move_after(l, 0, 1);
+    then outcome(onto_removed) == "already removed";
+    when let past_end = move_after(l, 0, 3);
+    then outcome(past_end) == "no such node";
+    when let itself = move_after(l, 2, 2);
+    then outcome(itself) == "same node";
+    when let both_bad = move_after(l, 8, 1);
+    then outcome(both_bad) == "no such node";
+    then digits(l, false) == 57;
+    then digits(l, true) == 75;
+}
+
+spec put_before {
+    when var l = guarded();
+    when push(l, 3);
+    when let two = put_before(l, 0, 2);
+    then std::core::ok_or(two, -1) == 1;
+    then l.head == 1;
+    then digits(l, false) == 23;
+    then digits(l, true) == 32;
+    when let between = put_before(l, 0, 9);
+    then std::core::ok_or(between, -1) == 2;
+    then digits(l, false) == 293;
+    then digits(l, true) == 392;
+}
+
+spec move_after {
+    when var l = guarded();
+    when push(l, 1);
+    when push(l, 2);
+    when push(l, 3);
+    when push(l, 4);
+    when let ahead = move_after(l, 0, 2);
+    then std::core::ok_or(ahead, -1) == 0;
+    then digits(l, false) == 2314;
+    then digits(l, true) == 4132;
+    when let to_end = move_after(l, 1, 3);
+    then std::core::ok_or(to_end, -1) == 1;
+    then l.tail == 1;
+    then digits(l, false) == 3142;
+    then digits(l, true) == 2413;
+    when let in_place = move_after(l, 0, 2);
+    then std::core::ok_or(in_place, -1) == 0;
+    then digits(l, false) == 3142;
+    then digits(l, true) == 2413;
+}
+
+spec value_at {
+    when var l = guarded();
+    when push(l, 8);
+    then std::core::unwrap_or(value_at(l, 0), -1) == 8;
+    then std::core::is_none(value_at(l, 1));
+    then std::core::is_none(value_at(l, -1));
+    when take_out(l, 0);
+    then std::core::is_none(value_at(l, 0));
+}
+
+spec fault_of {
+    when var l = guarded();
+    then fault_of(l, 0) == "no such node";
+    when push(l, 8);
+    then fault_of(l, 0) == "";
+    then fault_of(l, -1) == "no such node";
+    when take_out(l, 0);
+    then fault_of(l, 0) == "already removed";
+}
+
+spec attach {
+    when var l = guarded();
+    when let a = new_node(l, 1);
+    when attach(l, a, -1, -1);
+    then l.head == a;
+    then l.tail == a;
+    when let b = new_node(l, 2);
+    when attach(l, b, -1, a);
+    then l.head == b;
+    then digits(l, false) == 21;
+    then digits(l, true) == 12;
+    when let c = new_node(l, 3);
+    when attach(l, c, b, a);
+    then digits(l, false) == 231;
+    then digits(l, true) == 132;
+}
+
+spec detach {
+    when var l = guarded();
+    when push(l, 1);
+    when push(l, 2);
+    when push(l, 3);
+    when detach(l, 1);
+    then l.prevs[1] == -1;
+    then l.nexts[1] == -1;
+    then digits(l, false) == 13;
+    then digits(l, true) == 31;
+}
+
+spec new_node {
+    when var l = guarded();
+    when let node = new_node(l, 6);
+    then node == 0;
+    then l.values[0] == 6;
+    then l.live[0];
+    then l.prevs[0] == -1;
+    then l.nexts[0] == -1;
+    then l.head == -1;
+}
+
+spec push {
+    when var l = guarded();
+    when let a = push(l, 4);
+    when let b = push(l, 5);
+    then a == 0;
+    then b == 1;
+    then digits(l, false) == 45;
+    then digits(l, true) == 54;
+}
+
+spec digits {
+    when let l = Guarded { values: [6, 4, 5], prevs: [2, -1, 1], nexts: [-1, 2, 0], live: [true, true, true], head: 1, tail: 0 };
+    then digits(l, false) == 456;
+    then digits(l, true) == 654;
+    then digits(guarded(), false) == 0;
+}
+
+spec outcome {
+    then outcome(Ok { value: 3 }) == "ok";
+    then outcome(Err { error: "same node" }) == "same node";
+}
+
+spec guarded {
+    then guarded().head == -1;
+    then guarded().tail == -1;
+    then std::array::len(guarded().live) == 0;
+}

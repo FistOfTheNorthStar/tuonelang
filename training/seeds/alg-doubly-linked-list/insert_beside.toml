@@ -1,0 +1,26 @@
+task = """
+Write the two insertions that a doubly linked list can do in O(1) next to any \
+node it is given: `insert_after(mut l: Chain, take node: Int, take value: \
+Int) -> Int` and `insert_before` with the same signature. Each returns the \
+index of the new node, or -1 with the list unchanged when `node` is not a \
+node of the list, which is always so for an empty one. Every node has two \
+neighbours that refer to it and a tuonelang value has one owner, so \
+neighbours refer to each other by number: the nodes live in an arena of \
+parallel arrays, `struct Chain { values: Array[Int], prevs: Array[Int], \
+nexts: Array[Int], head: Int, tail: Int }`, and a link of -1 leads nowhere. \
+Inserting after the tail must move `tail`, and inserting before the head must \
+move `head`. Nothing is ever removed here, so every index from 0 up to the \
+number of slots is a node. Supply `chain_of(take value: Int) -> Chain` (a \
+list of one node, index 0), `no_chain() -> Chain` (an empty one) and `read(in \
+l: Chain, take backward: Bool) -> Int`, which reads values from 1 to 9 as \
+decimal digits from the head, or from the tail when `backward` is true, and \
+is 0 for an empty list. `main` grows the digits 1 to 5 outward from the 3 and \
+exits with the sum of both readings modulo 256."""
+notes = """
+`chain_of(5)` fills its arrays with the list literals `[value]` and `[-1]`. A \
+literal becomes a growable `Array[Int]` because the field asks for one, so \
+the later `push` calls work on it; a `let links = [-1];` on its own would \
+have been a fixed `[Int; 1]` that cannot grow."""
+run_exit = 106
+tier = "executable"
+difficulty = 2

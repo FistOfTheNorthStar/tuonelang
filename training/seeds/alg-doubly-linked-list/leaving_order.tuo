@@ -1,0 +1,227 @@
+module app;
+
+/// People in a circle. The person in seat `i` has the person in seat
+/// `right[i]` next to them clockwise and the one in `left[i]` on the other
+/// side; both are -1 for an empty seat. `seated` people are left.
+struct Circle {
+    right: Array[Int],
+    left: Array[Int],
+    seated: Int,
+}
+
+/// A full circle of `people` seats, or one without seats when `people` is
+/// below 1.
+fn seat_circle(take people: Int) -> Circle {
+    var c = Circle { right: [], left: [], seated: std::core::max(people, 0) };
+    for seat in 0 .. c.seated {
+        std::array::push(c.right, (seat + 1) % people);
+        std::array::push(c.left, (seat + people - 1) % people);
+    }
+    c
+}
+
+/// Makes the neighbours of `seat` each other's neighbours and returns
+/// `true`, or returns `false` when nobody sits there. Time O(1). There is no
+/// first or last seat, so the same two assignments serve every case; for the
+/// last person they write links that are cleared right after.
+fn stand_up(mut c: Circle, take seat: Int) -> Bool {
+    if seat < 0 || seat >= std::array::len(c.right) || c.right[seat] == -1 {
+        return false;
+    }
+    let clockwise = c.right[seat];
+    let counter = c.left[seat];
+    c.right[counter] = clockwise;
+    c.left[clockwise] = counter;
+    c.right[seat] = -1;
+    c.left[seat] = -1;
+    c.seated = c.seated - 1;
+    true
+}
+
+/// The seat reached from `seat` after `steps` places in one direction.
+fn pass(in c: Circle, take seat: Int, take steps: Int, take clockwise: Bool) -> Int {
+    var here = seat;
+    for step in 0 .. steps {
+        here = if clockwise {
+            c.right[here]
+        } else {
+            c.left[here]
+        };
+    }
+    here
+}
+
+/// The order in which the people leave when one steward counts `k` of them
+/// clockwise and the other `m` counterclockwise. Time O(people * people),
+/// as no count goes around the circle more than once. Loop invariant: `out`
+/// holds everyone who has left, and if anyone is seated, `first` and
+/// `second` are occupied seats where the next two counts begin.
+fn leaving_order(take people: Int, take k: Int, take m: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    if people < 1 || k < 1 || m < 1 {
+        return out;
+    }
+    var c = seat_circle(people);
+    var first = 0;
+    var second = people - 1;
+    while c.seated > 0 {
+        let a = pass(c, first, (k - 1) % c.seated, true);
+        let b = pass(c, second, (m - 1) % c.seated, false);
+        // The next person on may be the other one who is leaving now.
+        first = c.right[a];
+        if first == b {
+            first = c.right[b];
+        }
+        second = c.left[b];
+        if second == a {
+            second = c.left[a];
+        }
+        std::array::push(out, a + 1);
+        stand_up(c, a);
+        if stand_up(c, b) {
+            std::array::push(out, b + 1);
+        }
+    }
+    out
+}
+
+/// The person numbers met once around the circle from `seat`, as the digits
+/// of one number, or 0 when the seat is empty.
+fn around(in c: Circle, take seat: Int, take clockwise: Bool) -> Int {
+    if c.right[seat] == -1 {
+        return 0;
+    }
+    var number = 0;
+    for step in 0 .. c.seated {
+        number = 10 * number + pass(c, seat, step, clockwise) + 1;
+    }
+    number
+}
+
+spec leaving_order {
+    when let order = leaving_order(10, 4, 3);
+    then std::array::len(order) == 10;
+    then order[0] == 4;
+    then order[1] == 8;
+    then order[2] == 9;
+    then order[3] == 5;
+    then order[4] == 3;
+    then order[5] == 1;
+    then order[6] == 2;
+    then order[7] == 6;
+    then order[8] == 10;
+    then order[9] == 7;
+}
+
+spec "counts of one take both ends, and both stewards can stop at one person" {
+    when let ends = leaving_order(5, 1, 1);
+    then ends[0] == 1;
+    then ends[1] == 5;
+    then ends[2] == 2;
+    then ends[3] == 4;
+    then ends[4] == 3;
+    when let meeting = leaving_order(3, 1, 3);
+    then std::array::len(meeting) == 3;
+    then meeting[0] == 1;
+    then meeting[1] == 2;
+    then meeting[2] == 3;
+}
+
+spec "small circles, long counts and bad arguments" {
+    when let alone = leaving_order(1, 5, 5);
+    then std::array::len(alone) == 1;
+    then alone[0] == 1;
+    when let long_way = leaving_order(4, 9, 1);
+    then long_way[0] == 1;
+    then long_way[1] == 4;
+    then long_way[2] == 2;
+    then long_way[3] == 3;
+    then std::array::len(leaving_order(0, 1, 1)) == 0;
+    then std::array::len(leaving_order(-3, 1, 1)) == 0;
+    then std::array::len(leaving_order(3, 0, 1)) == 0;
+    then std::array::len(leaving_order(3, 1, 0)) == 0;
+}
+
+spec "everyone leaves exactly once" {
+    given people: Int in 1 .. 40, k: Int in 1 .. 90, m: Int in 1 .. 90;
+    when let order = std::collections::sorted_ascending(leaving_order(people, k, m));
+    then std::array::len(order) == people;
+    then order[0] == 1;
+    then order[people - 1] == people;
+    then std::array::len(std::collections::deduped(order)) == people;
+}
+
+spec stand_up {
+    when var c = seat_circle(5);
+    when let middle = stand_up(c, 2);
+    then middle;
+    then c.seated == 4;
+    then around(c, 0, true) == 1245;
+    then around(c, 4, false) == 5421;
+    when let first = stand_up(c, 0);
+    then first;
+    then around(c, 1, true) == 245;
+    then around(c, 4, false) == 542;
+    when let last = stand_up(c, 4);
+    then last;
+    then around(c, 1, true) == 24;
+    then around(c, 3, false) == 42;
+    when stand_up(c, 1);
+    then c.right[3] == 3;
+    then c.left[3] == 3;
+    when let only = stand_up(c, 3);
+    then only;
+    then c.seated == 0;
+    then c.right[3] == -1;
+    then c.left[3] == -1;
+}
+
+spec "an empty seat cannot be left again" {
+    when var c = seat_circle(3);
+    when stand_up(c, 1);
+    when let twice = stand_up(c, 1);
+    when let negative = stand_up(c, -1);
+    when let outside = stand_up(c, 3);
+    then twice == false;
+    then negative == false;
+    then outside == false;
+    then c.seated == 2;
+    then around(c, 0, true) == 13;
+    then around(c, 2, false) == 31;
+}
+
+spec pass {
+    when let c = seat_circle(4);
+    then pass(c, 1, 0, true) == 1;
+    then pass(c, 1, 2, true) == 3;
+    then pass(c, 1, 3, true) == 0;
+    then pass(c, 1, 2, false) == 3;
+    then pass(c, 1, 1, false) == 0;
+}
+
+spec around {
+    when let c = Circle { right: [2, -1, 3, 0], left: [3, -1, 0, 2], seated: 3 };
+    then around(c, 0, true) == 134;
+    then around(c, 3, false) == 431;
+    then around(c, 1, true) == 0;
+}
+
+spec seat_circle {
+    when let c = seat_circle(3);
+    then c.seated == 3;
+    then around(c, 0, true) == 123;
+    then around(c, 2, false) == 321;
+    then seat_circle(1).right[0] == 0;
+    then seat_circle(0).seated == 0;
+    then seat_circle(-4).seated == 0;
+}
+
+/// Exits with the number of the last of 100 people to leave when the
+/// stewards count 7 and 12: person 94.
+fn main() -> Int {
+    let order = leaving_order(100, 7, 12);
+    if std::array::len(order) != 100 {
+        return 255;
+    }
+    order[99]
+}

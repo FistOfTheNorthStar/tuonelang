@@ -1,0 +1,199 @@
+module app;
+
+/// A doubly linked list in its own arena. Node `i` holds `values[i]`, and
+/// `prevs[i]` and `nexts[i]` are its neighbours, -1 where there is none.
+struct Joint {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    tail: Int,
+}
+
+/// A list of `values` in order.
+fn joint(in values: Array[Int]) -> Joint {
+    let n = std::array::len(values);
+    if n == 0 {
+        return Joint { values: [], prevs: [], nexts: [], head: -1, tail: -1 };
+    }
+    var l = Joint { values: std::array::filled(n, 0), prevs: std::array::filled(n, -1), nexts: std::array::filled(n, -1), head: 0, tail: n - 1 };
+    for i in 0 .. n {
+        l.values[i] = values[i];
+        l.prevs[i] = i - 1;
+        if i > 0 {
+            l.nexts[i - 1] = i;
+        }
+    }
+    l
+}
+
+/// The link `link` of a list whose nodes have moved up by `shift` slots. A
+/// link to no node stays one.
+fn shifted(take link: Int, take shift: Int) -> Int {
+    if link == -1 {
+        -1
+    } else {
+        link + shift
+    }
+}
+
+/// Appends the whole of `b` to `a` and returns how far the indices of `b`
+/// have moved. Time O(m) for the m slots of `b`. Loop invariant: the first
+/// `i` nodes of `b` are in the arena of `a`, linked to each other as they
+/// were and not yet to the nodes of `a`.
+fn splice(mut a: Joint, take b: Joint) -> Int {
+    let shift = std::array::len(a.values);
+    for i in 0 .. std::array::len(b.values) {
+        std::array::push(a.values, b.values[i]);
+        std::array::push(a.prevs, shifted(b.prevs[i], shift));
+        std::array::push(a.nexts, shifted(b.nexts[i], shift));
+    }
+    if b.head == -1 {
+        return shift;
+    }
+    let first = b.head + shift;
+    if a.tail != -1 {
+        a.nexts[a.tail] = first;
+        a.prevs[first] = a.tail;
+    }
+    a.tail = b.tail + shift;
+    shift
+}
+
+/// The values from the head to the tail.
+fn along(in l: Joint) -> Array[Int] {
+    var out: Array[Int] = [];
+    var node = l.head;
+    while node != -1 {
+        std::array::push(out, l.values[node]);
+        node = l.nexts[node];
+    }
+    out
+}
+
+/// The values from the tail to the head.
+fn against(in l: Joint) -> Array[Int] {
+    var out: Array[Int] = [];
+    var node = l.tail;
+    while node != -1 {
+        std::array::push(out, l.values[node]);
+        node = l.prevs[node];
+    }
+    out
+}
+
+/// Whether two arrays hold the same values in the same order.
+fn same(in xs: Array[Int], in ys: Array[Int]) -> Bool {
+    if std::array::len(xs) != std::array::len(ys) {
+        return false;
+    }
+    for i in 0 .. std::array::len(xs) {
+        if xs[i] != ys[i] {
+            return false;
+        }
+    }
+    true
+}
+
+spec splice {
+    when var a = joint([1, 2, 3]);
+    when let b = Joint { values: [6, 4, 5], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    when let shift = splice(a, b);
+    then shift == 3;
+    then a.head == 0;
+    then a.tail == 3;
+    then a.nexts[2] == 4;
+    then a.prevs[4] == 2;
+    then same(along(a), [1, 2, 3, 4, 5, 6]);
+    then same(against(a), [6, 5, 4, 3, 2, 1]);
+}
+
+spec "an empty list on either side" {
+    when var a = joint([]);
+    when let onto_nothing = splice(a, joint([7, 8]));
+    then onto_nothing == 0;
+    then a.head == 0;
+    then a.tail == 1;
+    then same(along(a), [7, 8]);
+    then same(against(a), [8, 7]);
+    when let nothing = splice(a, joint([]));
+    then nothing == 2;
+    then a.tail == 1;
+    then same(along(a), [7, 8]);
+    then same(against(a), [8, 7]);
+    when var none = joint([]);
+    when splice(none, joint([]));
+    then none.head == -1;
+    then none.tail == -1;
+    then std::array::len(along(none)) == 0;
+    then std::array::len(against(none)) == 0;
+}
+
+spec "splicing single nodes one after another" {
+    when var a = joint([1]);
+    when splice(a, joint([2]));
+    when splice(a, joint([3]));
+    then same(along(a), [1, 2, 3]);
+    then same(against(a), [3, 2, 1]);
+    then a.tail == 2;
+}
+
+spec "a spliced list is the concatenation, in both directions" {
+    given xs: Array[Int] in 0 .. 99, ys: Array[Int] in 0 .. 99;
+    when var l = joint(xs);
+    when splice(l, joint(ys));
+    when let both = std::collections::concat(xs, ys);
+    then same(along(l), both);
+    then same(against(l), std::collections::reversed(both));
+}
+
+spec shifted {
+    then shifted(0, 5) == 5;
+    then shifted(2, 5) == 7;
+    then shifted(-1, 5) == -1;
+}
+
+spec joint {
+    when let l = joint([4, 5]);
+    then l.head == 0;
+    then l.tail == 1;
+    then l.nexts[0] == 1;
+    then l.nexts[1] == -1;
+    then l.prevs[0] == -1;
+    then l.prevs[1] == 0;
+    then joint([]).head == -1;
+}
+
+spec along {
+    when let l = Joint { values: [6, 4, 5], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    then same(along(l), [4, 5, 6]);
+    then std::array::len(along(joint([]))) == 0;
+}
+
+spec against {
+    when let l = Joint { values: [6, 4, 5], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    then same(against(l), [6, 5, 4]);
+    then std::array::len(against(joint([]))) == 0;
+}
+
+spec same {
+    then same([1, 2], [1, 2]);
+    then same([], []);
+    then same([1, 2], [2, 1]) == false;
+    then same([1, 2], [1]) == false;
+}
+
+/// Splices 2 3 and 5 7 and 11 into one list. Exits with the sum of each
+/// value times its position: 2 + 6 + 15 + 28 + 55 = 106.
+fn main() -> Int {
+    var l = joint([2, 3]);
+    splice(l, joint([5, 7]));
+    splice(l, joint([11]));
+    var sum = 0;
+    var position = 1;
+    for value in along(l) {
+        sum = sum + position * value;
+        position = position + 1;
+    }
+    sum
+}

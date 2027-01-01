@@ -1,0 +1,25 @@
+task = """
+Implement a doubly linked list of integers with O(1) insertion at both ends \
+and O(1) removal of a given node. In tuonelang a node cannot be owned by the \
+link before it and the link after it at once, so the list is an arena of \
+parallel arrays and a link is an integer index, -1 meaning no node: `struct \
+DList { values: Array[Int], prevs: Array[Int], nexts: Array[Int], head: Int, \
+tail: Int }`. Write `empty_list() -> DList`, `push_front(mut l: DList, take \
+value: Int) -> Int` and `push_back(mut l: DList, take value: Int) -> Int`, \
+which return the new node's index, and `remove(mut l: DList, take node: Int) \
+-> Bool`, which returns `false` and changes nothing when `node` is out of \
+range or already removed. A removed node gets both links set to -1 and its \
+slot stays unused. `in_list(in l: DList, take node: Int) -> Bool` is the test \
+`remove` uses. `to_array(in l: DList) -> Array[Int]` lists the values from \
+head to tail and `to_array_back` from tail to head; both are empty for an \
+empty list. `digits(in xs: Array[Int]) -> Int` reads single-digit values as \
+one decimal number, so that a spec can compare a whole list. `main` builds 9 \
+2 4 7, removes both ends and exits with the forward digits plus the backward \
+digits."""
+notes = """
+`push_back` copies `l.tail` into a `let` before it pushes. The value is a \
+plain `Int`, so the copy stays valid while `l.prevs` is borrowed for the \
+push, and it still names the old tail after `l.tail` has been overwritten."""
+run_exit = 66
+tier = "executable"
+difficulty = 2

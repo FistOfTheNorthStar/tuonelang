@@ -1,0 +1,188 @@
+module app;
+
+/// A doubly linked list that only grows. Node `i` holds `values[i]` between
+/// nodes `prevs[i]` and `nexts[i]`, where -1 means that there is none.
+struct Chain {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    tail: Int,
+}
+
+/// A list with no node.
+fn no_chain() -> Chain {
+    Chain { values: [], prevs: [], nexts: [], head: -1, tail: -1 }
+}
+
+/// A list of one node, which is both its head and its tail.
+fn chain_of(take value: Int) -> Chain {
+    Chain { values: [value], prevs: [-1], nexts: [-1], head: 0, tail: 0 }
+}
+
+/// Puts a new node holding `value` right after `node` and returns its index,
+/// or returns -1 when there is no such node. Time O(1), amortized over the
+/// growth of the arrays. Structural invariant: two neighbours always name
+/// each other, so a new node changes one link on either side of itself, or
+/// `tail` where there is no node on that side.
+fn insert_after(mut l: Chain, take node: Int, take value: Int) -> Int {
+    let fresh = std::array::len(l.values);
+    if node < 0 || node >= fresh {
+        return -1;
+    }
+    let after = l.nexts[node];
+    std::array::push(l.values, value);
+    std::array::push(l.prevs, node);
+    std::array::push(l.nexts, after);
+    l.nexts[node] = fresh;
+    if after != -1 {
+        l.prevs[after] = fresh;
+    }
+    fresh
+}
+
+/// Puts a new node holding `value` right before `node` and returns its
+/// index, or returns -1 when there is no such node. Time O(1), amortized.
+fn insert_before(mut l: Chain, take node: Int, take value: Int) -> Int {
+    let fresh = std::array::len(l.values);
+    if node < 0 || node >= fresh {
+        return -1;
+    }
+    let before = l.prevs[node];
+    std::array::push(l.values, value);
+    std::array::push(l.prevs, before);
+    std::array::push(l.nexts, node);
+    l.prevs[node] = fresh;
+    if before == -1 {
+        l.head = fresh;
+    } else {
+        l.nexts[before] = fresh;
+    }
+    fresh
+}
+
+/// The values as decimal digits, from the head along `nexts`, or from the
+/// tail along `prevs` when `backward` is true.
+fn read(in l: Chain, take backward: Bool) -> Int {
+    var number = 0;
+    var node = if backward {
+        l.tail
+    } else {
+        l.head
+    };
+    while node != -1 {
+        number = 10 * number + l.values[node];
+        node = if backward {
+            l.prevs[node]
+        } else {
+            l.nexts[node]
+        };
+    }
+    number
+}
+
+spec insert_after {
+    when var l = chain_of(1);
+    when let four = insert_after(l, 0, 4);
+    then four == 1;
+    then l.tail == four;
+    then l.head == 0;
+    then read(l, false) == 14;
+    then read(l, true) == 41;
+    when let two = insert_after(l, 0, 2);
+    then two == 2;
+    then l.tail == four;
+    then read(l, false) == 124;
+    then read(l, true) == 421;
+    when let three = insert_after(l, two, 3);
+    then read(l, false) == 1234;
+    then read(l, true) == 4321;
+    when let five = insert_after(l, four, 5);
+    then l.tail == five;
+    then l.prevs[five] == four;
+    then read(l, false) == 12345;
+    then read(l, true) == 54321;
+}
+
+spec insert_before {
+    when var l = chain_of(9);
+    when let six = insert_before(l, 0, 6);
+    then six == 1;
+    then l.head == six;
+    then l.tail == 0;
+    then read(l, false) == 69;
+    then read(l, true) == 96;
+    when let eight = insert_before(l, 0, 8);
+    then eight == 2;
+    then l.head == six;
+    then read(l, false) == 689;
+    then read(l, true) == 986;
+    when let seven = insert_before(l, eight, 7);
+    then read(l, false) == 6789;
+    then read(l, true) == 9876;
+    when let five = insert_before(l, six, 5);
+    then l.head == five;
+    then l.nexts[five] == six;
+    then read(l, false) == 56789;
+    then read(l, true) == 98765;
+}
+
+spec "there is nothing to insert beside without a node" {
+    when var none = no_chain();
+    when let after = insert_after(none, 0, 1);
+    when let before = insert_before(none, 0, 1);
+    then after == -1;
+    then before == -1;
+    then std::array::len(none.values) == 0;
+    then none.head == -1;
+    when var l = chain_of(4);
+    when let negative = insert_before(l, -1, 1);
+    when let past_end = insert_after(l, 1, 1);
+    then negative == -1;
+    then past_end == -1;
+    then read(l, false) == 4;
+    then read(l, true) == 4;
+}
+
+spec "after one node is before the next" {
+    when var a = chain_of(1);
+    when insert_after(a, 0, 3);
+    when insert_after(a, 0, 2);
+    when var b = chain_of(1);
+    when insert_after(b, 0, 3);
+    when insert_before(b, 1, 2);
+    then read(a, false) == 123;
+    then read(b, false) == 123;
+    then read(a, true) == 321;
+    then read(b, true) == 321;
+}
+
+spec chain_of {
+    then read(chain_of(8), false) == 8;
+    then read(chain_of(8), true) == 8;
+}
+
+spec no_chain {
+    then no_chain().head == -1;
+    then no_chain().tail == -1;
+}
+
+spec read {
+    then read(no_chain(), false) == 0;
+    then read(no_chain(), true) == 0;
+    when let l = Chain { values: [2, 1, 3], prevs: [1, -1, 0], nexts: [2, 0, -1], head: 1, tail: 2 };
+    then read(l, false) == 123;
+    then read(l, true) == 321;
+}
+
+/// Starts from the single digit 3 and inserts 2 and 1 before it, 4 and 5
+/// after it. Exits with the sum of the two readings, 12345 and 54321, modulo
+/// 256: 66666 is 260 * 256 + 106, so 106.
+fn main() -> Int {
+    var l = chain_of(3);
+    let two = insert_before(l, 0, 2);
+    insert_before(l, two, 1);
+    let four = insert_after(l, 0, 4);
+    insert_after(l, four, 5);
+    (read(l, false) + read(l, true)) % 256
+}

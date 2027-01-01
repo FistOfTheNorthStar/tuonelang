@@ -1,0 +1,26 @@
+task = """
+Write a checker for the link invariant of a doubly linked list, and an \
+operation that is easy to get wrong for it to check. In `struct Links { \
+values: Array[Int], prevs: Array[Int], nexts: Array[Int], head: Int, tail: \
+Int }` the arrays are the arena that owns the nodes and every link is an \
+index or -1; the language cannot express two owning links to one node, and so \
+it cannot check either that two integer links agree. `link_fault(in l: Links) \
+-> Int` does that and returns the first rule broken: 1 when the three arrays \
+differ in length, 2 when `head` or `tail` is not -1 or an index, or only one \
+of them is -1, 3 when the head has a node before it, 4 when a `nexts` link on \
+the way from the head is neither -1 nor an index, 5 when the node it leads to \
+does not link back, 6 when the last node reached is not `tail`, and 0 for a \
+sound list, the empty one included. It must end on every input, also when the \
+links form a circle. `swap_next(mut l: Links, take node: Int) -> Bool` \
+exchanges a node with the one after it by changing links only, in O(1), and \
+is `false` with nothing changed for the tail or an index that is no node. \
+`links_of(in values: Array[Int]) -> Links` builds a list, and `digits(in l: \
+Links, take backward: Bool) -> Int` reads the one-digit values in either \
+direction, 0 for an empty list."""
+notes = """
+The ownership checker guarantees that no link dangles in memory, since an \
+index that is out of range traps. It knows nothing about what the integers \
+mean, so a wrong `prevs` entry is an ordinary value, and a rule about it has \
+to be written as a function like this one and called from the specs."""
+tier = "executable"
+difficulty = 3

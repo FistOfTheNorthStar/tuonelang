@@ -1,0 +1,33 @@
+task = """
+Write a doubly linked list whose editing functions report a bad node index as \
+an error value and never trap. The list is `struct Guarded { values: \
+Array[Int], prevs: Array[Int], nexts: Array[Int], live: Array[Bool], head: \
+Int, tail: Int }`: a node has two neighbours but may have only one owner, so \
+the arrays own all nodes, a link is an index or -1, and `live[i]` says \
+whether node `i` is still in the list. Three functions return `Result[Int, \
+Str]`: `take_out(mut l: Guarded, take node: Int)` removes a node and gives \
+its value, `put_before(mut l: Guarded, take node: Int, take value: Int)` \
+gives the index of the new node, and `move_after(mut l: Guarded, take node: \
+Int, take target: Int)` relinks `node` right after `target` and gives `node`. \
+The error is \"no such node\" for an index outside the arrays, as every index \
+is for an empty list, \"already removed\" for one that is not live, and \
+\"same node\" when a node is to be moved after itself; `node` is looked at \
+before `target`, and after an error the list is unchanged. `value_at(in l: \
+Guarded, take node: Int) -> Option[Int]` is `None` in the first two cases, \
+which `fault_of(in l: Guarded, take node: Int) -> Str` tells apart, \"\" \
+meaning that the node is there. They share `attach(mut l: Guarded, take node: \
+Int, take before: Int, take after: Int) -> ()`, which links a loose node \
+between two neighbours, either of which may be -1, and `detach(mut l: \
+Guarded, take node: Int) -> ()`, which closes the gap and sets the node's \
+links to -1. `new_node(mut l: Guarded, take value: Int) -> Int` makes a loose \
+node, `guarded() -> Guarded` is empty, `push(mut l: Guarded, take value: Int) \
+-> Int` adds at the tail, `digits(in l: Guarded, take backward: Bool) -> Int` \
+reads one-digit values, and `outcome(in r: Result[Int, Str]) -> Str` is \
+\"ok\" or the error."""
+notes = """
+`fault_of` returns a plain `Str` because `==` compares a `Str` but not a \
+`Result`. An editing function then starts with one `if` per index, `return \
+Err { error: fault };`, and everything after it may index the arrays with no \
+further checks."""
+tier = "executable"
+difficulty = 3

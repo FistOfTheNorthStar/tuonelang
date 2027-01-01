@@ -1,0 +1,188 @@
+module app;
+
+/// A doubly linked list: node `i` holds `values[i]`, and -1 in `prevs` or
+/// `nexts` says that the list ends there.
+struct Track {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    tail: Int,
+}
+
+/// A list of the values of `xs` in the same order. Node `i` is `xs[i]`.
+fn link_up(in xs: Array[Int]) -> Track {
+    let n = std::array::len(xs);
+    var l = Track { values: [], prevs: [], nexts: [], head: -1, tail: n - 1 };
+    for x in xs {
+        let node = std::array::len(l.values);
+        std::array::push(l.values, x);
+        std::array::push(l.prevs, node - 1);
+        std::array::push(l.nexts, if node + 1 < n {
+            node + 1
+        } else {
+            -1
+        });
+    }
+    if n > 0 {
+        l.head = 0;
+    }
+    l
+}
+
+/// The values from the tail to the head. Time O(n). Loop invariant: `out`
+/// holds the values of all nodes after `node`, nearest the tail first, and
+/// `node` is the one before them, or -1 when they are the whole list.
+fn walk_back(in l: Track) -> Array[Int] {
+    var out: Array[Int] = [];
+    var node = l.tail;
+    while node != -1 {
+        std::array::push(out, l.values[node]);
+        node = l.prevs[node];
+    }
+    out
+}
+
+/// The values from the head to the tail. Time O(n).
+fn walk_forward(in l: Track) -> Array[Int] {
+    var out: Array[Int] = [];
+    var node = l.head;
+    while node != -1 {
+        std::array::push(out, l.values[node]);
+        node = l.nexts[node];
+    }
+    out
+}
+
+/// At most `n` values from the end of the list, the last one first. Time
+/// O(n), and independent of the length of the list.
+fn last_values(in l: Track, take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var node = l.tail;
+    while node != -1 && std::array::len(out) < n {
+        std::array::push(out, l.values[node]);
+        node = l.prevs[node];
+    }
+    out
+}
+
+/// Removes the last node and returns its value, or `None` when the list is
+/// empty. Time O(1): the node before it is one link away.
+fn drop_tail(mut l: Track) -> Option[Int] {
+    if l.tail == -1 {
+        return None;
+    }
+    let gone = l.tail;
+    let before = l.prevs[gone];
+    l.prevs[gone] = -1;
+    l.tail = before;
+    if before == -1 {
+        l.head = -1;
+    } else {
+        l.nexts[before] = -1;
+    }
+    Some { value: l.values[gone] }
+}
+
+/// Whether `ys` is `xs` read from its end.
+fn mirrored(in xs: Array[Int], in ys: Array[Int]) -> Bool {
+    let n = std::array::len(xs);
+    if std::array::len(ys) != n {
+        return false;
+    }
+    for i in 0 .. n {
+        if xs[i] != ys[n - 1 - i] {
+            return false;
+        }
+    }
+    true
+}
+
+spec walk_back {
+    when let l = Track { values: [30, 10, 40, 20], prevs: [3, -1, 0, 1], nexts: [2, 3, -1, 0], head: 1, tail: 2 };
+    when let back = walk_back(l);
+    then std::array::len(back) == 4;
+    then back[0] == 40;
+    then back[1] == 30;
+    then back[2] == 20;
+    then back[3] == 10;
+    then mirrored(walk_forward(l), back);
+}
+
+spec "walk_back of no node and of one" {
+    then std::array::len(walk_back(link_up([]))) == 0;
+    when let one = walk_back(link_up([6]));
+    then std::array::len(one) == 1;
+    then one[0] == 6;
+}
+
+spec "backward mirrors forward on generated lists" {
+    given xs: Array[Int] in -50 .. 50;
+    when let l = link_up(xs);
+    then mirrored(xs, walk_back(l));
+    then mirrored(walk_forward(l), walk_back(l));
+}
+
+spec walk_forward {
+    when let l = Track { values: [30, 10, 20], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    when let out = walk_forward(l);
+    then out[0] == 10;
+    then out[1] == 20;
+    then out[2] == 30;
+    then std::array::len(walk_forward(link_up([]))) == 0;
+}
+
+spec last_values {
+    when let l = link_up([5, 6, 7, 8]);
+    when let two = last_values(l, 2);
+    then std::array::len(two) == 2;
+    then two[0] == 8;
+    then two[1] == 7;
+    then mirrored(last_values(l, 9), walk_forward(l));
+    then std::array::len(last_values(l, 0)) == 0;
+    then std::array::len(last_values(l, -3)) == 0;
+    then std::array::len(last_values(link_up([]), 2)) == 0;
+}
+
+spec drop_tail {
+    when var l = link_up([1, 2, 3]);
+    when let three = drop_tail(l);
+    then std::core::unwrap_or(three, -1) == 3;
+    then l.prevs[2] == -1;
+    then l.nexts[2] == -1;
+    then std::array::len(walk_forward(l)) == 2;
+    then walk_back(l)[0] == 2;
+    then mirrored(walk_forward(l), walk_back(l));
+    when let two = drop_tail(l);
+    then std::core::unwrap_or(two, -1) == 2;
+    then l.head == l.tail;
+    then walk_forward(l)[0] == 1;
+    then mirrored(walk_forward(l), walk_back(l));
+    when let one = drop_tail(l);
+    then std::core::unwrap_or(one, -1) == 1;
+    then l.head == -1;
+    then l.tail == -1;
+    then std::array::len(walk_forward(l)) == 0;
+    then std::array::len(walk_back(l)) == 0;
+    when let none = drop_tail(l);
+    then std::core::is_none(none);
+}
+
+spec link_up {
+    when let l = link_up([4, 9]);
+    then l.head == 0;
+    then l.tail == 1;
+    then l.nexts[0] == 1;
+    then l.nexts[1] == -1;
+    then l.prevs[0] == -1;
+    then l.prevs[1] == 0;
+    then link_up([]).head == -1;
+    then link_up([]).tail == -1;
+}
+
+spec mirrored {
+    then mirrored([1, 2, 3], [3, 2, 1]);
+    then mirrored([], []);
+    then mirrored([1, 2, 3], [1, 2, 3]) == false;
+    then mirrored([1, 2], [2]) == false;
+}
