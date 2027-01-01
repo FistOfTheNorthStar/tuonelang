@@ -1,0 +1,36 @@
+task = """
+Write a complete program that tests an infix calculator against formulas it \
+invents itself. The calculator works in two stages with a stack in each: \
+`translate(in text: Str) -> Array[Int]` is the shunting-yard algorithm with \
+steps instead of text as output, a digit as its value and an operator as the \
+negative of its byte, empty for a malformed formula; `perform(in steps: \
+Array[Int]) -> Option[Int]` carries the steps out. Formulas have \
+single-digit operands, `+ - * /` and parentheses, no spaces; equals group to \
+the left and division cuts off toward zero. `grow(mut state: Int, take \
+depth: Int, take needed: Int, mut out: String) -> Option[Int]` appends a \
+random formula to `out` and returns the value it must have, computed while \
+building it: with probability 1 in 5, or always at depth 0, a digit; \
+otherwise an operator between two smaller formulas, in parentheses only if \
+its rank is below `needed`. The left part needs the operator's own rank and \
+the right part one more. `combine(take op: Int, take left: Option[Int], take \
+right: Option[Int]) -> Option[Int]` does one operation, `None` for a \
+division by zero, a result outside `Int` or a missing operand. Helpers: \
+`roll(mut state: Int, take sides: Int) -> Int` sets `state = state * 48271 \
+mod 2147483647` and returns it mod `sides` (first `roll(state, 5)` to choose \
+a digit at 0, then `roll(state, 10)` for the digit or `roll(state, 4)` for \
+one of `+ - * /` in that order); `rank(take b: Int) -> Int` is 2, 1 or 0; \
+`value_of(in text: Str) -> Int` is the calculator's answer or -999. \
+`audit(take seed: Int, take count: Int) -> Audit` with `struct Audit { \
+tried: Int, undefined: Int, wrong: Int }` grows formulas of depth 4 and \
+counts those without a value and those where calculator and construction \
+disagree, a formula `translate` refuses included. `main` audits 200 formulas \
+from seed 156 and exits with the number that have no value, 38, or with 255 \
+if any answer is wrong."""
+notes = """
+`if ready { steps } else { [] }` at the end of `translate` is refused with \
+O0008: `steps` would be moved on one path and still owned on the other. An \
+early `return []` for the malformed case leaves a single path that moves \
+it."""
+run_exit = 38
+tier = "executable"
+difficulty = 5

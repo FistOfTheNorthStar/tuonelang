@@ -1,0 +1,274 @@
+module app;
+
+const OPEN: Int = 40;
+const CLOSE: Int = 41;
+const TIMES: Int = 42;
+const PLUS: Int = 43;
+const MINUS: Int = 45;
+const DIVIDE: Int = 47;
+const ZERO: Int = 48;
+
+/// The multiplier and the modulus of the random numbers.
+const STRIDE: Int = 48271;
+const MODULUS: Int = 2147483647;
+
+/// What an audit found: how many formulas it tried, how many of them have no
+/// value because they divide by zero, and how many the two stacks got wrong.
+struct Audit {
+    tried: Int,
+    undefined: Int,
+    wrong: Int,
+}
+
+/// Advances `state` and returns a number from 0 up to, not including,
+/// `sides`. Needs a state from 1 to `MODULUS - 1`, which it keeps in range.
+fn roll(mut state: Int, take sides: Int) -> Int {
+    state = state * STRIDE % MODULUS;
+    state % sides
+}
+
+/// The rank of an operator byte: 2 for `*` and `/`, 1 for `+` and `-`, and 0
+/// for any other byte.
+fn rank(take b: Int) -> Int {
+    if b == TIMES || b == DIVIDE {
+        2
+    } else if b == PLUS || b == MINUS {
+        1
+    } else {
+        0
+    }
+}
+
+/// `left op right`, or `None` when either is `None`, the division is by
+/// zero, or `Int` cannot hold the result.
+fn combine(take op: Int, take left: Option[Int], take right: Option[Int]) -> Option[Int] {
+    match left {
+        None => None,
+        Some { value: a } => match right {
+            None => None,
+            Some { value: b } => if op == PLUS {
+                std::int::checked_add(a, b)
+            } else if op == MINUS {
+                std::int::checked_sub(a, b)
+            } else if op == TIMES || b == 0 - 1 {
+                std::int::checked_mul(a, b)
+            } else if b == 0 {
+                None
+            } else {
+                Some { value: a / b }
+            },
+        },
+    }
+}
+
+/// Appends a random formula with at most `depth` operators inside each other
+/// to `out` and returns its value, worked out from the way it was built and
+/// not from the text. It gets parentheses only if its operator ranks below
+/// `needed`, so reading it back takes both precedence and grouping.
+fn grow(mut state: Int, take depth: Int, take needed: Int, mut out: String) -> Option[Int] {
+    if depth == 0 || roll(state, 5) == 0 {
+        let digit = roll(state, 10);
+        std::string::push_byte(out, ZERO + digit);
+        return Some { value: digit };
+    }
+    let ops: [Int; 4] = [PLUS, MINUS, TIMES, DIVIDE];
+    let op = ops[roll(state, 4)];
+    if rank(op) < needed {
+        std::string::push_byte(out, OPEN);
+    }
+    let left = grow(state, depth - 1, rank(op), out);
+    std::string::push_byte(out, op);
+    let right = grow(state, depth - 1, rank(op) + 1, out);
+    if rank(op) < needed {
+        std::string::push_byte(out, CLOSE);
+    }
+    combine(op, left, right)
+}
+
+/// Translates the infix formula `text` to a list of steps in postfix order:
+/// a digit is its value, and an operator is the negative of its byte. Empty
+/// when `text` is malformed. Time O(n). Loop invariant: `steps` followed by
+/// the operators in `held`, from the top down, is the translation of the
+/// text before `i`.
+fn translate(in text: Str) -> Array[Int] {
+    var steps: Array[Int] = [];
+    var held: Array[Int] = [];
+    var ready = false;
+    var i = 0;
+    while i < std::str::len(text) {
+        let b = std::str::byte_at(text, i);
+        let digit = std::str::is_digit(b);
+        if (digit || b == OPEN) == ready || !digit && b != OPEN && b != CLOSE && rank(b) == 0 {
+            return [];
+        }
+        if digit {
+            std::array::push(steps, b - ZERO);
+            ready = true;
+        } else if b == OPEN {
+            std::array::push(held, b);
+        } else {
+            while std::array::len(held) > 0 && rank(held[std::array::len(held) - 1]) > rank(b) {
+                std::array::push(steps, 0 - std::core::unwrap_or(std::array::pop(held), 0));
+            }
+            if b != CLOSE {
+                std::array::push(held, b);
+                ready = false;
+            } else if std::core::is_none(std::array::pop(held)) {
+                return [];
+            }
+        }
+        i = i + 1;
+    }
+    while std::array::len(held) > 0 {
+        let op = std::core::unwrap_or(std::array::pop(held), OPEN);
+        if op == OPEN {
+            return [];
+        }
+        std::array::push(steps, 0 - op);
+    }
+    if !ready {
+        return [];
+    }
+    steps
+}
+
+/// Carries out postfix `steps` and returns the one value they leave, or
+/// `None` when a step fails or they do not leave exactly one. Time O(n).
+/// Loop invariant: `values` holds the results no later step has used yet,
+/// the newest on top.
+fn perform(in steps: Array[Int]) -> Option[Int] {
+    var values: Array[Int] = [];
+    for step in steps {
+        if step >= 0 {
+            std::array::push(values, step);
+        } else {
+            let right = std::array::pop(values);
+            let left = std::array::pop(values);
+            match combine(0 - step, left, right) {
+                Some { value } => std::array::push(values, value),
+                None => return None,
+            }
+        }
+    }
+    if std::array::len(values) == 1 {
+        std::array::pop(values)
+    } else {
+        None
+    }
+}
+
+/// Grows `count` formulas from the random state `seed` and compares the
+/// value each was built with to what `translate` and `perform` make of its
+/// text. A formula `translate` refuses counts as wrong.
+fn audit(take seed: Int, take count: Int) -> Audit {
+    var state = seed;
+    var found = Audit { tried: 0, undefined: 0, wrong: 0 };
+    while found.tried < count {
+        var text = std::string::empty();
+        let truth = grow(state, 4, 1, text);
+        let steps = translate(std::string::as_str(text));
+        let answer = perform(steps);
+        if std::core::is_none(truth) {
+            found.undefined = found.undefined + 1;
+        }
+        let same = std::core::is_none(truth) == std::core::is_none(answer) && std::core::unwrap_or(truth, 0) == std::core::unwrap_or(answer, 0);
+        if !same || std::array::len(steps) == 0 {
+            found.wrong = found.wrong + 1;
+        }
+        found.tried = found.tried + 1;
+    }
+    found
+}
+
+/// The value of the infix formula `text`, or -999 when it has none.
+fn value_of(in text: Str) -> Int {
+    std::core::unwrap_or(perform(translate(text)), 0 - 999)
+}
+
+spec translate {
+    when let steps = translate("8-3-2");
+    then std::array::len(steps) == 5;
+    then steps[0] == 8 && steps[1] == 3;
+    then steps[2] == 0 - MINUS;
+    then steps[3] == 2;
+    then steps[4] == 0 - MINUS;
+}
+
+spec "translate refuses a malformed formula" {
+    then std::array::len(translate("")) == 0;
+    then std::array::len(translate("()")) == 0;
+    then std::array::len(translate("8-")) == 0;
+    then std::array::len(translate("/8")) == 0;
+    then std::array::len(translate("83")) == 0;
+    then std::array::len(translate("(8-3")) == 0;
+    then std::array::len(translate("8-3)")) == 0;
+    then std::array::len(translate("8 - 3")) == 0;
+}
+
+spec value_of {
+    then value_of("8-3") == 5;
+    then value_of("8/3") == 2;
+    then value_of("8-3-2") == 3;
+    then value_of("8/4/2") == 1;
+    then value_of("2+3*4") == 14;
+    then value_of("2*3+4") == 10;
+    then value_of("(2+3)*4") == 20;
+    then value_of("8-(3-2)") == 7;
+    then value_of("8/(3-3)") == 0 - 999;
+}
+
+spec perform {
+    then std::core::unwrap_or(perform([9, 4, -MINUS]), 99) == 5;
+    then std::core::is_none(perform([]));
+    then std::core::is_none(perform([9, -MINUS]));
+    then std::core::is_none(perform([9, 4]));
+    then std::core::is_none(perform([9, 0, -DIVIDE]));
+}
+
+spec combine {
+    then std::core::unwrap_or(combine(DIVIDE, Some { value: 9 }, Some { value: 0 - 2 }), 99) == 0 - 4;
+    then std::core::unwrap_or(combine(TIMES, Some { value: 9 }, Some { value: 4 }), 99) == 36;
+    then std::core::is_none(combine(PLUS, None, Some { value: 4 }));
+    then std::core::is_none(combine(PLUS, Some { value: 4 }, None));
+    then std::core::is_none(combine(TIMES, Some { value: 9223372036854775807 }, Some { value: 2 }));
+    then std::core::is_none(combine(DIVIDE, Some { value: 0 - 9223372036854775807 - 1 }, Some { value: 0 - 1 }));
+}
+
+spec grow {
+    when var state = 7;
+    when var out = std::string::empty();
+    when let value = grow(state, 0, 1, out);
+    then std::string::len(out) == 1;
+    then std::string::byte_at(out, 0) - ZERO == std::core::unwrap_or(value, 99);
+}
+
+spec audit {
+    when let found = audit(2027, 30);
+    then found.tried == 30;
+    then found.wrong == 0;
+    then audit(1, 0).tried == 0;
+}
+
+spec roll {
+    when var state = 1;
+    when let first = roll(state, 10);
+    then state == STRIDE;
+    then first == 1;
+}
+
+spec rank {
+    then rank(DIVIDE) == 2 && rank(TIMES) == 2;
+    then rank(PLUS) == 1 && rank(MINUS) == 1;
+    then rank(OPEN) == 0 && rank(CLOSE) == 0;
+}
+
+/// Audits 200 random formulas. Exits with the number of them that divide by
+/// zero, or with 255 if the stacks got any formula wrong.
+fn main() -> Int {
+    let found = audit(156, 200);
+    if found.wrong > 0 {
+        255
+    } else {
+        found.undefined
+    }
+}
