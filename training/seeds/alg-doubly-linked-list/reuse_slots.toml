@@ -1,0 +1,27 @@
+task = """
+Give a doubly linked list a free list, so that removing nodes makes room for \
+new ones and the arena only grows when every slot is in use. The type is \
+`struct Pool { values: Array[Int], prevs: Array[Int], nexts: Array[Int], \
+head: Int, tail: Int, free: Int }`: parallel arrays with index links, as \
+tuonelang lets a value have one owner and a doubly linked node would need \
+two. -1 is no node. Freed slots form a stack that starts at `free` and runs \
+through `nexts`, and -2 in `prevs` marks a slot as freed. `new_pool() -> \
+Pool` is empty. `take_slot(mut l: Pool, take value: Int) -> Int` hands out \
+the slot freed last, or a new one when none is free, holding `value` and \
+linked to nothing. `push_front` and `push_back`, both `(mut l: Pool, take \
+value: Int) -> Int`, return the new node's slot. `remove(mut l: Pool, take \
+node: Int) -> Bool` frees a node's slot in O(1); it is `false` and changes \
+nothing for a slot that does not exist or is free already, so always for an \
+empty list. An index is good only until its slot is used again: after that \
+it names the new node. `listing(in l: Pool, take from_tail: Bool) -> String` \
+writes the values in either direction with one space between them, \"\" when \
+there are none. `main` pushes 200 values, never keeping more than four, and \
+exits with the number of slots plus the sum of the values left modulo 100."""
+notes = """
+The freed slots need no array of their own: a removed node's `nexts` entry \
+is an `Int` nobody reads any more, so it can carry the free chain. The order \
+of the lines matters, though. `remove` copies `l.nexts[node]` into a `let` \
+before it overwrites that entry with `l.free`."""
+run_exit = 98
+tier = "executable"
+difficulty = 3

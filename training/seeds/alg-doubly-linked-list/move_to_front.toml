@@ -1,0 +1,20 @@
+task = """
+Write `move_to_front(mut l: Shelf, take node: Int) -> Bool`, which makes any \
+node of a doubly linked list the first one in O(1) by changing links only: \
+no title is copied, no slot is added, and the node keeps its index. Moving \
+the head changes nothing and is `true`; a `node` that is not in the list is \
+`false`, and no node is in an empty one. The list is an arena, `struct Shelf \
+{ titles: Array[Str], prevs: Array[Int], nexts: Array[Int], head: Int, tail: \
+Int }` with -1 for a missing neighbour. The arrays own every node, and the \
+neighbours only know its number, because tuonelang does not let two links \
+own the same node. `shelve(in titles: Array[Str]) -> Shelf` puts the titles \
+in the arrays and in the list in the order given, so title `i` is node `i`, \
+and nothing is removed afterwards. `in_order(in l: Shelf) -> String` and \
+`in_reverse` join the titles with \"/\" from the head and from the tail."""
+notes = """
+A `Str` is `Copy`, like an `Int`, so `l.titles[node]` reads a title without \
+taking it out of the array. An `Array[String]` element could not be copied \
+out like that, which is one more reason to move links and leave the values \
+where they are."""
+tier = "executable"
+difficulty = 2
