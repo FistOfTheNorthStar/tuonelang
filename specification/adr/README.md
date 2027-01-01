@@ -103,7 +103,7 @@ the replacement, preserving the decision history.
 | [ADR-0052](ADR-0052-bulk-reads.md) | Bulk reads — `std::rt::read_into`, and a `std::fs::read` that is not a system call per byte | accepted |
 | [ADR-0053](ADR-0053-generated-spec-inputs.md) | Generated spec inputs — a `given` without a value means "for every value", with shrinking | accepted (Stage A landed) |
 | [ADR-0054](ADR-0054-simulated-effects-in-specs.md) | Simulated effects in specs — files, output and the clock, in memory | proposed |
-| [ADR-0055](ADR-0055-small-block-allocator.md) | A small-block allocator — per-thread pools behind the allocation seam | accepted (Linux timing open) |
+| [ADR-0055](ADR-0055-small-block-allocator.md) | A small-block allocator — per-thread pools behind the allocation seam | accepted |
 
 (`ADR-parser-strategy.md` carries number 0001 without it in the filename;
 new ADRs should follow the `ADR-NNNN-…` naming above. ADR-0005 is intentionally
@@ -408,4 +408,5 @@ about 80% of `binary-trees` was the system's `malloc` and `free`. Blocks of up
 to 256 bytes now come from per-thread free lists, which halves the time of
 boxed trees and of strings built on `par_map` workers. The size passed to
 `tuo_rt_dealloc` became load-bearing, and the release backend's inlinable copy
-of the allocator is gone. It is accepted and landed; its Linux timings are open.
+of the allocator is gone. On Linux CI `binary-trees` went from 1.2x its C peer's
+time to 0.45x. It is accepted and landed.

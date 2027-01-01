@@ -1,7 +1,6 @@
 # ADR-0055: A small-block allocator behind the allocation seam
 
-- **Status:** accepted (2027-01-01 — landed with this ADR; the Linux timings
-  are open)
+- **Status:** accepted (2027-01-01 — landed with this ADR)
 - **Date:** 2027-01-01
 
 ## Context
@@ -77,13 +76,34 @@ Apple M4, macOS 27.0, `--release`, old and new binaries interleaved, medians:
 | `map-lookup`, 3,000 rounds | 40.4 ms | 41.8 ms | 1.04 |
 
 The lab's other 21 non-network programs measured between 0.96 and 1.03.
-Peak memory changed by at most 0.1 MiB in any of them. `map-lookup` is
-the one small loss: a second run gave 37.7 and 38.9 ms, so the 3 to 4% is real.
-Its blocks are too large for the pool. The cause was not investigated.
+Peak memory changed by at most 0.1 MiB in any of them. `map-lookup`'s
+3 to 4% repeats, but it is code placement and not the allocator. Its 24,000
+allocations are all too large for the pool, its machine code is unchanged, and
+both builds run 951 million instructions. The larger allocator moved the map
+functions that are linked after it. Relinked with those functions at each
+build's address, both allocators take 137 million cycles at the old one and 142
+to 143 million at the new one. Which part of the processor is responsible was
+not found. A difference this small in the lab is not evidence of a real change.
 
 `binary-trees`'s C peer still calls `malloc`, so tuonelang now beats it. That
 compares allocators, not languages: the same pool under the C program takes it
 to 87 ms.
+
+### Linux
+
+glibc's `malloc` has its own per-thread cache for small blocks, so the gain
+could have been smaller there, and this ADR was first written with the pool to
+be limited to macOS or withdrawn if `binary-trees` did not beat its C peer. In
+the pull request's CI run,
+it did:
+
+| `binary-trees` on CI | tuonelang | C | ratio |
+|---|---|---|---|
+| four runs of `main` before this change | 234 to 345 ms | 199 to 288 ms | 1.17 to 1.20 |
+| with this change, one run | 107.8 ms | 240.1 ms | 0.45 |
+
+Runners differ in speed from run to run, so the ratio is the figure to read. The
+table's other five programs stayed within their usual variation.
 
 ## Tests
 
@@ -98,10 +118,3 @@ to 87 ms.
   stops the program when a block is freed with a size or alignment it was not
   allocated with. Passing a length where a capacity belongs fails it, in the
   LLVM backend and in `read_into`.
-
-## Open
-
-- **Linux.** glibc's `malloc` has its own per-thread cache for small blocks, so
-  the gain may be smaller there. CI prints the Benchmarks Game table on Linux;
-  if `binary-trees` is not faster than its C peer there, the pool should be
-  limited to macOS or withdrawn.
