@@ -1,6 +1,7 @@
 module app;
 
 /// The number of wagons in the train that starts with wagon `front`.
+/// `behind[i]` is the wagon coupled behind wagon `i`, -1 for none.
 fn train_length(in behind: Array[Int], take front: Int) -> Int {
     var wagons = 0;
     var at = front;
@@ -60,8 +61,7 @@ fn plan(in behind: Array[Int], take front: Int) -> String {
 }
 
 /// The last wagon of the train that starts with wagon `front`, which must
-/// not be -1. `behind[i]` is the wagon coupled behind wagon `i`, -1 for
-/// none.
+/// not be -1.
 fn tail_wagon(in behind: Array[Int], take front: Int) -> Int {
     var at = front;
     while behind[at] != -1 {
