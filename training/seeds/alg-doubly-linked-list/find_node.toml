@@ -8,8 +8,9 @@ returns the index of the node nearest the head that holds `id`, and \
 `find_last` with the same signature the one nearest the tail, so they differ \
 exactly when `id` occurs more than once. Both answer `None` for an absent \
 value and for an empty list. A slot keeps its old `ids` entry after its node \
-is removed, and such a leftover must never be found. `append(mut l: Names, \
-take id: Int) -> Int` adds a node at the tail and returns its index. \
+is removed, and such a leftover must never be found. `no_names() \
+-> Names` is the empty list, and `append(mut l: Names, take id: Int) -> Int` \
+adds a node at the tail and returns its index. \
 `delete(mut l: Names, take id: Int) -> Bool` finds the first node holding \
 `id` and unlinks it, setting its own links to -1, or returns `false` with \
 the list unchanged. `text(in l: Names, take backward: Bool) -> String` \

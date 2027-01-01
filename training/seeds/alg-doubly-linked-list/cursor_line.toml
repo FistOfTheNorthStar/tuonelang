@@ -1,0 +1,28 @@
+task = """
+Write the line buffer of a text editor as a list with a cursor, using boxes \
+and no arrays. Moving both ways normally takes a node with two links, and a \
+`Box` has one owner, so no letter can be owned from the left and from the \
+right. The way around it is two singly linked chains that meet at the \
+cursor: `struct Letter { byte: Int, rest: Option[Box[Letter]] }` and `struct \
+Line { left: Option[Box[Letter]], right: Option[Box[Letter]] }`, each chain \
+starting with the letter next to the cursor, so `left` is in reverse order. \
+`blank() -> Line` is an empty line. `put(take l: Line, take byte: Int) -> \
+Line` types a letter before the cursor, `go_left(take l: Line) -> Line` and \
+`go_right` move over one letter, and `erase(take l: Line) -> Line` removes \
+the letter before the cursor. All four are O(1), and the last three return \
+the line as it was when there is no letter on that side. `text(in l: Line) \
+-> String` is the whole line, \"\" when it is empty; it uses the recursive \
+`spell_left(in side: Option[Box[Letter]], mut out: String) -> ()` and \
+`spell_right`, which append a chain in reading order. `edit(in keys: Str) \
+-> String` starts from a blank line and obeys one key per byte: `<` and `>` \
+move, `#` erases, anything else is typed. `main` fixes a typing mistake and \
+exits with the second byte of the result."""
+notes = """
+Moving the cursor moves a letter from one owner to the other. `let Letter { \
+byte, rest } = std::boxed::into(value);` takes the box apart, and both parts \
+are used exactly once, in the two new chains. This only works because the \
+functions `take` the whole line: behind a `mut` parameter the box could not \
+be moved out."""
+run_exit = 111
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,212 @@
+module app;
+
+/// Beads on a string: bead `i` has colour `colours[i]` and hangs between the
+/// beads `prevs[i]` and `nexts[i]`, where -1 is the bare end of the string.
+struct Beads {
+    colours: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    tail: Int,
+}
+
+/// A string of beads with the given colours in order.
+fn string_beads(in colours: Array[Int]) -> Beads {
+    var l = Beads { colours: [], prevs: [], nexts: [], head: -1, tail: -1 };
+    for colour in colours {
+        let node = std::array::len(l.colours);
+        std::array::push(l.colours, colour);
+        std::array::push(l.prevs, l.tail);
+        std::array::push(l.nexts, -1);
+        if node > 0 {
+            l.nexts[node - 1] = node;
+        } else {
+            l.head = node;
+        }
+        l.tail = node;
+    }
+    l
+}
+
+/// Takes bead `node` off the string and returns `true`, or returns `false`
+/// when it is not on it. Time O(1).
+fn unlink(mut l: Beads, take node: Int) -> Bool {
+    if node < 0 || node >= std::array::len(l.colours) {
+        return false;
+    }
+    if node != l.head && l.prevs[node] == -1 {
+        return false;
+    }
+    let left = l.prevs[node];
+    let right = l.nexts[node];
+    if left == -1 {
+        l.head = right;
+    } else {
+        l.nexts[left] = right;
+    }
+    if right == -1 {
+        l.tail = left;
+    } else {
+        l.prevs[right] = left;
+    }
+    l.prevs[node] = -1;
+    l.nexts[node] = -1;
+    true
+}
+
+/// Removes the beads of colour `colour` from `node` to the tail and returns
+/// how many there were; `node` is -1 when none are left to look at.
+/// Recursion invariant: no bead between the first `node` and this one has
+/// the colour any more.
+fn drop_from(mut l: Beads, take node: Int, take colour: Int) -> Int {
+    if node == -1 {
+        return 0;
+    }
+    let rest = l.nexts[node];
+    if l.colours[node] == colour {
+        unlink(l, node);
+        let next = l.nexts[node];
+        1 + drop_from(l, next, colour)
+    } else {
+        drop_from(l, rest, colour)
+    }
+}
+
+/// Removes every bead of colour `colour` and returns how many there were.
+/// Time O(n), with calls nested n deep.
+fn drop_matching(mut l: Beads, take colour: Int) -> Int {
+    let first = l.head;
+    drop_from(l, first, colour)
+}
+
+/// The number `so_far` followed by the colours from `node` to the end of the
+/// string in one direction, one digit each.
+fn digits_from(in l: Beads, take node: Int, take backward: Bool, take so_far: Int) -> Int {
+    if node == -1 {
+        so_far
+    } else {
+        let next = if backward {
+            l.prevs[node]
+        } else {
+            l.nexts[node]
+        };
+        digits_from(l, next, backward, 10 * so_far + l.colours[node])
+    }
+}
+
+/// The colours of the whole string as the digits of one number, read from
+/// the head, or from the tail when `backward` is true.
+fn digits(in l: Beads, take backward: Bool) -> Int {
+    let start = if backward {
+        l.tail
+    } else {
+        l.head
+    };
+    digits_from(l, start, backward, 0)
+}
+
+spec drop_matching {
+    when var l = string_beads([5, 1, 5, 5, 2, 3, 5]);
+    when let fives = drop_matching(l, 5);
+    then fives == 4;
+    then digits(l, false) == 123;
+    then digits(l, true) == 321;
+    then l.head == 1;
+    then l.tail == 5;
+    when let two = drop_matching(l, 2);
+    then two == 1;
+    then digits(l, false) == 13;
+    then digits(l, true) == 31;
+}
+
+spec "nothing to drop, and nothing left" {
+    when var l = string_beads([4, 4, 4]);
+    when let none = drop_matching(l, 7);
+    then none == 0;
+    then digits(l, false) == 444;
+    then digits(l, true) == 444;
+    when let all = drop_matching(l, 4);
+    then all == 3;
+    then l.head == -1;
+    then l.tail == -1;
+    when let again = drop_matching(l, 4);
+    then again == 0;
+    when var empty = string_beads([]);
+    when let nothing = drop_matching(empty, 4);
+    then nothing == 0;
+}
+
+spec drop_from {
+    when var l = string_beads([6, 7, 6, 8, 6]);
+    when let later = drop_from(l, 1, 6);
+    then later == 2;
+    then digits(l, false) == 678;
+    then digits(l, true) == 876;
+    when let end = drop_from(l, -1, 6);
+    then end == 0;
+}
+
+spec unlink {
+    when var l = string_beads([1, 2, 3, 4]);
+    when let middle = unlink(l, 1);
+    then middle;
+    then digits(l, false) == 134;
+    then digits(l, true) == 431;
+    when let first = unlink(l, 0);
+    then first;
+    then digits(l, false) == 34;
+    then digits(l, true) == 43;
+    when let last = unlink(l, 3);
+    then last;
+    then digits(l, false) == 3;
+    then digits(l, true) == 3;
+    when let twice = unlink(l, 3);
+    then twice == false;
+    when let only = unlink(l, 2);
+    then only;
+    then l.head == -1;
+    then l.tail == -1;
+    when let negative = unlink(l, -1);
+    when let past_end = unlink(l, 4);
+    then negative == false;
+    then past_end == false;
+}
+
+spec digits_from {
+    when let l = Beads { colours: [6, 4, 5], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    then digits_from(l, 1, false, 0) == 456;
+    then digits_from(l, 0, true, 0) == 654;
+    then digits_from(l, 2, false, 9) == 956;
+    then digits_from(l, -1, false, 9) == 9;
+}
+
+spec digits {
+    when let l = Beads { colours: [6, 4, 5], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    then digits(l, false) == 456;
+    then digits(l, true) == 654;
+    then digits(string_beads([]), false) == 0;
+}
+
+spec string_beads {
+    when let l = string_beads([8, 9]);
+    then l.head == 0;
+    then l.tail == 1;
+    then digits(l, false) == 89;
+    then digits(l, true) == 98;
+    then string_beads([]).head == -1;
+}
+
+/// Strings 1000 beads in ten colours, 0 to 9 in turn, and drops colour 3.
+/// Exits with the number dropped, 100.
+fn main() -> Int {
+    var colours: Array[Int] = [];
+    for i in 0 .. 1000 {
+        std::array::push(colours, i % 10);
+    }
+    var l = string_beads(colours);
+    let dropped = drop_matching(l, 3);
+    if drop_matching(l, 3) != 0 {
+        return 255;
+    }
+    dropped
+}

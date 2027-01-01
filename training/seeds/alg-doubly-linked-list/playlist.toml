@@ -1,0 +1,30 @@
+task = """
+Keep a playlist as a doubly linked list whose arena is one array of node \
+records instead of several parallel arrays: `struct Song { id: Int, seconds: \
+Int, prev: Int, next: Int }` and `struct Playlist { songs: Array[Song], \
+first: Int, last: Int }`. The array is the one owner of every `Song`. A song \
+cannot also be owned by the songs on both sides of it, so `prev` and `next` \
+are positions in the array, -1 for none. A field of an array element cannot \
+be assigned in place: `set_prev(mut p: Playlist, take at: Int, take to: Int) \
+-> ()` and `set_next` store a changed copy of the record instead. Write \
+`no_songs() -> Playlist`, `enqueue(mut p: Playlist, take id: Int, take \
+seconds: Int) -> Int`, which adds a song at the end and returns its \
+position, and `skip(mut p: Playlist, take at: Int) -> Bool`, which unlinks \
+a song in O(1) and sets both its links to -1, or returns `false` for a \
+position that is not in the playlist, as every position is when it is \
+empty. `is_queued(in p: Playlist, take at: Int) -> Bool` tells the two \
+apart. `seconds_after(in p: Playlist, take at: Int) -> Int` and \
+`seconds_before` add up the songs on either side of a queued one, 0 when it \
+is not queued, and `ids(in p: Playlist, take backward: Bool) -> Array[Int]` \
+lists the songs. `plays(in p: Playlist, take a: Int, take b: Int, take c: \
+Int) -> Bool` checks for the specs that `a`, `b`, `c` is the order forward \
+and `c`, `b`, `a` the order backward, where 0 stands for no song. `main` queues five songs, skips three and exits with the \
+seconds around one of the two that are left."""
+notes = """
+`p.songs[at].next = to` is refused with O0004, because an indexed write \
+replaces a whole element and never a part of one. Reading a field through \
+the index is allowed, so the setters build a new `Song` from the old one's \
+fields and store it with `std::array::set`."""
+run_exit = 195
+tier = "executable"
+difficulty = 3

@@ -13,7 +13,9 @@ leaves the links of `a` as they were; splicing onto an empty `a` makes `a` \
 hold the list `b`; two empty lists stay empty. Also write `joint(in values: \
 Array[Int]) -> Joint`, a list of the values in order, and `along(in l: \
 Joint) -> Array[Int]` and `against(in l: Joint) -> Array[Int]`, the values \
-from head to tail and from tail to head. `main` splices three lists into one \
+from head to tail and from tail to head. Two helpers: `shifted(take link: \
+Int, take shift: Int) -> Int` moves one link, and `same(in xs: Array[Int], \
+in ys: Array[Int]) -> Bool` compares two arrays. `main` splices three lists into one \
 and exits with the sum of each value times its position, counted from 1."""
 notes = """
 `b` is a `take` parameter: after `splice(a, b)` the caller cannot use `b` any \
