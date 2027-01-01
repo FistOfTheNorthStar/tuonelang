@@ -1,0 +1,278 @@
+module app;
+
+/// The largest capacity `open` agrees to.
+const MOST: Int = 1024;
+
+/// One of the two ends of a deque.
+enum End {
+    Front,
+    Back,
+}
+
+/// Why an operation was refused.
+enum Refusal {
+    BadCapacity { asked: Int },
+    Full { capacity: Int },
+    Empty,
+    BadIndex { index: Int },
+    Corrupt,
+}
+
+/// A bounded double-ended queue in a circular array: the front is in
+/// `slots[head]` and `count` elements are stored from there on.
+struct Guarded {
+    slots: Array[Int],
+    head: Int,
+    count: Int,
+}
+
+/// An empty deque with `capacity` slots, or `BadCapacity` when that is not
+/// in `1..=1024`.
+fn open(take capacity: Int) -> Result[Guarded, Refusal] {
+    if capacity < 1 || capacity > MOST {
+        return Err { error: Refusal::BadCapacity { asked: capacity } };
+    }
+    Ok { value: Guarded { slots: std::array::filled(capacity, 0), head: 0, count: 0 } }
+}
+
+/// Whether the fields of `d` fit together: there is a slot, `head` is the
+/// number of one, and no more elements are claimed than there are slots.
+fn sound(in d: Guarded) -> Bool {
+    let n = std::array::len(d.slots);
+    d.head >= 0 && d.head < n && d.count >= 0 && d.count <= n
+}
+
+/// Adds `x` at `end` and returns the new number of elements, or refuses with
+/// `Corrupt` or `Full` and changes nothing. Time O(1). Structural invariant:
+/// the elements, front to back, are `slots[(head + i) % capacity]` for `i`
+/// in `0..count`. `sound` comes first because the index arithmetic relies on
+/// it.
+fn push(mut d: Guarded, in end: End, take x: Int) -> Result[Int, Refusal] {
+    if !sound(d) {
+        return Err { error: Refusal::Corrupt };
+    }
+    let n = std::array::len(d.slots);
+    if d.count == n {
+        return Err { error: Refusal::Full { capacity: n } };
+    }
+    match end {
+        End::Front => {
+            d.head = (d.head + n - 1) % n;
+            d.slots[d.head] = x;
+        },
+        End::Back => {
+            d.slots[(d.head + d.count) % n] = x;
+        },
+    }
+    d.count = d.count + 1;
+    Ok { value: d.count }
+}
+
+/// Removes the element at `end` and returns it, or refuses with `Corrupt` or
+/// `Empty` and changes nothing. Time O(1).
+fn pop(mut d: Guarded, in end: End) -> Result[Int, Refusal] {
+    if !sound(d) {
+        return Err { error: Refusal::Corrupt };
+    }
+    if d.count == 0 {
+        return Err { error: Refusal::Empty };
+    }
+    let n = std::array::len(d.slots);
+    let slot = match end {
+        End::Front => d.head,
+        End::Back => (d.head + d.count) % n,
+    };
+    let next = match end {
+        End::Front => (d.head + 1) % n,
+        End::Back => d.head,
+    };
+    d.head = next;
+    d.count = d.count - 1;
+    Ok { value: d.slots[slot] }
+}
+
+/// Stores `x` at logical index `i` and returns the element it replaces, or
+/// refuses with `Corrupt` or `BadIndex` and changes nothing. Time O(1).
+fn replace(mut d: Guarded, take i: Int, take x: Int) -> Result[Int, Refusal] {
+    if !sound(d) {
+        return Err { error: Refusal::Corrupt };
+    }
+    if i < 0 || i >= d.count {
+        return Err { error: Refusal::BadIndex { index: i } };
+    }
+    let slot = (d.head + i) % std::array::len(d.slots);
+    let old = d.slots[slot];
+    d.slots[slot] = x;
+    Ok { value: old }
+}
+
+/// The number of the refusal in `r`, from 1 for `BadCapacity` to 5 for
+/// `Corrupt`, or 0 when nothing was refused.
+fn refusal_code(in r: Result[Int, Refusal]) -> Int {
+    match r {
+        Ok { value } => 0,
+        Err { error } => match error {
+            Refusal::BadCapacity { asked } => 1,
+            Refusal::Full { capacity } => 2,
+            Refusal::Empty => 3,
+            Refusal::BadIndex { index } => 4,
+            Refusal::Corrupt => 5,
+        },
+    }
+}
+
+/// The number in `r`, or `fallback` when the operation was refused.
+fn ok_or(in r: Result[Int, Refusal], take fallback: Int) -> Int {
+    match r {
+        Ok { value } => value,
+        Err { error } => fallback,
+    }
+}
+
+/// The deque `open` gives for `capacity`, or one without any slot, which
+/// every operation calls corrupt, when `open` refuses.
+fn opened(take capacity: Int) -> Guarded {
+    match open(capacity) {
+        Ok { value } => value,
+        Err { error } => Guarded { slots: [], head: 0, count: 0 },
+    }
+}
+
+/// Pushes 1 at `a` and 2 at `b` of a deque holding 9, pops at `c` and then
+/// at `e`, and returns the two digits as one number.
+fn trial(in a: End, in b: End, in c: End, in e: End) -> Int {
+    var d = opened(3);
+    push(d, End::Back, 9);
+    push(d, a, 1);
+    push(d, b, 2);
+    let tens = ok_or(pop(d, c), 0);
+    tens * 10 + ok_or(pop(d, e), 0)
+}
+
+spec trial {
+    then trial(End::Front, End::Front, End::Front, End::Front) == 21;
+    then trial(End::Front, End::Front, End::Front, End::Back) == 29;
+    then trial(End::Front, End::Front, End::Back, End::Front) == 92;
+    then trial(End::Front, End::Front, End::Back, End::Back) == 91;
+    then trial(End::Front, End::Back, End::Front, End::Front) == 19;
+    then trial(End::Front, End::Back, End::Front, End::Back) == 12;
+    then trial(End::Front, End::Back, End::Back, End::Front) == 21;
+    then trial(End::Front, End::Back, End::Back, End::Back) == 29;
+    then trial(End::Back, End::Front, End::Front, End::Front) == 29;
+    then trial(End::Back, End::Front, End::Front, End::Back) == 21;
+    then trial(End::Back, End::Front, End::Back, End::Front) == 12;
+    then trial(End::Back, End::Front, End::Back, End::Back) == 19;
+    then trial(End::Back, End::Back, End::Front, End::Front) == 91;
+    then trial(End::Back, End::Back, End::Front, End::Back) == 92;
+    then trial(End::Back, End::Back, End::Back, End::Front) == 29;
+    then trial(End::Back, End::Back, End::Back, End::Back) == 21;
+}
+
+spec push {
+    when var d = opened(3);
+    when let a = push(d, End::Front, 20);
+    then ok_or(a, -1) == 1;
+    then d.head == 2;
+    then d.slots[2] == 20;
+    when let b = push(d, End::Back, 30);
+    then ok_or(b, -1) == 2;
+    then d.slots[0] == 30;
+    when let c = push(d, End::Front, 10);
+    then ok_or(c, -1) == 3;
+    then d.slots[1] == 10;
+}
+
+spec "a full deque refuses at both ends and keeps its elements" {
+    when var d = Guarded { slots: [5, 6], head: 1, count: 2 };
+    when let a = push(d, End::Front, 7);
+    when let b = push(d, End::Back, 7);
+    then refusal_code(a) == 2;
+    then refusal_code(b) == 2;
+    then d.head == 1;
+    then d.count == 2;
+    then d.slots[0] == 5;
+    then d.slots[1] == 6;
+}
+
+spec pop {
+    when var d = Guarded { slots: [2, 3, 4, 0, 1], head: 4, count: 4 };
+    when let a = pop(d, End::Front);
+    when let b = pop(d, End::Back);
+    when let c = pop(d, End::Front);
+    when let e = pop(d, End::Back);
+    when let f = pop(d, End::Front);
+    when let g = pop(d, End::Back);
+    then ok_or(a, -1) == 1;
+    then ok_or(b, -1) == 4;
+    then ok_or(c, -1) == 2;
+    then ok_or(e, -1) == 3;
+    then refusal_code(f) == 3;
+    then refusal_code(g) == 3;
+    then d.count == 0;
+}
+
+spec "a deque made by hand with impossible fields is refused" {
+    when var far = Guarded { slots: [1, 2], head: 2, count: 1 };
+    when let a = pop(far, End::Front);
+    when let b = push(far, End::Back, 3);
+    when let c = replace(far, 0, 3);
+    then refusal_code(a) == 5;
+    then refusal_code(b) == 5;
+    then refusal_code(c) == 5;
+    then far.count == 1;
+    when var none = opened(0);
+    when let d = push(none, End::Front, 3);
+    then refusal_code(d) == 5;
+}
+
+spec replace {
+    when var d = Guarded { slots: [2, 3, 0, 1], head: 3, count: 3 };
+    when let a = replace(d, 2, 30);
+    then ok_or(a, -1) == 3;
+    then d.slots[1] == 30;
+    when let b = replace(d, 0, 10);
+    then ok_or(b, -1) == 1;
+    then d.slots[3] == 10;
+    when let c = replace(d, 3, 99);
+    when let e = replace(d, -1, 99);
+    then refusal_code(c) == 4;
+    then refusal_code(e) == 4;
+    then d.slots[2] == 0;
+}
+
+spec sound {
+    then sound(Guarded { slots: [0, 0], head: 1, count: 2 });
+    then sound(Guarded { slots: [0, 0], head: -1, count: 1 }) == false;
+    then sound(Guarded { slots: [0, 0], head: 2, count: 0 }) == false;
+    then sound(Guarded { slots: [0, 0], head: 0, count: 3 }) == false;
+    then sound(Guarded { slots: [0, 0], head: 0, count: -1 }) == false;
+    then sound(Guarded { slots: [], head: 0, count: 0 }) == false;
+}
+
+spec open {
+    then std::array::len(opened(1).slots) == 1;
+    then std::array::len(opened(1024).slots) == 1024;
+    then std::array::len(opened(1025).slots) == 0;
+    then std::array::len(opened(0).slots) == 0;
+    then std::array::len(opened(-4).slots) == 0;
+}
+
+spec opened {
+    then sound(opened(5));
+    then opened(5).count == 0;
+    then sound(opened(-5)) == false;
+}
+
+spec refusal_code {
+    then refusal_code(Ok { value: 7 }) == 0;
+    then refusal_code(Err { error: Refusal::BadCapacity { asked: 0 } }) == 1;
+    then refusal_code(Err { error: Refusal::Full { capacity: 4 } }) == 2;
+    then refusal_code(Err { error: Refusal::Empty }) == 3;
+    then refusal_code(Err { error: Refusal::BadIndex { index: 9 } }) == 4;
+    then refusal_code(Err { error: Refusal::Corrupt }) == 5;
+}
+
+spec ok_or {
+    then ok_or(Ok { value: 7 }, 1) == 7;
+    then ok_or(Err { error: Refusal::Empty }, 1) == 1;
+}

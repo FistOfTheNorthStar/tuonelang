@@ -1,0 +1,30 @@
+task = """
+On the old phones a snake crept over a grid, one cell longer for every apple \
+it ate. Write `play(in moves: Str, take rows: Int, take cols: Int, in apples: \
+Array[Spot]) -> Outcome` that plays one game. The snake starts as the single \
+cell row 0, column 0. Each letter of `moves` (`U`, `D`, `L`, `R`) puts its \
+head one cell further; then its tail leaves the last cell, unless the head \
+has just reached the apple. Apples lie out one at a time, in the order \
+given, and after the last there are none. The game ends at a wall, at the \
+snake's own body, at any other letter, or when the moves run out. Moving \
+into the cell that the tail is leaving is allowed. Return `struct Outcome { \
+moves: Int, length: Int }`, the moves survived and the length after them, \
+both 0 for a grid without cells. A cell is `struct Spot { row: Int, col: Int \
+}`. Keep the body in a deque of cells on a circular array, `struct Snake { \
+cells: Array[Spot], head: Int, count: Int }`, with \
+`new_snake(take room: Int) -> Snake` (at least one slot), `stretch(mut s: \
+Snake, in to: Spot) -> Bool` for a new head (`false` if there is no slot \
+left), `shrink(mut s: Snake) -> Option[Spot]` for giving up the tail (`None` \
+without a body), and `covers(in s: Snake, in spot: Spot) -> Bool`. Helpers: \
+`next_spot(in from: Spot, in letter: Str) -> Option[Spot]`, `None` for any \
+other letter; `row_of(in found: Option[Spot]) -> Int`, -1 for `None`; and \
+`same_spot(in a: Spot, in b: Spot) -> Bool`. `main` plays a game on a 3 by 4 \
+grid and exits with ten times the moves plus the length, 125."""
+notes = """
+`Spot` is a struct of two `Int`s, and the array stores the structs \
+themselves: reading `s.cells[i]` in an `in` position lends the cell in the \
+array, and comparing two cells is an ordinary function because `==` compares \
+scalars only."""
+run_exit = 125
+tier = "executable"
+difficulty = 4

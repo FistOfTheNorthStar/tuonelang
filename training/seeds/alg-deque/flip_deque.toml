@@ -1,0 +1,25 @@
+task = """
+Write a deque that can be turned end for end in O(1). Reversing moves no \
+element: `struct Flip { items: [Int; 8], head: Int, count: Int, flipped: \
+Bool }` is a circular array plus a flag that says whether its lower end is \
+the front (`false`) or the back (`true`). Two functions work on the array and \
+know nothing of the flag: `add_at(mut d: Flip, take low: Bool, take x: Int) \
+-> Bool` stores `x` before the lowest element or after the highest one and \
+returns `false` when all eight slots are taken, and `take_at(mut d: Flip, \
+take low: Bool) -> Option[Int]` removes one of those two, `None` when there \
+is none. On top of them write `push_front(mut d: Flip, take x: Int) -> \
+Bool`, `push_back(mut d: Flip, take x: Int) -> Bool`, `pop_front(mut d: \
+Flip) -> Option[Int]` and `pop_back(mut d: Flip) -> Option[Int]`, each of \
+which only picks the end, and `flip(mut d: Flip) -> ()`, which reverses the \
+deque. `script(in steps: Str) -> Int` runs a small program for the specs, \
+starting from a deque that holds 9: `F` and `B` push the next of 1, 2, 3, \
+..., `f` and `b` pop a digit that is appended to the result, and `~` flips. \
+`main` exits with the result of a script with two flips, 213."""
+notes = """
+`add_at(d, d.flipped, x)` is refused (`O0006`): the call already holds `d` \
+through `mut`, so it cannot also take a field out of `d`. Reading the flag \
+into a `let` on the line before settles the order, and the four outer \
+functions consist of just that line and the call."""
+run_exit = 213
+tier = "executable"
+difficulty = 3

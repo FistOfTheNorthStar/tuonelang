@@ -1,0 +1,240 @@
+module app;
+
+/// A cell of the grid.
+struct Spot {
+    row: Int,
+    col: Int,
+}
+
+/// The snake's body, head first, in a double-ended queue on a circular
+/// array: the head is in `cells[head]` and the tail is the last of the
+/// `count` cells that start there.
+struct Snake {
+    cells: Array[Spot],
+    head: Int,
+    count: Int,
+}
+
+/// How a game went: the moves survived and the length of the snake then.
+struct Outcome {
+    moves: Int,
+    length: Int,
+}
+
+/// Whether `a` and `b` are the same cell.
+fn same_spot(in a: Spot, in b: Spot) -> Bool {
+    a.row == b.row && a.col == b.col
+}
+
+/// A snake without a body that has room for `room` cells, at least one.
+fn new_snake(take room: Int) -> Snake {
+    let slots = std::core::max(room, 1);
+    Snake { cells: std::array::filled(slots, Spot { row: 0, col: 0 }), head: 0, count: 0 }
+}
+
+/// Puts a new head at `to` and returns `true`, or returns `false` and
+/// changes nothing when every slot is taken. Time O(1).
+fn stretch(mut s: Snake, in to: Spot) -> Bool {
+    let slots = std::array::len(s.cells);
+    if s.count == slots {
+        return false;
+    }
+    s.head = (s.head + slots - 1) % slots;
+    std::array::set(s.cells, s.head, Spot { row: to.row, col: to.col });
+    s.count = s.count + 1;
+    true
+}
+
+/// Takes the tail cell off and returns it, or returns `None` when there is
+/// no body. Time O(1).
+fn shrink(mut s: Snake) -> Option[Spot] {
+    if s.count == 0 {
+        return None;
+    }
+    s.count = s.count - 1;
+    let last = (s.head + s.count) % std::array::len(s.cells);
+    Some { value: std::array::get(s.cells, last) }
+}
+
+/// Whether some cell of the body is `spot`. Time O(length).
+fn covers(in s: Snake, in spot: Spot) -> Bool {
+    var i = 0;
+    while i < s.count {
+        if same_spot(s.cells[(s.head + i) % std::array::len(s.cells)], spot) {
+            return true;
+        }
+        i = i + 1;
+    }
+    false
+}
+
+/// The row of the cell inside `found`, or -1 for `None`.
+fn row_of(in found: Option[Spot]) -> Int {
+    match found {
+        Some { value } => value.row,
+        None => -1,
+    }
+}
+
+/// The cell one step from `from` in the direction of `letter`, which may lie
+/// off the grid, or `None` when the letter is not a direction.
+fn next_spot(in from: Spot, in letter: Str) -> Option[Spot] {
+    if letter == "U" {
+        Some { value: Spot { row: from.row - 1, col: from.col } }
+    } else if letter == "D" {
+        Some { value: Spot { row: from.row + 1, col: from.col } }
+    } else if letter == "L" {
+        Some { value: Spot { row: from.row, col: from.col - 1 } }
+    } else if letter == "R" {
+        Some { value: Spot { row: from.row, col: from.col + 1 } }
+    } else {
+        None
+    }
+}
+
+/// Plays `moves` on a grid of `rows` by `cols` and returns the moves
+/// survived and the length after them; no moves and length 0 when the grid
+/// has no cells. Time O(m * n) for m moves and a snake of n cells, all of it
+/// spent looking for collisions: moving the body costs O(1). Loop invariant:
+/// the body holds the snake after `i` moves, head first, with no cell twice,
+/// and the apples before `eaten` are gone.
+fn play(in moves: Str, take rows: Int, take cols: Int, in apples: Array[Spot]) -> Outcome {
+    if rows < 1 || cols < 1 {
+        return Outcome { moves: 0, length: 0 };
+    }
+    var s = new_snake(rows * cols);
+    var at = Spot { row: 0, col: 0 };
+    stretch(s, at);
+    var eaten = 0;
+    var i = 0;
+    while i < std::str::len(moves) {
+        let length = s.count;
+        match next_spot(at, std::str::slice(moves, i, i + 1)) {
+            None => return Outcome { moves: i, length },
+            Some { value } => at = value,
+        }
+        if at.row < 0 || at.row >= rows || at.col < 0 || at.col >= cols {
+            return Outcome { moves: i, length };
+        }
+        if eaten < std::array::len(apples) && same_spot(apples[eaten], at) {
+            eaten = eaten + 1;
+        } else {
+            shrink(s);
+        }
+        if covers(s, at) {
+            return Outcome { moves: i, length };
+        }
+        stretch(s, at);
+        i = i + 1;
+    }
+    Outcome { moves: i, length: s.count }
+}
+
+spec play {
+    when let apples: Array[Spot] = [Spot { row: 0, col: 1 }, Spot { row: 1, col: 1 }, Spot { row: 1, col: 0 }];
+    when let square = play("RDLURDLU", 2, 2, apples);
+    then square.moves == 8;
+    then square.length == 4;
+    when let bitten = play("RDLR", 2, 2, apples);
+    then bitten.moves == 3;
+    then bitten.length == 4;
+    when let short = play("DUDRL", 2, 2, apples);
+    then short.moves == 5;
+    then short.length == 1;
+}
+
+spec "play at the walls and with nothing to do" {
+    then play("", 3, 3, []).moves == 0;
+    then play("", 3, 3, []).length == 1;
+    then play("U", 3, 3, []).moves == 0;
+    then play("L", 3, 3, []).moves == 0;
+    then play("DDD", 3, 3, []).moves == 2;
+    then play("RRR", 3, 3, []).moves == 2;
+    then play("RxR", 3, 3, []).moves == 1;
+    then play("R", 0, 3, []).length == 0;
+    then play("R", 3, -1, []).moves == 0;
+}
+
+spec "a new head goes in at one end and the tail comes out at the other" {
+    when var s = new_snake(3);
+    when let none = shrink(s);
+    then row_of(none) == -1;
+    when stretch(s, Spot { row: 1, col: 0 });
+    then s.head == 2;
+    when stretch(s, Spot { row: 2, col: 0 });
+    when stretch(s, Spot { row: 3, col: 0 });
+    when let a = shrink(s);
+    when stretch(s, Spot { row: 4, col: 0 });
+    then s.head == 2;
+    when let b = shrink(s);
+    when let c = shrink(s);
+    when let d = shrink(s);
+    when let e = shrink(s);
+    then row_of(a) == 1;
+    then row_of(b) == 2;
+    then row_of(c) == 3;
+    then row_of(d) == 4;
+    then row_of(e) == -1;
+}
+
+spec stretch {
+    when var s = new_snake(2);
+    when let a = stretch(s, Spot { row: 0, col: 1 });
+    when let b = stretch(s, Spot { row: 0, col: 2 });
+    when let c = stretch(s, Spot { row: 0, col: 3 });
+    then a && b;
+    then c == false;
+    then s.count == 2;
+    then s.cells[s.head].col == 2;
+}
+
+spec shrink {
+    when var s = Snake { cells: [Spot { row: 8, col: 0 }, Spot { row: 9, col: 0 }, Spot { row: 7, col: 0 }], head: 2, count: 2 };
+    when let tail = shrink(s);
+    then row_of(tail) == 8;
+    then s.count == 1;
+    then s.cells[s.head].row == 7;
+}
+
+spec covers {
+    when let s = Snake { cells: [Spot { row: 8, col: 0 }, Spot { row: 9, col: 0 }, Spot { row: 7, col: 0 }], head: 2, count: 2 };
+    then covers(s, Spot { row: 7, col: 0 });
+    then covers(s, Spot { row: 8, col: 0 });
+    then covers(s, Spot { row: 9, col: 0 }) == false;
+    then covers(s, Spot { row: 7, col: 1 }) == false;
+}
+
+spec next_spot {
+    when let from = Spot { row: 4, col: 6 };
+    then row_of(next_spot(from, "U")) == 3;
+    then row_of(next_spot(from, "D")) == 5;
+    then row_of(next_spot(from, "L")) == 4;
+    then row_of(next_spot(from, "R")) == 4;
+    then row_of(next_spot(from, "u")) == -1;
+}
+
+spec row_of {
+    then row_of(Some { value: Spot { row: 6, col: 2 } }) == 6;
+    then row_of(None) == -1;
+}
+
+spec same_spot {
+    then same_spot(Spot { row: 1, col: 2 }, Spot { row: 1, col: 2 });
+    then same_spot(Spot { row: 1, col: 2 }, Spot { row: 2, col: 1 }) == false;
+    then same_spot(Spot { row: 1, col: 2 }, Spot { row: 1, col: 3 }) == false;
+}
+
+spec new_snake {
+    then std::array::len(new_snake(12).cells) == 12;
+    then std::array::len(new_snake(0).cells) == 1;
+    then new_snake(12).count == 0;
+}
+
+/// Plays one game on a grid of 3 rows and 4 columns. The snake eats all four
+/// apples, goes once round the left side and bites itself on its thirteenth
+/// move. Exits with ten times the 12 moves survived plus the length, 5.
+fn main() -> Int {
+    let apples: Array[Spot] = [Spot { row: 0, col: 2 }, Spot { row: 1, col: 2 }, Spot { row: 2, col: 1 }, Spot { row: 1, col: 1 }];
+    let end = play("RRDDLUULDDRUL", 3, 4, apples);
+    end.moves * 10 + end.length
+}

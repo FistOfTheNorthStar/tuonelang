@@ -1,0 +1,26 @@
+task = """
+Write a deque as a chain of boxed cells and use recursion wherever the far \
+end has to be reached. A cell is `struct Cell { item: Int, rest: \
+Option[Box[Cell]] }`, and a deque is an `Option[Box[Cell]]` with the front \
+cell outermost and `None` for the empty deque. Every operation takes the \
+deque over and gives back the new one. `push_front(take x: Int, take d: \
+Option[Box[Cell]]) -> Option[Box[Cell]]` and `push_back(take d: \
+Option[Box[Cell]], take x: Int) -> Option[Box[Cell]]` return the longer \
+deque; `pop_front(take d: Option[Box[Cell]]) -> Taken` and `pop_back(take d: \
+Option[Box[Cell]]) -> Taken` return a `struct Taken { item: Option[Int], \
+rest: Option[Box[Cell]] }`, whose `item` is `None` if the deque was empty. \
+The front costs O(1), the back O(n). `length(in d: Option[Box[Cell]]) -> \
+Int` counts the cells through `length_from(in cell: Cell) -> Int`, and \
+`spelled(take d: Option[Box[Cell]], take number: Int) -> Int` uses a deque \
+up and appends its one-digit elements to the digits of `number`. For the \
+specs, `grown(take one_front: Bool, take two_front: Bool) -> \
+Option[Box[Cell]]` adds 1 and 2 to a deque holding 9, and `two_pops(take d: \
+Option[Box[Cell]], take first: Bool, take second: Bool) -> Int` returns two \
+popped digits as one number; a flag is `true` for the front."""
+notes = """
+An owned value has to be moved on every path or on none (`O0008`), so \
+`pop_back` cannot first look whether the rest is empty and recurse only if it \
+is not. It always recurses, and the answer from an empty rest, no element, \
+says that the current cell is the last."""
+tier = "executable"
+difficulty = 4

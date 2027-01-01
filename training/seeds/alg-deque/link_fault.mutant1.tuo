@@ -1,0 +1,276 @@
+module app;
+
+/// A double-ended queue as a doubly linked ring. Node `i` holds `item[i]`
+/// between the nodes `prev[i]` and `next[i]`. Node 0 is a sentinel whose
+/// item means nothing: it stands before the first node and after the last.
+struct Links {
+    item: Array[Int],
+    next: Array[Int],
+    prev: Array[Int],
+}
+
+/// An empty deque: the sentinel, linked to itself.
+fn new_links() -> Links {
+    Links { item: [0], next: [0], prev: [0] }
+}
+
+/// The number of the first rule `d` breaks, or 0 when it is sound: 1 the
+/// arrays have one length, at least 1; 2 every link is the number of a node;
+/// 3 each node is the `prev` of its `next`; 4 the ring through the sentinel
+/// visits every node. Time O(n). Loop invariant of the walk: `steps` nodes
+/// have been visited, all different, because rule 3 lets no two nodes share
+/// a `next`.
+fn link_fault(in d: Links) -> Int {
+    let n = std::array::len(d.item);
+    if n == 0 || std::array::len(d.next) != n || std::array::len(d.prev) != n {
+        return 1;
+    }
+    var i = 0;
+    while i < n {
+        if d.next[i] < 0 || d.next[i] >= n || d.prev[i] < 0 || d.prev[i] >= n {
+            return 2;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < n {
+        if d.prev[d.next[i]] != i {
+            return 3;
+        }
+        i = i + 1;
+    }
+    var steps = 1;
+    var node = d.next[0];
+    while node != 0 {
+        steps = steps + 1;
+        node = d.next[node];
+    }
+    0
+}
+
+/// Links a new node holding `x` in between `node` and the one after it.
+/// `node` must exist. Time O(1).
+fn insert_after(mut d: Links, take node: Int, take x: Int) -> () {
+    let fresh = std::array::len(d.item);
+    let after = d.next[node];
+    std::array::push(d.item, x);
+    std::array::push(d.next, after);
+    std::array::push(d.prev, node);
+    d.next[node] = fresh;
+    d.prev[after] = fresh;
+}
+
+/// Unlinks `node`, which must exist and not be the sentinel, and returns its
+/// item. The last node of the arrays then takes over its number, so the
+/// arrays shrink by one. Time O(1).
+fn remove_node(mut d: Links, take node: Int) -> Int {
+    let x = d.item[node];
+    let before = d.prev[node];
+    let after = d.next[node];
+    d.next[before] = after;
+    d.prev[after] = before;
+    let last = std::array::len(d.item) - 1;
+    if node != last {
+        let left = d.prev[last];
+        let right = d.next[last];
+        d.item[node] = d.item[last];
+        d.prev[node] = left;
+        d.next[node] = right;
+        d.next[left] = node;
+        d.prev[right] = node;
+    }
+    std::array::pop(d.item);
+    std::array::pop(d.next);
+    std::array::pop(d.prev);
+    x
+}
+
+/// Adds `x` at the front, just after the sentinel. Time O(1) amortized.
+fn push_front(mut d: Links, take x: Int) -> () {
+    insert_after(d, 0, x);
+}
+
+/// Adds `x` at the back, just before the sentinel. Time O(1) amortized.
+fn push_back(mut d: Links, take x: Int) -> () {
+    let last = d.prev[0];
+    insert_after(d, last, x);
+}
+
+/// Removes and returns the first item, or `None` when the deque is empty.
+fn pop_front(mut d: Links) -> Option[Int] {
+    let first = d.next[0];
+    if first == 0 {
+        None
+    } else {
+        Some { value: remove_node(d, first) }
+    }
+}
+
+/// Removes and returns the last item, or `None` when the deque is empty.
+fn pop_back(mut d: Links) -> Option[Int] {
+    let last = d.prev[0];
+    if last == 0 {
+        None
+    } else {
+        Some { value: remove_node(d, last) }
+    }
+}
+
+/// Pushes 1 and 2 onto a deque holding 9, pops twice, and returns the two
+/// digits as one number, or -1 when a step leaves a broken ring behind.
+/// `true` stands for the front.
+fn exercise(in pushes: [Bool; 2], in pops: [Bool; 2]) -> Int {
+    var d = new_links();
+    push_back(d, 9);
+    var x = 1;
+    for at_front in pushes {
+        if at_front {
+            push_front(d, x);
+        } else {
+            push_back(d, x);
+        }
+        if link_fault(d) != 0 {
+            return -1;
+        }
+        x = x + 1;
+    }
+    var digits = 0;
+    for at_front in pops {
+        let found = if at_front {
+            pop_front(d)
+        } else {
+            pop_back(d)
+        };
+        if link_fault(d) != 0 {
+            return -1;
+        }
+        digits = digits * 10 + std::core::unwrap_or(found, 0);
+    }
+    digits
+}
+
+spec link_fault {
+    then link_fault(Links { item: [0], next: [0], prev: [0] }) == 0;
+    then link_fault(Links { item: [0, 5], next: [1, 0], prev: [1, 0] }) == 0;
+    then link_fault(Links { item: [0, 7, 5, 6], next: [2, 0, 3, 1], prev: [1, 3, 0, 2] }) == 0;
+}
+
+spec "link_fault names the rule a broken ring breaks" {
+    then link_fault(Links { item: [], next: [], prev: [] }) == 1;
+    then link_fault(Links { item: [0, 5], next: [1, 0], prev: [1] }) == 1;
+    then link_fault(Links { item: [0, 5], next: [1, 2], prev: [1, 0] }) == 2;
+    then link_fault(Links { item: [0, 5], next: [1, 0], prev: [-1, 0] }) == 2;
+    then link_fault(Links { item: [0, 5], next: [1, 0], prev: [0, 0] }) == 3;
+    then link_fault(Links { item: [0, 5, 6], next: [1, 2, 0], prev: [1, 0, 1] }) == 3;
+    then link_fault(Links { item: [0, 5], next: [0, 1], prev: [0, 1] }) == 4;
+    then link_fault(Links { item: [0, 5, 6, 7], next: [1, 0, 3, 2], prev: [1, 0, 3, 2] }) == 4;
+}
+
+spec exercise {
+    then exercise([true, true], [true, true]) == 21;
+    then exercise([true, true], [true, false]) == 29;
+    then exercise([true, true], [false, true]) == 92;
+    then exercise([true, true], [false, false]) == 91;
+    then exercise([true, false], [true, true]) == 19;
+    then exercise([true, false], [true, false]) == 12;
+    then exercise([true, false], [false, true]) == 21;
+    then exercise([true, false], [false, false]) == 29;
+    then exercise([false, true], [true, true]) == 29;
+    then exercise([false, true], [true, false]) == 21;
+    then exercise([false, true], [false, true]) == 12;
+    then exercise([false, true], [false, false]) == 19;
+    then exercise([false, false], [true, true]) == 91;
+    then exercise([false, false], [true, false]) == 92;
+    then exercise([false, false], [false, true]) == 29;
+    then exercise([false, false], [false, false]) == 21;
+}
+
+spec "the ring stays sound and ordered through a mixed sequence" {
+    when var d = new_links();
+    when push_back(d, 3);
+    when push_back(d, 4);
+    when push_front(d, 2);
+    when push_front(d, 1);
+    then link_fault(d) == 0;
+    when let a = pop_back(d);
+    then link_fault(d) == 0;
+    when push_back(d, 5);
+    when let b = pop_front(d);
+    then link_fault(d) == 0;
+    then std::array::len(d.item) == 4;
+    when let c = pop_front(d);
+    when let e = pop_front(d);
+    when let f = pop_front(d);
+    then std::core::unwrap_or(a, -1) == 4;
+    then std::core::unwrap_or(b, -1) == 1;
+    then std::core::unwrap_or(c, -1) == 2;
+    then std::core::unwrap_or(e, -1) == 3;
+    then std::core::unwrap_or(f, -1) == 5;
+    then std::array::len(d.item) == 1;
+    then link_fault(d) == 0;
+}
+
+spec remove_node {
+    when var d = Links { item: [0, 7, 5, 6], next: [2, 0, 3, 1], prev: [1, 3, 0, 2] };
+    when let five = remove_node(d, 2);
+    then five == 5;
+    then std::array::len(d.item) == 3;
+    then d.item[2] == 6;
+    then d.next[0] == 2;
+    then d.next[2] == 1;
+    then d.prev[1] == 2;
+    then link_fault(d) == 0;
+}
+
+spec insert_after {
+    when var d = Links { item: [0, 4, 6], next: [1, 2, 0], prev: [2, 0, 1] };
+    when insert_after(d, 1, 5);
+    then d.item[3] == 5;
+    then d.next[1] == 3;
+    then d.next[3] == 2;
+    then d.prev[2] == 3;
+    then link_fault(d) == 0;
+}
+
+spec push_front {
+    when var d = new_links();
+    when push_front(d, 8);
+    when let eight = pop_back(d);
+    then std::core::unwrap_or(eight, -1) == 8;
+}
+
+spec push_back {
+    when var d = new_links();
+    when push_back(d, 8);
+    when let eight = pop_front(d);
+    then std::core::unwrap_or(eight, -1) == 8;
+}
+
+spec pop_front {
+    when var d = new_links();
+    when let none = pop_front(d);
+    then std::core::is_none(none);
+    when push_back(d, 1);
+    when let one = pop_front(d);
+    when let gone = pop_front(d);
+    then std::core::unwrap_or(one, -1) == 1;
+    then std::core::is_none(gone);
+    when push_front(d, 2);
+    then d.item[d.next[0]] == 2;
+}
+
+spec pop_back {
+    when var d = new_links();
+    when let none = pop_back(d);
+    then std::core::is_none(none);
+    when push_back(d, 1);
+    when push_back(d, 2);
+    when let two = pop_back(d);
+    then std::core::unwrap_or(two, -1) == 2;
+    then d.item[d.prev[0]] == 1;
+}
+
+spec new_links {
+    then link_fault(new_links()) == 0;
+    then std::array::len(new_links().item) == 1;
+}
