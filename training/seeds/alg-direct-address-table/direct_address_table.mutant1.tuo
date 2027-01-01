@@ -1,0 +1,160 @@
+module app;
+
+/// A dictionary over the keys `0..m`, where `m` is the length of both
+/// arrays. `values[key]` means something only while `present[key]` is true.
+struct Table {
+    present: Array[Bool],
+    values: Array[Int],
+}
+
+/// A table for the keys `0..m` with none of them present.
+fn empty_table(take m: Int) -> Table {
+    Table { present: std::array::filled(m, false), values: std::array::filled(m, 0) }
+}
+
+/// Whether `key` is one of the keys `t` has a slot for.
+fn in_universe(in t: Table, take key: Int) -> Bool {
+    key >= 0 && key < std::array::len(t.present)
+}
+
+/// Stores `value` under `key`, replacing any earlier value. Returns false,
+/// with `t` unchanged, when `key` is outside the universe.
+///
+/// Running time: O(1), as for `search` and `delete`, because the key is the
+/// slot number. Invariant kept by all three: `present[key]` is true exactly
+/// when `key` was inserted and not deleted since, and then `values[key]` is
+/// the value last stored.
+fn insert(mut t: Table, take key: Int, take value: Int) -> Bool {
+    if !in_universe(t, key) {
+        return false;
+    }
+    t.present[key] = true;
+    t.values[key] = value;
+    true
+}
+
+/// The value stored under `key`, or `None` when the key is absent or
+/// outside the universe.
+fn search(in t: Table, take key: Int) -> Option[Int] {
+    if in_universe(t, key) && t.present[key] {
+        Some { value: t.values[key] }
+    } else {
+        None
+    }
+}
+
+/// Removes `key` and returns whether it was present.
+fn delete(mut t: Table, take key: Int) -> Bool {
+    if !in_universe(t, key) || !t.present[key] {
+        return false;
+    }
+    t.values[key] = 0;
+    true
+}
+
+spec insert {
+    when var t = empty_table(8);
+    when let stored = insert(t, 5, 50);
+    then stored;
+    then std::core::unwrap_or(search(t, 5), -1) == 50;
+    when let replaced = insert(t, 5, 51);
+    then replaced;
+    then std::core::unwrap_or(search(t, 5), -1) == 51;
+    then std::core::is_none(search(t, 4));
+}
+
+spec "insert at the ends of the universe and past them" {
+    when var t = empty_table(8);
+    when let first = insert(t, 0, 10);
+    when let last = insert(t, 7, 17);
+    when let below = insert(t, -1, 99);
+    when let above = insert(t, 8, 99);
+    then first;
+    then last;
+    then !below;
+    then !above;
+    then std::core::unwrap_or(search(t, 0), -1) == 10;
+    then std::core::unwrap_or(search(t, 7), -1) == 17;
+    when var none = empty_table(0);
+    when let refused = insert(none, 0, 1);
+    then !refused;
+}
+
+spec search {
+    when var t = empty_table(4);
+    when let stored = insert(t, 2, 0);
+    then stored;
+    then std::core::is_some(search(t, 2));
+    then std::core::unwrap_or(search(t, 2), -1) == 0;
+    then std::core::is_none(search(t, 1));
+    then std::core::is_none(search(t, -1));
+    then std::core::is_none(search(t, 4));
+}
+
+spec delete {
+    when var t = empty_table(4);
+    when let a = insert(t, 0, 6);
+    when let b = insert(t, 3, 9);
+    when let removed = delete(t, 3);
+    then a && b && removed;
+    then std::core::is_none(search(t, 3));
+    then std::core::unwrap_or(search(t, 0), -1) == 6;
+    when let again = delete(t, 3);
+    when let never = delete(t, 1);
+    when let below = delete(t, -1);
+    when let above = delete(t, 4);
+    then !again;
+    then !never;
+    then !below;
+    then !above;
+    when let back = insert(t, 3, 1);
+    then back;
+    then std::core::unwrap_or(search(t, 3), -1) == 1;
+}
+
+spec empty_table {
+    then std::array::len(empty_table(3).present) == 3;
+    then std::array::len(empty_table(3).values) == 3;
+    then std::core::is_none(search(empty_table(3), 0));
+    then std::array::len(empty_table(0).present) == 0;
+}
+
+spec in_universe {
+    when let t = empty_table(5);
+    then in_universe(t, 0);
+    then in_universe(t, 4);
+    then !in_universe(t, 5);
+    then !in_universe(t, -1);
+}
+
+spec main {
+    then main() == 120;
+}
+
+/// Stores `key * key` under the keys 0 to 9, deletes the odd ones and exits
+/// with the sum of the values still found: 0 + 4 + 16 + 36 + 64 = 120.
+/// Exits with 255 when a call is refused.
+fn main() -> Int {
+    var t = empty_table(10);
+    var key = 0;
+    while key < 10 {
+        if !insert(t, key, key * key) {
+            return 255;
+        }
+        key = key + 1;
+    }
+    key = 1;
+    while key < 10 {
+        if !delete(t, key) {
+            return 255;
+        }
+        key = key + 2;
+    }
+    var total = 0;
+    key = 0;
+    while key < 10 {
+        total = total + std::core::unwrap_or(search(t, key), 0);
+        key = key + 1;
+    }
+    total
+}

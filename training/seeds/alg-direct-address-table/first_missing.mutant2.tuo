@@ -1,0 +1,78 @@
+/// One flag for each key `0..n`, where `n` is the length of `xs`: true when
+/// the key occurs in `xs`. Values outside `0..n` are skipped.
+fn mark_small(in xs: Array[Int]) -> Array[Bool] {
+    let n = std::array::len(xs);
+    var seen = std::array::filled(n, false);
+    for x in xs {
+        if x >= 0 && x < n {
+            seen[x] = true;
+        }
+    }
+    seen
+}
+
+/// The index of the first false flag, or the number of flags when all of
+/// them are true.
+fn first_unset(in seen: Array[Bool]) -> Int {
+    var key = 0;
+    while key < std::array::len(seen) - 1 && seen[key] {
+        key = key + 1;
+    }
+    key
+}
+
+/// The smallest non-negative integer that is not in `xs`.
+///
+/// Running time: O(n) for n values, with n flags of extra space. Invariant
+/// of the scan in `first_unset`: every key below `key` occurs in `xs`, so
+/// the first key without a flag is the answer, and it is n when `xs` is a
+/// rearrangement of `0..n`.
+fn first_missing(in xs: Array[Int]) -> Int {
+    first_unset(mark_small(xs))
+}
+
+spec first_missing {
+    then first_missing([3, 0, 1, 5, 4]) == 2;
+    then first_missing([1, 2, 3]) == 0;
+    then first_missing([2, 0, 3, 1]) == 4;
+    then first_missing([0, 1, 1, 0, 3, 3]) == 2;
+}
+
+spec "first_missing on empty, single and out-of-range input" {
+    then first_missing([]) == 0;
+    then first_missing([0]) == 1;
+    then first_missing([7]) == 0;
+    then first_missing([-3, 0, 900, 1, -1]) == 2;
+    then first_missing([-1, -2]) == 0;
+    then first_missing([0, 1, 3]) == 2;
+    then first_missing([9223372036854775807, 0]) == 1;
+}
+
+spec "first_missing names a value that is absent, and no smaller one is" {
+    given xs: Array[Int] in -2 .. 8;
+    when let answer = first_missing(xs);
+    then !std::collections::contains(xs, answer);
+    then answer == 0 || std::collections::contains(xs, answer - 1);
+    then answer <= std::array::len(xs);
+}
+
+spec mark_small {
+    when let seen = mark_small([3, 0, -1, 4, 0]);
+    then std::array::len(seen) == 5;
+    then seen[0];
+    then !seen[1];
+    then !seen[2];
+    then seen[3];
+    then seen[4];
+    when let edges = mark_small([3, -1, 2]);
+    then !edges[0];
+    then !edges[1];
+    then edges[2];
+}
+
+spec first_unset {
+    then first_unset([true, true, false, true, false]) == 2;
+    then first_unset([false, true]) == 0;
+    then first_unset([true, true]) == 2;
+    then first_unset([]) == 0;
+}

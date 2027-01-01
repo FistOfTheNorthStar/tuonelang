@@ -1,0 +1,25 @@
+task = """
+Scan a list of keys drawn from a small range and stop at the first one \
+that has been met before, using a direct-address table that remembers \
+where each key was first seen. Define \
+`enum Scan { Distinct, Repeat { key: Int, first: Int, again: Int }, OutOfRange { at: Int } }` \
+and write `first_repeat(in keys: Array[Int], take m: Int) -> Scan`. Read \
+from the left, it gives `Repeat` with the key and the positions of its \
+first and second occurrence as soon as some key turns up twice, \
+`OutOfRange` with the position as soon as it meets a key outside `0..m`, \
+and `Distinct` when neither happens, so also for an empty list. With an \
+`m` of 0 or less every key is out of range. To make results easy to \
+compare, add `again_at(in s: Scan) -> Int` and \
+`first_at(in s: Scan) -> Int` (the two positions, -1 when nothing \
+repeated) and `bad_at(in s: Scan) -> Int` (the out-of-range position, or \
+-1). `main` scans `[4, 9, 1, 7, 9, 4]` with `m = 10` and exits with \
+`10 * first + again`, 14."""
+notes = """
+There are three outcomes and one of them carries three numbers, so the \
+result is an `enum` whose variants name their fields, not a magic -1. A \
+spec compares scalars only, hence the small `in s: Scan` readers, each \
+an exhaustive `match`: a fourth outcome would not compile until every \
+reader had decided what to do with it."""
+run_exit = 14
+tier = "executable"
+difficulty = 2

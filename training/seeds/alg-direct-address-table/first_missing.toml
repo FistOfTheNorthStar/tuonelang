@@ -1,0 +1,18 @@
+task = """
+What is the smallest non-negative integer that does not occur in an \
+unsorted array? Answer it in linear time with a direct-address table of \
+flags instead of sorting. Write \
+`first_missing(in xs: Array[Int]) -> Int` and its two steps, \
+`mark_small(in xs: Array[Int]) -> Array[Bool]`, which returns one flag \
+for each of the keys `0..n` (`n` is the length of `xs`) telling whether \
+that key occurs, and `first_unset(in seen: Array[Bool]) -> Int`, which \
+returns the index of the first false flag, or the length when every flag \
+is true. Negative values and values of `n` or more are ignored, repeated \
+values count once, and for an empty array the answer is 0."""
+notes = """
+An index below 0 or past the end traps, so the range test has to come \
+before the write. It costs nothing in correctness: `n` values cannot \
+cover `0..n` and something larger as well, so the answer is at most `n` \
+and a value of `n` or more can be dropped unseen."""
+tier = "executable"
+difficulty = 2
