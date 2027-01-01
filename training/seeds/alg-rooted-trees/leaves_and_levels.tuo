@@ -1,0 +1,163 @@
+module app;
+
+/// One node of a tree: its value, its first child and the next child of the
+/// same parent. -1 stands for a missing link.
+struct Node {
+    value: Int,
+    first: Int,
+    next: Int,
+}
+
+/// The number of nodes at each depth of the tree in `nodes`, whose root is
+/// node 0: entry 0 is 1, entry 1 the number of children of the root, and so
+/// on down to the deepest leaf. Empty for a tree without nodes.
+///
+/// Running time: O(n). Loop invariant: `level` holds exactly the nodes at
+/// depth `len(counts)`, and the counts of all smaller depths are recorded.
+fn level_counts(in nodes: Array[Node]) -> Array[Int] {
+    var counts: Array[Int] = [];
+    if std::array::len(nodes) == 0 {
+        return counts;
+    }
+    var level: Array[Int] = [0];
+    while std::array::len(level) > 0 {
+        std::array::push(counts, std::array::len(level));
+        level = one_level_down(nodes, level);
+    }
+    counts
+}
+
+/// The children of all the nodes in `level`, from left to right.
+fn one_level_down(in nodes: Array[Node], in level: Array[Int]) -> Array[Int] {
+    var below: Array[Int] = [];
+    for v in level {
+        var c = nodes[v].first;
+        while c != -1 {
+            std::array::push(below, c);
+            c = nodes[c].next;
+        }
+    }
+    below
+}
+
+/// The nodes without children, from left to right. Empty for a tree without
+/// nodes, and the root itself for a single node.
+///
+/// Running time: O(n). Loop invariant: the leaves still to come are those
+/// below the nodes in `open`, and the ones furthest to the left are below
+/// its last entry.
+fn leaves(in nodes: Array[Node]) -> Array[Int] {
+    var out: Array[Int] = [];
+    var open: Array[Int] = [];
+    if std::array::len(nodes) > 0 {
+        std::array::push(open, 0);
+    }
+    while std::array::len(open) > 0 {
+        let v = std::core::unwrap_or(std::array::pop(open), 0);
+        let node = nodes[v];
+        if node.next != -1 {
+            std::array::push(open, node.next);
+        }
+        if node.first != -1 {
+            std::array::push(open, node.first);
+        } else {
+            std::array::push(out, v);
+        }
+    }
+    out
+}
+
+/// A node with the given value and links.
+fn node(take value: Int, take first: Int, take next: Int) -> Node {
+    Node { value, first, next }
+}
+
+/// The tree of the specs. 0 has the children 1, 2 and 3; 1 has 4; 3 has 5
+/// and 6; 5 has 7, 8 and 9.
+fn sample() -> Array[Node] {
+    [node(50, 1, -1), node(20, 4, 2), node(9, -1, 3), node(70, 5, -1), node(10, -1, -1), node(60, 7, 6), node(80, -1, -1), node(30, -1, 8), node(40, -1, 9), node(35, -1, -1)]
+}
+
+spec level_counts {
+    when let counts = level_counts(sample());
+    then std::array::len(counts) == 4;
+    then counts[0] == 1;
+    then counts[1] == 3;
+    then counts[2] == 3;
+    then counts[3] == 3;
+    then std::collections::sum(counts) == std::array::len(sample());
+}
+
+spec "level_counts of no nodes, a single node, a path and a star" {
+    then std::array::len(level_counts([])) == 0;
+    when let one = level_counts([node(5, -1, -1)]);
+    then std::array::len(one) == 1;
+    then one[0] == 1;
+    when let path = level_counts([node(1, 1, -1), node(2, 2, -1), node(3, -1, -1)]);
+    then std::array::len(path) == 3;
+    then path[2] == 1;
+    when let star = level_counts([node(1, 1, -1), node(2, -1, 2), node(3, -1, 3), node(4, -1, -1)]);
+    then std::array::len(star) == 2;
+    then star[0] == 1;
+    then star[1] == 3;
+}
+
+spec leaves {
+    when let found = leaves(sample());
+    then std::array::len(found) == 6;
+    then found[0] == 4;
+    then found[1] == 2;
+    then found[2] == 7;
+    then found[3] == 8;
+    then found[4] == 9;
+    then found[5] == 6;
+}
+
+spec "leaves of no nodes, a single node, a path and a star" {
+    then std::array::len(leaves([])) == 0;
+    then std::array::len(leaves([node(5, -1, -1)])) == 1;
+    then leaves([node(5, -1, -1)])[0] == 0;
+    when let path = leaves([node(1, 1, -1), node(2, 2, -1), node(3, -1, -1)]);
+    then std::array::len(path) == 1;
+    then path[0] == 2;
+    when let star = leaves([node(1, 1, -1), node(2, -1, 2), node(3, -1, -1)]);
+    then std::array::len(star) == 2;
+    then star[0] == 1;
+    then star[1] == 2;
+}
+
+spec one_level_down {
+    when let below = one_level_down(sample(), [1, 2, 3]);
+    then std::array::len(below) == 3;
+    then below[0] == 4;
+    then below[1] == 5;
+    then below[2] == 6;
+    then std::array::len(one_level_down(sample(), [4, 6])) == 0;
+}
+
+spec node {
+    then node(7, 3, -1).value == 7;
+    then node(7, 3, -1).first == 3;
+    then node(7, 3, -1).next == -1;
+}
+
+spec sample {
+    then std::array::len(sample()) == 10;
+    then sample()[5].value == 60;
+}
+
+/// Exits with the sum of the values in the leaves of the sample tree, 204,
+/// minus the sum of depth times nodes over its levels, 18: 186.
+fn main() -> Int {
+    let nodes = sample();
+    var total = 0;
+    for v in leaves(nodes) {
+        total = total + nodes[v].value;
+    }
+    var depth = 0;
+    for count in level_counts(nodes) {
+        total = total - depth * count;
+        depth = depth + 1;
+    }
+    total
+}

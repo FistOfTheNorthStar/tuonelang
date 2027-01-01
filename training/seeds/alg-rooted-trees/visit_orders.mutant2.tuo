@@ -1,0 +1,140 @@
+module app;
+
+/// The child links of a tree: `first[v]` is the first child of node `v` and
+/// `next[v]` the next child of the same parent, or -1. Node 0 is the root.
+struct Links {
+    first: Array[Int],
+    next: Array[Int],
+}
+
+/// The nodes of a tree in two orders.
+struct Orders {
+    pre: Array[Int],
+    post: Array[Int],
+}
+
+/// The preorder (every node before its children) and the postorder (every
+/// node after its children) of the tree, children in list order. Both are
+/// empty for a tree without nodes.
+///
+/// Running time: O(n). Invariant of the recursion: when `visit` returns from
+/// `v`, the whole subtree of `v` has been appended to both arrays, as one
+/// unbroken run in each.
+fn orders(in t: Links) -> Orders {
+    var out = Orders { pre: [], post: [] };
+    if std::array::len(t.first) > 0 {
+        visit(t, 0, out);
+    }
+    out
+}
+
+/// Appends the subtree of `v` to both orders.
+fn visit(in t: Links, take v: Int, mut out: Orders) -> () {
+    std::array::push(out.pre, v);
+    var c = t.first[v];
+    if c != -1 {
+        visit(t, c, out);
+        c = t.next[c];
+    }
+    std::array::push(out.post, v);
+}
+
+/// The position of each node in `order`, which holds every node once.
+fn positions(in order: Array[Int]) -> Array[Int] {
+    var at = std::array::filled(std::array::len(order), 0);
+    var i = 0;
+    for v in order {
+        at[v] = i;
+        i = i + 1;
+    }
+    at
+}
+
+/// The entries of `xs`, all from 0 to 9, as the digits of one number.
+fn as_digits(in xs: Array[Int]) -> Int {
+    var number = 0;
+    for x in xs {
+        number = 10 * number + x;
+    }
+    number
+}
+
+spec orders {
+    // 0 has the children 1, 2 and 3; 1 has 4 and 5; 3 has 6; 6 has 7.
+    when let t = Links { first: [1, 4, -1, 6, -1, -1, 7, -1], next: [-1, 2, 3, -1, 5, -1, -1, -1] };
+    when let out = orders(t);
+    then std::array::len(out.pre) == 8;
+    then as_digits(out.pre) == 1452367;
+    then std::array::len(out.post) == 8;
+    then as_digits(out.post) == 45127630;
+}
+
+spec "the child list decides the order, not the numbers" {
+    // 0 has the children 3, 1 and 2; 1 has 5 and 4.
+    when let t = Links { first: [3, 5, -1, -1, -1, -1], next: [-1, 2, -1, 1, -1, 4] };
+    when let out = orders(t);
+    then std::array::len(out.pre) == 6;
+    then as_digits(out.pre) == 31542;
+    then as_digits(out.post) == 354120;
+}
+
+spec "a tree without nodes, a single node, a path and a star" {
+    when let none = orders(Links { first: [], next: [] });
+    then std::array::len(none.pre) == 0;
+    then std::array::len(none.post) == 0;
+    when let one = orders(Links { first: [-1], next: [-1] });
+    then std::array::len(one.pre) == 1;
+    then std::array::len(one.post) == 1;
+    then one.post[0] == 0;
+    when let path = orders(Links { first: [1, 2, 3, -1], next: [-1, -1, -1, -1] });
+    then as_digits(path.pre) == 123;
+    then as_digits(path.post) == 3210;
+    when let star = orders(Links { first: [1, -1, -1, -1], next: [-1, 2, 3, -1] });
+    then as_digits(star.pre) == 123;
+    then as_digits(star.post) == 1230;
+}
+
+spec visit {
+    when let t = Links { first: [1, 2, -1, -1], next: [-1, 3, -1, -1] };
+    when var out = Orders { pre: [], post: [] };
+    when visit(t, 1, out);
+    then as_digits(out.pre) == 12;
+    then as_digits(out.post) == 21;
+}
+
+spec positions {
+    when let at = positions([2, 0, 1]);
+    then at[2] == 0;
+    then at[0] == 1;
+    then at[1] == 2;
+}
+
+spec as_digits {
+    then as_digits([4, 0, 7]) == 407;
+    then as_digits([]) == 0;
+}
+
+/// Counts the pairs (u, v) in which `u` is above `v`, using only the two
+/// orders: that is so when `u` comes before `v` in the first and after it in
+/// the second. In the tree of 13 nodes with three children each, the 3 nodes
+/// on level one have one node above them and the 9 on level two have two:
+/// exits with 21.
+fn main() -> Int {
+    let t = Links { first: [1, 4, 7, 10, -1, -1, -1, -1, -1, -1, -1, -1, -1], next: [-1, 2, 3, -1, 5, 6, -1, 8, 9, -1, 11, 12, -1] };
+    let out = orders(t);
+    let early = positions(out.pre);
+    let late = positions(out.post);
+    var pairs = 0;
+    var u = 0;
+    while u < 13 {
+        var v = 0;
+        while v < 13 {
+            if early[u] < early[v] && late[u] > late[v] {
+                pairs = pairs + 1;
+            }
+            v = v + 1;
+        }
+        u = u + 1;
+    }
+    pairs
+}

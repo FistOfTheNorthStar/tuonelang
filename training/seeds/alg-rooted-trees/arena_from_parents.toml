@@ -1,0 +1,28 @@
+task = """
+A tree is often stored as one array that gives each node's parent, which is \
+compact but cannot be walked downwards. Write `from_parents(take parent: \
+Array[Int]) -> Arena`, which turns it into left-child, right-sibling form: \
+`struct Arena { root: Int, parent: Array[Int], first_child: Array[Int], \
+next_sibling: Array[Int] }`, with -1 for "none" in every field. `parent[v]` \
+is -1 for the root, and both the root and the numbering are arbitrary. Each \
+child list must be in increasing order of node number, and the whole \
+conversion takes O(n). When the array is empty, has no root or two roots, \
+names a parent outside the array, or contains a cycle, return an `Arena` \
+whose `root` is -1 and whose arrays are empty. Also write \
+`count_reached(in t: Arena) -> Int`, the number of nodes reached going down \
+from the root (0 when there is none), `chained_once(in t: Arena) -> Bool`, \
+whether every node but the root is in its parent's list exactly once and \
+nothing else is listed (false when there is no tree), \
+`even_parents(take n: Int, take k: Int) -> Array[Int]`, where the parent of \
+`v` > 0 is `(v - 1) / k`, and `children_as_digits(in t: Arena, take v: Int) \
+-> Int`, the child list read as decimal digits. `main` converts \
+`even_parents(13, 3)` and exits with the root's digits, 123, plus the nodes \
+reached: 136."""
+notes = """
+`take parent` moves the caller's array into the function, and the finished \
+`Arena` takes it over as its own `parent` column. No element is copied, and \
+the caller cannot change the array behind the tree's back, because after the \
+call it no longer has it."""
+run_exit = 136
+tier = "executable"
+difficulty = 3

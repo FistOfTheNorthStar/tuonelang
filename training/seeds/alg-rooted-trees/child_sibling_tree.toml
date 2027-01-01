@@ -1,0 +1,24 @@
+task = """
+Represent a rooted tree whose nodes may have any number of children by the \
+left-child, right-sibling arena `struct Tree { values: Array[Int], \
+first_child: Array[Int], next_sibling: Array[Int], parent: Array[Int] }`. A \
+node is an index, node 0 is the root, and -1 stands for a missing link. \
+Write `empty_tree() -> Tree`; `add_child(mut t: Tree, take up: Int, take \
+value: Int) -> Int`, which puts a new node at the front of `up`'s child list \
+in O(1) and returns its index; `child_count(in t: Tree, take v: Int) -> \
+Int`; `depth_of(in t: Tree, take v: Int) -> Int`, the edges from `v` up to \
+the root; and `height(in t: Tree) -> Int`, the edges on the longest path \
+from the root down to a leaf. On an empty tree `add_child` with `up` = -1 \
+makes the root; for any other `up` that is not a node it returns -1 and \
+changes nothing. `child_count` and `depth_of` return -1 for a node that does \
+not exist, and the height is 0 for a single node and -1 for an empty tree. \
+`main` builds 40 nodes, node `v` under `(v - 1) / 3`, and exits with ten \
+times the height plus the depth of node 39 plus the root's child count: 36."""
+notes = """
+Arrays do not nest, so a node cannot carry an `Array` of children. Two \
+integer columns replace it: the first child, and the next child of the same \
+parent. `mut t: Tree` lends the whole arena, and `add_child` changes one old \
+slot and pushes one new one."""
+run_exit = 36
+tier = "executable"
+difficulty = 3

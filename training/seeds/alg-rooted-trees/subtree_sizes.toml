@@ -1,0 +1,18 @@
+task = """
+Compute how many nodes hang below every node of a rooted tree at once. In \
+the parent array `parent`, node 0 is the root with parent -1 and every other \
+node's parent has a smaller index than the node; this ordering is what makes \
+a single O(n) pass enough, so no subtree may be walked on its own. Write \
+`subtree_sizes(in parent: Array[Int]) -> Array[Int]`, where a node counts \
+itself. It returns an empty array for an empty one and for one that breaks \
+the ordering, which `parents_come_first(in parent: Array[Int]) -> Bool` \
+tests (an empty array passes). For checking, write `one_plus_children(in \
+parent: Array[Int], in size: Array[Int], take v: Int) -> Int`: one plus the \
+entries of `size` at the children of `v`."""
+notes = """
+`std::array::filled(n, 1)` starts every node with itself counted, and \
+`size[p] = size[p] + size[v]` then updates a slot in place. The direction of \
+the loop is the algorithm: running it from the front gives no error from the \
+compiler, only sizes that leave out the grandchildren."""
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,256 @@
+module app;
+
+/// The link that leads nowhere.
+const NIL: Int = -1;
+
+/// A rooted tree with any number of children per node, in the left-child,
+/// right-sibling representation. Node `v` holds `values[v]`, its children
+/// are the chain that starts at `first_child[v]` and continues through
+/// `next_sibling`, and `parent[v]` is the node above it. Node 0 is the root.
+struct Tree {
+    values: Array[Int],
+    first_child: Array[Int],
+    next_sibling: Array[Int],
+    parent: Array[Int],
+}
+
+/// A tree without nodes.
+fn empty_tree() -> Tree {
+    Tree { values: [], first_child: [], next_sibling: [], parent: [] }
+}
+
+/// Whether `v` is the index of a node of `t`.
+fn is_node(in t: Tree, take v: Int) -> Bool {
+    v >= 0 && v < std::array::len(t.values)
+}
+
+/// Adds a node holding `value` in front of the other children of `up` and
+/// returns its index. With `up` = `NIL` it creates the root of an empty
+/// tree; any other `up` that is not a node changes nothing and returns
+/// `NIL`.
+///
+/// Running time: O(1), amortized over the growth of the arrays. Invariant:
+/// every node but the root is in exactly one chain, its parent's, because
+/// the new node takes over the old first child as its sibling.
+fn add_child(mut t: Tree, take up: Int, take value: Int) -> Int {
+    let made = std::array::len(t.values);
+    var older = NIL;
+    if is_node(t, up) {
+        older = t.first_child[up];
+        t.first_child[up] = made;
+    } else if made > 0 || up != NIL {
+        return NIL;
+    }
+    std::array::push(t.values, value);
+    std::array::push(t.first_child, NIL);
+    std::array::push(t.next_sibling, older);
+    std::array::push(t.parent, up);
+    made
+}
+
+/// The number of children of `v`, or -1 when `v` is not a node. Time O(k)
+/// for k children.
+fn child_count(in t: Tree, take v: Int) -> Int {
+    if !is_node(t, v) {
+        return -1;
+    }
+    var count = 0;
+    var c = t.first_child[v];
+    while c != NIL {
+        count = count + 1;
+        c = t.next_sibling[c];
+    }
+    count
+}
+
+/// The number of edges from `v` up to the root, or -1 when `v` is not a
+/// node. Time O(d) for a node at depth d.
+fn depth_of(in t: Tree, take v: Int) -> Int {
+    if !is_node(t, v) {
+        return -1;
+    }
+    var edges = 0;
+    var at = v;
+    while t.parent[at] != NIL {
+        at = t.parent[at];
+        edges = edges + 1;
+    }
+    edges
+}
+
+/// The number of edges on the longest path from `v` down to a leaf.
+fn height_below(in t: Tree, take v: Int) -> Int {
+    var best = 1;
+    var c = t.first_child[v];
+    while c != NIL {
+        best = std::core::max(best, 1 + height_below(t, c));
+        c = t.next_sibling[c];
+    }
+    best
+}
+
+/// The number of edges on the longest path from the root down to a leaf: 0
+/// for a single node and -1 for an empty tree. Time O(n) for n nodes, since
+/// each is reached once, through its parent's chain.
+fn height(in t: Tree) -> Int {
+    if is_node(t, 0) {
+        height_below(t, 0)
+    } else {
+        -1
+    }
+}
+
+/// How often `v` appears among the children of its parent.
+fn times_listed(in t: Tree, take v: Int) -> Int {
+    var times = 0;
+    var c = t.first_child[t.parent[v]];
+    while c != NIL {
+        if c == v {
+            times = times + 1;
+        }
+        c = t.next_sibling[c];
+    }
+    times
+}
+
+/// The tree of the specs: 0 has the children 3, 2 and 1, node 2 has 5 and
+/// 4, and node 4 has 6.
+fn sample() -> Tree {
+    var t = empty_tree();
+    add_child(t, NIL, 10);
+    add_child(t, 0, 11);
+    add_child(t, 0, 12);
+    add_child(t, 0, 13);
+    add_child(t, 2, 14);
+    add_child(t, 2, 15);
+    add_child(t, 4, 16);
+    t
+}
+
+/// A path of `n` nodes, each the only child of the one before.
+fn path(take n: Int) -> Tree {
+    var t = empty_tree();
+    var last = NIL;
+    while std::array::len(t.values) < n {
+        last = add_child(t, last, 0);
+    }
+    t
+}
+
+/// A star: a root with `n` leaves.
+fn star(take n: Int) -> Tree {
+    var t = empty_tree();
+    add_child(t, NIL, 0);
+    while std::array::len(t.values) <= n {
+        add_child(t, 0, 0);
+    }
+    t
+}
+
+spec add_child {
+    when let t = sample();
+    then t.first_child[0] == 3;
+    then t.next_sibling[3] == 2;
+    then t.next_sibling[2] == 1;
+    then t.next_sibling[1] == NIL;
+    then t.first_child[2] == 5;
+    then t.parent[6] == 4;
+    then t.values[6] == 16;
+}
+
+spec "add_child refuses a parent that is not a node" {
+    when var t = empty_tree();
+    when let too_early = add_child(t, 0, 7);
+    then too_early == NIL;
+    then std::array::len(t.values) == 0;
+    when let root = add_child(t, NIL, 7);
+    then root == 0;
+    when let second_root = add_child(t, NIL, 8);
+    when let past_the_end = add_child(t, 1, 8);
+    when let negative = add_child(t, -2, 8);
+    then second_root == NIL;
+    then past_the_end == NIL;
+    then negative == NIL;
+    then std::array::len(t.values) == 1;
+    then std::array::len(t.parent) == 1;
+    then child_count(t, 0) == 0;
+}
+
+spec "every node but the root is listed once" {
+    when let t = sample();
+    then times_listed(t, 1) == 1;
+    then times_listed(t, 2) == 1;
+    then times_listed(t, 3) == 1;
+    then times_listed(t, 4) == 1;
+    then times_listed(t, 5) == 1;
+    then times_listed(t, 6) == 1;
+}
+
+spec times_listed {
+    then times_listed(Tree { values: [0, 0], first_child: [-1, -1], next_sibling: [-1, -1], parent: [-1, 0] }, 1) == 0;
+    then times_listed(star(3), 2) == 1;
+}
+
+spec child_count {
+    when let t = sample();
+    then child_count(t, 0) == 3;
+    then child_count(t, 2) == 2;
+    then child_count(t, 4) == 1;
+    then child_count(t, 6) == 0;
+    then child_count(t, 7) == -1;
+    then child_count(t, -1) == -1;
+    then child_count(star(5), 0) == 5;
+    then child_count(path(5), 0) == 1;
+}
+
+spec depth_of {
+    when let t = sample();
+    then depth_of(t, 0) == 0;
+    then depth_of(t, 1) == 1;
+    then depth_of(t, 5) == 2;
+    then depth_of(t, 6) == 3;
+    then depth_of(t, 7) == -1;
+    then depth_of(t, -1) == -1;
+    then depth_of(path(5), 4) == 4;
+    then depth_of(star(5), 5) == 1;
+}
+
+spec height {
+    then height(sample()) == 3;
+    then height(path(5)) == 4;
+    then height(star(5)) == 1;
+    then height(path(1)) == 0;
+    then height(empty_tree()) == -1;
+}
+
+spec height_below {
+    then height_below(sample(), 2) == 2;
+    then height_below(sample(), 3) == 0;
+}
+
+spec is_node {
+    then is_node(empty_tree(), 0) == false;
+    then is_node(path(2), 1);
+    then is_node(path(2), 2) == false;
+    then is_node(path(2), -1) == false;
+}
+
+spec empty_tree {
+    then std::array::len(empty_tree().values) == 0;
+    then child_count(empty_tree(), 0) == -1;
+    then depth_of(empty_tree(), 0) == -1;
+}
+
+/// Grows a tree of 40 nodes in which node `v` hangs below `(v - 1) / 3`, so
+/// the levels hold 1, 3, 9 and 27 nodes. Exits with 10 times the height plus
+/// the depth of the last node plus the children of the root: 30 + 3 + 3.
+fn main() -> Int {
+    var t = empty_tree();
+    add_child(t, NIL, 0);
+    var v = 1;
+    while v < 40 {
+        add_child(t, (v - 1) / 3, v * v);
+        v = v + 1;
+    }
+    10 * height(t) + depth_of(t, 39) + child_count(t, 0)
+}

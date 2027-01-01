@@ -1,0 +1,205 @@
+/// A rooted tree over the nodes `0..n`. The children of `v` are the chain
+/// that starts at `first_child[v]` and goes on through `next_sibling`; -1
+/// ends a chain, and `root` is -1 when there is no tree.
+struct Arena {
+    root: Int,
+    parent: Array[Int],
+    first_child: Array[Int],
+    next_sibling: Array[Int],
+}
+
+/// The answer for an array that does not describe one rooted tree.
+fn no_tree() -> Arena {
+    Arena { root: -1, parent: [], first_child: [], next_sibling: [] }
+}
+
+/// Builds the child chains of the tree in which `parent[v]` is the node
+/// above `v` and -1 marks the root. Each chain lists the children in
+/// increasing order. Anything but exactly one rooted tree gives `no_tree()`.
+///
+/// Running time: O(n). Loop invariant: the chains hold exactly the nodes
+/// above `v`, each in front of its larger siblings, so going down from the
+/// last node leaves every chain in increasing order.
+fn from_parents(take parent: Array[Int]) -> Arena {
+    let n = std::array::len(parent);
+    var first = std::array::filled(n, -1);
+    var next = std::array::filled(n, -1);
+    var root = -1;
+    var v = n - 1;
+    while v >= 0 {
+        let up = parent[v];
+        if up < -1 || up >= n || up == -1 && root != -1 {
+            return no_tree();
+        }
+        if up == -1 {
+            root = v;
+        } else {
+            next[v] = first[up];
+            first[up] = v;
+        }
+        v = v - 1;
+    }
+    let t = Arena { root, parent, first_child: first, next_sibling: next };
+    if root == -1 || count_reached(t) < n {
+        return no_tree();
+    }
+    t
+}
+
+/// The number of nodes that can be reached from the root of `t` by going
+/// down. Nodes on a cycle of parents hang below no root, so they are
+/// missing from it. 0 when there is no tree. Time O(n).
+fn count_reached(in t: Arena) -> Int {
+    if t.root == -1 {
+        return 0;
+    }
+    var open: Array[Int] = [t.root];
+    var seen = 0;
+    while seen < std::array::len(open) {
+        var c = t.first_child[open[seen]];
+        while c != -1 {
+            std::array::push(open, c);
+            c = t.next_sibling[c];
+        }
+        seen = seen + 1;
+    }
+    seen
+}
+
+/// Whether every node but the root is in exactly one chain, its parent's:
+/// no chain holds a node of another parent, and there are `n - 1` entries.
+fn chained_once(in t: Arena) -> Bool {
+    let n = std::array::len(t.parent);
+    var listed = std::array::filled(n, false);
+    var entries = 0;
+    var up = 0;
+    while up < n {
+        var c = t.first_child[up];
+        while c != -1 {
+            if t.parent[c] != up || listed[c] {
+                return false;
+            }
+            listed[c] = true;
+            entries = entries + 1;
+            c = t.next_sibling[c];
+        }
+        up = up + 1;
+    }
+    entries == n - 1
+}
+
+/// The parents of `n` nodes numbered level by level, `k` children to a node:
+/// a path for `k` = 1 and a star for `k` >= `n` - 1.
+fn even_parents(take n: Int, take k: Int) -> Array[Int] {
+    var parent: Array[Int] = [-1];
+    while std::array::len(parent) < n {
+        std::array::push(parent, (std::array::len(parent) - 1) / k);
+    }
+    parent
+}
+
+/// The children of `v` as the digits of a number, first child first. Only
+/// for nodes 1 to 9, and 0 for a leaf.
+fn children_as_digits(in t: Arena, take v: Int) -> Int {
+    var digits = 0;
+    var c = t.first_child[v];
+    while c != -1 {
+        digits = 10 * digits + c;
+        c = t.next_sibling[c];
+    }
+    digits
+}
+
+spec from_parents {
+    when let t = from_parents([-1, 0, 0, 1, 1, 0, 2, 4, 1]);
+    then t.root == 0;
+    then children_as_digits(t, 0) == 125;
+    then children_as_digits(t, 1) == 348;
+    then children_as_digits(t, 2) == 6;
+    then children_as_digits(t, 4) == 7;
+    then children_as_digits(t, 3) == 0;
+    then children_as_digits(t, 8) == 0;
+    then t.parent[7] == 4;
+}
+
+spec "the root may be any node, and a parent may come after its child" {
+    when let t = from_parents([3, 3, 1, 4, -1, 1]);
+    then t.root == 4;
+    then children_as_digits(t, 4) == 3;
+    then t.first_child[3] == 0;
+    then t.next_sibling[0] == 1;
+    then t.next_sibling[1] == -1;
+    then children_as_digits(t, 1) == 25;
+}
+
+spec "a single node, a path and a star" {
+    when let one = from_parents([-1]);
+    then one.root == 0;
+    then one.first_child[0] == -1;
+    when let path = from_parents([-1, 0, 1, 2]);
+    then children_as_digits(path, 0) == 1;
+    then children_as_digits(path, 1) == 2;
+    then children_as_digits(path, 2) == 3;
+    then children_as_digits(path, 3) == 0;
+    when let star = from_parents([-1, 0, 0, 0, 0]);
+    then children_as_digits(star, 0) == 1234;
+    then children_as_digits(star, 1) == 0;
+}
+
+spec "arrays that are not one rooted tree" {
+    then from_parents([]).root == -1;
+    then from_parents([1, 0]).root == -1;
+    then from_parents([-1, -1]).root == -1;
+    then from_parents([-1, 2]).root == -1;
+    then from_parents([-1, -2]).root == -1;
+    then from_parents([-1, 0, 3, 2]).root == -1;
+    then from_parents([-1, 1]).root == -1;
+    then std::array::len(from_parents([-1, 0, 3, 2]).parent) == 0;
+}
+
+spec "every node but the root is in its parent's chain once" {
+    given n: Int in 1 .. 30, k: Int in 1 .. 30;
+    when let t = from_parents(even_parents(n, k));
+    then t.root == 0;
+    then chained_once(t);
+}
+
+spec chained_once {
+    when let lost = Arena { root: 0, parent: [-1, 0, 0], first_child: [1, -1, -1], next_sibling: [-1, -1, -1] };
+    then chained_once(lost) == false;
+    when let moved = Arena { root: 0, parent: [-1, 0, 0], first_child: [1, 2, -1], next_sibling: [-1, -1, -1] };
+    then chained_once(moved) == false;
+    when let whole = Arena { root: 0, parent: [-1, 0, 0], first_child: [1, -1, -1], next_sibling: [-1, 2, -1] };
+    then chained_once(whole);
+    then chained_once(no_tree()) == false;
+}
+
+spec even_parents {
+    when let p = even_parents(6, 2);
+    then std::array::len(p) == 6;
+    then p[0] == -1;
+    then p[2] == 0;
+    then p[3] == 1;
+    then p[5] == 2;
+}
+
+spec count_reached {
+    when let whole = from_parents([-1, 0, 0, 1]);
+    then count_reached(whole) == 4;
+    when let broken = Arena { root: 0, parent: [-1, 0, 3, 2], first_child: [1, -1, 3, 2], next_sibling: [-1, -1, -1, -1] };
+    then count_reached(broken) == 2;
+    then count_reached(no_tree()) == 0;
+}
+
+spec children_as_digits {
+    when let t = Arena { root: 0, parent: [-1, 0, 0], first_child: [2, -1, -1], next_sibling: [-1, -1, 1] };
+    then children_as_digits(t, 0) == 21;
+    then children_as_digits(t, 1) == 0;
+}
+
+/// Builds the arena of 13 nodes with three children each, then exits with
+/// the root's children read as digits, 123, plus the 13 nodes reached.
+fn main() -> Int {
+    let t = from_parents(even_parents(13, 3));
+    children_as_digits(t, 0) + count_reached(t)
+}

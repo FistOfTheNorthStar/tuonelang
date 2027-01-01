@@ -1,0 +1,23 @@
+task = """
+Traverse a tree of unbounded branching in preorder and in postorder with a \
+single recursion. The tree is given by its links alone, `struct Links { \
+first: Array[Int], next: Array[Int] }`: `first[v]` is the first child of \
+node `v`, `next[v]` the following child of the same parent, -1 means none, \
+and node 0 is the root. Write `orders(in t: Links) -> Orders` with `struct \
+Orders { pre: Array[Int], post: Array[Int] }`, where children are visited in \
+list order; both arrays are empty when the tree has no nodes. The recursion \
+itself is `visit(in t: Links, take v: Int, mut out: Orders) -> ()`, which \
+appends the subtree of `v` to both. Add `positions(in order: Array[Int]) -> \
+Array[Int]`, the index of each node in an order, and `as_digits(in xs: \
+Array[Int]) -> Int`, which reads entries 0 to 9 as one decimal number (0 for \
+none). `main` counts the ancestor pairs of a 13-node tree, each inner node \
+with three children, by comparing positions in the two orders, and exits \
+with 21."""
+notes = """
+One `mut out: Orders` is lent down the whole recursion, so every call pushes \
+onto the same two arrays and nothing is concatenated on the way back. The \
+tree goes along as `in`: a call holds both borrows at once because they are \
+borrows of different variables."""
+run_exit = 21
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,102 @@
+/// The number of nodes in the subtree of every node, itself included, for
+/// the tree in which `parent[v]` is the node above `v`. Node 0 is the root,
+/// with parent -1, and every other node has a smaller parent; for any other
+/// array the result is empty.
+///
+/// Running time: O(n), in one pass from the last node to the first. Loop
+/// invariant: `size[u]` is final for every `u` >= `v`, because all of its
+/// descendants have larger numbers and have already been added in.
+fn subtree_sizes(in parent: Array[Int]) -> Array[Int] {
+    if !parents_come_first(parent) {
+        return [];
+    }
+    var size = std::array::filled(std::array::len(parent), 1);
+    var v = std::array::len(parent) - 1;
+    while v > 0 {
+        size[parent[v]] = size[parent[v]] + size[v];
+        v = v - 1;
+    }
+    size
+}
+
+/// Whether node 0 has parent -1 and every later node a parent smaller than
+/// itself. True for an empty array.
+fn parents_come_first(in parent: Array[Int]) -> Bool {
+    var v = 0;
+    for up in parent {
+        if up >= v || up < 0 && v > 0 || up < -1 {
+            return false;
+        }
+        v = v + 1;
+    }
+    true
+}
+
+/// One more than the sizes of the children of `v` added together, which is
+/// what the size of `v` has to be.
+fn one_plus_children(in parent: Array[Int], in size: Array[Int], take v: Int) -> Int {
+    var sum = 1;
+    var c = 0;
+    while c < std::array::len(parent) {
+        if parent[c] == v {
+            sum = sum + size[c];
+        }
+        c = c + 1;
+    }
+    sum
+}
+
+spec subtree_sizes {
+    // 0 has the children 1, 2 and 5; 1 has 3 and 4; 4 has 6, 7 and 8.
+    when let parent: Array[Int] = [-1, 0, 0, 1, 1, 0, 4, 4, 4];
+    when let size = subtree_sizes(parent);
+    then std::array::len(size) == 9;
+    then size[0] == 9;
+    then size[1] == 6;
+    then size[2] == 1;
+    then size[3] == 1;
+    then size[4] == 4;
+    then size[5] == 1;
+    then size[6] == 1;
+    then size[7] == 1;
+    then size[8] == 1;
+    then one_plus_children(parent, size, 0) == size[0];
+    then one_plus_children(parent, size, 1) == size[1];
+}
+
+spec "subtree_sizes of a single node, a path and a star" {
+    when let one = subtree_sizes([-1]);
+    then std::array::len(one) == 1;
+    then one[0] == 1;
+    when let path = subtree_sizes([-1, 0, 1, 2]);
+    then path[0] == 4;
+    then path[1] == 3;
+    then path[2] == 2;
+    then path[3] == 1;
+    when let star = subtree_sizes([-1, 0, 0, 0, 0]);
+    then star[0] == 5;
+    then star[1] == 1;
+    then star[4] == 1;
+}
+
+spec "subtree_sizes is empty for an array out of order" {
+    then std::array::len(subtree_sizes([])) == 0;
+    then std::array::len(subtree_sizes([-1, 2, 0])) == 0;
+    then std::array::len(subtree_sizes([-1, -1])) == 0;
+    then std::array::len(subtree_sizes([1, -1])) == 0;
+}
+
+spec parents_come_first {
+    then parents_come_first([]);
+    then parents_come_first([-1, 0, 1, 0]);
+    then parents_come_first([0]) == false;
+    then parents_come_first([-2]) == false;
+    then parents_come_first([-1, 1]) == false;
+    then parents_come_first([-1, 0, -1]) == false;
+}
+
+spec one_plus_children {
+    then one_plus_children([-1, 0, 0, 2], [0, 7, 5, 3], 0) == 13;
+    then one_plus_children([-1, 0, 0, 2], [0, 7, 5, 3], 2) == 4;
+    then one_plus_children([-1, 0, 0, 2], [0, 7, 5, 3], 3) == 1;
+}

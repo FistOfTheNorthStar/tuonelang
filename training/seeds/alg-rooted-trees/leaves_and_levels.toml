@@ -1,0 +1,23 @@
+task = """
+Take stock of a tree whose nodes are records in one array, `struct Node { \
+value: Int, first: Int, next: Int }`: `first` is the index of a node's first \
+child, `next` that of its next sibling, -1 means there is none, and the root \
+is entry 0. Write `level_counts(in nodes: Array[Node]) -> Array[Int]`, the \
+number of nodes at every depth starting with the root's, by going down one \
+whole level at a time with `one_level_down(in nodes: Array[Node], in level: \
+Array[Int]) -> Array[Int]`; and `leaves(in nodes: Array[Node]) -> \
+Array[Int]`, the indices of the nodes without children from left to right, \
+using a stack of open nodes. Both take O(n) time and return an empty array \
+when there are no nodes. `node(take value: Int, take first: Int, take next: \
+Int) -> Node` builds one record. `main` uses the 10-node tree of `sample() -> Array[Node]`, \
+where 0 has children 1, 2, 3; 1 has 4; 3 has 5, 6; and 5 has 7, 8, 9, with \
+the values 50, 20, 9, 70, 10, 60, 80, 30, 40, 35 in index order. It returns \
+the sum of the leaves' values minus depth times count over all levels, 186."""
+notes = """
+A struct made only of `Int` fields is `Copy`, so `nodes[v]` reads a whole \
+node out of a borrowed array without moving anything. The level is replaced \
+by plain assignment: `level = one_level_down(nodes, level)` lends the old \
+array to the call, then frees it when the new one takes its place."""
+run_exit = 186
+tier = "executable"
+difficulty = 3
