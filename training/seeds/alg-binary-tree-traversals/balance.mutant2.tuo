@@ -1,0 +1,109 @@
+/// A binary tree; `Leaf` is the empty tree.
+enum Tree {
+    Leaf,
+    Node { left: Box[Tree], value: Int, right: Box[Tree] },
+}
+
+/// What one pass finds out about a tree: its height in nodes, the number of
+/// edges on its longest path, and whether it is height-balanced.
+struct Shape {
+    height: Int,
+    diameter: Int,
+    balanced: Bool,
+}
+
+/// The shape of `t`, found bottom-up.
+///
+/// Running time: O(n), one call per node and one per empty subtree, where
+/// measuring the heights again at each node would take O(n^2) on a
+/// one-sided tree. Invariant: a call returns the true shape of its subtree,
+/// so the longest path through a node is its two subtree heights added, and
+/// any longer one lies inside a subtree.
+fn shape(in t: Tree) -> Shape {
+    match t {
+        Tree::Leaf => Shape { height: 0, diameter: 0, balanced: true },
+        Tree::Node { left, value: _, right } => {
+            let a = shape(std::boxed::get(left));
+            let b = shape(std::boxed::get(right));
+            let inside = std::core::max(a.diameter, b.diameter);
+            let level = std::core::abs(a.height - b.height) <= 1;
+            Shape { height: std::core::max(a.height, b.height) + 1, diameter: std::core::max(inside, a.height + b.height), balanced: level }
+        },
+    }
+}
+
+/// Whether the two subtree heights differ by at most 1 at every node. True
+/// for the empty tree. Time O(n).
+fn is_balanced(in t: Tree) -> Bool {
+    shape(t).balanced
+}
+
+/// The number of edges on the longest path between any two nodes: 0 for a
+/// single node, and for the empty tree too. Time O(n).
+fn diameter(in t: Tree) -> Int {
+    shape(t).diameter
+}
+
+/// A node with the value 0; only the shape of these trees matters.
+fn over(take left: Tree, take right: Tree) -> Tree {
+    Tree::Node { left: std::boxed::new(left), value: 0, right: std::boxed::new(right) }
+}
+
+/// A path of `n` nodes down left links, empty when `n` is not positive.
+fn pole(take n: Int) -> Tree {
+    var t = Tree::Leaf;
+    var i = 0;
+    while i < n {
+        t = over(t, Tree::Leaf);
+        i = i + 1;
+    }
+    t
+}
+
+spec shape {
+    // The root has a path of 2 on the left and a single node on the right.
+    when let s = shape(over(pole(2), pole(1)));
+    then s.height == 3;
+    then s.diameter == 3;
+    then s.balanced;
+}
+
+spec "the empty tree, one node and a one-sided tree" {
+    then shape(Tree::Leaf).height == 0;
+    then diameter(Tree::Leaf) == 0;
+    then is_balanced(Tree::Leaf);
+    then diameter(pole(1)) == 0;
+    then is_balanced(pole(1));
+    then diameter(pole(2)) == 1;
+    then is_balanced(pole(2));
+    then shape(pole(6)).height == 6;
+    then diameter(pole(6)) == 5;
+    then !is_balanced(pole(6));
+}
+
+spec is_balanced {
+    then is_balanced(over(over(pole(1), pole(1)), pole(2)));
+    then !is_balanced(over(pole(3), pole(1)));
+    // Both subtrees of the root are 3 high; the left one leans.
+    then !is_balanced(over(pole(3), over(pole(2), pole(1))));
+    then !is_balanced(over(over(pole(2), pole(1)), pole(3)));
+}
+
+spec diameter {
+    // Through the root: 3 nodes down one side and 2 down the other.
+    then diameter(over(pole(3), pole(2))) == 5;
+    // Past the root: two paths of 4 meet at its left child.
+    then diameter(over(over(pole(4), pole(4)), pole(1))) == 8;
+    then diameter(over(pole(1), over(pole(4), pole(4)))) == 8;
+}
+
+spec over {
+    then shape(over(Tree::Leaf, Tree::Leaf)).height == 1;
+    then shape(over(Tree::Leaf, pole(3))).height == 4;
+}
+
+spec pole {
+    then shape(pole(0)).height == 0;
+    then shape(pole(-2)).height == 0;
+    then shape(pole(3)).height == 3;
+}

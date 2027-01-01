@@ -1,0 +1,20 @@
+task = """
+Is a binary tree height-balanced, and how long is its longest path? Answer \
+both from a single postorder pass in O(n), without measuring any subtree \
+twice. Given `enum Tree { Leaf, Node { left: Box[Tree], value: Int, right: \
+Box[Tree] } }` and `struct Shape { height: Int, diameter: Int, balanced: \
+Bool }`, write `shape(in t: Tree) -> Shape`, and on top of it \
+`is_balanced(in t: Tree) -> Bool` and `diameter(in t: Tree) -> Int`. Height \
+counts nodes, so an empty tree has height 0. A tree is balanced when at \
+every node, not only at the root, the heights of the two subtrees differ by \
+at most 1; the empty tree is. The diameter counts the edges on the longest \
+path between two nodes, whether or not the path passes through the root; it \
+is 0 for a single node and, by convention, for the empty tree. For building \
+test shapes add `over(take left: Tree, take right: Tree) -> Tree`, a node \
+with value 0, and `pole(take n: Int) -> Tree`, `n` nodes down left links."""
+notes = """
+One recursive function can answer three questions at once by returning a \
+struct. All three fields are `Copy` scalars, so `a.height` and `a.balanced` \
+are simply read, and nothing about who owns `a` has to be decided."""
+tier = "executable"
+difficulty = 3

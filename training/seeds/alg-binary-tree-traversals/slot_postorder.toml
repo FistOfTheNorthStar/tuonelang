@@ -1,0 +1,18 @@
+task = """
+A binary tree of at most four levels is stored without any links in a \
+`[Int; 15]`: the root in slot 0, the children of slot `i` in slots `2i + 1` \
+and `2i + 2`, and the constant `HOLE`, 0, in every slot that has no node. A \
+node's ancestors are always present. Traverse it in postorder with neither \
+recursion nor a stack, climbing by slot arithmetic: after a left child comes \
+the first postorder node of its sibling's subtree if there is a sibling, and \
+after anything else comes the parent. Write `postorder(in cells: [Int; 15]) \
+-> Array[Int]`, which returns an empty array when slot 0 is a hole; \
+`first_below(in cells: [Int; 15], take slot: Int) -> Int`, the slot where \
+the postorder of the subtree at `slot` starts; and `present(in cells: [Int; \
+15], take slot: Int) -> Bool`, false for a slot past the end."""
+notes = """
+`&&` evaluates its right side only when the left side is true, so `slot < 15 \
+&& cells[slot] != HOLE` never indexes past the end, where a `[T; N]` would \
+trap. With the test in one helper, `2 * at + 1` may be passed unchecked."""
+tier = "executable"
+difficulty = 3

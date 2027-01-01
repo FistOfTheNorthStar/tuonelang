@@ -1,0 +1,22 @@
+task = """
+An expression tree is a binary tree whose inner nodes are operators, and its \
+postorder is the expression in reverse Polish notation. Node `i` of `struct \
+Formula { lefts: Array[Int], rights: Array[Int], tokens: Array[Str], root: \
+Int }` carries the text `tokens[i]`; -1 is a missing child or an empty \
+formula's root. Write `postorder(in f: Formula) -> Array[Str]` iteratively, \
+with one stack and the node output last, for any tree, also one whose nodes \
+have a single child; an empty formula gives no tokens. Then write \
+`evaluate(in tokens: Array[Str]) -> Option[Int]` for whole numbers and the \
+operators `+`, `-` and `*`, which returns `None` for an unknown token, an \
+operator that lacks operands, and a list that does not leave exactly one \
+value, such as the empty one. It uses `is_operator(in token: Str) -> Bool` \
+and `apply(in operator: Str, take a: Int, take b: Int) -> Int`. `main` exits \
+with the value of the tree for (9 - 4) * (3 + 2 * 8), 95."""
+notes = """
+`Str` is a borrowed view and `Copy`, so an array of tokens is read and \
+written by index like an array of `Int`, and `==` compares the text. With \
+owned `String` tokens, every token put into the output would be a new copy \
+on the heap."""
+run_exit = 95
+tier = "executable"
+difficulty = 3

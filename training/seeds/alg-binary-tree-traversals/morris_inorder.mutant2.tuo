@@ -15,9 +15,9 @@ struct Arena {
 ///
 /// Running time: O(n). The search for a predecessor follows each right link
 /// at most twice, once to lay a thread and once to take it up. Loop
-/// invariant: `out` holds the values before the subtree at `at`, and every
-/// node still owed a visit above it is reached by a thread: a right link,
-/// otherwise -1, from the last node of its left subtree.
+/// invariant: every node not yet in `out` can be reached from `at`. Where
+/// the way there is up, it goes over a thread: a right link, otherwise -1,
+/// from the last node of a left subtree to the node above that subtree.
 fn morris_inorder(mut t: Arena) -> Array[Int] {
     var out: Array[Int] = [];
     var at = t.root;

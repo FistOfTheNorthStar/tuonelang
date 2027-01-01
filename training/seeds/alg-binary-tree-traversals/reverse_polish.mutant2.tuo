@@ -1,0 +1,155 @@
+module app;
+
+/// An arithmetic expression as a binary tree: node `i` is the number or
+/// operator `tokens[i]`, and an operator has its operands below it. -1 is no
+/// node, and the root of an empty formula.
+struct Formula {
+    lefts: Array[Int],
+    rights: Array[Int],
+    tokens: Array[Str],
+    root: Int,
+}
+
+/// The tokens of `f` in postorder, which is reverse Polish notation: both
+/// operands, then the operator.
+///
+/// Running time: O(n); each node is pushed once, looked at again when the
+/// walk is back from its left side and, if it has one, its right side. Loop
+/// invariant: `open` is the path from the root to the node being worked on,
+/// and `done` is the node output last, which tells a node whether its right
+/// side is finished.
+fn postorder(in f: Formula) -> Array[Str] {
+    var out: Array[Str] = [];
+    var open: Array[Int] = [];
+    var at = f.root;
+    while at != -1 || std::array::len(open) > 0 {
+        if at != -1 {
+            std::array::push(open, at);
+            at = f.lefts[at];
+        } else {
+            let top = open[std::array::len(open) - 1];
+            std::array::push(out, f.tokens[top]);
+            std::array::pop(open);
+            at = f.rights[top];
+        }
+    }
+    out
+}
+
+/// The value of a formula in reverse Polish notation over whole numbers and
+/// `+`, `-`, `*`. `None` for a token that is neither, an operator without
+/// two operands, and anything but one value left at the end. Time O(n).
+fn evaluate(in tokens: Array[Str]) -> Option[Int] {
+    var values: Array[Int] = [];
+    for token in tokens {
+        if is_operator(token) {
+            if std::array::len(values) < 2 {
+                return None;
+            }
+            let b = std::core::unwrap_or(std::array::pop(values), 0);
+            let a = std::core::unwrap_or(std::array::pop(values), 0);
+            std::array::push(values, apply(token, a, b));
+        } else {
+            match std::str::parse_int(token) {
+                Ok { value } => {
+                    std::array::push(values, value);
+                },
+                Err { error: _ } => {
+                    return None;
+                },
+            }
+        }
+    }
+    if std::array::len(values) != 1 {
+        return None;
+    }
+    std::array::pop(values)
+}
+
+/// Whether `token` is one of the three operators.
+fn is_operator(in token: Str) -> Bool {
+    token == "+" || token == "-" || token == "*"
+}
+
+/// `a` and `b` combined by an operator that `is_operator` accepts.
+fn apply(in operator: Str, take a: Int, take b: Int) -> Int {
+    if operator == "+" {
+        a + b
+    } else if operator == "-" {
+        a - b
+    } else {
+        a * b
+    }
+}
+
+/// The tree of (9 - 4) * (3 + 2 * 8).
+fn sample() -> Formula {
+    Formula { lefts: [1, 3, 5, -1, -1, -1, 7, -1, -1], rights: [2, 4, 6, -1, -1, -1, 8, -1, -1], tokens: ["*", "-", "+", "9", "4", "3", "*", "2", "8"], root: 0 }
+}
+
+spec postorder {
+    when let out = postorder(sample());
+    then std::array::len(out) == 9;
+    then out[0] == "9";
+    then out[1] == "4";
+    then out[2] == "-";
+    then out[3] == "3";
+    then out[4] == "2";
+    then out[5] == "8";
+    then out[6] == "*";
+    then out[7] == "+";
+    then out[8] == "*";
+}
+
+spec "postorder of empty and one-sided trees" {
+    then std::array::len(postorder(Formula { lefts: [], rights: [], tokens: [], root: -1 })) == 0;
+    when let falling = postorder(Formula { lefts: [1, 2, -1], rights: [-1, -1, -1], tokens: ["a", "b", "c"], root: 0 });
+    then std::array::len(falling) == 3;
+    then falling[0] == "c";
+    then falling[1] == "b";
+    then falling[2] == "a";
+    when let rising = postorder(Formula { lefts: [-1, -1, -1], rights: [1, 2, -1], tokens: ["a", "b", "c"], root: 0 });
+    then std::array::len(rising) == 3;
+    then rising[0] == "c";
+    then rising[2] == "a";
+}
+
+spec evaluate {
+    then std::core::unwrap_or(evaluate(["7", "2", "-"]), -1) == 5;
+    then std::core::unwrap_or(evaluate(["2", "3", "4", "*", "+"]), -1) == 14;
+    then std::core::unwrap_or(evaluate(["12"]), -1) == 12;
+    then std::core::unwrap_or(evaluate(postorder(sample())), -1) == 95;
+}
+
+spec "formulas that do not work out" {
+    then std::core::is_none(evaluate([]));
+    then std::core::is_none(evaluate(["+"]));
+    then std::core::is_none(evaluate(["1", "+"]));
+    then std::core::is_none(evaluate(["1", "2"]));
+    then std::core::is_none(evaluate(["1", "x", "+"]));
+}
+
+spec is_operator {
+    then is_operator("+");
+    then is_operator("-");
+    then is_operator("*");
+    then !is_operator("-4");
+    then !is_operator("/");
+}
+
+spec apply {
+    then apply("+", 6, 4) == 10;
+    then apply("-", 6, 4) == 2;
+    then apply("*", 6, 4) == 24;
+}
+
+spec sample {
+    then std::array::len(sample().tokens) == 9;
+    then sample().tokens[sample().root] == "*";
+}
+
+/// Exits with the value of (9 - 4) * (3 + 2 * 8), worked out from the
+/// postorder of its tree: 95. 255 would mean it did not work out.
+fn main() -> Int {
+    std::core::unwrap_or(evaluate(postorder(sample())), 255)
+}

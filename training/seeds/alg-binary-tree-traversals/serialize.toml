@@ -1,0 +1,28 @@
+task = """
+Turn a binary tree into a flat array and back. The format is the preorder \
+traversal with a marker, `const NIL: Int = -1;`, written for every empty \
+subtree, so the array alone fixes the shape: `[5, 3, NIL, NIL, NIL]` is 5 \
+with the left child 3. For `enum Tree { Leaf, Node { left: Box[Tree], value: \
+Int, right: Box[Tree] } }` write `serialize(take t: Tree) -> \
+Option[Array[Int]]`, which is `None` when some value equals `NIL`, since the \
+array would be ambiguous, and `deserialize(in xs: Array[Int]) -> \
+Option[Tree]`, which is `None` when the array is cut short (an empty array \
+included) or has entries left over after the tree. Their recursive helpers \
+are `write_tree(take t: Tree, mut out: Array[Int]) -> Bool`, false when it \
+met the marker as a value, and `read_tree(in xs: Array[Int], mut at: Int) -> \
+Option[Tree]`, which moves `at` past the tree it read. Also write `link(take \
+left: Tree, take value: Int, take right: Tree) -> Tree`; `written(take t: \
+Tree) -> Array[Int]`, empty where `serialize` is `None`; `survives(in xs: \
+Array[Int]) -> Bool`, whether reading and writing gives `xs` again; \
+`refused(in xs: Array[Int]) -> Bool`, whether `deserialize` is `None`; and \
+`comb(take n: Int) -> Tree`, the values 1 to `n` down right links, each with \
+its square as left child. `main` exits with the length of the serialized \
+`comb(30)`, 121, or 0 if it does not survive."""
+notes = """
+`serialize` takes the tree instead of borrowing it. `std::boxed::into` then \
+moves each subtree out of its box, where `std::boxed::get` beside the `mut` \
+output array would copy it. The signature tells the caller that the tree is \
+used up, and the array holds everything needed to build it again."""
+run_exit = 121
+tier = "executable"
+difficulty = 4

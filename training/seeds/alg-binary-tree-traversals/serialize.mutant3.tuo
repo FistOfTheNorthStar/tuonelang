@@ -1,0 +1,224 @@
+module app;
+
+/// The marker that stands for an empty tree in a serialized array. No node
+/// may hold it as its value.
+const NIL: Int = -1;
+
+/// A binary tree; `Leaf` is the empty tree.
+enum Tree {
+    Leaf,
+    Node { left: Box[Tree], value: Int, right: Box[Tree] },
+}
+
+/// `t` as an array: its preorder with `NIL` for every empty subtree, 2n + 1
+/// entries for n nodes. `None` when a value of `t` equals `NIL`.
+///
+/// Running time: O(n), since the tree is consumed and its boxes opened
+/// without a copy. Invariant: each subtree is written as one unbroken run
+/// that ends exactly where its structure says, so no lengths are stored.
+fn serialize(take t: Tree) -> Option[Array[Int]] {
+    var out: Array[Int] = [];
+    if !write_tree(t, out) {
+        return None;
+    }
+    Some { value: out }
+}
+
+/// Appends `t` to `out` and returns whether no value of it equals `NIL`.
+fn write_tree(take t: Tree, mut out: Array[Int]) -> Bool {
+    match t {
+        Tree::Leaf => true,
+        Tree::Node { left, value, right } => {
+            std::array::push(out, value);
+            let left_fits = write_tree(std::boxed::into(left), out);
+            let right_fits = write_tree(std::boxed::into(right), out);
+            value != NIL && left_fits && right_fits
+        },
+    }
+}
+
+/// The tree that `xs` is the serialized form of. `None` when `xs` stops
+/// before the tree is complete or goes on after it. Time O(n).
+fn deserialize(in xs: Array[Int]) -> Option[Tree] {
+    var at = 0;
+    let t = read_tree(xs, at);
+    if at != std::array::len(xs) {
+        return None;
+    }
+    t
+}
+
+/// Reads the one tree that starts at `xs[at]` and moves `at` past it, or
+/// returns `None` when `xs` ends first.
+fn read_tree(in xs: Array[Int], mut at: Int) -> Option[Tree] {
+    if at >= std::array::len(xs) {
+        return None;
+    }
+    let value = xs[at];
+    at = at + 1;
+    if value == NIL {
+        return Some { value: Tree::Leaf };
+    }
+    let left = match read_tree(xs, at) {
+        Some { value: tree } => tree,
+        None => {
+            return None;
+        },
+    };
+    let right = match read_tree(xs, at) {
+        Some { value: tree } => tree,
+        None => {
+            return None;
+        },
+    };
+    Some { value: link(left, value, right) }
+}
+
+/// A node over two subtrees.
+fn link(take left: Tree, take value: Int, take right: Tree) -> Tree {
+    Tree::Node { left: std::boxed::new(left), value, right: std::boxed::new(right) }
+}
+
+/// The array `serialize` gives, or an empty one when it gives `None`; a
+/// real result is never empty.
+fn written(take t: Tree) -> Array[Int] {
+    match serialize(t) {
+        Some { value: out } => out,
+        None => [],
+    }
+}
+
+/// Whether `xs` can be read as a tree and written back unchanged.
+fn survives(in xs: Array[Int]) -> Bool {
+    match deserialize(xs) {
+        None => false,
+        Some { value: tree } => {
+            let again = written(tree);
+            var same = std::array::len(again) == std::array::len(xs);
+            var i = 0;
+            while same && i < std::array::len(xs) {
+                same = again[i] == xs[i];
+                i = i + 1;
+            }
+            same
+        },
+    }
+}
+
+/// Whether `xs` is not the serialized form of any tree.
+fn refused(in xs: Array[Int]) -> Bool {
+    match deserialize(xs) {
+        None => true,
+        Some { value: _ } => false,
+    }
+}
+
+/// A tree of 2n nodes: the values 1 to n down right links, each with its
+/// square as a left child.
+fn comb(take n: Int) -> Tree {
+    var t = Tree::Leaf;
+    var i = n;
+    while i > 0 {
+        t = link(link(Tree::Leaf, i * i, Tree::Leaf), i, t);
+        i = i - 1;
+    }
+    t
+}
+
+spec serialize {
+    // 5 over 3 and 8, with 4 to the right of 3.
+    when let t = link(link(Tree::Leaf, 3, link(Tree::Leaf, 4, Tree::Leaf)), 5, link(Tree::Leaf, 8, Tree::Leaf));
+    when let out = written(t);
+    then std::array::len(out) == 9;
+    then out[0] == 5;
+    then out[1] == 3;
+    then out[2] == NIL;
+    then out[3] == 4;
+    then out[4] == NIL;
+    then out[5] == NIL;
+    then out[6] == 8;
+    then out[7] == NIL;
+    then out[8] == NIL;
+}
+
+spec "empty and one-sided trees" {
+    when let nothing = written(Tree::Leaf);
+    then std::array::len(nothing) == 1;
+    then nothing[0] == NIL;
+    when let path = written(link(link(Tree::Leaf, 2, Tree::Leaf), 1, Tree::Leaf));
+    then std::array::len(path) == 5;
+    then path[0] == 1;
+    then path[1] == 2;
+    then path[2] == NIL;
+    then path[4] == NIL;
+}
+
+spec "a tree that holds the marker is refused" {
+    then std::array::len(written(link(Tree::Leaf, NIL, Tree::Leaf))) == 0;
+    then std::array::len(written(link(Tree::Leaf, 1, link(Tree::Leaf, NIL, Tree::Leaf)))) == 0;
+}
+
+spec deserialize {
+    then survives([5, 3, NIL, 4, NIL, NIL, 8, NIL, NIL]);
+    then survives([1, 2, 3, NIL, NIL, NIL, NIL]);
+    then survives([1, NIL, 2, NIL, 3, NIL, NIL]);
+    then survives([NIL]);
+}
+
+spec "arrays that are cut short or go on too long are refused" {
+    then refused([]);
+    then refused([5]);
+    then refused([5, 3, NIL, NIL]);
+    then refused([NIL, NIL]);
+    then refused([5, NIL, NIL, 7]);
+}
+
+spec write_tree {
+    when var out: Array[Int] = [70];
+    then write_tree(link(Tree::Leaf, 6, Tree::Leaf), out);
+    then !write_tree(link(Tree::Leaf, NIL, Tree::Leaf), out);
+}
+
+spec read_tree {
+    when var at = 2;
+    when let t = read_tree([9, 9, 6, NIL, NIL, 9], at);
+    then at == 5;
+}
+
+spec link {
+    then written(link(Tree::Leaf, 6, Tree::Leaf))[0] == 6;
+}
+
+spec written {
+    then std::array::len(written(Tree::Leaf)) == 1;
+}
+
+spec survives {
+    then survives([0, NIL, NIL]);
+    then !survives([0, NIL]);
+}
+
+spec refused {
+    then refused([0, NIL]);
+    then !refused([0, NIL, NIL]);
+}
+
+spec comb {
+    when let out = written(comb(2));
+    then std::array::len(out) == 9;
+    then out[0] == 1;
+    then out[1] == 1;
+    then out[4] == 2;
+    then out[5] == 4;
+    then std::array::len(written(comb(0))) == 1;
+}
+
+/// Serializes a comb of 60 nodes and exits with the number of entries, 121,
+/// or with 0 if reading them back does not give the same array.
+fn main() -> Int {
+    let out = written(comb(30));
+    if !survives(out) {
+        return 0;
+    }
+    std::array::len(out)
+}
