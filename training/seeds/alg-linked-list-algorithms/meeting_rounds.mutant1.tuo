@@ -1,0 +1,94 @@
+module app;
+
+/// How many rounds two cursors need to meet when both leave slot `start`
+/// and move one and two links a round, or -1 when the walk ends. Slot `i`
+/// is followed by `nexts[i]`, and -1 is no next slot.
+///
+/// Running time: the count itself is the cost, and it is never more than
+/// t + c for a tail of t slots and a cycle of c. Invariant: after r rounds
+/// the cursors are r and 2 * r links from `start`, so they are on one slot
+/// exactly when both are on the cycle and c divides r.
+fn meeting_rounds(in nexts: [Int; 8], take start: Int) -> Int {
+    var rounds = 0;
+    var slow = start;
+    var fast = start;
+    loop {
+        if fast == -1 || nexts[fast] == -1 {
+            return -1;
+        }
+        slow = nexts[slow];
+        fast = nexts[nexts[fast]];
+        if slow == fast {
+            return rounds;
+        }
+        rounds = rounds + 1;
+    }
+}
+
+/// The rounds that theory predicts for a tail of `t` slots and a cycle of
+/// `c`: the smallest positive multiple of `c` that is at least `t`.
+fn predicted(take t: Int, take c: Int) -> Int {
+    if t == 0 {
+        c
+    } else {
+        (t + c - 1) / c * c
+    }
+}
+
+/// The walk over all eight slots, 0 to 7, that returns from slot 7 to slot
+/// `t`: a tail of `t` slots and a cycle of `8 - t`. For `t` = -1 the walk
+/// ends at slot 7.
+fn eight(take t: Int) -> [Int; 8] {
+    [1, 2, 3, 4, 5, 6, 7, t]
+}
+
+spec "one count followed by hand" {
+    then meeting_rounds([1, 2, 3, 4, 2, -1, -1, -1], 0) == 3;
+}
+
+spec "the count is never above tail plus cycle" {
+    then meeting_rounds(eight(0), 0) <= 8;
+    then meeting_rounds(eight(3), 0) <= 8;
+    then meeting_rounds(eight(5), 0) <= 8;
+    then meeting_rounds(eight(5), 0) == 6;
+    then meeting_rounds([1, 2, 0, -1, -1, -1, -1, -1], 0) <= 3;
+}
+
+spec "self loops, ends, and no start" {
+    then meeting_rounds([0, -1, -1, -1, -1, -1, -1, -1], 0) == 1;
+    then meeting_rounds(eight(7), 0) == 7;
+    then meeting_rounds(eight(-1), 0) == -1;
+    then meeting_rounds(eight(-1), 7) == -1;
+    then meeting_rounds(eight(0), -1) == -1;
+}
+
+spec predicted {
+    then predicted(0, 5) == 5;
+    then predicted(3, 5) == 5;
+    then predicted(5, 3) == 6;
+    then predicted(6, 3) == 6;
+    then predicted(7, 1) == 7;
+}
+
+spec eight {
+    then eight(4)[7] == 4;
+    then eight(4)[0] == 1;
+    then eight(4)[6] == 7;
+}
+
+/// Adds up the rounds for the tails 0 to 7 of the walk over eight slots, as
+/// long as each is the predicted number: 8 + 7 + 6 + 5 + 4 + 6 + 6 + 7 =
+/// 49. A wrong count makes the exit status 0.
+fn main() -> Int {
+    var total = 0;
+    var t = 0;
+    while t < 8 {
+        let rounds = meeting_rounds(eight(t), 0);
+        if rounds != predicted(t, 8 - t) {
+            return 0;
+        }
+        total = total + rounds;
+        t = t + 1;
+    }
+    total
+}

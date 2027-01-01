@@ -1,0 +1,94 @@
+module app;
+
+/// A stop on a tram line: its fare zone and the index of the stop after it,
+/// or -1 at the terminus.
+struct Stop {
+    zone: Int,
+    next: Int,
+}
+
+/// The index of the `k`-th stop from the end of the line that starts at
+/// index `first`, the terminus being k = 1, or `None` when the line has no
+/// such stop.
+///
+/// Running time: O(n) for a line of n stops, in one pass of the leading
+/// cursor. Invariant: `lead` is always `k` stops ahead of `found` once the
+/// first loop is done, so when it has left the line, `found` has `k` stops
+/// from itself to the end, itself included.
+fn kth_from_end(in stops: Array[Stop], take first: Int, take k: Int) -> Option[Int] {
+    if k < 1 {
+        return None;
+    }
+    var lead = first;
+    var ahead = 1;
+    while ahead < k {
+        if lead == -1 {
+            return None;
+        }
+        lead = stops[lead].next;
+        ahead = ahead + 1;
+    }
+    var found = first;
+    while lead != -1 {
+        lead = stops[lead].next;
+        found = stops[found].next;
+    }
+    Some { value: found }
+}
+
+/// The zone of the `k`-th stop from the end, or 0 when there is none.
+fn zone_from_end(in stops: Array[Stop], take first: Int, take k: Int) -> Int {
+    match kth_from_end(stops, first, k) {
+        None => 0,
+        Some { value } => stops[value].zone,
+    }
+}
+
+/// A line of four stops in the zones 11, 22, 33, 44, stored out of order:
+/// it starts at index 2. Index 4 is a line of its own, in zone 55.
+fn network() -> Array[Stop] {
+    [Stop { zone: 33, next: 3 }, Stop { zone: 22, next: 0 }, Stop { zone: 11, next: 1 }, Stop { zone: 44, next: -1 }, Stop { zone: 55, next: -1 }]
+}
+
+spec kth_from_end {
+    when let stops = network();
+    then std::core::unwrap_or(kth_from_end(stops, 2, 1), -9) == 3;
+    then std::core::unwrap_or(kth_from_end(stops, 2, 2), -9) == 0;
+    then std::core::unwrap_or(kth_from_end(stops, 2, 3), -9) == 1;
+    then std::core::unwrap_or(kth_from_end(stops, 2, 4), -9) == 2;
+    then std::core::unwrap_or(kth_from_end(stops, 1, 3), -9) == 1;
+}
+
+spec "k outside the line" {
+    when let stops = network();
+    then std::core::is_none(kth_from_end(stops, 2, 0));
+    then std::core::is_none(kth_from_end(stops, 2, -4));
+    then std::core::is_none(kth_from_end(stops, 2, 5));
+    then std::core::is_none(kth_from_end(stops, 2, 50));
+}
+
+spec "one stop and no stop" {
+    when let stops = network();
+    then std::core::unwrap_or(kth_from_end(stops, 4, 1), -9) == 4;
+    then std::core::is_none(kth_from_end(stops, 4, 2));
+    then std::core::is_none(kth_from_end(stops, -1, 1));
+}
+
+spec zone_from_end {
+    then zone_from_end(network(), 2, 1) == 44;
+    then zone_from_end(network(), 2, 3) == 22;
+    then zone_from_end(network(), 2, 9) == 0;
+}
+
+spec network {
+    when let stops = network();
+    then std::array::len(stops) == 5;
+    then stops[2].zone == 11;
+    then stops[2].next == 1;
+    then stops[4].next == -1;
+}
+
+/// The zone of the stop before the terminus, 33.
+fn main() -> Int {
+    zone_from_end(network(), 2, 2)
+}

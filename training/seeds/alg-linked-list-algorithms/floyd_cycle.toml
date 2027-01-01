@@ -1,0 +1,22 @@
+task = """
+Detect a cycle with Floyd's tortoise and hare. An arena gives every slot i a \
+successor `nexts[i]`, or -1 when the walk stops there; a cycle has to be \
+built this way because a `Box` has one owner, so no boxed list can lead back \
+into itself. With `struct Cycle { start: Int, length: Int }`, write \
+`find_cycle(in nexts: Array[Int], take start: Int) -> Cycle`: `start` is the \
+first slot of the walk that lies on the cycle and `length` the number of \
+slots on it. A walk that ends, or one that starts at -1, has start -1 and \
+length 0. Build it from `meeting_slot(in nexts: Array[Int], take start: Int) \
+-> Int` (one cursor moves one link and the other two until they meet; -1 if \
+the walk ends), `first_common(in nexts: Array[Int], take a: Int, take b: \
+Int) -> Int` (two cursors at equal speed until they agree) and \
+`loop_length(in nexts: Array[Int], take on: Int) -> Int` (once round from a \
+slot on the cycle). `main` exits with 10 * start + length for a tail of 2 \
+slots leading into a cycle of 5 at slot 6: 65."""
+notes = """
+Returning a struct lets one call answer both questions, with each field read \
+by name in the specs. Every phase borrows the same `in nexts`, so the \
+phases are separate functions without copying the arena."""
+run_exit = 65
+tier = "executable"
+difficulty = 3

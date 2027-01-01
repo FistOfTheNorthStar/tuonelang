@@ -1,0 +1,20 @@
+task = """
+Count the work of Floyd's cycle detection: how many rounds pass before the \
+tortoise (one link a round) and the hare (two links) stand on the same slot, \
+both having left slot `start`? The links are a fixed array of eight, -1 \
+meaning no next slot, since only slots and not boxes can be linked into a \
+ring. Write `meeting_rounds(in nexts: [Int; 8], take start: Int) -> Int`, \
+the number of rounds, or -1 when the walk ends or `start` is -1. For a tail \
+of t slots and a cycle of c the count is at most t + c. `predicted(take t: \
+Int, take c: Int) -> Int` gives the exact number, the smallest positive \
+multiple of c that is not below t, without walking, and `eight(take t: Int) \
+-> [Int; 8]` links the slots 0 to 7 in order and slot 7 to slot t. `main` \
+adds the rounds of `eight(0)` to `eight(7)` if each matches its prediction \
+and exits with the sum, 49."""
+notes = """
+A fixed `[Int; 8]` is part of the type, so a caller cannot pass an arena of \
+another size and no length is checked at run time. A `loop` that leaves by \
+`return` needs no result variable and no flag."""
+run_exit = 49
+tier = "executable"
+difficulty = 3

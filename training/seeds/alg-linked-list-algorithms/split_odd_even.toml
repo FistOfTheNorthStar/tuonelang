@@ -1,0 +1,19 @@
+task = """
+Split a list of words into two: the cells at odd positions and the cells at \
+even positions, counting from 1, with each half keeping the original order. \
+The cells are `struct Cell { word: Str, next: Option[Box[Cell]] }` and the \
+result is `struct Halves { odd: Option[Box[Cell]], even: Option[Box[Cell]] \
+}`. `split(take list: Option[Box[Cell]]) -> Halves` should be recursive and \
+move the cells; the empty list gives two empty halves, and a list of one \
+gives an empty even half. Around it write `chain(in words: Array[Str]) -> \
+Option[Box[Cell]]`, which builds a list in order, `say(in list: \
+Option[Box[Cell]], mut line: String) -> ()` with `say_cell(in cell: Cell, \
+mut line: String) -> ()`, which append every word and a space after it, and \
+`both(in words: Array[Str]) -> String`, which shows the odd half, "| " and \
+the even half of a split: a b c becomes "a c | b "."""
+notes = """
+`let Halves { odd, even } = split(next);` takes both lists out of the result \
+as owned values, so each can move into its new place with the roles swapped. \
+There is no counter and no parity test to get wrong."""
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,125 @@
+module app;
+
+/// Where a walk enters its cycle and how many nodes the cycle has. A walk
+/// that ends has `start` -1 and `length` 0.
+struct Cycle {
+    start: Int,
+    length: Int,
+}
+
+/// A slot on the cycle that the walk from `start` runs into, or -1 when the
+/// walk ends. `nexts[i]` is the slot after slot `i`, -1 for none.
+///
+/// Invariant: after s rounds `slow` is s links from `start` and `fast` is
+/// 2 * s, so once both are on the cycle the gap between them closes by one
+/// node a round and they must meet.
+fn meeting_slot(in nexts: Array[Int], take start: Int) -> Int {
+    var slow = start;
+    var fast = start;
+    while fast != -1 && nexts[fast] != -1 {
+        slow = nexts[slow];
+        fast = nexts[nexts[fast]];
+        if slow == fast {
+            return slow;
+        }
+    }
+    -1
+}
+
+/// The first slot that the walks from `a` and from `b` reach after the same
+/// number of links. There must be one.
+fn first_common(in nexts: Array[Int], take a: Int, take b: Int) -> Int {
+    var p = a;
+    var q = b;
+    while p != q {
+        p = nexts[p];
+        q = nexts[q];
+    }
+    p
+}
+
+/// The number of nodes on the cycle through slot `on`.
+fn loop_length(in nexts: Array[Int], take on: Int) -> Int {
+    var count = 1;
+    var at = nexts[on];
+    while at != on {
+        count = count + 1;
+        at = nexts[at];
+    }
+    count
+}
+
+/// Floyd's cycle detection on the walk that starts at slot `start`.
+///
+/// Running time: O(t + c) for a tail of t nodes and a cycle of c, or O(n)
+/// for a walk of n nodes that ends, with three cursors of storage.
+/// Invariant behind the second phase: the meeting slot is a multiple of c
+/// links from `start`, so walking on from it and walking from `start` side
+/// by side first agree where the cycle begins.
+fn find_cycle(in nexts: Array[Int], take start: Int) -> Cycle {
+    let meet = meeting_slot(nexts, start);
+    if meet == -1 {
+        return Cycle { start: -1, length: 0 };
+    }
+    Cycle { start: meet, length: loop_length(nexts, meet) }
+}
+
+spec "a tail that leads into a cycle" {
+    when let long_tail = find_cycle([3, 4, 1, 2, 5, 1], 0);
+    then long_tail.start == 1;
+    then long_tail.length == 3;
+    when let long_loop = find_cycle([1, 2, 3, 4, 5, 6, 2], 0);
+    then long_loop.start == 2;
+    then long_loop.length == 5;
+}
+
+spec "a cycle with no tail" {
+    when let ring = find_cycle([2, 0, 3, 1], 3);
+    then ring.start == 3;
+    then ring.length == 4;
+}
+
+spec "a node that links to itself" {
+    when let alone = find_cycle([0], 0);
+    then alone.start == 0;
+    then alone.length == 1;
+    when let reached = find_cycle([2, 1, 1], 0);
+    then reached.start == 1;
+    then reached.length == 1;
+}
+
+spec "a walk that ends, and an empty one" {
+    when let ends = find_cycle([1, 2, 3, -1], 0);
+    then ends.start == -1;
+    then ends.length == 0;
+    when let beside = find_cycle([1, -1, 3, 2], 0);
+    then beside.start == -1;
+    when let nowhere = find_cycle([], -1);
+    then nowhere.start == -1;
+    then nowhere.length == 0;
+}
+
+spec meeting_slot {
+    then meeting_slot([1, 2, 1], 0) == 2;
+    then meeting_slot([1, 2, 0], 0) == 0;
+    then meeting_slot([1, 2, -1], 0) == -1;
+}
+
+spec first_common {
+    then first_common([1, 2, 1], 0, 2) == 1;
+    then first_common([1, 2, 1], 1, 1) == 1;
+    then first_common([2, 2, 3, -1], 0, 1) == 2;
+}
+
+spec loop_length {
+    then loop_length([0], 0) == 1;
+    then loop_length([1, 2, 1], 2) == 2;
+    then loop_length([1, 2, 3, 0], 1) == 4;
+}
+
+/// Follows a tail of 2 nodes into a cycle of 5 that begins at slot 6, and
+/// exits with ten times the start plus the length, 65.
+fn main() -> Int {
+    let found = find_cycle([3, 2, 6, 6, 5, 1, 4, 3], 7);
+    found.start * 10 + found.length
+}
