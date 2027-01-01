@@ -6,7 +6,8 @@ right. The way around it is two singly linked chains that meet at the \
 cursor: `struct Letter { byte: Int, rest: Option[Box[Letter]] }` and `struct \
 Line { left: Option[Box[Letter]], right: Option[Box[Letter]] }`, each chain \
 starting with the letter next to the cursor, so `left` is in reverse order. \
-`blank() -> Line` is an empty line. `put(take l: Line, take byte: Int) -> \
+`blank() -> Line` is an empty line, and `chain(take byte: Int, take rest: \
+Option[Box[Letter]]) -> Option[Box[Letter]]` puts a letter before a chain. `put(take l: Line, take byte: Int) -> \
 Line` types a letter before the cursor, `go_left(take l: Line) -> Line` and \
 `go_right` move over one letter, and `erase(take l: Line) -> Line` removes \
 the letter before the cursor. All four are O(1), and the last three return \

@@ -1,0 +1,204 @@
+module app;
+
+/// A doubly linked list as an arena. Node `i` has the value `values[i]`, the
+/// node `prevs[i]` before it and the node `nexts[i]` after it, or -1.
+struct Links {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    tail: Int,
+}
+
+/// The number of the first rule `l` breaks, or 0 for a sound list: 1 array
+/// lengths, 2 the two ends, 3 a node before the head, 4 a link out of range,
+/// 5 a link that is not returned, 6 the wrong tail. Time O(n). Loop
+/// invariant: every node from `head` to `node` is linked back to by the one
+/// after it, so each has one predecessor and the head none. A node can then
+/// not be reached twice, and the walk ends even if the links are wrong.
+fn link_fault(in l: Links) -> Int {
+    let slots = std::array::len(l.values);
+    if std::array::len(l.prevs) != slots || std::array::len(l.nexts) != slots {
+        return 1;
+    }
+    if l.head < -1 || l.head >= slots || l.tail < -1 || l.tail >= slots {
+        return 2;
+    }
+    if l.head == -1 || l.tail == -1 {
+        return if l.head == l.tail {
+            0
+        } else {
+            2
+        };
+    }
+    if l.prevs[l.head] != -1 {
+        return 3;
+    }
+    var node = l.head;
+    while l.nexts[node] != -1 {
+        let after = l.nexts[node];
+        if after < 0 || after >= slots {
+            return 4;
+        }
+        if l.prevs[after] != node {
+            return 5;
+        }
+        node = after;
+    }
+    0
+}
+
+/// A list of `values` in order.
+fn links_of(in values: Array[Int]) -> Links {
+    var l = Links { values: [], prevs: [], nexts: [], head: -1, tail: -1 };
+    for value in values {
+        let node = std::array::len(l.values);
+        std::array::push(l.values, value);
+        std::array::push(l.prevs, node - 1);
+        std::array::push(l.nexts, -1);
+        if node == 0 {
+            l.head = node;
+        } else {
+            l.nexts[node - 1] = node;
+        }
+        l.tail = node;
+    }
+    l
+}
+
+/// Exchanges `node` with the node after it and returns `true`, or returns
+/// `false` when there is no such pair. Time O(1): up to six links change,
+/// three in each direction.
+fn swap_next(mut l: Links, take node: Int) -> Bool {
+    if node < 0 || node >= std::array::len(l.values) || l.nexts[node] == -1 {
+        return false;
+    }
+    let other = l.nexts[node];
+    let before = l.prevs[node];
+    let after = l.nexts[other];
+    l.nexts[other] = node;
+    l.prevs[node] = other;
+    l.prevs[other] = before;
+    l.nexts[node] = after;
+    if before == -1 {
+        l.head = other;
+    } else {
+        l.nexts[before] = other;
+    }
+    if after == -1 {
+        l.tail = node;
+    } else {
+        l.prevs[after] = node;
+    }
+    true
+}
+
+/// The values as the digits of a number, from the head or from the tail.
+fn digits(in l: Links, take backward: Bool) -> Int {
+    var number = 0;
+    var node = if backward {
+        l.tail
+    } else {
+        l.head
+    };
+    while node != -1 {
+        number = number * 10 + l.values[node];
+        node = if backward {
+            l.prevs[node]
+        } else {
+            l.nexts[node]
+        };
+    }
+    number
+}
+
+spec link_fault {
+    then link_fault(links_of([])) == 0;
+    then link_fault(links_of([5])) == 0;
+    then link_fault(links_of([5, 6, 7])) == 0;
+    then link_fault(Links { values: [7, 5, 6], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 }) == 0;
+    then link_fault(Links { values: [5, 0, 6], prevs: [-1, -1, 0], nexts: [2, -1, -1], head: 0, tail: 2 }) == 0;
+}
+
+spec "a right forward chain with a wrong prev link is rejected" {
+    when let l = Links { values: [5, 6, 7], prevs: [-1, 0, 0], nexts: [1, 2, -1], head: 0, tail: 2 };
+    then digits(l, false) == 567;
+    then digits(l, true) == 75;
+    then link_fault(l) == 5;
+}
+
+spec "each rule has its own number" {
+    then link_fault(Links { values: [5, 6], prevs: [-1], nexts: [1, -1], head: 0, tail: 1 }) == 1;
+    then link_fault(Links { values: [5, 6], prevs: [-1, 0], nexts: [1], head: 0, tail: 1 }) == 1;
+    then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: 1, tail: 0 }) == 2;
+    then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: 0, tail: -2 }) == 2;
+    then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: 0, tail: -1 }) == 2;
+    then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: -1, tail: 0 }) == 2;
+    then link_fault(Links { values: [5, 6], prevs: [1, 0], nexts: [1, -1], head: 0, tail: 1 }) == 3;
+    then link_fault(Links { values: [5, 6], prevs: [-1, 0], nexts: [2, -1], head: 0, tail: 1 }) == 4;
+    then link_fault(Links { values: [5, 6], prevs: [-1, 0], nexts: [1, -3], head: 0, tail: 1 }) == 4;
+    then link_fault(Links { values: [5, 6], prevs: [-1, -1], nexts: [1, -1], head: 0, tail: 1 }) == 5;
+    then link_fault(Links { values: [5, 6, 7], prevs: [-1, 0, 1], nexts: [1, 2, -1], head: 0, tail: 1 }) == 6;
+}
+
+spec "links that form a circle are rejected" {
+    then link_fault(Links { values: [5, 6, 7], prevs: [-1, 0, 1], nexts: [1, 2, 0], head: 0, tail: 2 }) == 5;
+    then link_fault(Links { values: [5, 6, 7], prevs: [-1, 0, 1], nexts: [1, 2, 1], head: 0, tail: 2 }) == 5;
+    then link_fault(Links { values: [5, 6, 7], prevs: [2, 0, 1], nexts: [1, 2, 0], head: 0, tail: 2 }) == 3;
+    then link_fault(Links { values: [5], prevs: [-1], nexts: [0], head: 0, tail: 0 }) == 5;
+}
+
+spec swap_next {
+    when var l = links_of([1, 2, 3, 4]);
+    when let inside = swap_next(l, 1);
+    then inside;
+    then link_fault(l) == 0;
+    then digits(l, false) == 1324;
+    then digits(l, true) == 4231;
+    when let front = swap_next(l, 0);
+    then front;
+    then l.head == 2;
+    then link_fault(l) == 0;
+    then digits(l, false) == 3124;
+    then digits(l, true) == 4213;
+    when let back = swap_next(l, 1);
+    then back;
+    then l.tail == 1;
+    then link_fault(l) == 0;
+    then digits(l, false) == 3142;
+    then digits(l, true) == 2413;
+}
+
+spec "swap_next needs a node on each side of the swap" {
+    when var l = links_of([1, 2]);
+    when let tail = swap_next(l, 1);
+    when let negative = swap_next(l, -1);
+    when let past_end = swap_next(l, 2);
+    then tail == false;
+    then negative == false;
+    then past_end == false;
+    then digits(l, false) == 12;
+    when let pair = swap_next(l, 0);
+    then pair;
+    then link_fault(l) == 0;
+    then digits(l, false) == 21;
+    then digits(l, true) == 12;
+    when var none = links_of([]);
+    when let nothing = swap_next(none, 0);
+    then nothing == false;
+}
+
+spec links_of {
+    when let l = links_of([8, 9]);
+    then digits(l, false) == 89;
+    then digits(l, true) == 98;
+    then links_of([]).head == -1;
+    then links_of([]).tail == -1;
+}
+
+spec digits {
+    when let l = Links { values: [7, 5, 6], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    then digits(l, false) == 567;
+    then digits(l, true) == 765;
+    then digits(links_of([]), true) == 0;
+}

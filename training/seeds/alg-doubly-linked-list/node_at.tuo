@@ -1,0 +1,210 @@
+module app;
+
+/// A doubly linked list that knows its length. Node `i` holds `values[i]`
+/// between the nodes `prevs[i]` and `nexts[i]`, -1 for no node, and `count`
+/// nodes are linked between `head` and `tail`.
+struct Counted {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    tail: Int,
+    count: Int,
+}
+
+/// A node that was looked up and the number of links followed to reach it
+/// from an end of the list.
+struct Reach {
+    node: Int,
+    steps: Int,
+}
+
+/// The list of `values` in order.
+fn counted(in values: Array[Int]) -> Counted {
+    let n = std::array::len(values);
+    var l = Counted { values: [], prevs: [], nexts: [], head: -1, tail: n - 1, count: n };
+    for i in 0 .. n {
+        std::array::push(l.values, values[i]);
+        std::array::push(l.prevs, i - 1);
+        std::array::push(l.nexts, i + 1);
+    }
+    if n > 0 {
+        l.head = 0;
+        l.nexts[n - 1] = -1;
+    }
+    l
+}
+
+/// The node at `position`, counted from 0 at the head, with the links
+/// followed to get there; node -1 after 0 steps when there is none. Time
+/// O(n), and at most (n - 1) / 2 steps. Loop invariant: `node` is `steps`
+/// links away from the end where the walk began.
+fn node_at(in l: Counted, take position: Int) -> Reach {
+    if position < 0 || position >= l.count {
+        return Reach { node: -1, steps: 0 };
+    }
+    let from_tail = l.count - 1 - position;
+    var steps = 0;
+    if position <= from_tail {
+        var node = l.head;
+        while steps < position {
+            node = l.nexts[node];
+            steps = steps + 1;
+        }
+        return Reach { node, steps };
+    }
+    var node = l.tail;
+    while steps < from_tail {
+        node = l.prevs[node];
+        steps = steps + 1;
+    }
+    Reach { node, steps }
+}
+
+/// Unlinks the node at `position` and returns the steps it took to find it,
+/// or -1 when there is no such position.
+fn remove_at(mut l: Counted, take position: Int) -> Int {
+    let Reach { node, steps } = node_at(l, position);
+    if node == -1 {
+        return -1;
+    }
+    let before = l.prevs[node];
+    let after = l.nexts[node];
+    if position == 0 {
+        l.head = after;
+    } else {
+        l.nexts[before] = after;
+    }
+    if position == l.count - 1 {
+        l.tail = before;
+    } else {
+        l.prevs[after] = before;
+    }
+    l.prevs[node] = -1;
+    l.nexts[node] = -1;
+    l.count = l.count - 1;
+    steps
+}
+
+/// The values as the digits of a number, from the head or from the tail.
+fn digits(in l: Counted, take backward: Bool) -> Int {
+    var number = 0;
+    var node = if backward {
+        l.tail
+    } else {
+        l.head
+    };
+    while node != -1 {
+        number = number * 10 + l.values[node];
+        node = if backward {
+            l.prevs[node]
+        } else {
+            l.nexts[node]
+        };
+    }
+    number
+}
+
+spec node_at {
+    when let l = counted([1, 2, 3, 4, 5, 6, 7]);
+    then node_at(l, 0).node == 0;
+    then node_at(l, 0).steps == 0;
+    then node_at(l, 2).node == 2;
+    then node_at(l, 2).steps == 2;
+    then node_at(l, 3).node == 3;
+    then node_at(l, 3).steps == 3;
+    then node_at(l, 5).node == 5;
+    then node_at(l, 5).steps == 1;
+    then node_at(l, 6).node == 6;
+    then node_at(l, 6).steps == 0;
+}
+
+spec "a position outside the list has no node" {
+    when let l = counted([8, 9]);
+    then node_at(l, -1).node == -1;
+    then node_at(l, 2).node == -1;
+    then node_at(l, 2).steps == 0;
+    then node_at(counted([]), 0).node == -1;
+    then node_at(counted([5]), 0).node == 0;
+    then node_at(counted([5]), 0).steps == 0;
+}
+
+spec "no lookup takes more than half the list" {
+    given values: Array[Int] in 1 .. 9, position: Int in 0 .. 60;
+    when let l = counted(values);
+    when let n = std::array::len(values);
+    when let reach = node_at(l, position);
+    then 2 * reach.steps <= std::core::max(n - 1, 0);
+    then position < n || reach.node == -1;
+    then position >= n || reach.node == position;
+    then position >= n || reach.steps == std::core::min(position, n - 1 - position);
+}
+
+spec "the bound is reached in the middle" {
+    then node_at(counted([1, 1, 1, 1, 1, 1, 1, 1, 1]), 4).steps == 4;
+    then node_at(counted([1, 1, 1, 1, 1, 1, 1, 1]), 3).steps == 3;
+    then node_at(counted([1, 1, 1, 1, 1, 1, 1, 1]), 4).steps == 3;
+}
+
+spec remove_at {
+    when var l = counted([1, 2, 3, 4, 5]);
+    when let middle = remove_at(l, 3);
+    then middle == 1;
+    then l.count == 4;
+    then digits(l, false) == 1235;
+    then digits(l, true) == 5321;
+    when let first = remove_at(l, 0);
+    then first == 0;
+    then digits(l, false) == 235;
+    then digits(l, true) == 532;
+    then node_at(l, 1).node == 2;
+    when let last = remove_at(l, 2);
+    then last == 0;
+    then digits(l, false) == 23;
+    then digits(l, true) == 32;
+    when let outside = remove_at(l, 2);
+    then outside == -1;
+    then l.count == 2;
+    when remove_at(l, 1);
+    when let only = remove_at(l, 0);
+    then only == 0;
+    then l.head == -1;
+    then l.tail == -1;
+    then l.count == 0;
+    when let none = remove_at(l, 0);
+    then none == -1;
+}
+
+spec digits {
+    when let l = Counted { values: [6, 4, 5], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0, count: 3 };
+    then digits(l, false) == 456;
+    then digits(l, true) == 654;
+    then node_at(l, 1).node == 2;
+    then digits(counted([]), true) == 0;
+}
+
+spec counted {
+    when let l = counted([7, 8]);
+    then l.count == 2;
+    then l.tail == 1;
+    then digits(l, false) == 78;
+    then digits(l, true) == 87;
+    then counted([]).head == -1;
+    then counted([]).tail == -1;
+}
+
+/// Looks up each of the ten positions of a list, where the steps are 0, 1,
+/// 2, 3, 4 and then 4, 3, 2, 1, 0. Exits with their sum, 20, or with 255 if
+/// a lookup finds the wrong node or takes more than (10 - 1) / 2 steps.
+fn main() -> Int {
+    let l = counted([3, 1, 4, 1, 5, 9, 2, 6, 5, 3]);
+    var total = 0;
+    for position in 0 .. l.count {
+        let reach = node_at(l, position);
+        if reach.node != position || reach.steps > (l.count - 1) / 2 {
+            return 255;
+        }
+        total = total + reach.steps;
+    }
+    total
+}
