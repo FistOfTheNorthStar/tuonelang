@@ -4,9 +4,9 @@
 //! plus operand functions for `==` comparisons).
 
 use tuo_ast::Ast;
-use tuo_mir::{InputDomain, SpecInput, SpecProgram};
+use tuo_mir::{Constructor, InputDomain, SpecInput, SpecProgram};
 use tuo_source::SourceMap;
-use tuo_types::IntKind;
+use tuo_types::{FloatKind, IntKind};
 
 /// Run the front end and lower specs; panics on any front-end diagnostic.
 fn lower_specs(text: &str) -> SpecProgram {
@@ -282,4 +282,51 @@ fn a_given_without_a_value_is_a_parameter_of_every_later_function() {
     assert_eq!(params(&second.condition), Some(3));
     // Namesakes are told apart by position.
     assert_eq!((specs.specs[0].ordinal, specs.specs[1].ordinal), (0, 1));
+}
+
+#[test]
+fn a_range_limits_every_integer_inside_a_generated_value() {
+    let specs = lower_specs(concat!(
+        "struct Pair[T] { a: T, n: U8 }\n",
+        "enum E { Off, On { p: Pair[Str], xs: Array[Int] } }\n",
+        "spec \"s\" { given e: E in 1..10, o: Option[[Float; 2]]; then true; }\n",
+    ));
+    assert!(specs.skipped.is_empty(), "{:?}", specs.skipped);
+    let limited = |kind| InputDomain::Int {
+        kind,
+        min: 1,
+        max: 9,
+    };
+    let constructor = |path: &str, fields: Vec<(&str, InputDomain)>| Constructor {
+        path: path.to_owned(),
+        fields: fields
+            .into_iter()
+            .map(|(name, domain)| (name.to_owned(), domain))
+            .collect(),
+    };
+    let pair = constructor(
+        "Pair",
+        vec![("a", InputDomain::Str), ("n", limited(IntKind::U8))],
+    );
+    let on = constructor(
+        "E::On",
+        vec![
+            ("p", InputDomain::Struct(pair)),
+            ("xs", InputDomain::Array(Box::new(limited(IntKind::I64)))),
+        ],
+    );
+    let floats = InputDomain::FixedArray(Box::new(InputDomain::Float(FloatKind::F64)), 2);
+    let inputs = &specs.specs[0].assertions[0].inputs;
+    assert_eq!(
+        inputs[0].domain,
+        InputDomain::Enum(vec![constructor("E::Off", vec![]), on])
+    );
+    // `Some` is variant 0, as the interpreter numbers it.
+    assert_eq!(
+        inputs[1].domain,
+        InputDomain::Enum(vec![
+            constructor("Some", vec![("value", floats)]),
+            constructor("None", vec![]),
+        ])
+    );
 }

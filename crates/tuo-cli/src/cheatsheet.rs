@@ -276,7 +276,8 @@ between two spellings, the more explicit one is the real one.
   /// `when` steps and `given` inputs. `given a: Int = 2;` is that value.
   /// Without a value the spec is checked on many generated ones, from the
   /// range if there is one and otherwise from the whole type, so an unbounded
-  /// `Int` here would overflow `+` and fail. `Bool` and integers only.
+  /// `Int` here would overflow `+` and fail. Any type without a `Map` or a
+  /// `Box` in it works, and a range limits the integers inside it.
   spec "add is commutative" {
       given a: Int in -1000..1000, b: Int in -1000..1000;
       when let left = add(a, b);

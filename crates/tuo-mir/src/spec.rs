@@ -24,7 +24,7 @@
 
 use tuo_resolve::SymbolId;
 use tuo_source::Span;
-use tuo_types::IntKind;
+use tuo_types::{FloatKind, IntKind};
 
 /// Every spec lowered from one program snapshot, plus the specs the v0
 /// subset declined to lower.
@@ -94,8 +94,9 @@ pub struct SpecInput {
     pub domain: InputDomain,
 }
 
-/// The values a generated input ranges over.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// The values a generated input ranges over: a type, with every integer in it
+/// limited to a range.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum InputDomain {
     /// `false` and `true`.
     Bool,
@@ -109,6 +110,34 @@ pub enum InputDomain {
         /// The greatest value.
         max: i128,
     },
+    /// The finite floats of a kind: no NaN and no infinity, which have no
+    /// literal.
+    Float(FloatKind),
+    /// Every Unicode scalar value.
+    Char,
+    /// Borrowed text, `Str`.
+    Str,
+    /// Owned text, `String`.
+    String,
+    /// `Array[T]`, of any length the caller likes.
+    Array(Box<InputDomain>),
+    /// `[T; n]`.
+    FixedArray(Box<InputDomain>, usize),
+    /// A struct.
+    Struct(Constructor),
+    /// An enum, `Option` or `Result`: its variants in declaration order, at
+    /// least one.
+    Enum(Vec<Constructor>),
+}
+
+/// How to build a struct or one variant of an enum.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Constructor {
+    /// How the spec's module names it: `Point`, `Shape::Line`, `Some`, or with
+    /// the module's path if it belongs to another one.
+    pub path: String,
+    /// The fields in declaration order. A variant may have none.
+    pub fields: Vec<(String, InputDomain)>,
 }
 
 /// The names of the two synthetic functions that evaluate the sides of a

@@ -1,6 +1,6 @@
 # ADR-0053: Generated spec inputs — a `given` without a value
 
-- **Status:** accepted (2026-12-30); Stage A landed
+- **Status:** accepted (2026-12-30); Stages A and B landed
 - **Date:** 2026-12-30
 
 ## Context
@@ -220,3 +220,61 @@ Measured on 2026-12-30, on an Apple silicon Mac.
   the budget is shared evenly between a spec's assertions.
 - **`tuo verify` takes neither `--cases` nor `--seed`**, so that its verdict
   stays the same for everyone.
+
+## Stage B
+
+### Decisions
+
+- **Floats are finite.** NaN, infinity and minus infinity are not tried. Each
+  would be the counterexample to almost every property of a float (`x == x`
+  fails for NaN), and none has a literal, which breaks the promise that a
+  failure can be pasted back. Everything else is tried, `-0.0` and the largest
+  and smallest magnitudes included. A property about NaN gives it a value:
+  `given x: Float = 0.0 / 0.0;`.
+- **A range does not limit a float.** It limits the integers inside a value, as
+  decided above, so `given x: Float in 0..10;` is `T0043`. The help shows the way
+  round, which is to generate an integer and convert it.
+- **Three types the stage did not name came with it**: `Char`, `Option` and
+  `Result`, and `[T; N]`. Each is a case of something it did name. Maps, boxes
+  and functions stay `T0042`.
+- **A value is made of at most 1,024 others**, counting a growable array as one
+  element, so that `[Int; 65536]` is refused where it is written.
+- **Later inputs sometimes start from earlier ones**: an integer near the length
+  of an earlier array or equal to one of its elements, a text equal to an earlier
+  text or one character shorter. One integer array in eight is in order.
+- **An input holding an `Array` or a text is never reported as `all N cases`**,
+  since the 16-element limit is the runner's and not the type's.
+- **Types are named as the spec's module would name them**, by full path when
+  they belong to another module.
+
+### Results
+
+Measured on 2027-01-01, on the same Mac.
+
+1. **It finds what examples miss.** The first benchmark was repeated on 32 more
+   core tasks, those whose types Stage A could not generate. One property was
+   written for each from its instruction alone. In **19 of 32** (59%) it killed a
+   near miss the shown specs did not, 52 near misses in all. Two properties first
+   did not compile, for misremembered library names and a borrow conflict, and
+   only that was changed; every one then held for the reference. Four draw
+   nothing but integers (`float-average`, `repair-missing-modes`,
+   `rpn-calculator` and `sum-csv`), and none of those gained. A task's held-out
+   tests already kill every near miss that matters, so this compares a property
+   with the few examples a model is shown, not with the whole task.
+2. **Cost.** `tuo verify` over the 24 standard library modules used 9.48 s of CPU
+   time against 9.65 s before this ADR (three alternating runs each), so no
+   slowdown. CPU time is used because other work on the machine made elapsed time
+   vary from 9 to 18 s for one binary. Properties over a text, an array and a
+   struct ran 100 cases in 0.2 to 0.4 ms each, against the 10 ms limit.
+3. **Shrinking.** Twenty-two planted bugs over the new types were written down
+   with their simplest counterexamples before the shrinker was written. The first
+   run reached **21 of 22**; the miss was a failure that 100 cases did not find, a
+   float strictly between 1 and 2. Fractions are now drawn nearer zero, and it
+   reaches 22. The integer set still scores 21 of 22. Trying larger inputs by hand
+   then showed a 32-element fixed array shrinking badly, which neither set
+   covered; runs of its elements are now cleared together, and a test pins it.
+4. **Do models use it?** Still not measured.
+
+A test compiles every generated literal of 22 types and compares it with the
+value that was passed. On its first run it found structs being passed in a
+different form from the one a struct literal builds, which no planted bug showed.

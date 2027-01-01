@@ -20,14 +20,14 @@ use std::time::Instant;
 
 use tuo_ast::Ast;
 use tuo_diagnostics::{Diagnostic, Severity};
-use tuo_mir::{SpecAssertion, SpecMir};
+use tuo_mir::{InputDomain, SpecAssertion, SpecMir};
 use tuo_mir_interp::{Interpreter, RuntimeError, Value};
 use tuo_resolve::{Resolution, SymbolId};
 use tuo_source::{SourceId, SourceMap, Span};
 
 pub use tuo_mir_interp::Limits;
 
-use crate::generate::{self, Cases, Domain};
+use crate::generate::{self, Cases, Tree};
 use crate::report::{
     AssertionResult, CaseReport, Counterexample, Failure, GeneratedInput, Outcome, SkippedSpec,
     SpecReport, SpecRun, TraceFrame, TrapReport,
@@ -358,9 +358,9 @@ fn run_assertion(
                         .inputs
                         .iter()
                         .zip(&failing.inputs)
-                        .map(|(input, &value)| GeneratedInput {
+                        .map(|(input, value)| GeneratedInput {
                             name: input.name.clone(),
-                            value: generate::literal(input, value),
+                            value: generate::literal(&input.domain, value),
                         })
                         .collect(),
                     case: tried.run,
@@ -412,7 +412,7 @@ impl Verdict {
 
 /// Inputs that failed, and how. No inputs for an assertion that generates none.
 pub(crate) struct Failing {
-    inputs: Vec<i128>,
+    inputs: Vec<Tree>,
     pub(crate) verdict: Verdict,
 }
 
@@ -441,7 +441,7 @@ pub(crate) fn try_cases(
     assertion: &SpecAssertion,
     search: Search,
 ) -> Tried {
-    let domains: Vec<Domain> = assertion.inputs.iter().map(Domain::of).collect();
+    let domains: Vec<&InputDomain> = assertion.inputs.iter().map(|i| &i.domain).collect();
     let seed = generate::spec_seed(&spec.name, spec.ordinal, search.seed);
     let cases = Cases::new(domains, search.cases, seed);
     let sharing = spec
@@ -482,7 +482,7 @@ pub(crate) fn try_cases(
 fn judge(
     interpreter: &Interpreter<'_>,
     assertion: &SpecAssertion,
-    inputs: &[i128],
+    inputs: &[Tree],
 ) -> (Option<Verdict>, u64) {
     let (result, cost) =
         interpreter.run_metered(&assertion.condition, arguments(assertion, inputs));
@@ -495,12 +495,12 @@ fn judge(
 }
 
 /// The arguments the assertion's functions take for `inputs`.
-fn arguments(assertion: &SpecAssertion, inputs: &[i128]) -> Vec<Value> {
+fn arguments(assertion: &SpecAssertion, inputs: &[Tree]) -> Vec<Value> {
     assertion
         .inputs
         .iter()
         .zip(inputs)
-        .map(|(input, &value)| generate::argument(input, value))
+        .map(|(input, value)| generate::argument(&input.domain, value))
         .collect()
 }
 
@@ -512,7 +512,7 @@ fn simplify(
     mut failing: Failing,
     budget: u64,
 ) -> Failing {
-    let domains: Vec<Domain> = assertion.inputs.iter().map(Domain::of).collect();
+    let domains: Vec<&InputDomain> = assertion.inputs.iter().map(|i| &i.domain).collect();
     let (mut runs, mut spent) = (0_u32, 0_u64);
     let start = failing.inputs.clone();
     // `shrink` keeps exactly the inputs this last answered `true` for.

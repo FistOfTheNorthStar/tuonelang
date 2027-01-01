@@ -33,7 +33,7 @@ use tuo_hir::{
     Arm, BindingDef, Block, Expr, ExprKind, Function as HirFunction, Hir, Item, Lit, ParamMode,
     Pat, PatKind, Res, SpecStmt, Stmt, StmtKind,
 };
-use tuo_resolve::{Builtin, Resolution, SymbolId, SymbolKind};
+use tuo_resolve::{Builtin, ModuleId, Resolution, SymbolId, SymbolKind};
 use tuo_source::Span;
 use tuo_types::{FnTy, IntKind, Ty, TypeckResult, WrapperKind};
 
@@ -44,6 +44,7 @@ use crate::mir::{
 };
 use crate::mono::instantiate;
 use crate::opt::const_fold::{fold_binary, fold_cast, fold_unary};
+use crate::spec::{Constructor, InputDomain};
 
 /// Lower every function body of a front-end-clean snapshot.
 #[must_use]
@@ -401,25 +402,72 @@ fn generated_input(
     cx: &Cx<'_>,
     binding: &tuo_hir::GivenBinding,
 ) -> Result<(SymbolId, Span, crate::SpecInput), Skip> {
-    use crate::spec::InputDomain;
-
     let Res::Symbol(symbol) = binding.symbol else {
         return Err("a `given` binding did not resolve".to_owned());
     };
-    let domain = match cx.types.type_of(symbol) {
-        Some(Ty::Bool) => InputDomain::Bool,
-        Some(Ty::Int(kind)) => {
-            let (min, max) = match &binding.range {
-                None => kind.range(),
-                Some((lo, hi)) => {
-                    let bound = |expr| {
-                        bound_value(expr).ok_or_else(|| "a `given` range is malformed".to_owned())
-                    };
-                    (bound(lo)?, bound(hi)? - 1)
-                }
-            };
-            if min > max {
-                return Err("a `given` range is empty".to_owned());
+    let range = match &binding.range {
+        None => None,
+        Some((lo, hi)) => {
+            let bound =
+                |expr| bound_value(expr).ok_or_else(|| "a `given` range is malformed".to_owned());
+            Some((bound(lo)?, bound(hi)? - 1))
+        }
+    };
+    let ty = cx
+        .types
+        .type_of(symbol)
+        .ok_or_else(|| "a `given` binding has no checked type".to_owned())?;
+    let module = cx.resolution.symbol(symbol).module;
+    let domain = input_domain(cx, ty, range, module)?;
+    let name = cx.resolution.symbol(symbol).name.clone();
+    Ok((symbol, binding.span, crate::SpecInput { name, domain }))
+}
+
+/// The values of `ty` whose integers all lie in `range` (both ends included),
+/// named as `module` names them.
+fn input_domain(
+    cx: &Cx<'_>,
+    ty: &Ty,
+    range: Option<(i128, i128)>,
+    module: ModuleId,
+) -> Result<InputDomain, Skip> {
+    let within = |ty: &Ty| input_domain(cx, ty, range, module);
+    let path = |symbol: SymbolId| {
+        let declared = cx.resolution.symbol(symbol);
+        let mut path = String::new();
+        if declared.module != module {
+            for segment in &cx.resolution.module(declared.module).path {
+                path.push_str(segment);
+                path.push_str("::");
+            }
+        }
+        path + &declared.name
+    };
+    let constructor = |path: String, fields: &[(String, Ty)], params: &[SymbolId], args: &[Ty]| {
+        let fields = fields
+            .iter()
+            .map(|(name, ty)| Ok((name.clone(), within(&instantiate(ty, params, args))?)))
+            .collect::<Result<_, Skip>>()?;
+        Ok::<_, Skip>(Constructor { path, fields })
+    };
+    let prelude = |name: &str, payload: Option<(&str, &Ty)>| {
+        let fields = payload
+            .into_iter()
+            .map(|(field, ty)| Ok((field.to_owned(), within(ty)?)))
+            .collect::<Result<_, Skip>>()?;
+        Ok::<_, Skip>(Constructor {
+            path: name.to_owned(),
+            fields,
+        })
+    };
+    let missing = || "a type has no checked shape".to_owned();
+    Ok(match ty {
+        Ty::Bool => InputDomain::Bool,
+        Ty::Int(kind) => {
+            let (least, greatest) = kind.range();
+            let (min, max) = range.unwrap_or((least, greatest));
+            if min > max || min < least || max > greatest {
+                return Err("a `given` range is empty or outside its type".to_owned());
             }
             InputDomain::Int {
                 kind: *kind,
@@ -427,14 +475,53 @@ fn generated_input(
                 max,
             }
         }
+        Ty::Float(kind) => InputDomain::Float(*kind),
+        Ty::Char => InputDomain::Char,
+        Ty::Str => InputDomain::Str,
+        Ty::String => InputDomain::String,
+        Ty::Array(item) => InputDomain::Array(Box::new(within(item)?)),
+        Ty::FixedArray(item, len) => InputDomain::FixedArray(
+            Box::new(within(item)?),
+            usize::try_from(*len).map_err(|_| missing())?,
+        ),
+        // Variant order is the interpreter's: `Some` and `Ok` come first.
+        Ty::Option(item) => InputDomain::Enum(vec![
+            prelude("Some", Some(("value", item)))?,
+            prelude("None", None)?,
+        ]),
+        Ty::Result(ok, err) => InputDomain::Enum(vec![
+            prelude("Ok", Some(("value", ok)))?,
+            prelude("Err", Some(("error", err)))?,
+        ]),
+        Ty::Struct(symbol, args) => {
+            let shape = cx.types.struct_shape(*symbol).ok_or_else(missing)?;
+            InputDomain::Struct(constructor(
+                path(*symbol),
+                &shape.fields,
+                &shape.type_params,
+                args,
+            )?)
+        }
+        Ty::Enum(symbol, args) => {
+            let shape = cx.types.enum_shape(*symbol).ok_or_else(missing)?;
+            let owner = path(*symbol);
+            InputDomain::Enum(
+                shape
+                    .variants
+                    .iter()
+                    .map(|(variant, fields)| {
+                        let name = &cx.resolution.symbol(*variant).name;
+                        constructor(format!("{owner}::{name}"), fields, &shape.type_params, args)
+                    })
+                    .collect::<Result<_, Skip>>()?,
+            )
+        }
         _ => {
             return Err(
                 "a `given` without a value has a type no input is generated for".to_owned(),
             );
         }
-    };
-    let name = cx.resolution.symbol(symbol).name.clone();
-    Ok((symbol, binding.span, crate::SpecInput { name, domain }))
+    })
 }
 
 /// The value of a `given` range bound: an integer literal, possibly negated.
