@@ -452,7 +452,6 @@ pub(crate) fn lower_program<'ctx>(
     types: &TypeckResult,
 ) -> Result<HashMap<SymbolId, FunctionValue<'ctx>>, CodegenError> {
     link_gep_helper(ctx, module)?;
-    link_alloc_seam(ctx, module)?;
 
     // Pass 1: declare every function so direct calls can reference them before
     // their bodies are defined.
@@ -663,103 +662,6 @@ fn link_gep_helper<'ctx>(ctx: &'ctx Context, module: &Module<'ctx>) -> Result<()
         .get_function(GEP_HELPER)
         .ok_or_else(|| CodegenError::backend("the GEP helper did not link"))?
         .set_linkage(Linkage::Internal);
-    Ok(())
-}
-
-/// The allocation boundary's body as textual IR: the same branches as
-/// [`alloc::alloc_runtime_c_source`], from the same constants, so the two
-/// definitions of the seam cannot drift apart. NUL-terminated, as LLVM's IR
-/// parser requires of its buffer.
-fn alloc_seam_ir() -> String {
-    let alloc_fn = alloc::ALLOC_SYMBOL;
-    let dealloc_fn = alloc::DEALLOC_SYMBOL;
-    let sentinel = alloc::ZERO_SIZE_SENTINEL;
-    let malloc_align = alloc::MALLOC_ALIGN;
-    let min_align = size_of::<usize>();
-    let failure = alloc::ALLOC_FAILURE_TRAP.as_i32();
-    format!(
-        "declare ptr @malloc(i64)
-declare ptr @aligned_alloc(i64, i64)
-declare void @free(ptr)
-declare void @{TRAP_SYMBOL}(i32)
-
-define ptr @{alloc_fn}(i64 %size, i64 %align) {{
-entry:
-  %empty = icmp eq i64 %size, 0
-  br i1 %empty, label %sentinel, label %real
-sentinel:
-  ret ptr inttoptr (i64 {sentinel} to ptr)
-real:
-  %small = icmp ult i64 %align, {min_align}
-  %a = select i1 %small, i64 {min_align}, i64 %align
-  %a_minus_1 = sub i64 %a, 1
-  %sum = add i64 %size, %a_minus_1
-  %mask = xor i64 %a_minus_1, -1
-  %rounded = and i64 %sum, %mask
-  %plain = icmp ule i64 %a, {malloc_align}
-  br i1 %plain, label %by_malloc, label %by_aligned_alloc
-by_malloc:
-  %p_malloc = call ptr @malloc(i64 %rounded)
-  br label %got
-by_aligned_alloc:
-  %p_aligned = call ptr @aligned_alloc(i64 %a, i64 %rounded)
-  br label %got
-got:
-  %p = phi ptr [ %p_malloc, %by_malloc ], [ %p_aligned, %by_aligned_alloc ]
-  %failed = icmp eq ptr %p, null
-  br i1 %failed, label %oom, label %ok
-oom:
-  call void @{TRAP_SYMBOL}(i32 {failure})
-  unreachable
-ok:
-  ret ptr %p
-}}
-
-define void @{dealloc_fn}(ptr %ptr, i64 %size, i64 %align) {{
-entry:
-  %is_null = icmp eq ptr %ptr, null
-  %is_sentinel = icmp eq ptr %ptr, inttoptr (i64 {sentinel} to ptr)
-  %nothing = or i1 %is_null, %is_sentinel
-  br i1 %nothing, label %done, label %release
-release:
-  call void @free(ptr %ptr)
-  br label %done
-done:
-  ret void
-}}
-\0"
-    )
-}
-
-/// Give the optimizer the allocation boundary's body, so a hot allocation is
-/// a `malloc` call rather than a call to a function that calls `malloc`.
-///
-/// The seam stays the C shim: it is still the one definition linked into the
-/// binary. This copy is `available_externally` — LLVM may inline it and must
-/// otherwise call the external symbol, and it never emits a body of its own —
-/// so an unoptimized build calls the shim exactly as before. Inlining matters
-/// on allocation-bound code: on `binary-trees`, which allocates and frees
-/// some fifteen million nodes, the out-of-line pair cost about a tenth of the
-/// run. `specification/abi.md` ("Memory allocation boundary") records the
-/// rule this relaxes.
-fn link_alloc_seam<'ctx>(ctx: &'ctx Context, module: &Module<'ctx>) -> Result<(), CodegenError> {
-    let ir = alloc_seam_ir();
-    let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "tuo.alloc");
-    let seam = ctx
-        .create_module_from_ir(buffer)
-        .map_err(|error| CodegenError::backend(format!("parsing the allocator body: {error}")))?;
-    module
-        .link_in_module(seam)
-        .map_err(|error| CodegenError::backend(format!("linking the allocator body: {error}")))?;
-    // Linked as ordinary definitions (the IR linker would drop an unreferenced
-    // `available_externally` one), then demoted so no symbol is emitted and
-    // the C shim's definition is the one the binary links against.
-    for symbol in [alloc::ALLOC_SYMBOL, alloc::DEALLOC_SYMBOL] {
-        module
-            .get_function(symbol)
-            .ok_or_else(|| CodegenError::backend(format!("`{symbol}` did not link")))?
-            .set_linkage(Linkage::AvailableExternally);
-    }
     Ok(())
 }
 
@@ -3580,8 +3482,16 @@ impl<'a, 'ctx> Lowering<'a, 'ctx> {
         }
         let i64_ty = self.ctx.i64_type();
         let fn_type = self.ptr_ty.fn_type(&[i64_ty.into(), i64_ty.into()], false);
-        self.module
-            .add_function(alloc::ALLOC_SYMBOL, fn_type, Some(Linkage::External))
+        let function =
+            self.module
+                .add_function(alloc::ALLOC_SYMBOL, fn_type, Some(Linkage::External));
+        // A fresh block aliases nothing the program can reach, which LLVM
+        // knows of `malloc` but not of this symbol.
+        let noalias = self
+            .ctx
+            .create_enum_attribute(Attribute::get_named_enum_kind_id("noalias"), 0);
+        function.add_attribute(AttributeLoc::Return, noalias);
+        function
     }
 
     /// Declare (once per module, on demand) and return `tuo_rt_dealloc(ptr,
@@ -6201,9 +6111,7 @@ mod tests {
     use tuo_source::{SourceId, Span, TextRange};
     use tuo_types::{IntKind, Ty, TypeckResult};
 
-    use inkwell::module::Linkage;
     use tuo_mir::PassMode;
-    use tuo_runtime::{TRAP_SYMBOL, alloc};
 
     use super::{GEP_HELPER, lower_program};
 
@@ -6332,47 +6240,9 @@ mod tests {
             ir.contains("getelementptr i8"),
             "the helper is a byte GEP:\n{ir}"
         );
-        // The program's own functions, that is: the allocator's zero-size
-        // sentinel really is an integer, and lives in the linked seam body.
-        let program_code: String = ir
-            .split("\ndefine ")
-            .filter(|definition| definition.contains("@tuo_fn_"))
-            .collect();
         assert!(
-            !program_code.contains("inttoptr"),
+            !ir.contains("inttoptr"),
             "no address may be rebuilt from an integer:\n{ir}"
         );
-    }
-
-    /// The allocation boundary's body is in every module for the optimizer to
-    /// inline, but as `available_externally`: no symbol is emitted for it, so
-    /// the C shim stays the definition the binary links. Inlined or not, a
-    /// program behaves the same, so only the module can show it.
-    #[test]
-    fn the_allocator_body_is_inlinable_but_never_emitted() {
-        let ctx = Context::create();
-        let module = ctx.create_module("seam");
-        lower_program(&ctx, &module, &Program::default(), &TypeckResult::default())
-            .expect("an empty program lowers");
-        module.verify().expect("the module verifies");
-        for symbol in [alloc::ALLOC_SYMBOL, alloc::DEALLOC_SYMBOL] {
-            let function = module.get_function(symbol).expect("the seam is linked");
-            assert_eq!(function.get_linkage(), Linkage::AvailableExternally);
-            assert!(
-                function.get_first_basic_block().is_some(),
-                "`{symbol}` carries its body"
-            );
-        }
-        let ir = module.print_to_string().to_string();
-        // The body is built from the same policy constants as the C shim.
-        assert!(ir.contains(&format!(
-            "inttoptr (i64 {} to ptr)",
-            alloc::ZERO_SIZE_SENTINEL
-        )));
-        assert!(ir.contains(&format!("icmp ule i64 %a, {}", alloc::MALLOC_ALIGN)));
-        assert!(ir.contains(&format!(
-            "call void @{TRAP_SYMBOL}(i32 {})",
-            alloc::ALLOC_FAILURE_TRAP.as_i32()
-        )));
     }
 }

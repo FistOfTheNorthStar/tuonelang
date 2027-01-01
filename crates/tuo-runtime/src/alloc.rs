@@ -2,9 +2,7 @@
 //!
 //! Every heap allocation a tuonelang program makes — for `Box`, `Shared`,
 //! `String`, and `Array` — passes through two C-ABI runtime symbols, so the
-//! allocator is a single seam. The LLVM release backend links a copy of their
-//! bodies for the optimizer to inline (never emitted as a symbol), built from
-//! this module's constants. See
+//! allocator is a single seam with one definition. See
 //! [`specification/abi.md`](../../../specification/abi.md).
 //!
 //! ```text
@@ -13,14 +11,18 @@
 //! ```
 //!
 //! The size/align are always the *layout* values from [`crate::abi`]. Carrying
-//! them back into `dealloc` keeps the runtime free of allocation metadata.
+//! them back into `dealloc` keeps the runtime free of allocation metadata, and
+//! since ADR-0055 the allocator relies on them: the size chooses the free list
+//! a small block returns to, so it must be the one the block was allocated
+//! with (`tuo-cli/tests/alloc_sizes.rs` holds both backends to that).
 //!
 //! The **operative allocator is C** ([`alloc_runtime_c_source`]) — the build
 //! driver links it into every built binary so a generated executable needs no
 //! Rust runtime, and because this crate forbids `unsafe`, a real aligned heap
 //! allocator cannot live here anyway. What *does* live here in Rust is the
 //! allocator's **policy**, the part that is pure and testable independent of
-//! any real allocation: the zero-size sentinel, the minimum alignment, and the
+//! any real allocation: the zero-size sentinel, the minimum alignment, which
+//! requests the small-block pool serves and at what size, and the
 //! decision to trap (never return null) on failure. The Rust policy and the C
 //! source are pinned to agree by this module's tests, so the boundary's
 //! observable contract is fixed without invoking a C compiler.
@@ -46,13 +48,31 @@ pub const ZERO_SIZE_SENTINEL: usize = 64;
 ///
 /// It is the pointer word, the smallest `_Alignof(max_align_t)` among the
 /// hosts (Apple's arm64 ABI makes `long double` a `double`, so it is 8 there
-/// and 16 elsewhere), and every v0 layout is at most word-aligned. It is a
-/// named number rather than `_Alignof(max_align_t)` read in place because
-/// the boundary has two definitions that must agree: the C shim linked into
-/// every binary, and the copy of its body the LLVM release backend gives the
-/// optimizer to inline (`specification/abi.md`, "Memory allocation
-/// boundary"). The C source asserts the host agrees with it at compile time.
+/// and 16 elsewhere), and every v0 layout is at most word-aligned. The C
+/// source asserts the host agrees with it at compile time.
 pub const MALLOC_ALIGN: usize = 8;
+
+/// The largest request, in bytes, the small-block pool serves (ADR-0055).
+/// Larger ones go to `malloc`.
+pub const SMALL_MAX: usize = 256;
+
+/// The spacing of the pool's size classes, and so every pooled block's
+/// alignment. A free block holds two pointers, which is the lower limit.
+pub const SMALL_GRANULE: usize = 16;
+
+/// The most blocks of one class that move between a thread and the shared
+/// pool together.
+pub const SMALL_BATCH_MAX: usize = 128;
+
+/// The most bytes in one such batch, so large classes move fewer blocks.
+pub const SMALL_BATCH_BYTES: usize = 8192;
+
+/// How much memory the pool takes from `malloc` at a time.
+pub const SMALL_CHUNK_BYTES: usize = 65536;
+
+/// The C-ABI symbol a finishing runtime thread calls to return its cached
+/// blocks to the shared pool.
+pub const ALLOC_THREAD_EXIT_SYMBOL: &str = "tuo_rt_alloc_thread_exit";
 
 /// The fewest bytes a growing `String`/`Array` buffer is given: one cache
 /// line. See [`min_growth_capacity`].
@@ -94,6 +114,11 @@ pub enum AllocDecision {
     /// allocating. `align` never matters — the sentinel satisfies every v0
     /// alignment.
     Sentinel,
+    /// Serve a small request from the pool, as a block of this size class.
+    Pool {
+        /// The class's block size: the request rounded up to [`SMALL_GRANULE`].
+        bytes: usize,
+    },
     /// A real allocation of `bytes` at `align`, where `align` has been raised
     /// to at least a pointer word and `bytes` rounded up to a multiple of
     /// `align` (the shape C's `aligned_alloc` requires). If the underlying
@@ -115,6 +140,11 @@ pub fn alloc_decision(size: usize, align: usize) -> AllocDecision {
     if size == 0 {
         return AllocDecision::Sentinel;
     }
+    if size <= SMALL_MAX && align <= MALLOC_ALIGN {
+        return AllocDecision::Pool {
+            bytes: size.next_multiple_of(SMALL_GRANULE),
+        };
+    }
     let align = align.max(size_of::<usize>());
     // Round `size` up to a multiple of `align`, saturating so an overflowing
     // request degrades to the max — which the C allocator will fail and trap on
@@ -129,8 +159,8 @@ pub fn alloc_decision(size: usize, align: usize) -> AllocDecision {
 ///
 /// The build driver writes this to a `.c` file, compiles it, and links it into
 /// the final executable so [`ALLOC_SYMBOL`]/[`DEALLOC_SYMBOL`] resolve. It is
-/// freestanding C over `<stdlib.h>` and `<stdint.h>`, so it compiles anywhere
-/// the platform `cc` runs and drags no Rust runtime into the target binary.
+/// C over the standard headers and POSIX threads, so it compiles anywhere the
+/// platform `cc` runs and drags no Rust runtime into the target binary.
 ///
 /// Behavior mirrors [`alloc_decision`] and
 /// [`specification/abi.md`](../../../specification/abi.md):
@@ -139,54 +169,201 @@ pub fn alloc_decision(size: usize, align: usize) -> AllocDecision {
 ///   `size` bytes, never null; a zero `size` returns the
 ///   [`ZERO_SIZE_SENTINEL`]; a failed allocation calls `tuo_rt_trap` with
 ///   [`ALLOC_FAILURE_TRAP`] and never returns.
-/// - `tuo_rt_dealloc(ptr, size, align)` releases a block via `free`; a
-///   zero-size block (the sentinel) is a no-op. `size`/`align` are
-///   informational — `free` needs only the pointer.
+/// - `tuo_rt_dealloc(ptr, size, align)` releases a block; a zero-size block
+///   (the sentinel) is a no-op. **`size` and `align` must be the ones the
+///   block was allocated with**: they choose the free list it returns to, so
+///   a wrong size corrupts the heap.
+/// - `tuo_rt_alloc_thread_exit()` hands a finished thread's cached blocks to
+///   the shared pool. Every runtime thread calls it last.
+///
+/// # The small-block pool (ADR-0055)
+///
+/// A block of at most [`SMALL_MAX`] bytes is served from a per-thread free
+/// list for its 16-byte size class: a pop to allocate, a push to free, no lock
+/// and no header. A thread holds at most two batches of a class. When a free
+/// fills the second, the older one moves to a shared pool under a lock, and an
+/// empty thread takes a whole batch back, so blocks allocated on one thread
+/// and freed on another (every heap-owning `par_map` result) are reused rather
+/// than piling up. Anything larger goes to `malloc`.
 #[must_use]
 pub fn alloc_runtime_c_source() -> String {
     // `aligned_alloc` (C11) requires `size` be a multiple of `align`; the
     // rounding here matches `alloc_decision`. An alignment `malloc` already
     // guarantees (`MALLOC_ALIGN` — and every v0 layout is at most
-    // word-aligned) takes plain `malloc`, the
-    // allocator's fast path: `aligned_alloc` goes through the slower
-    // memalign route even when the request needs nothing `malloc` lacks. `tuo_rt_trap` is declared by
-    // `trap_runtime_c_source`; both C units link together, so the extern
-    // resolves against it.
-    let sentinel = ZERO_SIZE_SENTINEL;
-    let failure = ALLOC_FAILURE_TRAP.as_i32();
-    let malloc_align = MALLOC_ALIGN;
+    // word-aligned) takes plain `malloc`: `aligned_alloc` goes through the
+    // slower memalign route even when the request needs nothing `malloc`
+    // lacks. `tuo_rt_trap` is declared by `trap_runtime_c_source`; both C
+    // units link together, so the extern resolves against it.
     format!(
-        "#include <stdlib.h>\n\
-         #include <stddef.h>\n\
-         #include <stdint.h>\n\
-         \n\
-         extern void tuo_rt_trap(int code);\n\
-         \n\
-         _Static_assert(_Alignof(max_align_t) >= {malloc_align}, \"malloc must guarantee MALLOC_ALIGN\");\n\
-         \n\
-         void *tuo_rt_alloc(size_t size, size_t align) {{\n\
-         \x20   if (size == 0) return (void *){sentinel};\n\
-         \x20   if (align < sizeof(void *)) align = sizeof(void *);\n\
-         \x20   size_t rounded = (size + (align - 1)) & ~(align - 1);\n\
-         \x20   void *p = align <= {malloc_align} ? malloc(rounded)\n\
-         \x20                                : aligned_alloc(align, rounded);\n\
-         \x20   if (p == NULL) tuo_rt_trap({failure});\n\
-         \x20   return p;\n\
-         }}\n\
-         \n\
-         void tuo_rt_dealloc(void *ptr, size_t size, size_t align) {{\n\
-         \x20   (void)size;\n\
-         \x20   (void)align;\n\
-         \x20   if (ptr == NULL || ptr == (void *){sentinel}) return;\n\
-         \x20   free(ptr);\n\
-         }}\n"
+        r#"#include <pthread.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+extern void tuo_rt_trap(int code);
+
+_Static_assert(_Alignof(max_align_t) >= {malloc_align}, "malloc must guarantee MALLOC_ALIGN");
+
+/* A free block. `next` links a list; `batch`, used only in a list's first */
+/* block while the list is in the shared pool, links the pool's lists.     */
+typedef struct tuo_rt_block {{
+    struct tuo_rt_block *next;
+    struct tuo_rt_block *batch;
+}} tuo_rt_block;
+
+_Static_assert(sizeof(tuo_rt_block) <= {granule}, "a free block must fit the smallest class");
+
+/* One thread's cache of one class: the list in use, how many frees it may */
+/* still take, and at most one full batch in reserve.                      */
+typedef struct {{
+    tuo_rt_block *head;
+    tuo_rt_block *spare;
+    long room;
+}} tuo_rt_cache;
+
+#define TUO_CLASSES ({small_max} / {granule} + 1)
+
+static _Thread_local tuo_rt_cache tuo_rt_caches[TUO_CLASSES];
+
+static pthread_mutex_t tuo_rt_pool_lock = PTHREAD_MUTEX_INITIALIZER;
+static tuo_rt_block *tuo_rt_pool[TUO_CLASSES];
+static char *tuo_rt_chunk;
+static size_t tuo_rt_chunk_left;
+
+/* Blocks per batch: up to {batch_max}, but no more than {batch_bytes} bytes. */
+static long tuo_rt_batch(size_t class) {{
+    size_t n = {batch_bytes} / (class * {granule});
+    return n < {batch_max} ? (long)n : {batch_max};
+}}
+
+/* Give the pool a list. The caller holds the lock. */
+static void tuo_rt_pool_put(size_t class, tuo_rt_block *list) {{
+    if (list == NULL) return;
+    list->batch = tuo_rt_pool[class];
+    tuo_rt_pool[class] = list;
+}}
+
+/* The list in use is empty: take the spare, else a batch from the pool,   */
+/* else carve one from the current chunk. A list may be shorter than a     */
+/* batch, so `room` is set as if it were full: too little room only means  */
+/* handing a short list on early.                                          */
+static __attribute__((noinline)) void *tuo_rt_refill(size_t class) {{
+    tuo_rt_cache *cache = &tuo_rt_caches[class];
+    tuo_rt_block *list = cache->spare;
+    if (list != NULL) {{
+        cache->spare = NULL;
+    }} else {{
+        size_t size = class * {granule};
+        char *fresh = NULL;
+        size_t count = 0;
+        pthread_mutex_lock(&tuo_rt_pool_lock);
+        list = tuo_rt_pool[class];
+        if (list != NULL) {{
+            tuo_rt_pool[class] = list->batch;
+        }} else {{
+            if (tuo_rt_chunk_left < size) {{
+                char *chunk = malloc({chunk_bytes});
+                if (chunk == NULL) {{
+                    pthread_mutex_unlock(&tuo_rt_pool_lock);
+                    tuo_rt_trap({failure});
+                    abort();
+                }}
+                tuo_rt_chunk = chunk;
+                tuo_rt_chunk_left = {chunk_bytes};
+            }}
+            count = tuo_rt_chunk_left / size;
+            if (count > (size_t)tuo_rt_batch(class)) count = (size_t)tuo_rt_batch(class);
+            fresh = tuo_rt_chunk;
+            tuo_rt_chunk += count * size;
+            tuo_rt_chunk_left -= count * size;
+        }}
+        pthread_mutex_unlock(&tuo_rt_pool_lock);
+        while (count > 0) {{
+            tuo_rt_block *block = (tuo_rt_block *)(void *)(fresh + --count * size);
+            block->next = list;
+            list = block;
+        }}
+    }}
+    cache->head = list->next;
+    cache->room = 1;
+    return list;
+}}
+
+/* The list in use is full: keep it as the spare, passing on the old one.  */
+static __attribute__((noinline)) void tuo_rt_retire(size_t class) {{
+    tuo_rt_cache *cache = &tuo_rt_caches[class];
+    if (cache->spare != NULL) {{
+        pthread_mutex_lock(&tuo_rt_pool_lock);
+        tuo_rt_pool_put(class, cache->spare);
+        pthread_mutex_unlock(&tuo_rt_pool_lock);
+    }}
+    cache->spare = cache->head;
+    cache->head = NULL;
+    cache->room = tuo_rt_batch(class);
+}}
+
+void *tuo_rt_alloc(size_t size, size_t align) {{
+    if (size - 1 < {small_max} && align <= {malloc_align}) {{
+        size_t class = (size + ({granule} - 1)) / {granule};
+        tuo_rt_cache *cache = &tuo_rt_caches[class];
+        tuo_rt_block *block = cache->head;
+        if (block == NULL) return tuo_rt_refill(class);
+        cache->head = block->next;
+        cache->room++;
+        return block;
+    }}
+    if (size == 0) return (void *){sentinel};
+    if (align < sizeof(void *)) align = sizeof(void *);
+    size_t rounded = (size + (align - 1)) & ~(align - 1);
+    void *p = align <= {malloc_align} ? malloc(rounded)
+                                 : aligned_alloc(align, rounded);
+    if (p == NULL) tuo_rt_trap({failure});
+    return p;
+}}
+
+void tuo_rt_dealloc(void *ptr, size_t size, size_t align) {{
+    if (ptr == NULL || ptr == (void *){sentinel}) return;
+    if (size - 1 < {small_max} && align <= {malloc_align}) {{
+        size_t class = (size + ({granule} - 1)) / {granule};
+        tuo_rt_cache *cache = &tuo_rt_caches[class];
+        tuo_rt_block *block = ptr;
+        block->next = cache->head;
+        cache->head = block;
+        if (cache->room-- <= 1) tuo_rt_retire(class);
+        return;
+    }}
+    free(ptr);
+}}
+
+void tuo_rt_alloc_thread_exit(void) {{
+    pthread_mutex_lock(&tuo_rt_pool_lock);
+    for (size_t class = 1; class < TUO_CLASSES; class++) {{
+        tuo_rt_cache *cache = &tuo_rt_caches[class];
+        tuo_rt_pool_put(class, cache->head);
+        tuo_rt_pool_put(class, cache->spare);
+        cache->head = NULL;
+        cache->spare = NULL;
+        cache->room = 0;
+    }}
+    pthread_mutex_unlock(&tuo_rt_pool_lock);
+}}
+"#,
+        sentinel = ZERO_SIZE_SENTINEL,
+        failure = ALLOC_FAILURE_TRAP.as_i32(),
+        malloc_align = MALLOC_ALIGN,
+        granule = SMALL_GRANULE,
+        small_max = SMALL_MAX,
+        batch_max = SMALL_BATCH_MAX,
+        batch_bytes = SMALL_BATCH_BYTES,
+        chunk_bytes = SMALL_CHUNK_BYTES,
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        ALLOC_FAILURE_TRAP, ALLOC_SYMBOL, AllocDecision, DEALLOC_SYMBOL, MALLOC_ALIGN,
+        ALLOC_FAILURE_TRAP, ALLOC_SYMBOL, ALLOC_THREAD_EXIT_SYMBOL, AllocDecision, DEALLOC_SYMBOL,
+        MALLOC_ALIGN, SMALL_BATCH_BYTES, SMALL_CHUNK_BYTES, SMALL_GRANULE, SMALL_MAX,
         ZERO_SIZE_SENTINEL, alloc_decision, alloc_runtime_c_source, min_growth_capacity,
     };
 
@@ -201,17 +378,9 @@ mod tests {
     fn a_real_request_rounds_size_up_and_raises_small_alignments() {
         // align raised to a pointer word (8), size rounded up to a multiple of it.
         assert_eq!(
-            alloc_decision(1, 1),
-            AllocDecision::Allocate { bytes: 8, align: 8 }
-        );
-        assert_eq!(
-            alloc_decision(8, 8),
-            AllocDecision::Allocate { bytes: 8, align: 8 }
-        );
-        assert_eq!(
-            alloc_decision(9, 8),
+            alloc_decision(SMALL_MAX + 1, 1),
             AllocDecision::Allocate {
-                bytes: 16,
+                bytes: SMALL_MAX + 8,
                 align: 8
             }
         );
@@ -223,6 +392,23 @@ mod tests {
                 align: 16
             }
         );
+    }
+
+    #[test]
+    fn a_small_request_is_pooled_at_its_size_class() {
+        let pooled = |bytes| AllocDecision::Pool { bytes };
+        assert_eq!(alloc_decision(1, 1), pooled(16));
+        assert_eq!(alloc_decision(16, 8), pooled(16));
+        assert_eq!(alloc_decision(17, 8), pooled(32));
+        assert_eq!(alloc_decision(SMALL_MAX, 8), pooled(SMALL_MAX));
+        // A pooled block promises only `MALLOC_ALIGN`.
+        assert!(matches!(
+            alloc_decision(16, 16),
+            AllocDecision::Allocate { .. }
+        ));
+        // What the C indexes and divides by must come out whole.
+        assert_eq!(SMALL_MAX % SMALL_GRANULE, 0);
+        const { assert!(SMALL_BATCH_BYTES >= SMALL_MAX && SMALL_CHUNK_BYTES >= SMALL_BATCH_BYTES) };
     }
 
     #[test]
@@ -241,6 +427,10 @@ mod tests {
         let source = alloc_runtime_c_source();
         assert!(source.contains(&format!("void *{ALLOC_SYMBOL}(")));
         assert!(source.contains(&format!("void {DEALLOC_SYMBOL}(")));
+        assert!(source.contains(&format!("void {ALLOC_THREAD_EXIT_SYMBOL}(void)")));
+        // Both directions make the same choice of pool or `malloc`.
+        let pooled = format!("if (size - 1 < {SMALL_MAX} && align <= {MALLOC_ALIGN})");
+        assert_eq!(source.matches(&pooled).count(), 2);
         // OOM routes to the trap with the policy's code; never returns null.
         assert!(source.contains(&format!("tuo_rt_trap({});", ALLOC_FAILURE_TRAP.as_i32())));
         assert!(source.contains("aligned_alloc(align, rounded)"));

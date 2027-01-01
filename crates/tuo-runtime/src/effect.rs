@@ -27,6 +27,8 @@
 //! are the *only* place an effect's meaning touches the host, and only in a
 //! natively built program.
 
+use crate::alloc::ALLOC_THREAD_EXIT_SYMBOL;
+
 /// The name of the C-ABI symbol generated code calls for `std::rt::write`.
 pub const WRITE_SYMBOL: &str = "tuo_rt_write";
 
@@ -470,13 +472,16 @@ pub fn effect_runtime_c_source() -> String {
          \n\
          extern void *tuo_rt_thread_guard(void);\n\
          extern void tuo_rt_thread_unguard(void *token);\n\
+         extern void {ALLOC_THREAD_EXIT_SYMBOL}(void);\n\
          \n\
          /* A spawned worker arms the stack-overflow trap for its own stack\n\
-            first, so deep recursion on it traps rather than crashing. */\n\
+            first, so deep recursion on it traps rather than crashing, and\n\
+            returns its cached heap blocks last (ADR-0055). */\n\
          static void *tuo_rt_par_worker(void *arg) {{\n\
          \x20   void *guard = tuo_rt_thread_guard();\n\
          \x20   tuo_rt_par_run((tuo_rt_par_ctx *)arg);\n\
          \x20   tuo_rt_thread_unguard(guard);\n\
+         \x20   {ALLOC_THREAD_EXIT_SYMBOL}();\n\
          \x20   return 0;\n\
          }}\n\
          \n\

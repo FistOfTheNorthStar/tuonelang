@@ -150,6 +150,8 @@ fn counting_alloc_c_source() -> String {
          \x20   free(ptr);\n\
          }}\n\
          \n\
+         void tuo_rt_alloc_thread_exit(void) {{}}\n\
+         \n\
          __attribute__((destructor)) static void tuo_test_report(void) {{\n\
          \x20   fprintf(stderr, \"tuo-balance allocs=%ld deallocs=%ld\\n\",\n\
          \x20           tuo_test_allocs, tuo_test_deallocs);\n\
@@ -267,13 +269,7 @@ fn cranelift_frees_every_map_string_allocation_exactly_once() {
     assert_balanced("cranelift", &CraneliftBackend::new());
 }
 
-/// The LLVM backend unoptimized. Its release pipeline inlines the allocator
-/// seam (`available_externally`), so an optimized object calls `malloc`
-/// directly and the counting allocator would not see every allocation. At
-/// `OptLevel::None` nothing is inlined: every allocation and free goes through
-/// the `tuo_rt_alloc`/`tuo_rt_dealloc` symbols, so the count is exact. The
-/// map lowering being counted is the same at both levels.
 #[test]
 fn llvm_frees_every_map_string_allocation_exactly_once() {
-    assert_balanced("llvm", &LlvmBackend::new());
+    assert_balanced("llvm", &LlvmBackend::release());
 }
