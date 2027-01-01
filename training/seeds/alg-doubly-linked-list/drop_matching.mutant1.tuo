@@ -150,6 +150,8 @@ spec unlink {
     when var l = string_beads([1, 2, 3, 4]);
     when let middle = unlink(l, 1);
     then middle;
+    then l.prevs[1] == -1;
+    then l.nexts[1] == -1;
     then digits(l, false) == 134;
     then digits(l, true) == 431;
     when let first = unlink(l, 0);

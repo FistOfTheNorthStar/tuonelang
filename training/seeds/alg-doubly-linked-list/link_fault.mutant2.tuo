@@ -131,6 +131,8 @@ spec "each rule has its own number" {
     then link_fault(Links { values: [5, 6], prevs: [-1], nexts: [1, -1], head: 0, tail: 1 }) == 1;
     then link_fault(Links { values: [5, 6], prevs: [-1, 0], nexts: [1], head: 0, tail: 1 }) == 1;
     then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: 1, tail: 0 }) == 2;
+    then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: -2, tail: 0 }) == 2;
+    then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: 0, tail: 1 }) == 2;
     then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: 0, tail: -2 }) == 2;
     then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: 0, tail: -1 }) == 2;
     then link_fault(Links { values: [5], prevs: [-1], nexts: [-1], head: -1, tail: 0 }) == 2;

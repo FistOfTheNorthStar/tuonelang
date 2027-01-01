@@ -9,20 +9,20 @@ removes all beads of that colour and returns how many there were, 0 for an \
 empty list; it starts `drop_from(mut l: Beads, take node: Int, take colour: \
 Int) -> Int`, which does the same from `node` on. `unlink(mut l: Beads, take \
 node: Int) -> Bool` takes one bead out in O(1) and sets its links to -1, or \
-returns `false` for a node that is not in the list. `string_beads(in \
-colours: Array[Int]) -> Beads` makes the list, and may loop over its \
-argument. `digits_from(in l: Beads, take node: Int, take backward: Bool, \
-take so_far: Int) -> Int` appends the colours, 1 to 9, from `node` to the \
-end in the given direction to the decimal number `so_far`, and `digits(in l: \
-Beads, take backward: Bool) -> Int` reads the whole list that way, 0 when it \
-is empty. The recursion is as deep as the list is long, so it is meant for \
-lists of up to 1000 beads. \
-`main` removes one colour in ten from 1000 beads and exits with the count."""
+returns `false` for a node that is not in the list. `string_beads(in colours: \
+Array[Int]) -> Beads` makes the list, and may loop over its argument. \
+`digits_from(in l: Beads, take node: Int, take backward: Bool, take so_far: \
+Int) -> Int` appends the colours, 1 to 9, from `node` to the end in the given \
+direction to the decimal number `so_far`, and `digits(in l: Beads, take \
+backward: Bool) -> Int` reads the whole list that way, 0 when it is empty. \
+The recursion is as deep as the list is long, so it is meant for lists of up \
+to 1000 beads. `main` removes one colour in ten from 1000 beads and exits \
+with the count."""
 notes = """
-The recursive call passes `l` on without any marker at the call site. A \
-`mut` parameter is lent again for the length of each inner call and comes \
-back afterwards, so one list is changed in place at every depth, and nothing \
-has to be returned but the count."""
+The recursive call passes `l` on without any marker at the call site. A `mut` \
+parameter is lent again for the length of each inner call and comes back \
+afterwards, so one list is changed in place at every depth, and nothing has \
+to be returned but the count."""
 run_exit = 100
 tier = "executable"
 difficulty = 3

@@ -1,0 +1,28 @@
+task = """
+Implement the removal that can be undone, which Knuth calls dancing links: a \
+node taken out of a doubly linked list keeps its own two links, and they are \
+all that is needed to put it back. The list is circular with a sentinel at \
+index 0, `struct Deck { values: Array[Int], prevs: Array[Int], nexts: \
+Array[Int], hidden: Array[Int] }`. Links are indices into parallel arrays, \
+because a node with an owning link on each side would have two owners, which \
+tuonelang refuses; `hidden` is the stack of nodes that are out. `deck_of(in \
+values: Array[Int]) -> Deck` puts value `i` in node `i + 1`. `hide(mut d: \
+Deck, take node: Int) -> Bool` takes a node out in O(1) and is `false` for \
+the sentinel, an index out of range and a node already out. `restore(mut d: \
+Deck) -> Int` puts back the node hidden last and returns it, or 0 when none \
+is hidden; no other order of restoring is allowed. `digits(in d: Deck, take \
+backward: Bool) -> Int` reads one-digit values, 0 for an empty list. Use them \
+for a backtracking search, `spread_orders(mut d: Deck, take last: Int) -> \
+Int`: the number of ways to arrange all the values in the list so that \
+neighbours differ by more than 1, the first also from `last`, where a `last` \
+of -1 puts no condition on it. Values are positive. An empty list has one \
+arrangement, and the list is unchanged when the function returns. `main` \
+exits with the count for the values 1 to 6."""
+notes = """
+One `mut d` serves the whole search. Copying the list for every branch would \
+need no undo, but an `Array` is not `Copy`, so each copy would be a loop over \
+the elements. Here a branch costs two links out and two links back, and the \
+caller gets its list back as it was."""
+run_exit = 90
+tier = "executable"
+difficulty = 4

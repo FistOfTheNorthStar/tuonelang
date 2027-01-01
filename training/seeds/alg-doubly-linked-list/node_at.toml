@@ -1,21 +1,21 @@
 task = """
-Find the node at a position of a doubly linked list by walking from \
-whichever end is nearer, and report how many links that took. `node_at(in l: \
-Counted, take position: Int) -> Reach` counts positions from 0 at the head \
-and returns `struct Reach { node: Int, steps: Int }`; in a list of n nodes \
-`steps` is the smaller of `position` and n - 1 - `position`, so never more \
-than (n - 1) / 2. A position outside the list, and so any position of an \
-empty one, gives node -1 and 0 steps. The list is `struct Counted { values: \
-Array[Int], prevs: Array[Int], nexts: Array[Int], head: Int, tail: Int, \
-count: Int }`. A node would need an owner on each side to be linked both \
-ways, which tuonelang rules out, so parallel arrays own the nodes and links \
-are indices, -1 for none. `counted(in values: Array[Int]) -> Counted` builds \
-it, and `remove_at(mut l: Counted, take position: Int) -> Int` unlinks the \
-node at a position, sets its links to -1 and returns the steps spent finding \
-it, or -1 with nothing changed for a position outside the list. \
-`digits(in l: Counted, take backward: Bool) -> Int` reads values from 1 to 9 \
-as a decimal number. `main` looks up every position of a ten-node list, \
-checks each against the bound and exits with the total number of steps."""
+Find the node at a position of a doubly linked list by walking from whichever \
+end is nearer, and report how many links that took. `node_at(in l: Counted, \
+take position: Int) -> Reach` counts positions from 0 at the head and returns \
+`struct Reach { node: Int, steps: Int }`; in a list of n nodes `steps` is the \
+smaller of `position` and n - 1 - `position`, so never more than (n - 1) / 2. \
+A position outside the list, and so any position of an empty one, gives node \
+-1 and 0 steps. The list is `struct Counted { values: Array[Int], prevs: \
+Array[Int], nexts: Array[Int], head: Int, tail: Int, count: Int }`. A node \
+would need an owner on each side to be linked both ways, which tuonelang \
+rules out, so parallel arrays own the nodes and links are indices, -1 for \
+none. `counted(in values: Array[Int]) -> Counted` builds it, and \
+`remove_at(mut l: Counted, take position: Int) -> Int` unlinks the node at a \
+position, sets its links to -1 and returns the steps spent finding it, or -1 \
+with nothing changed for a position outside the list. `digits(in l: Counted, \
+take backward: Bool) -> Int` reads values from 1 to 9 as a decimal number. \
+`main` looks up every position of a ten-node list, checks each against the \
+bound and exits with the total number of steps."""
 notes = """
 Two answers need a named type: a function returns one value, and a small \
 struct says at every use which number is the node and which the cost. Both \

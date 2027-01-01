@@ -1,0 +1,31 @@
+task = """
+People numbered 1 to `people` sit in a circle, clockwise. Two stewards send \
+them home in rounds. In each round the first counts `k` people clockwise and \
+the second, at the same time, `m` people counterclockwise; the two they stop \
+at leave, the first steward's choice before the second's, or a single person \
+if both stop at the same one. In the first round the first steward starts \
+counting at person 1 and the second at the last person; later each goes on \
+with the nearest person still there beyond the last one chosen, in his own \
+direction. `leaving_order(take people: Int, take k: Int, take m: Int) -> \
+Array[Int]` returns the numbers in the order in which they leave, and is \
+empty when any argument is below 1. Solve it with a circular doubly linked \
+list without a sentinel, `struct Circle { right: Array[Int], left: \
+Array[Int], seated: Int }`, over seats from 0: both neighbours of a person \
+refer to them, and as a value has a single owner in tuonelang, they do so by \
+seat index. `seat_circle(take people: Int) -> Circle` seats everyone, no one \
+for a number below 1. `stand_up(mut c: Circle, take seat: Int) -> Bool` \
+unlinks a seat in O(1) and sets its links to -1, or is `false` for a seat \
+that does not exist or is empty. `pass(in c: Circle, take seat: Int, take \
+steps: Int, take clockwise: Bool) -> Int` is the seat that many places on. \
+`around(in c: Circle, take seat: Int, take clockwise: Bool) -> Int` reads the \
+person numbers once around from `seat`, as decimal digits for up to nine \
+people, 0 for an empty seat. `main` exits with the last of 100 people for k = \
+7 and m = 12."""
+notes = """
+Counting `k` people moves `k - 1` places, because the first one counted is \
+the one the steward stands at. The program takes `(k - 1) % c.seated`, which \
+is safe only while someone is seated: `%` by zero traps, so the loop \
+condition `c.seated > 0` protects the arithmetic as well."""
+run_exit = 94
+tier = "executable"
+difficulty = 4

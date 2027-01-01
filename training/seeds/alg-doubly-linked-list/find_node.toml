@@ -1,24 +1,24 @@
 task = """
 Search a doubly linked list by value, from either end. The list is an index \
-arena, `struct Names { ids: Array[Int], prevs: Array[Int], nexts: \
-Array[Int], head: Int, tail: Int }`, in which a link is the number of a slot \
-or -1; links of a kind that own their node would need two owners per node, \
-and tuonelang allows one. `find(in l: Names, take id: Int) -> Option[Int]` \
-returns the index of the node nearest the head that holds `id`, and \
-`find_last` with the same signature the one nearest the tail, so they differ \
-exactly when `id` occurs more than once. Both answer `None` for an absent \
-value and for an empty list. A slot keeps its old `ids` entry after its node \
-is removed, and such a leftover must never be found. `no_names() \
--> Names` is the empty list, and `append(mut l: Names, take id: Int) -> Int` \
-adds a node at the tail and returns its index. \
-`delete(mut l: Names, take id: Int) -> Bool` finds the first node holding \
-`id` and unlinks it, setting its own links to -1, or returns `false` with \
-the list unchanged. `text(in l: Names, take backward: Bool) -> String` \
-writes the values with a comma after each, from the head or from the tail."""
+arena, `struct Names { ids: Array[Int], prevs: Array[Int], nexts: Array[Int], \
+head: Int, tail: Int }`, in which a link is the number of a slot or -1; links \
+of a kind that own their node would need two owners per node, and tuonelang \
+allows one. `find(in l: Names, take id: Int) -> Option[Int]` returns the \
+index of the node nearest the head that holds `id`, and `find_last` with the \
+same signature the one nearest the tail, so they differ exactly when `id` \
+occurs more than once. Both answer `None` for an absent value and for an \
+empty list. A slot keeps its old `ids` entry after its node is removed, and \
+such a leftover must never be found. `no_names() -> Names` is the empty list, \
+and `append(mut l: Names, take id: Int) -> Int` adds a node at the tail and \
+returns its index. `delete(mut l: Names, take id: Int) -> Bool` finds the \
+first node holding `id` and unlinks it, setting its own links to -1, or \
+returns `false` with the list unchanged. `text(in l: Names, take backward: \
+Bool) -> String` writes the values with a comma after each, from the head or \
+from the tail."""
 notes = """
 The result is an `Option[Int]`, and not -1, so a caller has to say what \
-happens when nothing was found before it can index with the answer: \
-`delete` does it with a `match` whose `None` arm returns early. Inside the \
-struct -1 is fine, because only these functions read the links."""
+happens when nothing was found before it can index with the answer: `delete` \
+does it with a `match` whose `None` arm returns early. Inside the struct -1 \
+is fine, because only these functions read the links."""
 tier = "executable"
 difficulty = 2

@@ -1,0 +1,383 @@
+module app;
+
+/// The tracks of a yard as circular doubly linked lists in one arena. Node
+/// `t` below `tracks` is the sentinel of track `t`; every other node is a
+/// wagon. Both links of a wagon that has left are -1.
+struct Yard {
+    prevs: Array[Int],
+    nexts: Array[Int],
+    tracks: Int,
+}
+
+/// The same yard kept without links. Entry `i` is the i-th wagon to arrive:
+/// the track it is on, or -1, and a place that grows along the track.
+struct Ledger {
+    track: Array[Int],
+    place: Array[Int],
+}
+
+/// A yard of `tracks` empty tracks, each sentinel linked to itself.
+fn open_yard(take tracks: Int) -> Yard {
+    var y = Yard { prevs: [], nexts: [], tracks: std::core::max(tracks, 0) };
+    for track in 0 .. y.tracks {
+        std::array::push(y.prevs, track);
+        std::array::push(y.nexts, track);
+    }
+    y
+}
+
+/// Whether `track` is one of the yard's tracks.
+fn is_track(in y: Yard, take track: Int) -> Bool {
+    track >= 0 && track < y.tracks
+}
+
+/// Adds a wagon at the end of `track` and returns its index, or returns -1
+/// when there is no such track. Time O(1), amortized.
+fn arrive(mut y: Yard, take track: Int) -> Int {
+    if !is_track(y, track) {
+        return -1;
+    }
+    let wagon = std::array::len(y.nexts);
+    let last = y.prevs[track];
+    std::array::push(y.prevs, last);
+    std::array::push(y.nexts, track);
+    y.nexts[last] = wagon;
+    y.prevs[track] = wagon;
+    wagon
+}
+
+/// Unlinks `wagon` from whatever track it is on and returns `true`, or
+/// returns `false` when it is not in the yard. Time O(1).
+fn depart(mut y: Yard, take wagon: Int) -> Bool {
+    if wagon < y.tracks || wagon >= std::array::len(y.nexts) || y.nexts[wagon] == -1 {
+        return false;
+    }
+    let before = y.prevs[wagon];
+    let after = y.nexts[wagon];
+    y.nexts[before] = after;
+    y.prevs[after] = before;
+    y.prevs[wagon] = -1;
+    y.nexts[wagon] = -1;
+    true
+}
+
+/// Moves the wagons of track `from`, in order, behind those of track `onto`
+/// and returns `true`, or returns `false` when these are not two tracks.
+/// Time O(1): only the links at the ends of the two trains change.
+/// Structural invariant: from every sentinel both sets of links go once
+/// around the same wagons, in opposite orders, and no wagon is on two tracks.
+fn splice(mut y: Yard, take from: Int, take onto: Int) -> Bool {
+    if !is_track(y, from) || !is_track(y, onto) || from == onto {
+        return false;
+    }
+    let first = y.nexts[from];
+    let last = y.prevs[from];
+    if first == from {
+        return true;
+    }
+    let end = y.nexts[onto];
+    y.prevs[end] = last;
+    y.nexts[last] = end;
+    y.prevs[first] = onto;
+    y.nexts[onto] = first;
+    y.nexts[from] = from;
+    y.prevs[from] = from;
+    true
+}
+
+/// The wagons of `track` from its beginning, or from its end.
+fn wagons(in y: Yard, take track: Int, take backward: Bool) -> Array[Int] {
+    var out: Array[Int] = [];
+    if !is_track(y, track) {
+        return out;
+    }
+    var node = if backward {
+        y.prevs[track]
+    } else {
+        y.nexts[track]
+    };
+    while node != track {
+        std::array::push(out, node);
+        node = if backward {
+            y.prevs[node]
+        } else {
+            y.nexts[node]
+        };
+    }
+    out
+}
+
+/// One more than the largest place on `track`, or 0 when it is empty.
+fn next_place(in b: Ledger, take track: Int) -> Int {
+    var next = 0;
+    for i in 0 .. std::array::len(b.track) {
+        if b.track[i] == track {
+            next = std::core::max(next, b.place[i] + 1);
+        }
+    }
+    next
+}
+
+/// Books the wagons of track `from` behind those of track `onto`.
+fn book_splice(mut b: Ledger, take from: Int, take onto: Int) -> () {
+    let shift = next_place(b, onto);
+    for i in 0 .. std::array::len(b.track) {
+        if b.track[i] == from {
+            b.track[i] = onto;
+            b.place[i] = b.place[i] + shift;
+        }
+    }
+}
+
+/// The first track of `y` that does not hold exactly the wagons `b` has on
+/// it, by growing place forward and the same backward, or -1 when all agree.
+fn bad_track(in y: Yard, in b: Ledger) -> Int {
+    for track in 0 .. y.tracks {
+        var booked = 0;
+        for t in b.track {
+            if t == track {
+                booked = booked + 1;
+            }
+        }
+        let there = wagons(y, track, false);
+        let back = wagons(y, track, true);
+        if std::array::len(there) != booked || std::array::len(back) != booked {
+            return track;
+        }
+        var place = -1;
+        for i in 0 .. booked {
+            let entry = there[i] - y.tracks;
+            if back[booked - 1 - i] != there[i] || b.track[entry] != track || b.place[entry] <= place {
+                return track;
+            }
+            place = b.place[entry];
+        }
+    }
+    -1
+}
+
+/// The state after `state` of a linear congruential generator.
+fn lcg_next(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// Carries out `steps` pseudo-random arrivals, departures and splices in
+/// both books and compares them after each. Returns the number of wagons in
+/// the yard at the end, or -1 at the first disagreement. Needs a yard with
+/// a track. Loop invariant: the books agree after the first `step` steps.
+fn run_day(mut y: Yard, mut b: Ledger, take steps: Int, take seed: Int) -> Int {
+    var state = seed;
+    for step in 0 .. steps {
+        state = lcg_next(state);
+        let op = state / 65536 % 8;
+        state = lcg_next(state);
+        let p = state / 65536;
+        state = lcg_next(state);
+        let q = state / 65536;
+        if op < 5 {
+            let track = p % y.tracks;
+            let place = next_place(b, track);
+            arrive(y, track);
+            std::array::push(b.track, track);
+            std::array::push(b.place, place);
+        } else if op < 7 {
+            let entry = p % (std::array::len(b.track) + 1);
+            let wagon = y.tracks + entry;
+            if depart(y, wagon) {
+                b.track[entry] = -1;
+            }
+        } else {
+            let from = p % y.tracks;
+            let onto = q % y.tracks;
+            if splice(y, from, onto) {
+                book_splice(b, from, onto);
+            }
+        }
+        if bad_track(y, b) != -1 {
+            return -1;
+        }
+    }
+    var left = 0;
+    for track in b.track {
+        if track != -1 {
+            left = left + 1;
+        }
+    }
+    left
+}
+
+/// The numbers in `xs`, each followed by a space.
+fn spell(in xs: Array[Int]) -> String {
+    var out = std::str::builder();
+    for x in xs {
+        std::str::push_int(out, x);
+        std::str::push(out, " ");
+    }
+    out
+}
+
+spec splice {
+    when var y = open_yard(2);
+    when arrive(y, 0);
+    when arrive(y, 1);
+    when arrive(y, 0);
+    when arrive(y, 1);
+    when let done = splice(y, 1, 0);
+    then done;
+    then std::string::as_str(spell(wagons(y, 0, false))) == "2 4 3 5 ";
+    then std::string::as_str(spell(wagons(y, 0, true))) == "5 3 4 2 ";
+    then y.nexts[1] == 1;
+    then y.prevs[1] == 1;
+    when arrive(y, 1);
+    when splice(y, 0, 1);
+    then std::string::as_str(spell(wagons(y, 1, false))) == "6 2 4 3 5 ";
+    then std::string::as_str(spell(wagons(y, 1, true))) == "5 3 4 2 6 ";
+    then std::array::len(wagons(y, 0, false)) == 0;
+    then std::array::len(wagons(y, 0, true)) == 0;
+}
+
+spec "splicing with an empty track, or with no second track" {
+    when var y = open_yard(3);
+    when let both_empty = splice(y, 0, 1);
+    then both_empty;
+    then y.nexts[1] == 1;
+    when arrive(y, 0);
+    when arrive(y, 0);
+    when let onto_empty = splice(y, 0, 2);
+    then onto_empty;
+    then std::string::as_str(spell(wagons(y, 2, false))) == "3 4 ";
+    then std::string::as_str(spell(wagons(y, 2, true))) == "4 3 ";
+    when let from_empty = splice(y, 0, 2);
+    then from_empty;
+    then std::string::as_str(spell(wagons(y, 2, false))) == "3 4 ";
+    when let itself = splice(y, 2, 2);
+    when let nowhere = splice(y, 2, 3);
+    when let from_nowhere = splice(y, -1, 2);
+    then itself == false;
+    then nowhere == false;
+    then from_nowhere == false;
+    then std::string::as_str(spell(wagons(y, 2, true))) == "4 3 ";
+}
+
+spec depart {
+    when var y = open_yard(1);
+    when arrive(y, 0);
+    when arrive(y, 0);
+    when arrive(y, 0);
+    when arrive(y, 0);
+    when let middle = depart(y, 2);
+    then middle;
+    then y.prevs[2] == -1;
+    then y.nexts[2] == -1;
+    then std::string::as_str(spell(wagons(y, 0, false))) == "1 3 4 ";
+    then std::string::as_str(spell(wagons(y, 0, true))) == "4 3 1 ";
+    when let first = depart(y, 1);
+    then first;
+    then std::string::as_str(spell(wagons(y, 0, false))) == "3 4 ";
+    then std::string::as_str(spell(wagons(y, 0, true))) == "4 3 ";
+    when let last = depart(y, 4);
+    then last;
+    then std::string::as_str(spell(wagons(y, 0, true))) == "3 ";
+    when let only = depart(y, 3);
+    then only;
+    then y.nexts[0] == 0;
+    then y.prevs[0] == 0;
+    when let twice = depart(y, 3);
+    when let sentinel = depart(y, 0);
+    when let outside = depart(y, 5);
+    then twice == false;
+    then sentinel == false;
+    then outside == false;
+}
+
+spec arrive {
+    when var y = open_yard(2);
+    when let a = arrive(y, 1);
+    when let b = arrive(y, 1);
+    when let nowhere = arrive(y, 2);
+    then a == 2;
+    then b == 3;
+    then nowhere == -1;
+    then std::string::as_str(spell(wagons(y, 1, false))) == "2 3 ";
+    then std::string::as_str(spell(wagons(y, 1, true))) == "3 2 ";
+}
+
+spec wagons {
+    when let y = Yard { prevs: [3, 2, 1, 0], nexts: [3, 2, 1, 0], tracks: 2 };
+    then std::string::as_str(spell(wagons(y, 0, false))) == "3 ";
+    then std::string::as_str(spell(wagons(y, 1, true))) == "2 ";
+    then std::array::len(wagons(y, 2, false)) == 0;
+    then std::array::len(wagons(y, -1, false)) == 0;
+}
+
+spec open_yard {
+    when let y = open_yard(2);
+    then y.nexts[1] == 1;
+    then y.prevs[1] == 1;
+    then std::array::len(y.nexts) == 2;
+    then open_yard(-1).tracks == 0;
+}
+
+spec is_track {
+    when let y = open_yard(2);
+    then is_track(y, 1);
+    then is_track(y, 2) == false;
+    then is_track(y, -1) == false;
+}
+
+spec next_place {
+    when let b = Ledger { track: [0, 1, 0, -1], place: [0, 5, 3, 9] };
+    then next_place(b, 0) == 4;
+    then next_place(b, 1) == 6;
+    then next_place(b, 2) == 0;
+}
+
+spec book_splice {
+    when var b = Ledger { track: [0, 1, 0, 1], place: [0, 0, 1, 1] };
+    when book_splice(b, 1, 0);
+    then std::string::as_str(spell(b.track)) == "0 0 0 0 ";
+    then std::string::as_str(spell(b.place)) == "0 2 1 3 ";
+}
+
+spec bad_track {
+    when let y = Yard { prevs: [3, 1, 0, 2], nexts: [2, 1, 3, 0], tracks: 2 };
+    then bad_track(y, Ledger { track: [0, 0], place: [0, 1] }) == -1;
+    then bad_track(y, Ledger { track: [0, 0], place: [1, 0] }) == 0;
+    then bad_track(y, Ledger { track: [0, -1], place: [0, 1] }) == 0;
+    then bad_track(y, Ledger { track: [0, 0, 1], place: [0, 1, 0] }) == 1;
+    when let one_way = Yard { prevs: [2, 1, 0, 2], nexts: [2, 1, 3, 0], tracks: 2 };
+    then bad_track(one_way, Ledger { track: [0, 0], place: [0, 1] }) == 0;
+}
+
+spec lcg_next {
+    then lcg_next(0) == 12345;
+    then lcg_next(1) == 1103527590;
+}
+
+spec run_day {
+    when var y = open_yard(3);
+    when var b = Ledger { track: [], place: [] };
+    when let none = run_day(y, b, 0, 1);
+    then none == 0;
+    when let left = run_day(y, b, 40, 1);
+    then left >= 0;
+    then bad_track(y, b) == -1;
+}
+
+spec spell {
+    then std::string::as_str(spell([])) == "";
+    then std::string::as_str(spell([10, 2])) == "10 2 ";
+}
+
+/// Runs 300 audited steps on a yard of four tracks. Exits with the number of
+/// wagons left in it, 145, or with 255 when the two books disagree.
+fn main() -> Int {
+    var y = open_yard(4);
+    var b = Ledger { track: [], place: [] };
+    let left = run_day(y, b, 300, 154);
+    if left == -1 {
+        255
+    } else {
+        left
+    }
+}

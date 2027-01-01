@@ -155,6 +155,8 @@ spec skip {
     when enqueue(p, 44, 150);
     when let middle = skip(p, 1);
     then middle;
+    then p.songs[1].prev == -1;
+    then p.songs[1].next == -1;
     then ids(p, false)[1] == 33;
     then ids(p, true)[1] == 33;
     then ids(p, true)[2] == 11;

@@ -146,6 +146,8 @@ spec drop_tail {
     when var l = link_up([1, 2, 3]);
     when let three = drop_tail(l);
     then std::core::unwrap_or(three, -1) == 3;
+    then l.prevs[2] == -1;
+    then l.nexts[2] == -1;
     then std::array::len(walk_forward(l)) == 2;
     then walk_back(l)[0] == 2;
     then mirrored(walk_forward(l), walk_back(l));

@@ -4,19 +4,19 @@ take b: Joint) -> Int`. The textbook splice relinks two pointers, but here a \
 node cannot be owned by both of its neighbours, so each list keeps its nodes \
 in its own arena, `struct Joint { values: Array[Int], prevs: Array[Int], \
 nexts: Array[Int], head: Int, tail: Int }`, with indices as links and -1 as \
-nil, and the nodes of `b` have to be copied into the arena of `a`. That \
-costs O(m) for the m slots of `b`, whatever the length of `a`; joining the \
-two chains is then O(1). A link of `b` must be shifted by the number of \
-slots `a` had before, except a -1, and `splice` returns that shift: node `i` \
-of `b` is now node `shift + i`. Splicing an empty `b` adds no node and \
-leaves the links of `a` as they were; splicing onto an empty `a` makes `a` \
-hold the list `b`; two empty lists stay empty. Also write `joint(in values: \
-Array[Int]) -> Joint`, a list of the values in order, and `along(in l: \
-Joint) -> Array[Int]` and `against(in l: Joint) -> Array[Int]`, the values \
-from head to tail and from tail to head. Two helpers: `shifted(take link: \
-Int, take shift: Int) -> Int` moves one link, and `same(in xs: Array[Int], \
-in ys: Array[Int]) -> Bool` compares two arrays. `main` splices three lists into one \
-and exits with the sum of each value times its position, counted from 1."""
+nil, and the nodes of `b` have to be copied into the arena of `a`. That costs \
+O(m) for the m slots of `b`, whatever the length of `a`; joining the two \
+chains is then O(1). A link of `b` must be shifted by the number of slots `a` \
+had before, except a -1, and `splice` returns that shift: node `i` of `b` is \
+now node `shift + i`. Splicing an empty `b` adds no node and leaves the links \
+of `a` as they were; splicing onto an empty `a` makes `a` hold the list `b`; \
+two empty lists stay empty. Also write `joint(in values: Array[Int]) -> \
+Joint`, a list of the values in order, and `along(in l: Joint) -> Array[Int]` \
+and `against(in l: Joint) -> Array[Int]`, the values from head to tail and \
+from tail to head. Two helpers: `shifted(take link: Int, take shift: Int) -> \
+Int` moves one link, and `same(in xs: Array[Int], in ys: Array[Int]) -> Bool` \
+compares two arrays. `main` splices three lists into one and exits with the \
+sum of each value times its position, counted from 1."""
 notes = """
 `b` is a `take` parameter: after `splice(a, b)` the caller cannot use `b` any \
 more, which is right, because its nodes now belong to `a`. With `in b` the \

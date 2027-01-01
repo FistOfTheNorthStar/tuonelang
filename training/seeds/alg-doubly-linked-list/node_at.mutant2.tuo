@@ -148,6 +148,8 @@ spec remove_at {
     when var l = counted([1, 2, 3, 4, 5]);
     when let middle = remove_at(l, 3);
     then middle == 1;
+    then l.prevs[3] == -1;
+    then l.nexts[3] == -1;
     then l.count == 4;
     then digits(l, false) == 1235;
     then digits(l, true) == 5321;
@@ -164,6 +166,8 @@ spec remove_at {
     then outside == -1;
     then l.count == 2;
     when remove_at(l, 1);
+    then digits(l, false) == 2;
+    then digits(l, true) == 2;
     when let only = remove_at(l, 0);
     then only == 0;
     then l.head == -1;

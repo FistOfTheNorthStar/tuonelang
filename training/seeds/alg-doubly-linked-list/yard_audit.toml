@@ -1,0 +1,42 @@
+task = """
+Write a complete program that runs a railway yard on doubly linked lists and \
+audits the result against a second, slower bookkeeping. Every track is a \
+circular list with a sentinel, and all tracks share one arena, `struct Yard { \
+prevs: Array[Int], nexts: Array[Int], tracks: Int }`: nodes 0 to tracks - 1 \
+are the sentinels, every later index is a wagon, and links are indices, as a \
+wagon coupled on both sides could not be owned by both neighbours. \
+`open_yard(take tracks: Int) -> Yard` has empty tracks. `arrive(mut y: Yard, \
+take track: Int) -> Int` adds a wagon at the end of a track and returns its \
+index. `depart(mut y: Yard, take wagon: Int) -> Bool` unlinks a wagon in O(1) \
+and sets its links to -1, `false` if there is no such wagon in the yard. \
+`splice(mut y: Yard, take from: Int, take onto: Int) -> Bool` moves all \
+wagons of one track behind those of another in O(1), however many there are, \
+and leaves `from` empty; an empty `from` changes nothing, and a track spliced \
+onto itself is `false`. Arguments that name no track give -1 or `false`, \
+which `is_track(in y: Yard, take track: Int) -> Bool` tests. `wagons(in y: \
+Yard, take track: Int, take backward: Bool) -> Array[Int]` lists a track, \
+empty for none, and `spell(in xs: Array[Int]) -> String` writes each number \
+and a space, so that specs can compare lists. The second book is `struct \
+Ledger { track: Array[Int], place: Array[Int] }`, entry `i` for the i-th \
+wagon to arrive: its track, or -1 once it has left, and a number that grows \
+along the track. `next_place(in b: Ledger, take track: Int) -> Int` is one \
+more than the largest place on a track, 0 for an empty one, and \
+`book_splice(mut b: Ledger, take from: Int, take onto: Int) -> ()` rewrites \
+every entry of `from`. `bad_track(in y: Yard, in b: Ledger) -> Int` returns \
+the first track whose list is not what the ledger says, forward and backward, \
+or -1. `lcg_next(take state: Int) -> Int` is (state * 1103515245 + 12345) mod \
+2^31. `run_day(mut y: Yard, mut b: Ledger, take steps: Int, take seed: Int) \
+-> Int` draws three numbers, each `state / 65536`, per step: op mod 8, p and \
+q. Op 0 to 4 is an arrival on track p mod tracks, 5 and 6 the departure of \
+wagon tracks + p mod (arrivals so far + 1), 7 a splice from p mod tracks onto \
+q mod tracks. It audits after every step and returns the number of wagons \
+left, or -1 at the first bad track. `main` runs 300 steps on 4 tracks from \
+seed 154 and exits with that number, or 255 for -1."""
+notes = """
+The two books share no links, so one mistake cannot hide in both. They are \
+separate structs for a second reason: `bad_track(y, b)` borrows both with \
+`in` while `run_day` holds them as two `mut` parameters, and each call states \
+which of them it may change."""
+run_exit = 145
+tier = "executable"
+difficulty = 5

@@ -104,8 +104,8 @@ fn text(in l: Line) -> String {
 }
 
 /// The text left after the keys in `keys`, where `<` and `>` move the
-/// cursor, `#` erases and any other byte is typed. Loop invariant: `l` is
-/// the line after the first `i` keys.
+/// cursor, `#` erases and any other byte is typed. Time O(k) for k keys.
+/// Loop invariant: `l` is the line after the first `i` keys.
 fn edit(in keys: Str) -> String {
     var l = blank();
     for i in 0 .. std::str::len(keys) {

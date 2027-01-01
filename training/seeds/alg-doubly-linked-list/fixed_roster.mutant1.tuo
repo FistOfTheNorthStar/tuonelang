@@ -108,6 +108,8 @@ spec leave {
     when join(r, "dee");
     when let middle = leave(r, 2);
     then middle;
+    then r.prevs[2] == -1;
+    then r.nexts[2] == -1;
     then std::string::as_str(roll(r)) == "ada.bob.dee.";
     then std::string::as_str(roll_back(r)) == "dee.bob.ada.";
     when let first = leave(r, 0);

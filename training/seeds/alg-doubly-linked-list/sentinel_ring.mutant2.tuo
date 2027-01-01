@@ -95,6 +95,8 @@ spec unlink {
     when let d = add_last(r, 4);
     when let middle = unlink(r, c);
     then middle;
+    then r.prevs[c] == 0;
+    then r.nexts[c] == 0;
     then clockwise(r) == 124;
     then counterclockwise(r) == 421;
     when let first = unlink(r, a);
