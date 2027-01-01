@@ -33,6 +33,8 @@ fn enter(take here: Shell, take size: Int) -> Shell {
 /// left half of a doll of size s and `s` its right half. Time O(n). Loop
 /// invariant: `here` is the innermost doll still open, or the table, and the
 /// chain of `around` leads through every other open doll to the table.
+/// Freeing a chain of boxes recurses, so a row that leaves far more than
+/// 100000 dolls open can run out of call stack.
 fn dolls_nest(in halves: Array[Int]) -> Bool {
     var here = table();
     for half in halves {

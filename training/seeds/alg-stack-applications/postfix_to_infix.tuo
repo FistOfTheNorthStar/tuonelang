@@ -76,7 +76,8 @@ fn build(in text: Str, mut a: Arena) -> Option[Int] {
 /// Appends the formula of the tree at `node` to `out`, inside parentheses if
 /// it holds together less tightly than `needed`. An operator asks its own
 /// tightness of its left operand and one more of its right one, so that
-/// `a-(b-c)` keeps its parentheses and `(a-b)-c` loses them.
+/// `a-(b-c)` keeps its parentheses and `(a-b)-c` loses them. The calls nest as
+/// deep as the tree.
 fn write(in a: Arena, take node: Int, take needed: Int, mut out: String) -> () {
     let symbol = a.symbol[node];
     let own = tightness(symbol);
