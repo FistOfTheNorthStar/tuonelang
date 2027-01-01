@@ -1,0 +1,121 @@
+module app;
+
+/// Follows the list from slot `head` without changing it. `Ok` with the
+/// number of its nodes, or `Err` when a link is neither a slot nor -1, or
+/// when the list never ends.
+///
+/// Running time: O(n) for an arena of n slots, since a list with more nodes
+/// than there are slots must have passed one of them twice.
+fn survey(in nexts: Array[Int], take head: Int) -> Result[Int, Str] {
+    let slots = std::array::len(nexts);
+    var nodes = 0;
+    var at = head;
+    while at != -1 {
+        if at < 0 || at >= slots {
+            return Err { error: "no such slot" };
+        }
+        if nodes == slots {
+            return Err { error: "endless list" };
+        }
+        nodes = nodes + 1;
+        at = nexts[at];
+    }
+    Ok { value: nodes }
+}
+
+/// Reverses the list from slot `head` and returns the slot of its new first
+/// node (-1 for the empty list), or an `Err` with the links untouched when
+/// they do not form a list. No input makes it trap or run forever.
+///
+/// Running time: O(n) for an arena of n slots, one pass to check and one to
+/// turn the links. Invariant of the second pass: the `left` nodes from `at`
+/// on still have their old links, and `turned` heads those already
+/// reversed.
+fn checked_reverse(mut nexts: Array[Int], take head: Int) -> Result[Int, Str] {
+    match survey(nexts, head) {
+        Err { error } => Err { error },
+        Ok { value } => {
+            var left = value;
+            var turned = -1;
+            var at = head;
+            while left > 0 {
+                let after = nexts[at];
+                nexts[at] = turned;
+                turned = at;
+                at = after;
+                left = left - 1;
+            }
+            Ok { value: turned }
+        },
+    }
+}
+
+/// The message of a failed result, or "fine" for a success.
+fn complaint(in outcome: Result[Int, Str]) -> Str {
+    match outcome {
+        Ok { value } => "fine",
+        Err { error } => error,
+    }
+}
+
+spec checked_reverse {
+    when var nexts: Array[Int] = [2, 0, 3, -1];
+    when let head = std::core::ok_or(checked_reverse(nexts, 1), -9);
+    then head == 3;
+    then nexts[3] == 2;
+    then nexts[2] == 0;
+    then nexts[0] == 1;
+    then nexts[1] == -1;
+}
+
+spec "reversing twice gives the original links" {
+    when var nexts: Array[Int] = [1, 2, -1];
+    when let once = std::core::ok_or(checked_reverse(nexts, 0), -9);
+    then once == 2;
+    when let twice = std::core::ok_or(checked_reverse(nexts, once), -9);
+    then twice == 0;
+    then nexts[0] == 1;
+    then nexts[1] == 2;
+    then nexts[2] == -1;
+}
+
+spec "the empty and the one-node list" {
+    when var nexts: Array[Int] = [-1];
+    when let one = std::core::ok_or(checked_reverse(nexts, 0), -9);
+    then one == 0;
+    then nexts[0] == -1;
+    when let empty = std::core::ok_or(checked_reverse(nexts, -1), -9);
+    then empty == -1;
+}
+
+spec "broken links are refused and left alone" {
+    when var ring: Array[Int] = [1, 2, 1];
+    when let endless = checked_reverse(ring, 0);
+    then complaint(endless) == "endless list";
+    then ring[0] == 1;
+    then ring[1] == 2;
+    then ring[2] == 1;
+    when var stray: Array[Int] = [1, 5];
+    when let outside = checked_reverse(stray, 0);
+    then complaint(outside) == "no such slot";
+    then stray[0] == 1;
+    when let beyond = checked_reverse(stray, 2);
+    then complaint(beyond) == "no such slot";
+    when let below = checked_reverse(stray, -2);
+    then complaint(below) == "no such slot";
+    then stray[1] == 5;
+}
+
+spec survey {
+    then std::core::ok_or(survey([1, 2, -1], 0), -9) == 3;
+    then std::core::ok_or(survey([1, 2, -1], 2), -9) == 1;
+    then std::core::ok_or(survey([], -1), -9) == 0;
+    then complaint(survey([0], 0)) == "endless list";
+    then complaint(survey([-7], 0)) == "no such slot";
+    then complaint(survey([], 0)) == "no such slot";
+}
+
+spec complaint {
+    then complaint(Ok { value: 3 }) == "fine";
+    then complaint(Err { error: "lost" }) == "lost";
+}

@@ -1,0 +1,104 @@
+module app;
+
+/// One cell of a list of words.
+struct Cell {
+    word: Str,
+    next: Option[Box[Cell]],
+}
+
+/// The two lists that a split produces.
+struct Halves {
+    odd: Option[Box[Cell]],
+    even: Option[Box[Cell]],
+}
+
+/// Splits `list` into the cells at the odd positions 1, 3, 5, ... and those
+/// at the even positions 2, 4, 6, ..., each half in its old order. Uses the
+/// list up.
+///
+/// Running time: O(n) for n cells, each unboxed and boxed once, and
+/// recursion n deep. Recursion invariant: `split` is right for the list
+/// behind the first cell, where every cell counts one position less, so its
+/// even half holds the odd cells of the whole list and the other way round.
+fn split(take list: Option[Box[Cell]]) -> Halves {
+    match list {
+        None => Halves { odd: None, even: None },
+        Some { value: boxed } => {
+            let Cell { word, next } = std::boxed::into(boxed);
+            let Halves { odd, even } = split(next);
+            Halves { odd: Some { value: std::boxed::new(Cell { word, next: odd }) }, even }
+        },
+    }
+}
+
+/// A list of `words` in the same order.
+fn chain(in words: Array[Str]) -> Option[Box[Cell]] {
+    var list: Option[Box[Cell]] = None;
+    var left = std::array::len(words);
+    while left > 0 {
+        left = left - 1;
+        list = Some { value: std::boxed::new(Cell { word: words[left], next: list }) };
+    }
+    list
+}
+
+/// The words of `list` in order, each with a space after it. Uses the list
+/// up. Time O(n) appends.
+fn spoken(take list: Option[Box[Cell]]) -> String {
+    var line = std::string::empty();
+    var left = list;
+    loop {
+        match left {
+            None => return line,
+            Some { value: boxed } => {
+                let Cell { word, next } = std::boxed::into(boxed);
+                std::string::append(line, word);
+                std::string::append(line, " ");
+                left = next;
+            },
+        }
+    }
+}
+
+/// The odd half of the list of `words`, a bar, and the even half, as text.
+fn both(in words: Array[Str]) -> String {
+    let Halves { odd, even } = split(chain(words));
+    var line = spoken(odd);
+    std::string::append(line, "| ");
+    let evens = spoken(even);
+    std::string::append(line, std::string::as_str(evens));
+    line
+}
+
+spec split {
+    when let five = both(["a", "b", "c", "d", "e"]);
+    then std::string::as_str(five) == "a c e | b d ";
+    when let four = both(["to", "be", "or", "not"]);
+    then std::string::as_str(four) == "to or | be not ";
+}
+
+spec "split of no cells, of one and of two" {
+    when let none = both([]);
+    then std::string::as_str(none) == "| ";
+    when let one = both(["solo"]);
+    then std::string::as_str(one) == "solo | ";
+    when let two = both(["x", "x"]);
+    then std::string::as_str(two) == "x | x ";
+}
+
+spec chain {
+    when let line = spoken(chain(["p", "q", "r"]));
+    then std::string::as_str(line) == "p q r ";
+}
+
+spec spoken {
+    when let silence = spoken(None);
+    then std::string::as_str(silence) == "";
+    when let word = spoken(chain(["go"]));
+    then std::string::as_str(word) == "go ";
+}
+
+spec both {
+    when let text = both(["1", "2", "3"]);
+    then std::string::as_str(text) == "1 3 | 2 ";
+}

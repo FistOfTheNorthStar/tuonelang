@@ -1,0 +1,139 @@
+module app;
+
+/// The cycle a walk runs into: the slot where the walk enters it and the
+/// number of nodes on it.
+struct Cycle {
+    start: Int,
+    length: Int,
+}
+
+/// The length of the cycle that the walk from `start` runs into, or 0 when
+/// the walk ends. `nexts[i]` is the slot after slot `i`, -1 for none.
+///
+/// Invariant: `hare` is `steps` links past `parked`, and `steps` never
+/// passes `power`. Whenever it gets there `parked` jumps to the hare and
+/// `power` doubles, so in the end `parked` is on the cycle with `power` at
+/// least its length, and the hare comes back to it after exactly one lap.
+fn lap(in nexts: Array[Int], take start: Int) -> Int {
+    if start == -1 {
+        return 0;
+    }
+    var parked = start;
+    var hare = nexts[start];
+    var power = 1;
+    var steps = 1;
+    while hare != parked {
+        if hare == -1 {
+            return 0;
+        }
+        if steps == power {
+            parked = hare;
+            power = power * 2;
+            steps = 0;
+        }
+        hare = nexts[hare];
+        steps = steps + 1;
+    }
+    steps
+}
+
+/// Brent's cycle detection on the walk from `start`, or `None` when the
+/// walk ends.
+///
+/// Running time: O(t + c) for a tail of t nodes and a cycle of c, or O(n)
+/// for a walk of n nodes that ends, with one link followed per step of the
+/// search. Invariant of the last loop: `front` is one cycle length ahead of
+/// `back`, so they first stand on one slot where the cycle begins.
+fn brent(in nexts: Array[Int], take start: Int) -> Option[Cycle] {
+    let length = lap(nexts, start);
+    if length == 0 {
+        return None;
+    }
+    var front = start;
+    var back = start;
+    while back != front {
+        back = nexts[back];
+        front = nexts[front];
+    }
+    Some { value: Cycle { start: back, length } }
+}
+
+/// `found` as one number, 100 * start + length, or -1 for `None`.
+fn code(in found: Option[Cycle]) -> Int {
+    match found {
+        None => -1,
+        Some { value } => value.start * 100 + value.length,
+    }
+}
+
+spec "tails of several nodes into cycles of several" {
+    then code(brent([1, 2, 3, 4, 2], 0)) == 203;
+    then code(brent([6, 0, 1, 2, 3, 4, 5, 3], 7)) == 307;
+    then code(brent([5, 3, 1, 4, 3, 2], 0)) == 302;
+}
+
+spec "a cycle from the first node on" {
+    then code(brent([1, 2, 3, 4, 5, 0], 2)) == 206;
+    then code(brent([1, 0], 0)) == 2;
+}
+
+spec "a self loop, at once and after a tail" {
+    then code(brent([-1, 1], 1)) == 101;
+    then code(brent([1, 2, 3, 3], 0)) == 301;
+}
+
+spec "no cycle on the walk" {
+    then code(brent([1, 2, 3, 4, -1], 0)) == -1;
+    then code(brent([-1], 0)) == -1;
+    then code(brent([-1, 1], 0)) == -1;
+    then code(brent([], -1)) == -1;
+}
+
+spec lap {
+    then lap([1, 2, 3, 1], 0) == 3;
+    then lap([0], 0) == 1;
+    then lap([1, 2, -1], 0) == 0;
+    then lap([], -1) == 0;
+}
+
+spec code {
+    then code(Some { value: Cycle { start: 4, length: 11 } }) == 411;
+    then code(None) == -1;
+}
+
+/// The links of a walk over the slots 0, 1, ..., `n - 1` whose last node
+/// links back to slot `back`.
+fn lasso(take n: Int, take back: Int) -> Array[Int] {
+    var nexts: Array[Int] = [];
+    while std::array::len(nexts) < n - 1 {
+        std::array::push(nexts, std::array::len(nexts) + 1);
+    }
+    std::array::push(nexts, back);
+    nexts
+}
+
+spec lasso {
+    when let nexts = lasso(4, 1);
+    then std::array::len(nexts) == 4;
+    then nexts[0] == 1;
+    then nexts[2] == 3;
+    then nexts[3] == 1;
+}
+
+/// Counts the walks of 1 to 15 nodes, closed at every slot, for which the
+/// start and the length come out right. Exits with that count, 120.
+fn main() -> Int {
+    var right = 0;
+    var n = 1;
+    while n <= 15 {
+        var back = 0;
+        while back < n {
+            if code(brent(lasso(n, back), 0)) == back * 100 + n - back {
+                right = right + 1;
+            }
+            back = back + 1;
+        }
+        n = n + 1;
+    }
+    right
+}

@@ -1,0 +1,24 @@
+task = """
+Add two whole numbers that are too long for an `Int` by keeping each as a \
+linked list of decimal digits with the units first: 342 is the list 2, 4, 3. \
+A digit is `struct Digit { value: Int, higher: Option[Box[Digit]] }`. Write \
+`add(in a: Option[Box[Digit]], in b: Option[Box[Digit]]) -> \
+Option[Box[Digit]]`, which borrows both numbers and builds the sum. The \
+numbers may differ in length, and a last carry adds a digit. Zero is the \
+single digit 0; an empty list is also taken as zero, and two empty lists \
+give the empty list. Split the recursion into `add_with(in a: \
+Option[Box[Digit]], in b: Option[Box[Digit]], take carry: Int) -> \
+Option[Box[Digit]]`, `both(in x: Digit, in y: Digit, take carry: Int) -> \
+Option[Box[Digit]]` for two present digits and `raise(in x: Digit, take \
+carry: Int) -> Option[Box[Digit]]` for one. Helpers: `digit(take value: Int, \
+take higher: Option[Box[Digit]]) -> Option[Box[Digit]]`, `digits(take n: \
+Int) -> Option[Box[Digit]]`, `written(take number: Option[Box[Digit]]) -> \
+String` (units last) and `sum_text(take a: Int, take b: Int) -> String`. \
+`main` exits with the number of digits in 99999999 + 1, 9."""
+notes = """
+`std::boxed::get(x)` written directly as the argument of an `in` parameter \
+lends the digit behind the box. Bound with `let` first it would copy the \
+digit and everything above it, and the addition would take quadratic time."""
+run_exit = 9
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,26 @@
+task = """
+Do not find the cycle, judge somebody else's answer. A walk over `nexts` \
+goes from slot i to slot `nexts[i]` and ends at -1, and a cycle detector \
+claims `struct Claim { start: Int, length: Int }`: the walk enters its cycle \
+at `start`, and `length` slots lie on it. Write `verdict(in nexts: \
+Array[Int], take from: Int, in claim: Claim) -> Verdict` with `enum Verdict \
+{ Holds, NotReached, NotALoop, TooLong, TooLate }`, checked in this order: \
+`NotReached` when the walk from `from` never visits `start` (also for start \
+-1), `NotALoop` when `length` links from `start` do not lead back to it, or \
+`length` is below 1 or above the number of slots, `TooLong` when fewer links \
+already lead back, and `TooLate` when the walk was on the cycle one slot \
+earlier. Helpers: `walk(in nexts: Array[Int], take from: Int, take links: \
+Int) -> Int`, the slot that many links on or -1; `distance(in nexts: \
+Array[Int], take from: Int, take target: Int, take limit: Int) -> Int`, the \
+links to the first visit, or -1 past `limit`; and `number(in v: Verdict) -> \
+Int`, 0 to 4. Arena links are used because boxes with single owners cannot \
+form a cycle. `main` tries 100 claims on a tail of 6 into a cycle of 4 and \
+exits with 10 * start + length summed over those that hold, 64."""
+notes = """
+A `Bool` checker could only say no; an enum says which condition broke, and \
+`match` in `number` stops compiling if a verdict is added and forgotten. \
+Every walk has a limit, because the claim may be wrong and the walk may \
+never end."""
+run_exit = 64
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,23 @@
+task = """
+Implement Brent's algorithm for finding the cycle in a walk over an array of \
+successors, `nexts[i]` being the slot after slot i and -1 meaning that the \
+walk ends. (A boxed list cannot be used: each box has a single owner, so no \
+cell can be pointed at twice.) First `lap(in nexts: Array[Int], take start: \
+Int) -> Int` finds the cycle's length: one cursor runs ahead a link at a \
+time while the other stays parked, and each time the runner has gone a power \
+of two links the parked cursor jumps to it and the power doubles; 0 means no \
+cycle. Then `brent(in nexts: Array[Int], take start: Int) -> Option[Cycle]`, \
+with `struct Cycle { start: Int, length: Int }`, sends one cursor that many \
+links ahead and moves both until they agree on the cycle's first slot. It is \
+`None` for a walk that ends and for start -1. `code(in found: \
+Option[Cycle]) -> Int` is 100 * start + length, or -1 for `None`, and \
+`lasso(take n: Int, take back: Int) -> Array[Int]` is the walk 0, 1, ..., n \
+- 1 whose last slot links to `back`. `main` tries every `lasso` of 1 to 15 \
+slots and exits with the number answered correctly, 120."""
+notes = """
+An `Option[Cycle]` leaves no fake slot for a caller to index with when there \
+is no cycle. Options are not compared with `==`, so `code` folds the \
+answer into one `Int` that a spec can pin."""
+run_exit = 120
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,21 @@
+task = """
+Decide whether a word stored as a linked list is a palindrome, working on \
+the links only: no array or text of the letters in list order may be built. \
+The list is `struct Text { letters: Array[Str], nexts: Array[Int], head: Int \
+}`, with the slot after slot i in `nexts[i]`, -1 at the end, and `head` -1 \
+for the empty word. `is_palindrome(mut text: Text) -> Bool` finds where the \
+second half begins, turns that half's links round, compares the two halves \
+from the outside inwards, and turns the links back so that the caller gets \
+the list as it was. The empty word and a single letter are palindromes. \
+Write its parts as `turn(mut nexts: Array[Int], take from: Int) -> Int` \
+(reverses from a slot to the end and returns the old last slot) and \
+`second_half(in nexts: Array[Int], take head: Int) -> Int` (two speeds; the \
+middle letter of an odd word stays in the first half; -1 if there is no \
+second half), and add `linked(in word: Str) -> Text`, one letter a node, and \
+`score(in word: Str) -> Int`, 1 for a palindrome and 0 otherwise."""
+notes = """
+`turn(text.nexts, half)` lends one field of a `mut` struct mutably, and the \
+loop between the two calls is free to read `text.letters` and `text.nexts` \
+again, because each borrow ends with its call."""
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,130 @@
+module app;
+
+/// The number of wagons in the train that starts with wagon `front`.
+/// `behind[i]` is the wagon coupled behind wagon `i`, -1 for none.
+fn train_length(in behind: Array[Int], take front: Int) -> Int {
+    var wagons = 0;
+    var at = front;
+    while at != -1 {
+        wagons = wagons + 1;
+        at = behind[at];
+    }
+    wagons
+}
+
+/// Moves the last wagon to the front `times` times, all in one go, and
+/// returns the wagon that is then in front. An empty train (`front` is -1)
+/// stays empty, and for `times` below 1 nothing moves.
+///
+/// Running time: O(n) for n wagons however large `times` is, as n moves
+/// change nothing. Invariant: two walkers are `moved` couplings apart, so
+/// when the leading one is on the last wagon, the other one is on the wagon
+/// behind which the train is cut. Two couplings are changed.
+fn shunt(mut behind: Array[Int], take front: Int, take times: Int) -> Int {
+    if front == -1 || times < 1 {
+        return front;
+    }
+    let moved = times % train_length(behind, front);
+    if moved == 0 {
+        return front;
+    }
+    var lead = front;
+    var gap = 0;
+    while gap < moved {
+        lead = behind[lead];
+        gap = gap + 1;
+    }
+    var cut = front;
+    while behind[lead] != -1 {
+        lead = behind[lead];
+        cut = behind[cut];
+    }
+    behind[cut] = -1;
+    let new_front = behind[cut];
+    behind[lead] = front;
+    new_front
+}
+
+/// The wagon numbers of a train from the front on, separated by dashes.
+/// Time O(n) appends.
+fn plan(in behind: Array[Int], take front: Int) -> String {
+    var text = std::str::builder();
+    var at = front;
+    while at != -1 {
+        if at != front {
+            std::str::push(text, "-");
+        }
+        std::str::push_int(text, at);
+        at = behind[at];
+    }
+    text
+}
+
+/// The last wagon of the train that starts with wagon `front`, which must
+/// not be -1.
+fn tail_wagon(in behind: Array[Int], take front: Int) -> Int {
+    var at = front;
+    while behind[at] != -1 {
+        at = behind[at];
+    }
+    at
+}
+
+spec shunt {
+    when var behind: Array[Int] = [3, -1, 0, 4, 1];
+    when let front = shunt(behind, 2, 2);
+    when let after = plan(behind, front);
+    then std::string::as_str(after) == "4-1-2-0-3";
+    when let again = shunt(behind, front, 1);
+    when let last = plan(behind, again);
+    then std::string::as_str(last) == "3-4-1-2-0";
+}
+
+spec "whole rounds and more moves than wagons" {
+    when var behind: Array[Int] = [1, 2, -1];
+    when let round = shunt(behind, 0, 3);
+    then round == 0;
+    when let many = shunt(behind, 0, 3000000000001);
+    when let after = plan(behind, many);
+    then std::string::as_str(after) == "2-0-1";
+}
+
+spec "no wagons, one wagon, and nothing to move" {
+    when var behind: Array[Int] = [-1, 2, -1];
+    when let none = shunt(behind, -1, 4);
+    then none == -1;
+    when let alone = shunt(behind, 0, 4);
+    then alone == 0;
+    when let still = shunt(behind, 1, 0);
+    then still == 1;
+    when let negative = shunt(behind, 1, -1);
+    then negative == 1;
+    when let after = plan(behind, 1);
+    then std::string::as_str(after) == "1-2";
+}
+
+spec train_length {
+    then train_length([2, -1, 1], 0) == 3;
+    then train_length([2, -1, 1], 1) == 1;
+    then train_length([], -1) == 0;
+}
+
+spec plan {
+    when let text = plan([2, -1, 1], 0);
+    then std::string::as_str(text) == "0-2-1";
+    when let empty = plan([2, -1, 1], -1);
+    then std::string::as_str(empty) == "";
+}
+
+spec tail_wagon {
+    then tail_wagon([2, -1, 1], 0) == 1;
+    then tail_wagon([2, -1, 1], 1) == 1;
+}
+
+/// Shunts the train 0-1-2-3-4-5-6 by 1000 moves. Since 1000 % 7 is 6, wagon
+/// 1 ends in front and the last wagon is 0: 10 * 1 + 0 = 10.
+fn main() -> Int {
+    var behind: Array[Int] = [1, 2, 3, 4, 5, 6, -1];
+    let front = shunt(behind, 0, 1000);
+    front * 10 + tail_wagon(behind, front)
+}

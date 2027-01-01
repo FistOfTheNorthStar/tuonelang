@@ -1,0 +1,22 @@
+task = """
+Which stop is k-th from the end of a tram line? The network is one array of \
+records, `struct Stop { zone: Int, next: Int }`, and `next` is the index of \
+the following stop or -1 at the terminus, so each line is a linked list \
+inside the array. Write `kth_from_end(in stops: Array[Stop], take first: \
+Int, take k: Int) -> Option[Int]` for the line starting at index `first`: \
+send one cursor k stops ahead, then move two cursors together until the \
+leading one has left the line. The result is an index, and k = 1 is the \
+terminus. It is `None` for k below 1, for k above the number of stops, and \
+for an empty line (`first` = -1). `zone_from_end(in stops: Array[Stop], take \
+first: Int, take k: Int) -> Int` gives the zone of that stop, 0 if there is \
+none, and `network() -> Array[Stop]` is the sample: a line from index 2 \
+through the zones 11, 22, 33, 44, stored out of order, and a line with the \
+single stop 4 in zone 55. `main` exits with the zone one before the \
+terminus, 33."""
+notes = """
+`Stop` holds two `Int`s and is `Copy`, so `stops[lead].next` reads a field \
+straight out of a borrowed array. Testing `lead == -1` before each read is \
+what turns a k that is too large into `None` instead of an index trap."""
+run_exit = 33
+tier = "executable"
+difficulty = 2
