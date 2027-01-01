@@ -1,0 +1,203 @@
+/// A sorted doubly linked list in three parallel arrays, with the index of
+/// its first node and of its middle one. A link of -1 leads nowhere.
+struct Chain {
+    keys: Array[Int],
+    next: Array[Int],
+    prev: Array[Int],
+    head: Int,
+    mid: Int,
+}
+
+/// A chain without nodes.
+fn chain() -> Chain {
+    Chain { keys: [], next: [], prev: [], head: -1, mid: -1 }
+}
+
+/// Adds a node with `key` between the neighbours `left` and `right`,
+/// either of which may be -1 at an end of the list.
+fn link(mut c: Chain, take key: Int, take left: Int, take right: Int) -> () {
+    let node = std::array::len(c.keys);
+    std::array::push(c.keys, key);
+    std::array::push(c.prev, left);
+    std::array::push(c.next, right);
+    if left < 0 {
+        c.head = node;
+    } else {
+        c.next[left] = node;
+    }
+    if right >= 0 {
+        c.prev[right] = node;
+    }
+}
+
+/// Adds `key` at its place in the sorted list and puts the cursor back on
+/// the middle. Time O(d), where d is how many nodes lie between the cursor
+/// and that place. Invariant: the keys ascend along `next`, and `mid` is
+/// the node at index `(n - 1) / 2`. A node added on the right moves that
+/// index on only when n was even, one added on the left only when n was
+/// odd.
+fn thread(mut c: Chain, take key: Int) -> () {
+    let n = std::array::len(c.keys);
+    if n == 0 {
+        link(c, key, -1, -1);
+        c.mid = 0;
+        return;
+    }
+    var at = c.mid;
+    if key >= c.keys[at] {
+        while c.next[at] >= 0 && c.keys[c.next[at]] <= key {
+            at = c.next[at];
+        }
+        let right = c.next[at];
+        link(c, key, at, right);
+        if n % 2 == 1 {
+            c.mid = c.next[c.mid];
+        }
+    } else {
+        while c.prev[at] >= 0 && c.keys[c.prev[at]] > key {
+            at = c.prev[at];
+        }
+        let left = c.prev[at];
+        link(c, key, left, at);
+        if n % 2 == 1 {
+            c.mid = c.prev[c.mid];
+        }
+    }
+}
+
+/// The key under the cursor, which is the lower median, or `None` for an
+/// empty chain. Time O(1).
+fn cursor_key(in c: Chain) -> Option[Int] {
+    if c.mid < 0 {
+        None
+    } else {
+        Some { value: c.keys[c.mid] }
+    }
+}
+
+/// The key at index `n` of the list in order, or `None` when there is no
+/// such node.
+fn nth_key(in c: Chain, take n: Int) -> Option[Int] {
+    if n < 0 {
+        return None;
+    }
+    var at = c.head;
+    var left = n;
+    while at >= 0 && left > 0 {
+        at = c.next[at];
+        left = left - 1;
+    }
+    if at < 0 {
+        return None;
+    }
+    Some { value: c.keys[at] }
+}
+
+/// Whether the list from `head` visits every node in ascending order, its
+/// back links mirror its forward links, and the cursor is at the middle.
+fn chain_ok(in c: Chain) -> Bool {
+    let n = std::array::len(c.keys);
+    var seen = 0;
+    var behind = -1;
+    var at = c.head;
+    while at >= 0 && seen < n {
+        if c.prev[at] != behind || (behind >= 0 && c.keys[behind] > c.keys[at]) {
+            return false;
+        }
+        if seen == (n - 1) / 2 && at != c.mid {
+            return false;
+        }
+        behind = at;
+        at = c.next[at];
+        seen = seen + 1;
+    }
+    at < 0 && seen == n
+}
+
+spec thread {
+    when var c = chain();
+    when thread(c, 5);
+    then std::core::unwrap_or(cursor_key(c), 0) == 5;
+    then chain_ok(c);
+    when thread(c, 3);
+    then std::core::unwrap_or(cursor_key(c), 0) == 3;
+    then chain_ok(c);
+    when thread(c, 8);
+    then std::core::unwrap_or(cursor_key(c), 0) == 5;
+    then chain_ok(c);
+    when thread(c, 3);
+    then std::core::unwrap_or(cursor_key(c), 0) == 3;
+    then chain_ok(c);
+    when thread(c, 9);
+    then std::core::unwrap_or(cursor_key(c), 0) == 5;
+    then chain_ok(c);
+    when thread(c, 1);
+    then std::core::unwrap_or(cursor_key(c), 0) == 3;
+    then chain_ok(c);
+    when thread(c, 7);
+    then std::core::unwrap_or(cursor_key(c), 0) == 5;
+    then chain_ok(c);
+    then std::core::unwrap_or(nth_key(c, 0), 0) == 1;
+    then std::core::unwrap_or(nth_key(c, 4), 0) == 7;
+    then std::core::unwrap_or(nth_key(c, 6), 0) == 9;
+}
+
+spec "the smallest chains" {
+    when var c = chain();
+    then std::core::is_none(cursor_key(c));
+    then chain_ok(c);
+    when thread(c, -2);
+    then std::core::unwrap_or(cursor_key(c), 0) == -2;
+    when thread(c, -2);
+    then std::core::unwrap_or(cursor_key(c), 0) == -2;
+    then c.mid == 0;
+    when thread(c, -2);
+    then c.mid == 1;
+    then chain_ok(c);
+}
+
+spec link {
+    when var c = Chain { keys: [4, 9], next: [1, -1], prev: [-1, 0], head: 0, mid: 0 };
+    when link(c, 6, 0, 1);
+    then c.next[0] == 2;
+    then c.next[2] == 1;
+    then c.prev[1] == 2;
+    then c.prev[2] == 0;
+    when link(c, 2, -1, 0);
+    then c.head == 3;
+    then c.prev[0] == 3;
+}
+
+spec cursor_key {
+    then std::core::is_none(cursor_key(chain()));
+    then std::core::unwrap_or(cursor_key(Chain { keys: [4, 9], next: [1, -1], prev: [-1, 0], head: 0, mid: 0 }), 0) == 4;
+}
+
+spec nth_key {
+    when let c = Chain { keys: [9, 4], next: [-1, 0], prev: [1, -1], head: 1, mid: 1 };
+    then std::core::unwrap_or(nth_key(c, 0), 0) == 4;
+    then std::core::unwrap_or(nth_key(c, 1), 0) == 9;
+    then std::core::is_none(nth_key(c, 2));
+    then std::core::is_none(nth_key(c, -1));
+}
+
+spec chain_ok {
+    then chain_ok(chain());
+    then chain_ok(Chain { keys: [9, 4], next: [-1, 0], prev: [1, -1], head: 1, mid: 1 });
+    then chain_ok(Chain { keys: [9, 4], next: [-1, 0], prev: [1, -1], head: 1, mid: 0 }) == false;
+    then chain_ok(Chain { keys: [4, 9], next: [-1, 0], prev: [1, -1], head: 1, mid: 1 }) == false;
+    then chain_ok(Chain { keys: [9, 4], next: [-1, 0], prev: [-1, -1], head: 1, mid: 1 }) == false;
+    then chain_ok(Chain { keys: [9, 4], next: [-1, -1], prev: [1, -1], head: 1, mid: 1 }) == false;
+}
+
+/// Threads seven keys and exits with the medians after each read as
+/// digits: 5353535 mod 256 = 63.
+fn main() -> Int {
+    var c = chain();
+    var digits = 0;
+    for key in [5, 3, 8, 3, 9, 1, 7] {
+        thread(c, key);
+        digits = digits * 10 + std::core::unwrap_or(cursor_key(c), 0);
+    }
+    digits % 256
+}

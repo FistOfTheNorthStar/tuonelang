@@ -1,0 +1,258 @@
+/// The guard above the top of `calm`: no level is higher.
+const CEILING: Int = 9223372036854775807;
+
+/// The guard above the top of `rough`: no level is lower.
+const FLOOR: Int = -9223372036854775807 - 1;
+
+/// All readings so far. Slot 0 of each array is a guard; from slot 1 on
+/// `calm` keeps the lower readings with the highest first, and `rough` the
+/// higher ones with the lowest first.
+struct Gauge {
+    calm: Array[Int],
+    rough: Array[Int],
+}
+
+/// A gauge that has not been read yet.
+fn new_gauge() -> Gauge {
+    Gauge { calm: [CEILING], rough: [FLOOR] }
+}
+
+/// Adds `level` to the lower readings.
+fn calm_in(mut calm: Array[Int], take level: Int) -> () {
+    std::array::push(calm, level);
+    var i = std::array::len(calm) - 1;
+    while calm[i / 2] < level {
+        calm[i] = calm[i / 2];
+        i = i / 2;
+    }
+    calm[i] = level;
+}
+
+/// Adds `level` to the higher readings.
+fn rough_in(mut rough: Array[Int], take level: Int) -> () {
+    std::array::push(rough, level);
+    var i = std::array::len(rough) - 1;
+    while rough[i / 2] > level {
+        rough[i] = rough[i / 2];
+        i = i / 2;
+    }
+    rough[i] = level;
+}
+
+/// Takes out the highest of the lower readings. There must be one.
+fn calm_out(mut calm: Array[Int]) -> Int {
+    let highest = calm[1];
+    let end = std::array::len(calm) - 1;
+    let last = calm[end];
+    std::array::pop(calm);
+    var i = 1;
+    while 2 * i < end {
+        var c = 2 * i;
+        if c + 1 < end && calm[c + 1] > calm[c] {
+            c = c + 1;
+        }
+        if last >= calm[c] {
+            break;
+        }
+        calm[i] = calm[c];
+        i = c;
+    }
+    if i < end {
+        calm[i] = last;
+    }
+    highest
+}
+
+/// Takes out the lowest of the higher readings. There must be one.
+fn rough_out(mut rough: Array[Int]) -> Int {
+    let lowest = rough[1];
+    let end = std::array::len(rough) - 1;
+    let last = rough[end];
+    std::array::pop(rough);
+    var i = 1;
+    while 2 * i < end {
+        var c = 2 * i;
+        if c + 1 < end && rough[c + 1] < rough[c] {
+            c = c + 1;
+        }
+        if last <= rough[c] {
+            break;
+        }
+        rough[i] = rough[c];
+        i = c;
+    }
+    if i < end {
+        rough[i] = last;
+    }
+    lowest
+}
+
+/// Takes one reading into account. Time O(log n). Invariant: no reading in
+/// `calm` is above one in `rough`, and `calm` has as many readings as
+/// `rough` or one more.
+fn log_level(mut g: Gauge, take level: Int) -> () {
+    if std::array::len(g.calm) == 1 || level <= g.calm[1] {
+        calm_in(g.calm, level);
+    } else {
+        rough_in(g.rough, level);
+    }
+    if std::array::len(g.calm) > std::array::len(g.rough) + 1 {
+        let level_up = calm_out(g.calm);
+        rough_in(g.rough, level_up);
+    }
+    if std::array::len(g.calm) < std::array::len(g.rough) {
+        let level_up = calm_out(g.calm);
+        rough_in(g.rough, level_up);
+    }
+}
+
+/// The lower median of the readings, or `None` before the first. Time
+/// O(1).
+fn usual_level(in g: Gauge) -> Option[Int] {
+    if std::array::len(g.calm) == 1 {
+        return None;
+    }
+    Some { value: g.calm[1] }
+}
+
+/// Whether the sizes follow the rule and no lower reading is above a
+/// higher one. The guards in slot 0 take no part.
+fn gauge_ok(in g: Gauge) -> Bool {
+    let extra = std::array::len(g.calm) - std::array::len(g.rough);
+    if extra < 0 || extra > 1 {
+        return false;
+    }
+    var i = 1;
+    while i < std::array::len(g.calm) {
+        var j = 1;
+        while j < std::array::len(g.rough) {
+            if g.calm[i] > g.rough[j] {
+                return false;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// How many of `levels` stand more than `margin` above the usual level of
+/// the readings before them. Time O(n log n). Loop invariant: `g` holds
+/// exactly the readings before `level`.
+fn flood_alerts(in levels: Array[Int], take margin: Int) -> Int {
+    let allowed = std::core::max(margin, 0);
+    var g = new_gauge();
+    var alerts = 0;
+    for level in levels {
+        match usual_level(g) {
+            Some { value } => {
+                if level > std::int::saturating_add(value, allowed) {
+                    alerts = alerts + 1;
+                }
+            },
+            None => (),
+        }
+        log_level(g, level);
+    }
+    alerts
+}
+
+spec flood_alerts {
+    then flood_alerts([100, 130, 90, 125, 100, 101, 180, 95], 20) == 3;
+    then flood_alerts([100, 120, 121], 20) == 1;
+    then flood_alerts([50, 60, 70, 80], 5) == 3;
+    then flood_alerts([80, 70, 60, 50], 0) == 0;
+}
+
+spec "readings that cannot raise an alert" {
+    then flood_alerts([], 10) == 0;
+    then flood_alerts([500], 0) == 0;
+    then flood_alerts([7, 7, 7, 7], 0) == 0;
+    then flood_alerts([7, 7, 8], -50) == 1;
+    then flood_alerts([1, 9223372036854775807, 9223372036854775807], 9223372036854775807) == 0;
+}
+
+spec log_level {
+    when var g = new_gauge();
+    when log_level(g, 30);
+    then std::core::unwrap_or(usual_level(g), 0) == 30;
+    then gauge_ok(g);
+    when log_level(g, 30);
+    then std::core::unwrap_or(usual_level(g), 0) == 30;
+    then gauge_ok(g);
+    when log_level(g, 45);
+    then std::core::unwrap_or(usual_level(g), 0) == 30;
+    then gauge_ok(g);
+    when log_level(g, 50);
+    then std::core::unwrap_or(usual_level(g), 0) == 30;
+    then gauge_ok(g);
+    when log_level(g, 48);
+    then std::core::unwrap_or(usual_level(g), 0) == 45;
+    then gauge_ok(g);
+    when log_level(g, 10);
+    then std::core::unwrap_or(usual_level(g), 0) == 30;
+    then gauge_ok(g);
+    when log_level(g, 46);
+    then std::core::unwrap_or(usual_level(g), 0) == 45;
+    then gauge_ok(g);
+}
+
+spec usual_level {
+    then std::core::is_none(usual_level(new_gauge()));
+    then std::core::unwrap_or(usual_level(Gauge { calm: [CEILING, 40, 20], rough: [FLOOR, 60, 70] }), 0) == 40;
+}
+
+spec "the lower readings leave from the highest down" {
+    when var calm: Array[Int] = [CEILING];
+    when calm_in(calm, 4);
+    when calm_in(calm, 9);
+    when calm_in(calm, 6);
+    when calm_in(calm, 9);
+    then calm[1] == 9;
+    when let a = calm_out(calm);
+    when let b = calm_out(calm);
+    when let c = calm_out(calm);
+    when let d = calm_out(calm);
+    then a == 9;
+    then b == 9;
+    then c == 6;
+    then d == 4;
+    then std::array::len(calm) == 1;
+}
+
+spec "the higher readings leave from the lowest up" {
+    when var rough: Array[Int] = [FLOOR];
+    when rough_in(rough, 8);
+    when rough_in(rough, 5);
+    when rough_in(rough, 7);
+    when rough_in(rough, 2);
+    then rough[1] == 2;
+    when let a = rough_out(rough);
+    when let b = rough_out(rough);
+    when let c = rough_out(rough);
+    when let d = rough_out(rough);
+    then a == 2;
+    then b == 5;
+    then c == 7;
+    then d == 8;
+    then std::array::len(rough) == 1;
+}
+
+spec gauge_ok {
+    then gauge_ok(new_gauge());
+    then gauge_ok(Gauge { calm: [CEILING, 4], rough: [FLOOR, 4] });
+    then gauge_ok(Gauge { calm: [CEILING, 4], rough: [FLOOR, 3] }) == false;
+    then gauge_ok(Gauge { calm: [CEILING, 4, 3], rough: [FLOOR] }) == false;
+    then gauge_ok(Gauge { calm: [CEILING], rough: [FLOOR, 3] }) == false;
+}
+
+spec new_gauge {
+    then std::array::len(new_gauge().calm) == 1;
+    then std::array::len(new_gauge().rough) == 1;
+}
+
+/// Runs eight readings with a margin of 20 and exits with the number of
+/// alerts: 130, 125 and 180 raise one.
+fn main() -> Int {
+    flood_alerts([100, 130, 90, 125, 100, 101, 180, 95], 20)
+}

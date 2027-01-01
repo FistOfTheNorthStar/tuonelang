@@ -1,0 +1,192 @@
+/// The words seen so far in two sorted halves: `front` ascending, `back`
+/// descending, so both end next to the middle.
+struct Glossary {
+    front: Array[Str],
+    back: Array[Str],
+}
+
+/// Whether `a` sorts strictly before `b` by bytes, given that the two
+/// agree on every byte before `from`. A proper prefix sorts first.
+fn earlier(in a: Str, in b: Str, take from: Int) -> Bool {
+    if from == std::str::len(b) {
+        return false;
+    }
+    if from == std::str::len(a) {
+        return true;
+    }
+    let x = std::str::byte_at(a, from);
+    let y = std::str::byte_at(b, from);
+    x < y || (x == y && earlier(a, b, from + 1))
+}
+
+/// Inserts `word` into the sorted array `words`, after any equal words.
+fn slide_in(mut words: Array[Str], take word: Str, take ascending: Bool) -> () {
+    std::array::push(words, word);
+    var gap = std::array::len(words) - 1;
+    while gap > 0 {
+        let left = words[gap - 1];
+        let in_place = if ascending {
+            !earlier(word, left, 0)
+        } else {
+            !earlier(left, word, 0)
+        };
+        if in_place {
+            break;
+        }
+        words[gap] = left;
+        gap = gap - 1;
+    }
+    words[gap] = word;
+}
+
+/// The last of `words`, or `fallback` when there are none.
+fn last_word(in words: Array[Str], in fallback: Str) -> Str {
+    let n = std::array::len(words);
+    if n == 0 {
+        fallback
+    } else {
+        words[n - 1]
+    }
+}
+
+/// The text inside `o`, or `fallback` for `None`.
+fn word_or(in o: Option[Str], in fallback: Str) -> Str {
+    match o {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+/// Adds one word. Time O(n) word moves. Invariant: no word in `front`
+/// sorts after one in `back`, and `front` has as many words as `back` or
+/// one more.
+fn note(mut g: Glossary, take word: Str) -> () {
+    if earlier(last_word(g.front, word), word, 0) {
+        slide_in(g.back, word, false);
+    } else {
+        slide_in(g.front, word, true);
+    }
+    let lead = std::array::len(g.front) - std::array::len(g.back);
+    if lead > 1 {
+        std::array::push(g.back, word_or(std::array::pop(g.front), ""));
+    }
+    if lead < 0 {
+        std::array::push(g.front, word_or(std::array::pop(g.back), ""));
+    }
+}
+
+/// The lower median word, or `None` when no word has been noted. Time
+/// O(1).
+fn middle_word(in g: Glossary) -> Option[Str] {
+    if std::array::len(g.front) == 0 {
+        return None;
+    }
+    Some { value: last_word(g.front, "") }
+}
+
+/// Whether `front` is ascending and `back` descending, `front` has as many
+/// words as `back` or one more, and the last word of `front` does not sort
+/// after the last of `back`.
+fn glossary_ok(in g: Glossary) -> Bool {
+    let f = std::array::len(g.front);
+    let b = std::array::len(g.back);
+    if f != b && f != b + 1 {
+        return false;
+    }
+    var i = 1;
+    while i < f {
+        if earlier(g.front[i], g.front[i - 1], 0) || (i < b && earlier(g.back[i - 1], g.back[i], 0)) {
+            return false;
+        }
+        i = i + 1;
+    }
+    let border = last_word(g.front, "");
+    !earlier(last_word(g.back, border), border, 0)
+}
+
+spec note {
+    when var g = Glossary { front: [], back: [] };
+    when note(g, "pear");
+    then word_or(middle_word(g), "") == "pear";
+    then glossary_ok(g);
+    when note(g, "fig");
+    then word_or(middle_word(g), "") == "fig";
+    then glossary_ok(g);
+    when note(g, "apple");
+    then word_or(middle_word(g), "") == "fig";
+    then glossary_ok(g);
+    when note(g, "fig");
+    then word_or(middle_word(g), "") == "fig";
+    then glossary_ok(g);
+    when note(g, "plum");
+    then word_or(middle_word(g), "") == "fig";
+    then glossary_ok(g);
+    when note(g, "kiwi");
+    then word_or(middle_word(g), "") == "fig";
+    then glossary_ok(g);
+    when note(g, "lime");
+    then word_or(middle_word(g), "") == "kiwi";
+    then glossary_ok(g);
+    then std::array::len(g.front) == 4;
+    then std::array::len(g.back) == 3;
+}
+
+spec "no words, the empty word and prefixes" {
+    when var g = Glossary { front: [], back: [] };
+    then word_or(middle_word(g), "nothing") == "nothing";
+    then glossary_ok(g);
+    when note(g, "car");
+    when note(g, "");
+    then word_or(middle_word(g), "nothing") == "";
+    then glossary_ok(g);
+    when note(g, "cart");
+    then word_or(middle_word(g), "nothing") == "car";
+    then glossary_ok(g);
+}
+
+spec earlier {
+    then earlier("fig", "kiwi", 0);
+    then earlier("kiwi", "fig", 0) == false;
+    then earlier("car", "cart", 0);
+    then earlier("cart", "car", 0) == false;
+    then earlier("fig", "fig", 0) == false;
+    then earlier("", "a", 0);
+}
+
+spec slide_in {
+    when var up: Array[Str] = ["ant", "cow"];
+    when slide_in(up, "bee", true);
+    then up[0] == "ant";
+    then up[1] == "bee";
+    then up[2] == "cow";
+    when var down: Array[Str] = ["cow", "ant"];
+    when slide_in(down, "dog", false);
+    then down[0] == "dog";
+    then down[1] == "cow";
+    then down[2] == "ant";
+}
+
+spec "reading a word or its fallback" {
+    then last_word(["a", "b"], "z") == "b";
+    then last_word([], "z") == "z";
+    then word_or(Some { value: "a" }, "z") == "a";
+    then word_or(None, "z") == "z";
+}
+
+spec glossary_ok {
+    then glossary_ok(Glossary { front: ["a", "b"], back: ["d", "b"] });
+    then glossary_ok(Glossary { front: ["a", "c"], back: ["d", "b"] }) == false;
+    then glossary_ok(Glossary { front: ["b", "a"], back: ["c"] }) == false;
+    then glossary_ok(Glossary { front: ["a", "a"], back: ["b", "c"] }) == false;
+    then glossary_ok(Glossary { front: [], back: ["b"] }) == false;
+    then glossary_ok(Glossary { front: ["a", "b"], back: [] }) == false;
+}
+
+/// Notes seven words and exits with the first byte of their median, kiwi.
+fn main() -> Int {
+    var g = Glossary { front: [], back: [] };
+    for word in ["pear", "fig", "apple", "fig", "plum", "kiwi", "lime"] {
+        note(g, word);
+    }
+    std::str::byte_at(word_or(middle_word(g), "?"), 0)
+}

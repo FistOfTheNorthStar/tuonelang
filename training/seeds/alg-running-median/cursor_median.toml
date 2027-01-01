@@ -1,0 +1,27 @@
+task = """
+Maintain a running median with a sorted doubly linked list and a cursor \
+that stays on the middle node. The list is an index arena, \
+`struct Chain { keys: Array[Int], next: Array[Int], prev: Array[Int], \
+head: Int, mid: Int }`: the node added n-th is index n - 1 in all three \
+arrays, and -1 stands for no node. `chain() -> Chain` is empty. \
+`thread(mut c: Chain, take key: Int) -> ()` walks from the cursor to the \
+place of `key`, after any equal keys when it goes right, links a node \
+there, and moves the cursor by at most one link, so that it again stands \
+on index `(n - 1) / 2` of the list. This is O(n) a value in the worst \
+case but O(1) when the keys stay near the median. \
+`link(mut c: Chain, take key: Int, take left: Int, take right: Int) -> ()` \
+adds a node between two neighbours, either of which may be -1. \
+`cursor_key(in c: Chain) -> Option[Int]` is the lower median, `None` for \
+an empty chain. `chain_ok(in c: Chain) -> Bool` walks the list from \
+`head` and checks the order, the back links, the length and the cursor's \
+place, and `nth_key(in c: Chain, take n: Int) -> Option[Int]` reads the \
+list in order, `None` past its end or for a negative `n`. `main` threads \
+5 3 8 3 9 1 7 and exits with the keys at the cursor after each, as digits \
+in base 10 mod 256, 63."""
+notes = """
+A doubly linked list of boxes cannot be built: each `Box` has one owner, \
+and a node with two neighbours would need two. Indices into parallel \
+arrays carry no ownership, so links in both directions are plain `Int`s."""
+run_exit = 63
+tier = "executable"
+difficulty = 4

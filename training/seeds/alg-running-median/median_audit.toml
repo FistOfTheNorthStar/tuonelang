@@ -1,0 +1,31 @@
+task = """
+Write a complete program that computes the running median of a generated \
+stream with two 4-ary heaps and then proves the result right without \
+using them. `readings(take seed: Int, take n: Int) -> Array[Int]` makes \
+`n` values from 0 to 99 (none for `n` below 1) with the generator \
+`step(take state: Int) -> Int`, \
+(state * 1103515245 + 12345) mod 2147483648, each value being the new \
+state divided by 65536, mod 100. \
+`struct Engine { low: Array[Int], high: Array[Int] }` keeps both halves \
+as min-heaps in which slot i has the children 4i + 1 to 4i + 4, the lower \
+half as complements `~v`. `push4(mut heap: Array[Int], take key: Int) -> ()` \
+and `pop4(mut heap: Array[Int]) -> Option[Int]` (`None` when empty) work \
+on either, `engine_add(mut e: Engine, take v: Int) -> ()` adds a value and \
+`engine_ok(in e: Engine) -> Bool` checks both heap orders, the sizes \
+(`low` equal to `high` or one more) and the border. \
+`running(in xs: Array[Int]) -> Array[Int]` returns the lower median after \
+each value, an empty array for an empty stream. \
+`is_lower_median(in xs: Array[Int], take n: Int, take m: Int) -> Bool` \
+decides by counting alone whether `m` stands at index `(n - 1) / 2` of \
+the first `n` values in sorted order, and \
+`wrong_medians(in xs: Array[Int], in medians: Array[Int]) -> Int` counts \
+the values of `xs` whose median is missing or wrong. `main` audits 200 \
+readings from seed 2024 and exits with 255 if any median is wrong, \
+otherwise with the sum of all the medians mod 251, 131."""
+notes = """
+The checker takes both arrays as `in` borrows, so `main` can hand the \
+same `medians` to it and then sum them. It shares no code with the heaps: \
+counting smaller and equal values needs neither an order nor a copy."""
+run_exit = 131
+tier = "executable"
+difficulty = 5

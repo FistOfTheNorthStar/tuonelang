@@ -1,0 +1,243 @@
+/// A stream split by the order `before`: `low` holds the values that rank
+/// first, with the last of them on top, and `high` the rest, with the
+/// first of them on top.
+struct Ranked {
+    low: Array[Int],
+    high: Array[Int],
+    before: fn(take Int, take Int) -> Bool,
+}
+
+/// The ascending order.
+fn smaller(take a: Int, take b: Int) -> Bool {
+    a < b
+}
+
+/// The descending order.
+fn larger(take a: Int, take b: Int) -> Bool {
+    a > b
+}
+
+/// The order by last digit alone, in which 12 and 42 rank alike.
+fn last_digit(take a: Int, take b: Int) -> Bool {
+    a % 10 < b % 10
+}
+
+/// An empty stream ordered by `before`.
+fn ranked(take before: fn(take Int, take Int) -> Bool) -> Ranked {
+    Ranked { low: [], high: [], before: before }
+}
+
+/// Whether `a` belongs above `b` in a heap: the one that ranks first, or
+/// with `flip` the one that ranks last.
+fn on_top(take a: Int, take b: Int, take before: fn(take Int, take Int) -> Bool, take flip: Bool) -> Bool {
+    if flip {
+        before(b, a)
+    } else {
+        before(a, b)
+    }
+}
+
+/// Exchanges slot `i` with its parent while it belongs above it, one level
+/// per call.
+fn lift(mut heap: Array[Int], take i: Int, take before: fn(take Int, take Int) -> Bool, take flip: Bool) -> () {
+    if i > 0 {
+        let parent = (i - 1) / 2;
+        let value = heap[i];
+        if on_top(value, heap[parent], before, flip) {
+            heap[i] = heap[parent];
+            heap[parent] = value;
+            lift(heap, parent, before, flip);
+        }
+    }
+}
+
+/// Exchanges slot `i` with the better of its children while that child
+/// belongs above it, one level per call.
+fn settle_down(mut heap: Array[Int], take i: Int, take before: fn(take Int, take Int) -> Bool, take flip: Bool) -> () {
+    var best = i;
+    for child in [2 * i + 1, 2 * i + 2] {
+        if child < std::array::len(heap) && on_top(heap[child], heap[best], before, flip) {
+            best = child;
+        }
+    }
+    if best != i {
+        let value = heap[i];
+        heap[i] = heap[best];
+        heap[best] = value;
+        settle_down(heap, best, before, flip);
+    }
+}
+
+/// Removes and returns the top of a heap, or `None` when it is empty.
+fn pull(mut heap: Array[Int], take before: fn(take Int, take Int) -> Bool, take flip: Bool) -> Option[Int] {
+    match std::array::pop(heap) {
+        None => None,
+        Some { value } => {
+            if std::array::len(heap) == 0 {
+                return Some { value: value };
+            }
+            let top = heap[0];
+            heap[0] = value;
+            settle_down(heap, 0, before, flip);
+            Some { value: top }
+        },
+    }
+}
+
+/// Adds `value`. Time O(log n) calls of the order. Invariant: no value of
+/// `high` ranks before a value of `low`, and `low` holds as many values as
+/// `high` or one more.
+fn rank_in(mut r: Ranked, take value: Int) -> () {
+    let before = r.before;
+    let lows = std::array::len(r.low);
+    let highs = std::array::len(r.high);
+    if lows == 0 || !before(r.low[0], value) {
+        std::array::push(r.low, value);
+        lift(r.low, lows, before, true);
+        if lows > highs {
+            std::array::push(r.high, std::core::unwrap_or(pull(r.low, before, true), 0));
+            lift(r.high, highs, before, false);
+        }
+    } else {
+        std::array::push(r.high, value);
+        lift(r.high, highs, before, false);
+        if highs == lows {
+            std::array::push(r.low, std::core::unwrap_or(pull(r.high, before, false), 0));
+            lift(r.low, lows, before, true);
+        }
+    }
+}
+
+/// The lower median in the stream's own order, or `None` without values.
+/// Time O(1).
+fn rank_middle(in r: Ranked) -> Option[Int] {
+    if std::array::len(r.low) == 0 {
+        return None;
+    }
+    Some { value: r.low[0] }
+}
+
+/// Whether `low` holds as many values as `high` or one more and no value
+/// of `high` ranks before one of `low`.
+fn ranked_ok(in r: Ranked) -> Bool {
+    let before = r.before;
+    for h in r.high {
+        for l in r.low {
+            if before(h, l) {
+                return false;
+            }
+        }
+    }
+    let extra = std::array::len(r.low) - std::array::len(r.high);
+    0 <= extra && extra <= 1
+}
+
+spec rank_in {
+    when var r = ranked(last_digit);
+    when rank_in(r, 21);
+    then std::core::unwrap_or(rank_middle(r), 0) == 21;
+    then ranked_ok(r);
+    when rank_in(r, 13);
+    then std::core::unwrap_or(rank_middle(r), 0) == 21;
+    then ranked_ok(r);
+    when rank_in(r, 40);
+    then std::core::unwrap_or(rank_middle(r), 0) == 21;
+    then ranked_ok(r);
+    when rank_in(r, 32);
+    then std::core::unwrap_or(rank_middle(r), 0) == 21;
+    then ranked_ok(r);
+    when rank_in(r, 13);
+    then std::core::unwrap_or(rank_middle(r), 0) == 32;
+    then ranked_ok(r);
+    when rank_in(r, 9);
+    then std::core::unwrap_or(rank_middle(r), 0) == 32;
+    then ranked_ok(r);
+    when rank_in(r, 8);
+    then std::core::unwrap_or(rank_middle(r), 0) == 13;
+    then ranked_ok(r);
+}
+
+spec "the same values in two orders" {
+    when var up = ranked(smaller);
+    when var down = ranked(larger);
+    when rank_in(up, 3);
+    when rank_in(down, 3);
+    then std::core::unwrap_or(rank_middle(up), 0) == 3;
+    then std::core::unwrap_or(rank_middle(down), 0) == 3;
+    when rank_in(up, 1);
+    when rank_in(down, 1);
+    then std::core::unwrap_or(rank_middle(up), 0) == 1;
+    then std::core::unwrap_or(rank_middle(down), 0) == 3;
+    when rank_in(up, 4);
+    when rank_in(down, 4);
+    then std::core::unwrap_or(rank_middle(up), 0) == 3;
+    then std::core::unwrap_or(rank_middle(down), 0) == 3;
+    when rank_in(up, 1);
+    when rank_in(down, 1);
+    then std::core::unwrap_or(rank_middle(up), 0) == 1;
+    then std::core::unwrap_or(rank_middle(down), 0) == 3;
+    then ranked_ok(up);
+    then ranked_ok(down);
+}
+
+spec "boundary streams" {
+    when var r = ranked(smaller);
+    then std::core::is_none(rank_middle(r));
+    then ranked_ok(r);
+    when rank_in(r, -5);
+    when rank_in(r, -5);
+    then std::core::unwrap_or(rank_middle(r), 0) == -5;
+    then std::array::len(r.low) == 1;
+    then std::array::len(r.high) == 1;
+}
+
+spec "the three orders" {
+    then smaller(1, 2);
+    then smaller(2, 2) == false;
+    then larger(2, 1);
+    then larger(2, 2) == false;
+    then last_digit(91, 12);
+    then last_digit(12, 42) == false;
+    then last_digit(42, 12) == false;
+}
+
+spec on_top {
+    then on_top(1, 2, smaller, false);
+    then on_top(2, 1, smaller, true);
+    then on_top(2, 2, smaller, true) == false;
+}
+
+spec lift {
+    when var heap: Array[Int] = [4, 9, 6, 2];
+    when lift(heap, 3, smaller, false);
+    then heap[0] == 2;
+    then heap[1] == 4;
+    then heap[3] == 9;
+}
+
+spec settle_down {
+    when var heap: Array[Int] = [1, 9, 6, 8, 3];
+    when settle_down(heap, 0, smaller, true);
+    then heap[0] == 9;
+    then heap[1] == 8;
+    then heap[3] == 1;
+}
+
+spec pull {
+    when var heap: Array[Int] = [9, 5, 7];
+    when let a = pull(heap, smaller, true);
+    when let b = pull(heap, smaller, true);
+    when let c = pull(heap, smaller, true);
+    when let d = pull(heap, smaller, true);
+    then std::core::unwrap_or(a, 0) == 9;
+    then std::core::unwrap_or(b, 0) == 7;
+    then std::core::unwrap_or(c, 0) == 5;
+    then std::core::is_none(d);
+}
+
+spec ranked_ok {
+    then ranked_ok(Ranked { low: [3, 1], high: [3], before: smaller });
+    then ranked_ok(Ranked { low: [3, 1], high: [2], before: smaller }) == false;
+    then ranked_ok(Ranked { low: [3], high: [1], before: larger });
+    then ranked_ok(Ranked { low: [], high: [1], before: larger }) == false;
+}
