@@ -1,0 +1,140 @@
+module app;
+
+const TIMES: Int = 42;
+const PLUS: Int = 43;
+const MINUS: Int = 45;
+const DIVIDE: Int = 47;
+const ZERO: Int = 48;
+
+/// Whether `b` is one of the bytes `+ - * /`.
+fn is_operator(take b: Int) -> Bool {
+    b == PLUS || b == MINUS || b == TIMES || b == DIVIDE
+}
+
+/// `left op right` for an operator byte `op`, or the error that stops it:
+/// "zero" for a division by zero and "overflow" for a result outside `Int`.
+/// A quotient is cut off toward zero.
+fn apply(take op: Int, take left: Int, take right: Int) -> Result[Int, Str] {
+    if op == DIVIDE && right == 0 {
+        return Err { error: "zero" };
+    }
+    let result = if op == PLUS {
+        std::int::checked_add(left, right)
+    } else if op == MINUS {
+        std::int::checked_sub(left, right)
+    } else if op == TIMES {
+        std::int::checked_mul(left, right)
+    } else if right == -1 {
+        std::int::checked_sub(0, left)
+    } else {
+        Some { value: left / right }
+    };
+    match result {
+        Some { value } => Ok { value: value },
+        None => Err { error: "overflow" },
+    }
+}
+
+/// The value of the postfix expression `text`, or the first thing wrong with
+/// it, reading from the left. Time O(n): every byte is pushed at most once.
+/// Loop invariant: `values` holds the values of the complete subexpressions
+/// before `i` that no operator has used yet, the latest on top.
+fn eval_postfix(in text: Str) -> Result[Int, Str] {
+    var values: Array[Int] = [];
+    var i = 0;
+    while i < std::str::len(text) {
+        let b = std::str::byte_at(text, i);
+        if std::str::is_digit(b) {
+            std::array::push(values, b - ZERO);
+        } else if is_operator(b) {
+            if std::array::len(values) < 2 {
+                return Err { error: "operand" };
+            }
+            let right = std::core::unwrap_or(std::array::pop(values), 0);
+            let left = std::core::unwrap_or(std::array::pop(values), 0);
+            match apply(b, left, right) {
+                Ok { value } => std::array::push(values, value),
+                Err { error } => return Err { error: error },
+            }
+        } else {
+            return Err { error: "byte" };
+        }
+        i = i + 1;
+    }
+    match std::array::len(values) {
+        0 => Err { error: "operand" },
+        _ => Ok { value: values[0] },
+    }
+}
+
+/// The error text in `r`, or "" when it holds a value.
+fn problem(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+spec eval_postfix {
+    then std::core::ok_or(eval_postfix("83-"), 99) == 5;
+    then std::core::ok_or(eval_postfix("83/"), 99) == 2;
+    then std::core::ok_or(eval_postfix("83+"), 99) == 11;
+    then std::core::ok_or(eval_postfix("83*"), 99) == 24;
+    then std::core::ok_or(eval_postfix("234*+"), 99) == 14;
+    then std::core::ok_or(eval_postfix("23+4*"), 99) == 20;
+    then std::core::ok_or(eval_postfix("83-2-"), 99) == 3;
+    then std::core::ok_or(eval_postfix("832--"), 99) == 7;
+    then std::core::ok_or(eval_postfix("07-2/"), 99) == 0 - 3;
+}
+
+spec "eval_postfix on the shortest and on malformed texts" {
+    then std::core::ok_or(eval_postfix("7"), 99) == 7;
+    then problem(eval_postfix("")) == "operand";
+    then problem(eval_postfix("+")) == "operand";
+    then problem(eval_postfix("3-")) == "operand";
+    then problem(eval_postfix("3-4")) == "operand";
+    then problem(eval_postfix("34")) == "operator";
+    then problem(eval_postfix("345+")) == "operator";
+    then problem(eval_postfix("3 4+")) == "byte";
+    then problem(eval_postfix("3x+")) == "byte";
+    then problem(eval_postfix("50/")) == "zero";
+    then problem(eval_postfix("522-/")) == "zero";
+}
+
+spec "eval_postfix at the ends of Int" {
+    // 8 multiplied by itself: 8^20 is 2^60, and 8^21 is one more than Int holds.
+    then std::core::ok_or(eval_postfix("88888888888888888888*******************"), 0) == 1152921504606846976;
+    then problem(eval_postfix("888888888888888888888********************")) == "overflow";
+    // -8 times 8 twenty times is the smallest Int, which has no opposite.
+    then std::core::ok_or(eval_postfix("08-8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*01+/"), 0) == 0 - 9223372036854775807 - 1;
+    then problem(eval_postfix("08-8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*01-/")) == "overflow";
+    then problem(eval_postfix("08-8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*8*1-")) == "overflow";
+}
+
+spec apply {
+    then std::core::ok_or(apply(PLUS, 9, 4), 99) == 13;
+    then std::core::ok_or(apply(MINUS, 9, 4), 99) == 5;
+    then std::core::ok_or(apply(TIMES, 9, 4), 99) == 36;
+    then std::core::ok_or(apply(DIVIDE, 9, 4), 99) == 2;
+    then std::core::ok_or(apply(DIVIDE, 9, 0 - 1), 99) == 0 - 9;
+    then problem(apply(DIVIDE, 9, 0)) == "zero";
+    then problem(apply(PLUS, 9223372036854775807, 1)) == "overflow";
+}
+
+spec is_operator {
+    then is_operator(PLUS) && is_operator(MINUS);
+    then is_operator(TIMES) && is_operator(DIVIDE);
+    then !is_operator(ZERO);
+    then !is_operator(40);
+}
+
+spec problem {
+    then problem(Err { error: "zero" }) == "zero";
+    then problem(Ok { value: 3 }) == "";
+}
+
+/// Evaluates 9 * (8 - 3) / 4 * 7 in postfix and exits with its value, 77, or
+/// with 255 when it is refused.
+fn main() -> Int {
+    std::core::ok_or(eval_postfix("983-*4/7*"), 255)
+}

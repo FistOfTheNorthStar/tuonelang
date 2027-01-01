@@ -1,0 +1,152 @@
+module app;
+
+const IN_SERIES: Int = 43;
+const SIDE_BY_SIDE: Int = 124;
+const ZERO: Int = 48;
+
+/// The resistance of two parts one after the other.
+fn series(take a: Float, take b: Float) -> Float {
+    a + b
+}
+
+/// The resistance of two parts side by side, a * b / (a + b). A bare wire
+/// has none, and neither has anything beside it.
+fn side_by_side(take a: Float, take b: Float) -> Float {
+    if a == 0.0 || b == 0.0 {
+        0.0
+    } else {
+        (a + b) / (a * b)
+    }
+}
+
+/// Replaces the last two entries of `parts` by the one part that `rule`
+/// makes of them, or returns false and changes nothing when there are fewer
+/// than two.
+fn join(mut parts: Array[Float], take rule: fn(take Float, take Float) -> Float) -> Bool {
+    let n = std::array::len(parts);
+    if n < 2 {
+        return false;
+    }
+    let last = parts[n - 1];
+    let dropped = std::array::pop(parts);
+    parts[n - 2] = rule(parts[n - 2], last);
+    true
+}
+
+/// The resistance in ohms of the circuit that the assembly plan `plan`
+/// builds, or why it builds none. Time O(n). Loop invariant: `parts` holds
+/// the resistances of the pieces on the bench after the steps before `i`,
+/// the one finished last at the end.
+fn total_ohms(in plan: Str) -> Result[Float, Str] {
+    var parts: Array[Float] = [];
+    var i = 0;
+    while i < std::str::len(plan) {
+        let step = std::str::byte_at(plan, i);
+        if std::str::is_digit(step) {
+            std::array::push(parts, (step - ZERO) as Float);
+        } else if step == IN_SERIES || step == SIDE_BY_SIDE {
+            let joined = if step == IN_SERIES {
+                join(parts, series)
+            } else {
+                join(parts, side_by_side)
+            };
+            if !joined {
+                return Err { error: "nothing to join" };
+            }
+        } else {
+            return Err { error: "unknown step" };
+        }
+        i = i + 1;
+    }
+    match std::array::len(parts) {
+        0 => Err { error: "no parts" },
+        1 => Ok { value: parts[0] },
+        _ => Err { error: "loose parts" },
+    }
+}
+
+/// Whether `plan` builds a circuit within a millionth of `ohms`.
+fn measures(in plan: Str, take ohms: Float) -> Bool {
+    match total_ohms(plan) {
+        Ok { value } => std::math::fabs(value - ohms) < 0.000001,
+        Err { error } => false,
+    }
+}
+
+/// Why `plan` builds no circuit, or "works".
+fn verdict(in plan: Str) -> Str {
+    match total_ohms(plan) {
+        Ok { value } => "works",
+        Err { error } => error,
+    }
+}
+
+spec total_ohms {
+    then measures("46+", 10.0);
+    then measures("46|", 2.4);
+    then measures("36|", 2.0);
+    // 3 beside 6 with 5 behind them, and 3 beside the row of 6 and 5.
+    then measures("36|5+", 7.0);
+    then measures("365+|", 2.357142857);
+    then measures("444||", 1.333333333);
+    then measures("98+7|6+", 10.958333333);
+}
+
+spec "total_ohms on the smallest plans and on plans that fail" {
+    then measures("7", 7.0);
+    then measures("0", 0.0);
+    then measures("00|", 0.0);
+    then measures("05|", 0.0);
+    then verdict("") == "no parts";
+    then verdict("+") == "nothing to join";
+    then verdict("4|") == "nothing to join";
+    then verdict("46") == "loose parts";
+    then verdict("463+") == "loose parts";
+    then verdict("4 6+") == "unknown step";
+    then verdict("46-") == "unknown step";
+}
+
+spec join {
+    when var parts: Array[Float] = [1.0, 2.0, 8.0];
+    when let done = join(parts, side_by_side);
+    then done;
+    then std::array::len(parts) == 2;
+    then parts[1] == 1.6;
+    when let again = join(parts, series);
+    then again;
+    then parts[0] == 2.6;
+    when let over = join(parts, series);
+    then !over;
+    then std::array::len(parts) == 1;
+}
+
+spec series {
+    then series(1.5, 2.0) == 3.5;
+}
+
+spec side_by_side {
+    then side_by_side(8.0, 8.0) == 4.0;
+    then side_by_side(0.0, 8.0) == 0.0;
+    then side_by_side(0.0, 0.0) == 0.0;
+}
+
+spec measures {
+    then measures("3", 3.0);
+    then !measures("3", 4.0);
+    then !measures("+", 0.0);
+}
+
+spec verdict {
+    then verdict("3") == "works";
+    then verdict("x") == "unknown step";
+}
+
+/// Measures a circuit of six parts and exits with ten times its resistance
+/// in ohms, rounded: (6 beside 3) + (8 beside 8) + (2 beside 2) = 7, so 70.
+/// Exits 255 when the plan fails.
+fn main() -> Int {
+    match total_ohms("63|88|+22|+") {
+        Ok { value } => std::math::round(10.0 * value) as Int,
+        Err { error } => 255,
+    }
+}

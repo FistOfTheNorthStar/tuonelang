@@ -1,0 +1,28 @@
+task = """
+Calculate infix arithmetic directly with two stacks, one of values and one \
+of operators and open parentheses, in a single pass that never writes a \
+postfix text. Write `eval_infix(in text: Str) -> Result[Int, Str]` over \
+single digits, `+ - * /`, parentheses and spaces, which are skipped. `*` and \
+`/` bind tighter than `+` and `-`, equals group to the left, and division \
+cuts off toward zero. Keep the stacks in `struct Desk { values: Array[Int], \
+waiting: Array[Int] }`. `rank(take b: Int) -> Int` gives 2, 1 or 0 for \
+anything that is no operator; `reduce(mut d: Desk) -> Str` applies the top \
+operator to the top two values; `settle(mut d: Desk, take floor: Int) -> \
+Str` reduces while the top operator ranks at least `floor`. Both return "" \
+or the fault. An operator is reduced as soon as a later operator or `)` \
+allows it, and the first fault met is the error: "unknown character", \
+"missing operator" when two values meet, "missing operand" (also for a \
+blank text and for `()`), "unmatched parenthesis", "division by zero", or \
+"out of range" when any result is further from 0 than `const LIMIT: Int = \
+1000000000`. For the specs, `value_of(in r: Result[Int, Str]) -> Int` is the \
+value or `LIMIT + 1`, and `complaint(in r: Result[Int, Str]) -> Str` the \
+error or "fine". `main` exits with the value of `9 * 8 - 6 / 2 - (7 - 5)`, \
+67."""
+notes = """
+Overflow traps, so the limit is tested after every operation, not at the \
+end. With both operands within 10^9 no single `+ - * /` can leave `Int`, \
+and that also rules out the smallest `Int` divided by -1. The plain \
+operators are then safe and need no `checked_` call."""
+run_exit = 67
+tier = "executable"
+difficulty = 4

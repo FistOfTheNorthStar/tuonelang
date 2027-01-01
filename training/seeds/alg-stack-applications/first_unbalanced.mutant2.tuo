@@ -1,0 +1,125 @@
+module app;
+
+const OPEN_PAREN: Int = 40;
+const CLOSE_PAREN: Int = 41;
+const OPEN_SQUARE: Int = 91;
+const CLOSE_SQUARE: Int = 93;
+const OPEN_CURLY: Int = 123;
+const CLOSE_CURLY: Int = 125;
+
+/// A bracket that is still open: where it stands, and the byte that has to
+/// close it.
+struct Opening {
+    at: Int,
+    closer: Int,
+}
+
+/// The closer that answers the opening bracket `b`, or 0 when `b` is not an
+/// opening bracket.
+fn answer_to(take b: Int) -> Int {
+    if b == OPEN_PAREN {
+        CLOSE_PAREN
+    } else if b == OPEN_SQUARE {
+        CLOSE_SQUARE
+    } else if b == OPEN_CURLY {
+        CLOSE_CURLY
+    } else {
+        0
+    }
+}
+
+/// Takes the innermost bracket off `open` and says whether `b` closes it.
+/// False when nothing is open.
+fn closes(mut open: Array[Opening], take b: Int) -> Bool {
+    match std::array::pop(open) {
+        Some { value } => true,
+        None => false,
+    }
+}
+
+/// The position of the first unbalanced bracket in `text`, or `None` when it
+/// is balanced. A closer that does not answer the innermost open bracket
+/// ends the scan and is the one; if there is no such closer, it is the
+/// leftmost opener that is never closed. Time O(n). Loop invariant: every
+/// bracket before `i` is paired, except the ones in `open`, which stand in
+/// the order of their positions, leftmost at the bottom.
+fn first_unbalanced(in text: Str) -> Option[Int] {
+    var open: Array[Opening] = [];
+    var i = 0;
+    while i < std::str::len(text) {
+        let b = std::str::byte_at(text, i);
+        let closer = answer_to(b);
+        if closer != 0 {
+            std::array::push(open, Opening { at: i, closer: closer });
+        } else if b == CLOSE_PAREN || b == CLOSE_SQUARE || b == CLOSE_CURLY {
+            if !closes(open, b) {
+                return Some { value: i };
+            }
+        }
+        i = i + 1;
+    }
+    if std::array::len(open) > 0 {
+        Some { value: open[0].at }
+    } else {
+        None
+    }
+}
+
+/// The position `first_unbalanced` finds, or -1 for a balanced text.
+fn position(in text: Str) -> Int {
+    std::core::unwrap_or(first_unbalanced(text), 0 - 1)
+}
+
+spec first_unbalanced {
+    // A wrong closer, then a closer too many.
+    then position("(a]") == 2;
+    then position("([)]") == 2;
+    then position("{x: [1, 2}, 3]") == 9;
+    then position("f(x)) + (1") == 4;
+    // Openers that are never closed: the leftmost one counts.
+    then position("({}[]") == 0;
+    then position("a(b[c]d") == 1;
+    then position("()[") == 2;
+    then position("(()") == 0;
+    then position("{[(") == 0;
+    // A wrong closer wins over an opener further left that stays open.
+    then position("((]") == 2;
+}
+
+spec "first_unbalanced on balanced texts and on single brackets" {
+    then std::core::is_none(first_unbalanced(""));
+    then std::core::is_none(first_unbalanced("plain words"));
+    then std::core::is_none(first_unbalanced("{[()()]}"));
+    then position(")") == 0;
+    then position("}") == 0;
+    then position("[") == 0;
+}
+
+spec closes {
+    when var open: Array[Opening] = [Opening { at: 0, closer: CLOSE_PAREN }, Opening { at: 1, closer: CLOSE_CURLY }];
+    when let inner = closes(open, CLOSE_CURLY);
+    when let outer = closes(open, CLOSE_SQUARE);
+    when let nothing = closes(open, CLOSE_PAREN);
+    then inner;
+    then !outer;
+    then !nothing;
+    then std::array::len(open) == 0;
+}
+
+spec answer_to {
+    then answer_to(OPEN_PAREN) == CLOSE_PAREN;
+    then answer_to(OPEN_SQUARE) == CLOSE_SQUARE;
+    then answer_to(OPEN_CURLY) == CLOSE_CURLY;
+    then answer_to(CLOSE_CURLY) == 0;
+}
+
+spec position {
+    then position("ab)") == 2;
+    then position("(ab)") == 0 - 1;
+}
+
+/// Finds the typing error in a line of code and exits with its position: the
+/// `]` at 22 meets the parenthesis opened at 11. Exits 255 if none is found.
+fn main() -> Int {
+    std::core::unwrap_or(first_unbalanced("if ok { add(list[0], 7]; }"), 255)
+}

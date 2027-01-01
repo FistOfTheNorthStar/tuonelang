@@ -1,0 +1,26 @@
+task = """
+An editor jumps from a bracket to its partner, for which it needs a table. \
+Write `partners(in text: Str) -> Array[Int]`, with one entry per byte: for a \
+bracket of `()`, `[]` or `{}` the position of the bracket it pairs with, and \
+`ALONE`, -1, for every other byte. Use a stack of the positions still open. \
+At the first closer that does not fit the innermost open bracket the pairing \
+stops, and brackets without a partner stay `ALONE`; the empty text gives an \
+empty table. Then write the checker `table_holds(in text: Str, in table: \
+Array[Int]) -> Bool`, which decides in linear time and without a stack \
+whether any given table is a complete and correct pairing: the lengths agree, \
+every bracket has a partner of its own kind that points back, the opener \
+comes first, no two pairs cross, and other bytes are `ALONE`. It must return \
+false, not trap, whatever numbers the table holds. Helpers: `kind(take b: \
+Int) -> Int` is 1, 2 or 3 for an opener, the negative of that for its closer \
+and 0 otherwise; `inside_holds(in text: Str, in table: Array[Int], take \
+from: Int, take to: Int) -> Bool` walks the gap inside one pair, jumping \
+over the pairs in it. `main` pairs the brackets of `f(a[0]) { g({b: [1, \
+2]}) }` and exits with the partner of the first `{`, 25."""
+notes = """
+Checking an answer can be simpler than finding it: the checker borrows the \
+table with `in` and needs no memory of its own. A table from outside may hold \
+any number, and an index out of range traps, so each entry is tested against \
+the range before it is used as an index."""
+run_exit = 25
+tier = "executable"
+difficulty = 4

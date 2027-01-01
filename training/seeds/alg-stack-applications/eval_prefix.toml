@@ -1,0 +1,26 @@
+task = """
+In prefix notation the operator comes before its two operands: `-83` is 8 - \
+3 and `*+234` is (2 + 3) * 4. Evaluate it by recursion, letting the call \
+stack hold the operators that still wait, instead of a stack of your own. \
+Write `eval_prefix(in text: Str) -> Result[Int, Str]` for single-digit \
+operands and `+ - * /`, without spaces; division cuts off toward zero. The \
+work is done by `read_part(in text: Str, take at: Int) -> Result[Part, \
+Str]`, which reads exactly one expression starting at `at` and returns \
+`struct Part { value: Int, next: Int }`, `next` being the position after it. \
+The errors are `"incomplete"` when the text ends where an operand should \
+start, as the empty text does; `"unknown"` for any other byte; `"leftover"` \
+when text remains after the first complete expression; and `"undefined"` \
+when an operation has no value, from `compute(take op: Int, take left: Int, \
+take right: Int) -> Option[Int]`, which is `None` for a division by zero, a \
+result outside `Int`, or a byte that is no operator. The first one met from \
+the left is returned. For the specs, `reason(in text: Str) -> Str` is the \
+error or "", and `value_of(in text: Str) -> Int` the value or -1000. `main` \
+evaluates `*-92+8/42` and exits with 70."""
+notes = """
+A recursive reader needs two results, the value and where it stopped. \
+Returning both in a struct keeps every parameter `in` or `take`, so no \
+position has to be passed as `mut`. Renaming in the pattern, \
+`Ok { value: left }`, tells the nested results apart."""
+run_exit = 70
+tier = "executable"
+difficulty = 4

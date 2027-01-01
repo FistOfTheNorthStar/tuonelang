@@ -1,0 +1,115 @@
+module app;
+
+/// The room on the table, which takes any number of dolls.
+const ENDLESS: Int = 9223372036854775807;
+
+/// An open doll, or the table everything stands on, which has size 0.
+/// `room` is the total size of the dolls that still fit directly inside, and
+/// `around` is what this doll stands in: `None` for the table only.
+struct Shell {
+    size: Int,
+    room: Int,
+    around: Option[Box[Shell]],
+}
+
+/// The empty table.
+fn table() -> Shell {
+    Shell { size: 0, room: ENDLESS, around: None }
+}
+
+/// Opens a doll of size `size`, at least 1, inside `here`, which it must
+/// fit. `here` moves into a box behind the new doll. Time O(1).
+fn enter(take here: Shell, take size: Int) -> Shell {
+    let room = if here.size == 0 {
+        ENDLESS
+    } else {
+        here.room - size
+    };
+    let outer = Shell { size: here.size, room: room, around: here.around };
+    Shell { size: size, room: size - 1, around: Some { value: std::boxed::new(outer) } }
+}
+
+/// Whether the row of doll halves `halves` can be put together. `-s` is the
+/// left half of a doll of size s and `s` its right half. Time O(n). Loop
+/// invariant: `here` is the innermost doll still open, or the table, and the
+/// chain of `around` leads through every other open doll to the table.
+/// Freeing a chain of boxes recurses, so a row that leaves far more than
+/// 100000 dolls open can run out of call stack.
+fn dolls_nest(in halves: Array[Int]) -> Bool {
+    var here = table();
+    for half in halves {
+        if half > 0 {
+            match here.around {
+                Some { value } => {
+                    here = std::boxed::into(value);
+                },
+                None => return false,
+            }
+        } else {
+            let size = std::core::unwrap_or(std::int::checked_sub(0, half), 0);
+            if size == 0 || size > here.room {
+                return false;
+            }
+            here = enter(here, size);
+        }
+    }
+    here.size == 0
+}
+
+spec dolls_nest {
+    // One inside the other, then two side by side in one.
+    then dolls_nest([-3, -2, -1, 1, 2, 3]);
+    then dolls_nest([-7, -2, 2, -4, -3, 3, 4, 7]);
+    // 3 and 4 together do not fit into 7, and neither does 7 alone.
+    then !dolls_nest([-7, -3, 3, -4, 4, 7]);
+    then !dolls_nest([-7, -7, 7, 7]);
+    // Halves that cross.
+    then !dolls_nest([-3, -2, 3, 2]);
+}
+
+spec "dolls_nest on the shortest rows and on halves without a partner" {
+    then dolls_nest([]);
+    then dolls_nest([-1, 1]);
+    then dolls_nest([-5, 5, -9, 9, -5, 5]);
+    then !dolls_nest([1]);
+    then !dolls_nest([-1, 1, 1]);
+    then !dolls_nest([-1]);
+    then !dolls_nest([-2, -1, 1]);
+    then !dolls_nest([0]);
+    then !dolls_nest([-9223372036854775807 - 1, 5]);
+    then dolls_nest([-9223372036854775807, 9223372036854775807, -1, 1]);
+}
+
+spec enter {
+    when let doll = enter(enter(table(), 9), 4);
+    then doll.size == 4;
+    then doll.room == 3;
+    when let outer = match doll.around {
+        Some { value } => std::boxed::into(value),
+        None => table(),
+    };
+    then outer.size == 9;
+    then outer.room == 4;
+}
+
+spec table {
+    then table().size == 0;
+    then table().room == ENDLESS;
+}
+
+/// Checks three rows of halves and exits with the sum of 1, 2 and 4 for the
+/// first, second and third that fits together. In the second the dolls of 4
+/// and 5 fill more than the 8 places in the one of 9, so it exits 5.
+fn main() -> Int {
+    var score = 0;
+    if dolls_nest([-9, -4, -1, 1, 4, -3, 3, 9]) {
+        score = score + 1;
+    }
+    if dolls_nest([-9, -4, 4, -5, 5, 9]) {
+        score = score + 2;
+    }
+    if dolls_nest([-2, 2, -10, -9, -8, 8, 9, 10]) {
+        score = score + 4;
+    }
+    score
+}

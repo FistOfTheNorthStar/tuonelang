@@ -1,0 +1,107 @@
+module app;
+
+const OPEN: Int = 40;
+const CLOSE: Int = 41;
+
+/// Marks, for every position in `text`, whether its byte stays when the
+/// parentheses without a partner are taken out. Time O(n). Loop invariant:
+/// `waiting` holds the positions of the open parentheses before `i` that are
+/// still unpaired, and `stays` is false exactly for the closing ones before
+/// `i` that found none waiting.
+fn keepers(in text: Str) -> Array[Bool] {
+    let n = std::str::len(text);
+    var stays = std::array::filled(n, true);
+    var waiting: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        let b = std::str::byte_at(text, i);
+        if b == OPEN {
+            std::array::push(waiting, i);
+        } else if b == CLOSE && std::core::is_none(std::array::pop(waiting)) {
+            stays[i] = false;
+        }
+        i = i + 1;
+    }
+    for at in waiting {
+        stays[at] = false;
+    }
+    stays
+}
+
+/// `text` without the fewest parentheses that have to go for the rest to
+/// pair up. Every other byte stays, in order. Time O(n).
+fn drop_spares(in text: Str) -> String {
+    let stays = keepers(text);
+    var out = std::string::empty();
+    var i = 0;
+    for stay in stays {
+        if stay {
+            std::string::push_byte(out, std::str::byte_at(text, i));
+        }
+        i = i + 1;
+    }
+    out
+}
+
+/// How many parentheses in `text` have no partner, counted without a stack:
+/// the closers that come when none is open, plus the openers left at the
+/// end. No removal of fewer can make the text pair up.
+fn spares(in text: Str) -> Int {
+    var open = 0;
+    var extra = 0;
+    var i = 0;
+    while i < std::str::len(text) {
+        let b = std::str::byte_at(text, i);
+        if b == OPEN {
+            open = open + 1;
+        } else if b == CLOSE && open > 0 {
+            open = open - 1;
+        } else if b == CLOSE {
+            extra = extra + 1;
+        }
+        i = i + 1;
+    }
+    open + extra
+}
+
+/// Whether `drop_spares` leaves a text without spares and removes exactly as
+/// many bytes as `spares` counts.
+fn minimal(in text: Str) -> Bool {
+    let kept = drop_spares(text);
+    spares(std::string::as_str(kept)) == 0 && std::str::len(text) - std::string::len(kept) == spares(text)
+}
+
+spec drop_spares {
+    then std::string::as_str(drop_spares("a)b(c)d")) == "ab(c)d";
+    then std::string::as_str(drop_spares("(a(b(c)d)")) == "a(b(c)d)";
+    then std::string::as_str(drop_spares("())()(")) == "()()";
+    then std::string::as_str(drop_spares("((x)")) == "(x)";
+    then std::string::as_str(drop_spares("((a))(b)")) == "((a))(b)";
+}
+
+spec "drop_spares with nothing to keep or nothing to drop" {
+    then std::string::as_str(drop_spares("")) == "";
+    then std::string::as_str(drop_spares(")")) == "";
+    then std::string::as_str(drop_spares("))((")) == "";
+    then std::string::as_str(drop_spares("no pairs")) == "no pairs";
+}
+
+spec keepers {
+    when let stays = keepers(")(()");
+    then !stays[0];
+    then !stays[1];
+    then stays[2] && stays[3];
+    then std::array::len(stays) == 4;
+}
+
+spec spares {
+    then spares("") == 0;
+    then spares("(())") == 0;
+    then spares("))((") == 4;
+    then spares("(()))(") == 2;
+}
+
+spec minimal {
+    then minimal("") && minimal(")(") && minimal("(()(()");
+    then minimal(")a(b)(c))((d)") && minimal("((((())))()))()(");
+}

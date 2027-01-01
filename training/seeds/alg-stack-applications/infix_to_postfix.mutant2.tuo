@@ -1,0 +1,145 @@
+module app;
+
+const OPEN: Int = 40;
+const CLOSE: Int = 41;
+const TIMES: Int = 42;
+const PLUS: Int = 43;
+const MINUS: Int = 45;
+const DIVIDE: Int = 47;
+const LETTER_A: Int = 97;
+const LETTER_Z: Int = 122;
+
+/// How tightly the operator `b` binds: 2 for `*` and `/`, 1 for `+` and
+/// `-`, and 0 for every other byte, parentheses included.
+fn binding(take b: Int) -> Int {
+    if b == TIMES || b == DIVIDE {
+        2
+    } else if b == PLUS || b == MINUS {
+        1
+    } else {
+        0
+    }
+}
+
+/// Whether `b` is an operand: a digit or a lowercase letter.
+fn is_operand(take b: Int) -> Bool {
+    std::str::is_digit(b) || b >= LETTER_A && b <= LETTER_Z
+}
+
+/// Moves operators from the top of `held` to the end of `out` while they
+/// bind at least as tightly as `floor`. Needs a parenthesis in `held` and a
+/// positive `floor`: the parenthesis binds 0, so the loop always stops there.
+fn release(mut held: Array[Int], mut out: String, take floor: Int) -> () {
+    while binding(held[std::array::len(held) - 1]) >= floor {
+        std::string::push_byte(out, std::core::unwrap_or(std::array::pop(held), 0));
+    }
+}
+
+/// The postfix form of the infix expression `text`, or the position of the
+/// first byte that cannot stand where it does. Time O(n): every operator is
+/// held once and released once. The whole text is read as if it stood inside
+/// one more pair of parentheses. Loop invariant: `out` followed by the
+/// operators in `held`, from the top down, is the postfix form of the text
+/// before `i`, and while `i` is inside the text `held` has the added
+/// parenthesis at the bottom.
+fn infix_to_postfix(in text: Str) -> Result[String, Int] {
+    let n = std::str::len(text);
+    var out = std::string::empty();
+    var held: Array[Int] = [OPEN];
+    var wants_operand = true;
+    var i = 0;
+    while i <= n {
+        let b = if i < n {
+            std::str::byte_at(text, i)
+        } else {
+            CLOSE
+        };
+        if wants_operand != (is_operand(b) || b == OPEN) {
+            return Err { error: i };
+        }
+        if is_operand(b) {
+            std::string::push_byte(out, b);
+            wants_operand = false;
+        } else if b == OPEN {
+            std::array::push(held, b);
+        } else if b == CLOSE {
+            release(held, out, 1);
+            let opener = std::array::pop(held);
+            if std::array::len(held) == 0 && i < n {
+                return Err { error: i };
+            }
+        } else if binding(b) > 0 {
+            release(held, out, binding(b));
+            std::array::push(held, b);
+            wants_operand = true;
+        } else {
+            return Err { error: i };
+        }
+        i = i + 1;
+    }
+    Ok { value: out }
+}
+
+/// The postfix form of `text`, or "?" and the position of the fault.
+fn shown(in text: Str) -> String {
+    match infix_to_postfix(text) {
+        Ok { value } => value,
+        Err { error } => std::string::concat("?", std::string::as_str(std::str::to_string(error))),
+    }
+}
+
+spec infix_to_postfix {
+    then std::string::as_str(shown("8-3-2")) == "83-2-";
+    then std::string::as_str(shown("8/4/2")) == "84/2/";
+    then std::string::as_str(shown("a+b*c")) == "abc*+";
+    then std::string::as_str(shown("a*b+c")) == "ab*c+";
+    then std::string::as_str(shown("(a+b)*c")) == "ab+c*";
+    then std::string::as_str(shown("a*(b+c)*d")) == "abc+*d*";
+    then std::string::as_str(shown("8-(3-2)")) == "832--";
+    then std::string::as_str(shown("a+b*c-d/e")) == "abc*+de/-";
+}
+
+spec "infix_to_postfix on the shortest and on malformed texts" {
+    then std::string::as_str(shown("x")) == "x";
+    then std::string::as_str(shown("((x))")) == "x";
+    then std::string::as_str(shown("")) == "?0";
+    then std::string::as_str(shown("()")) == "?1";
+    then std::string::as_str(shown("a+")) == "?2";
+    then std::string::as_str(shown("-a")) == "?0";
+    then std::string::as_str(shown("a+*b")) == "?2";
+    then std::string::as_str(shown("ab")) == "?1";
+    then std::string::as_str(shown("a(b)")) == "?1";
+    then std::string::as_str(shown("(a+b")) == "?4";
+    then std::string::as_str(shown("a+b)")) == "?3";
+    then std::string::as_str(shown("a)+(b")) == "?1";
+    then std::string::as_str(shown("a + b")) == "?1";
+}
+
+spec release {
+    when var held: Array[Int] = [OPEN, PLUS, TIMES];
+    when var out = std::string::empty();
+    when release(held, out, 2);
+    then std::string::as_str(out) == "*";
+    when release(held, out, 1);
+    then std::string::as_str(out) == "*+";
+    when release(held, out, 1);
+    then std::array::len(held) == 1;
+}
+
+spec binding {
+    then binding(TIMES) == 2 && binding(DIVIDE) == 2;
+    then binding(PLUS) == 1 && binding(MINUS) == 1;
+    then binding(OPEN) == 0 && binding(CLOSE) == 0;
+}
+
+spec is_operand {
+    then is_operand(48) && is_operand(57);
+    then is_operand(LETTER_A) && is_operand(LETTER_Z);
+    then !is_operand(PLUS);
+    then !is_operand(65);
+}
+
+spec shown {
+    then std::string::as_str(shown("a-b")) == "ab-";
+    then std::string::as_str(shown("a-")) == "?2";
+}

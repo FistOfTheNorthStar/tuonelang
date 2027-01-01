@@ -1,0 +1,28 @@
+task = """
+Turn postfix formulas over lowercase letters back into infix, writing only \
+the parentheses that are needed: `abc*+` becomes `a+b*c` and `abc--` becomes \
+`a-(b-c)`. Write `postfix_to_infix(in text: Str) -> Option[String]`. First \
+build an expression tree with a stack of finished subtrees, then print it. \
+The trees live in an index arena, `struct Arena { symbol: Array[Int], left: \
+Array[Int], right: Array[Int] }`, where a node is its index and the constant \
+`NOTHING`, -1, marks a missing child. `no_nodes() -> Arena` is empty, \
+`add_node(mut a: Arena, take symbol: Int, take left: Int, take right: Int) \
+-> Int` returns the new index, and `build(in text: Str, mut a: Arena) -> \
+Option[Int]` returns the root. `tightness(take s: Int) -> Int` is 1 for `+` \
+and `-`, 2 for `*` and `/`, and 3 for anything else. `write(in a: Arena, \
+take node: Int, take needed: Int, mut out: String) -> ()` prints a subtree, \
+in parentheses when its tightness is below `needed`. A right operand as \
+tight as its operator keeps its parentheses, also under `+` and `*`, so that \
+converting back gives the same postfix text. The answer is `None` for a \
+malformed text: an operator without two operands, operands left over, the \
+empty text, or any other byte. `shown(in text: Str) -> String` is the \
+formula or "none". `main` converts `abcd--*ef+/` and exits with the length \
+of the result, 17."""
+notes = """
+A `Box` cannot be an array element, so a stack of boxed subtrees is not \
+possible. With the nodes in an arena the stack holds plain `Int` indices, \
+and a child always has a smaller index than its parent, which is why the \
+recursion in `write` ends."""
+run_exit = 17
+tier = "executable"
+difficulty = 4

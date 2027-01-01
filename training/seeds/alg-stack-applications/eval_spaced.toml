@@ -1,0 +1,28 @@
+task = """
+Write a postfix calculator whose numbers may have several digits, so the \
+words of its input are separated by spaces: `12 345 +` is 357. \
+`eval_spaced(in text: Str) -> Result[Int, Str]` must never trap and uses a \
+fixed amount of memory: the waiting values live in `struct Waiting { slots: \
+[Int; 16], count: Int }`. Any number of spaces may stand before, between and \
+after words. A word is one of `+ - * /` or a run of digits; there are no \
+negative literals, and division cuts off toward zero. Errors, for the first \
+word that causes one: "bad word" for anything else, such as `3+` or `-3`; \
+"too large" when a number or a result does not fit in `Int`, including the \
+smallest `Int` divided by -1; "too few values" when an operator lacks an \
+operand, and at the end of a text with no words; "division by zero"; "too \
+deep" for a seventeenth waiting value. If several values are left at the \
+end, the error is "too many values". Helpers: `put(mut w: Waiting, take \
+value: Int) -> Bool`, false when full; `word_end(in text: Str, take from: \
+Int) -> Int`, the next space or the end; `read_number(in text: Str, take \
+start: Int, take end: Int) -> Result[Int, Str]`; `operate(mut w: Waiting, \
+take op: Int) -> Str`, "" or the error; and `wrong_with(in r: Result[Int, \
+Str]) -> Str`, the error or "nothing". `main` evaluates `1000 3 125 * 2 240 \
+* + -` and exits with 145."""
+notes = """
+A fixed array lives inside its struct and never allocates, but it cannot \
+grow, so a full stack becomes one more error to report. The length in \
+`[Int; 16]` has to be a literal; the constant `DEPTH` repeats it for the \
+test in `put`, and an index past it would trap."""
+run_exit = 145
+tier = "executable"
+difficulty = 4

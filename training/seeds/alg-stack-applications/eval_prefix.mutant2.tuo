@@ -1,0 +1,160 @@
+module app;
+
+const TIMES: Int = 42;
+const PLUS: Int = 43;
+const MINUS: Int = 45;
+const DIVIDE: Int = 47;
+const ZERO: Int = 48;
+
+/// One expression read from a text: its value, and the position just past
+/// its last byte.
+struct Part {
+    value: Int,
+    next: Int,
+}
+
+/// The value of `left op right`, or `None` when `Int` cannot hold it, `right`
+/// is 0 in a division, or `op` is not an operator.
+fn compute(take op: Int, take left: Int, take right: Int) -> Option[Int] {
+    if op == PLUS {
+        return std::int::checked_add(left, right);
+    }
+    if op == MINUS {
+        return std::int::checked_sub(left, right);
+    }
+    if op == TIMES {
+        return std::int::checked_mul(left, right);
+    }
+    if op != DIVIDE || right == 0 {
+        return None;
+    }
+    // Only the smallest Int divided by -1 overflows, and so does its negation.
+    if right == 0 - 1 {
+        std::int::checked_mul(left, right)
+    } else {
+        Some { value: left / right }
+    }
+}
+
+/// Reads the one prefix expression that starts at `at`. Time O(k) for an
+/// expression of k bytes: each byte is read by one call. The recursion keeps
+/// this promise: a call that returns `Ok` has read exactly one complete
+/// expression, and `next` is where the following one would start.
+fn read_part(in text: Str, take at: Int) -> Result[Part, Str] {
+    if at >= std::str::len(text) {
+        return Err { error: "incomplete" };
+    }
+    let b = std::str::byte_at(text, at);
+    if std::str::is_digit(b) {
+        return Ok { value: Part { value: b - ZERO, next: at + 1 } };
+    }
+    if b != PLUS && b != MINUS && b != TIMES && b != DIVIDE {
+        return Err { error: "unknown" };
+    }
+    match read_part(text, at + 1) {
+        Err { error } => Err { error: error },
+        Ok { value: left } => match read_part(text, left.next) {
+            Err { error } => Err { error: error },
+            Ok { value: right } => match compute(b, left.value, right.value) {
+                Some { value } => Ok { value: Part { value: value, next: right.next } },
+                None => Err { error: "undefined" },
+            },
+        },
+    }
+}
+
+/// The value of the prefix expression that fills the whole of `text`, or why
+/// it has none. Time O(n), and one pending call for every operator that
+/// still waits for an operand.
+fn eval_prefix(in text: Str) -> Result[Int, Str] {
+    match read_part(text, 0) {
+        Err { error } => Err { error: error },
+        Ok { value: whole } => Ok { value: whole.value },
+    }
+}
+
+/// Why `text` has no value, or "" when it has one.
+fn reason(in text: Str) -> Str {
+    match eval_prefix(text) {
+        Ok { value } => "",
+        Err { error } => error,
+    }
+}
+
+/// The value of `text`, or -1000 when it has none.
+fn value_of(in text: Str) -> Int {
+    std::core::ok_or(eval_prefix(text), 0 - 1000)
+}
+
+spec eval_prefix {
+    then value_of("-83") == 5;
+    then value_of("/83") == 2;
+    then value_of("+83") == 11;
+    then value_of("*83") == 24;
+    then value_of("+2*34") == 14;
+    then value_of("*+234") == 20;
+    then value_of("--832") == 3;
+    then value_of("-8-32") == 7;
+    then value_of("/-072") == 0 - 3;
+}
+
+spec "eval_prefix on the shortest and on malformed texts" {
+    then value_of("4") == 4;
+    then reason("") == "incomplete";
+    then reason("-") == "incomplete";
+    then reason("-8") == "incomplete";
+    then reason("+*23") == "incomplete";
+    then reason("83") == "leftover";
+    then reason("-832") == "leftover";
+    then reason("-83+") == "leftover";
+    then reason("- 83") == "unknown";
+    then reason("-8x") == "unknown";
+    then reason("/80") == "undefined";
+    then reason("/8-33") == "undefined";
+}
+
+spec "eval_prefix at the ends of Int" {
+    // Twenty-one factors of 8 make 2^63, one more than Int holds; with a
+    // minus sign in front they make the smallest Int.
+    then reason("********************888888888888888888888") == "undefined";
+    then value_of("********************-0888888888888888888888") == 0 - 9223372036854775807 - 1;
+    then reason("/********************-0888888888888888888888-01") == "undefined";
+    then reason("-********************-08888888888888888888881") == "undefined";
+}
+
+spec read_part {
+    when let inner = read_part("+4-83*", 2);
+    then match inner {
+        Ok { value } => value.value,
+        Err { error } => 99,
+    } == 5;
+    when let again = read_part("+4-83*", 2);
+    then match again {
+        Ok { value } => value.next,
+        Err { error } => 99,
+    } == 5;
+}
+
+spec compute {
+    then std::core::unwrap_or(compute(MINUS, 2, 9), 99) == 0 - 7;
+    then std::core::unwrap_or(compute(DIVIDE, 9, 2), 99) == 4;
+    then std::core::unwrap_or(compute(DIVIDE, 9, 0 - 1), 99) == 0 - 9;
+    then std::core::is_none(compute(DIVIDE, 9, 0));
+    then std::core::is_none(compute(ZERO, 9, 1));
+}
+
+spec reason {
+    then reason("7") == "";
+    then reason("+") == "incomplete";
+}
+
+spec value_of {
+    then value_of("7") == 7;
+    then value_of("+") == 0 - 1000;
+}
+
+/// Evaluates (9 - 2) * (8 + 4 / 2) in prefix and exits with its value, 70,
+/// or with 255 when it is refused.
+fn main() -> Int {
+    std::core::ok_or(eval_prefix("*-92+8/42"), 255)
+}

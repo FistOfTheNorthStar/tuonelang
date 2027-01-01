@@ -1,0 +1,26 @@
+task = """
+Unpack a text in which a number before square brackets repeats what they \
+enclose: `3[ab]` stands for `ababab`, and brackets nest, so `2[a3[b]c]` is \
+`abbbcabbbc`. Write `unpack(in packed: Str) -> Result[String, Str]` for \
+lowercase letters, decimal counts and brackets. Keep the open brackets on a \
+stack of `struct Frame { before: String, times: Int }`, the text that came \
+before the count and the count. The result may have at most `const LIMIT: \
+Int = 1000` bytes; the program must refuse a greater text before building \
+it, whatever the counts. The empty text unpacks to itself, and a count of 0 \
+or an empty bracket contributes nothing. Errors, for the first fault from \
+the left: "too long" for a count above the limit or a text over it at any \
+moment; "no count" for `[` without a number before it; "stray count" for a \
+number not followed by `[`, also at the end; "not open" for `]` with nothing \
+open; "bad byte" for any other character; and at the end "not closed". \
+`close_frame(take frame: Frame, in body: String) -> Option[String]` appends \
+the body the right number of times, or gives `None` when that is too long. \
+`shown(in packed: Str) -> String` is the result, or "#" and the error. \
+`main` unpacks `4[d2[hhs]k]c` and exits with its length, 33."""
+notes = """
+Opening a bracket moves `text` into the new `Frame`, so the next line has to \
+give `text` a fresh `String` before it is used again. `let Frame { before, \
+times } = frame;` takes the struct apart, and `before` can then grow without \
+being copied."""
+run_exit = 33
+tier = "executable"
+difficulty = 4

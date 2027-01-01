@@ -1,0 +1,22 @@
+task = """
+Find the longest stretch of correctly paired round parentheses inside a \
+text, using a stack of positions. Write `longest_valid(in text: Str) -> \
+Span` with `struct Span { start: Int, end: Int }`, where `end` is one past \
+the last byte. Of several equally long stretches return the leftmost; when \
+there is none, as in the empty text or `)(`, return the span from 0 to 0. \
+Any byte other than `(` and `)` breaks a stretch. The bottom of the stack is \
+always the last position that no stretch can cross, -1 at first, and the \
+open parentheses stand above it. Also write `length(in s: Span) -> Int`; \
+`is_valid(in text: Str, take start: Int, take end: Int) -> Bool`, which \
+checks one stretch by counting; `longest_by_trying(in text: Str) -> Int`, \
+the greatest valid length found by testing every pair of ends; and \
+`agrees(in text: Str) -> Bool`, whether the fast answer is valid and as long \
+as the slow one. `main` searches `(()))(())()((` and exits with ten times \
+the start plus the end, 61."""
+notes = """
+A slow function that is obviously right makes a good oracle: `agrees` needs \
+no expected value, so a spec can try irregular texts nobody worked out by \
+hand. Specs compare scalars only, so a `Span` is compared field by field."""
+run_exit = 61
+tier = "executable"
+difficulty = 4

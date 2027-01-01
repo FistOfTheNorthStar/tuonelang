@@ -1,0 +1,24 @@
+task = """
+Check that the tags of a simplified HTML page nest, keeping the names of the \
+open elements on a stack of `Str` values. Write `check_tags(in page: Str) -> \
+Result[Int, Str]`, which returns the number of elements in the page. A tag \
+runs from `<` to the next `>` and is `<name>`, which opens an element, \
+`</name>`, which must close the element opened last, or `<name/>`, an \
+element with nothing in it. A name is one or more lowercase letters, and \
+there are no attributes. Text between tags is ignored, a lone `>` too, so \
+the empty page has 0 elements. Scanning from the left, the first fault is \
+returned: "broken tag" for a `<` that starts none of the three forms, \
+"nothing open" for a closing tag with no element open, "wrong name" for one \
+that names another element than the innermost, and at the end of the page \
+"left open" if elements are still open. Helpers: `is_name(in s: Str) -> \
+Bool`; `tag_end(in page: Str, take from: Int) -> Int`, the position of the \
+next `>` or -1; and `fault(in page: Str) -> Str`, the error or "". `main` \
+checks one page and exits with the number of its elements, 7."""
+notes = """
+Pushing `inside` onto an `Array[Str]` stores a view into `page`, not a copy \
+of the name, so the stack costs the same however long the names are. `!=` on \
+two `Str` values compares their bytes, which is what matching a closing tag \
+to its opening one needs."""
+run_exit = 7
+tier = "executable"
+difficulty = 3

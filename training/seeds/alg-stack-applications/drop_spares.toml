@@ -1,0 +1,20 @@
+task = """
+A note-taking app cleans up text pasted from elsewhere: parentheses that \
+have lost their partner are to disappear, and nothing else may change. Write \
+`drop_spares(in text: Str) -> String`, which removes the fewest round \
+parentheses so that the remaining ones pair up correctly. Use a stack of the \
+positions of open parentheses: a `)` that finds the stack empty goes, and so \
+does every `(` still on the stack at the end. Every other byte stays where \
+it was, so the empty text and a text without parentheses come back \
+unchanged, and `))((` becomes empty. `keepers(in text: Str) -> Array[Bool]` \
+says for each position whether its byte stays. To check the result, \
+`spares(in text: Str) -> Int` counts the parentheses without a partner with \
+two counters and no stack, and `minimal(in text: Str) -> Bool` tells whether \
+`drop_spares` removes exactly that many and leaves none."""
+notes = """
+An owned `String` cannot lose bytes in the middle, so the program first \
+decides what stays in an `Array[Bool]` and then builds a new text. The `for` \
+loop reads `waiting` from the bottom, so what is left on a stack can be \
+visited without popping it."""
+tier = "executable"
+difficulty = 3

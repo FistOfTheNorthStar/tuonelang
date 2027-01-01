@@ -1,0 +1,24 @@
+task = """
+Evaluate postfix arithmetic such as `83-` with a stack of values. Write \
+`eval_postfix(in text: Str) -> Result[Int, Str]` for a text of single-digit \
+operands and the operators `+ - * /` with nothing between them. A digit \
+pushes its value; an operator pops the right operand first, then the left \
+one, and pushes the result, so `83-` is 5. Division cuts off toward zero. No \
+text may trap. Scanning from the left, the first fault decides the error: \
+`"operand"` for an operator without two values to use, also the answer for \
+the empty text; `"byte"` for any other character, a space included; \
+`"zero"` for a division by zero; `"overflow"` for a result outside `Int`, \
+which includes the smallest `Int` divided by -1. When the text ends with \
+more than one value left, the error is `"operator"`. Helpers: \
+`is_operator(take b: Int) -> Bool`, `apply(take op: Int, take left: Int, \
+take right: Int) -> Result[Int, Str]` for one operation, and `problem(in r: \
+Result[Int, Str]) -> Str`, the error text or "". `main` evaluates \
+`983-*4/7*` and exits with 77, its value."""
+notes = """
+`checked_add`, `checked_sub` and `checked_mul` exist, but there is no \
+checked division, and testing for a zero divisor is not enough: the \
+smallest `Int` divided by -1 traps too. Dividing by -1 is negation, so \
+`checked_sub(0, left)` covers that one divisor."""
+run_exit = 77
+tier = "executable"
+difficulty = 3

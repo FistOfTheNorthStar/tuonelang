@@ -1,0 +1,25 @@
+task = """
+Nesting dolls have been taken apart and their halves laid out in a row. Each \
+number is one half: `-s` is the left half of a doll of size s, `s` its right \
+half. The row is good when every doll closes around whole dolls only, as \
+brackets do, and the sizes standing directly inside a doll add up to less \
+than its own size: `[-7, -2, 2, -4, 4, 7]` is good, `[-7, -3, 3, -4, 4, 7]` \
+is not. Write `dolls_nest(in halves: Array[Int]) -> Bool`. Several dolls may \
+stand next to each other on the table, so the empty row is good; a right \
+half with no doll open, a left half never closed, halves that cross, and a 0 \
+make a row bad. No number may make it trap, not even the smallest `Int`, and \
+rows of 100000 halves must work. Keep the open dolls as a linked stack of \
+boxes: `struct Shell { size: Int, room: Int, around: Option[Box[Shell]] }` \
+has the size that still fits inside and what the doll stands in. `table() -> \
+Shell` is the outermost one, of size 0, with room for anything up to the \
+greatest `Int`, and `enter(take here: Shell, take size: Int) -> Shell` opens \
+a doll in `here`. `main` checks three rows and exits with the sum of 1, 2 \
+and 4 for the good ones, 5."""
+notes = """
+The innermost doll is a plain local, and only the ones around it are boxed, \
+so its fields are read without opening a box. Closing it assigns `here = \
+std::boxed::into(value)`, which moves the next shell out of its box; \
+`std::boxed::get` would copy it with everything around it."""
+run_exit = 5
+tier = "executable"
+difficulty = 4

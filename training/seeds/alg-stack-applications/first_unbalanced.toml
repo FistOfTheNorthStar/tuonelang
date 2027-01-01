@@ -1,0 +1,24 @@
+task = """
+An editor wants to put its cursor on the bracket that breaks a line of code. \
+Write `first_unbalanced(in text: Str) -> Option[Int]`, the byte position of \
+the first unbalanced bracket among `()`, `[]` and `{}`, found with a stack \
+of records. "First" means: scanning from the left, the first closer that \
+does not answer the innermost open bracket, whether of the wrong kind or \
+with nothing open, is the one; only when there is no such closer is it the \
+leftmost opener that is never closed. So `((]` gives 2 and `({}[]` gives 0. \
+A balanced text, the empty one included, gives `None`, and other bytes are \
+ignored. Each open bracket is a `struct Opening { at: Int, closer: Int }`, \
+its position and the byte that must close it. Helpers: `answer_to(take b: \
+Int) -> Int` is the closer for an opening bracket and 0 for any other byte, \
+`closes(mut open: Array[Opening], take b: Int) -> Bool` pops the innermost \
+record and says whether `b` closes it (false when there is none), and \
+`position(in text: Str) -> Int` is the answer, or -1 for `None`. `main` \
+exits with the position of the error in one line of code, 22."""
+notes = """
+An array can hold a record struct, so the position and the awaited closer \
+travel together and cannot get out of step as two parallel arrays could. \
+`pop` moves the record out of the array, and matching on `Some { value }` \
+makes it a local whose fields can be read."""
+run_exit = 22
+tier = "executable"
+difficulty = 3

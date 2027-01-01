@@ -1,0 +1,20 @@
+task = """
+Check the brackets of a text with a stack of the closers it still expects. \
+Write `is_balanced(in text: Str) -> Bool`, true when every `()`, `[]` and \
+`{}` is closed by its own kind and the pairs nest without crossing. Scan the \
+bytes once: an opening bracket pushes the closing byte that must answer it, \
+and a closing bracket must equal the byte it pops. Any other byte is \
+skipped, so the empty text and a text without brackets are balanced; a \
+closer with nothing open and an opener never closed are not. Helpers: \
+`closer_for(take b: Int) -> Option[Int]`, the closer for an opening bracket \
+and `None` for any other byte, and `is_closer(take b: Int) -> Bool`. `main` \
+checks four lines of code and exits with the sum of 1, 2, 4 and 8 for the \
+first to the fourth that is balanced: 5."""
+notes = """
+Pushing the expected closer, not the opener, turns the test at a closing \
+bracket into one comparison of two bytes. Popping an empty stack gives \
+`None`, and `unwrap_or(..., 0)` turns that into a byte no bracket equals, \
+so a closer with nothing open needs no branch of its own."""
+run_exit = 5
+tier = "executable"
+difficulty = 2
