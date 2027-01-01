@@ -1,0 +1,23 @@
+task = """
+In a shunting yard the last wagon of a train is uncoupled and pushed to the \
+front, and this is repeated a given number of times. Work out the final \
+train without doing the moves one by one, as the number can be in the \
+billions. The couplings are in `behind: Array[Int]`: wagon `behind[i]` is \
+coupled behind wagon i, and -1 means none is. Write `shunt(mut behind: \
+Array[Int], take front: Int, take times: Int) -> Int`, which recouples the \
+train starting with wagon `front` and returns its new front wagon. A yard \
+with no train has front -1 and gives -1; a number of moves below 1 changes \
+nothing. This is the rotation of a linked list: two walkers a fixed distance \
+apart find the coupling to cut. Also write `train_length(in behind: \
+Array[Int], take front: Int) -> Int`, `plan(in behind: Array[Int], take \
+front: Int) -> String` (wagon numbers from the front joined by "-", empty \
+for no train) and `tail_wagon(in behind: Array[Int], take front: Int) -> \
+Int`, the last wagon of a train that has one. `main` makes 1000 moves on the \
+train 0 to 6 and exits with 10 * front + last wagon, 10."""
+notes = """
+An empty train has length 0, and `times % 0` traps in tuonelang, so the \
+test for front -1 has to come before the remainder is taken. The new front \
+must also be read before the cut overwrites that coupling with -1."""
+run_exit = 10
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,28 @@
+task = """
+Two sensors each keep a log, a linked list of readings that is already in \
+order; combine them into one ordered log. Here the order is an argument, so \
+the same merge serves logs with the oldest entry first and logs with the \
+newest first. Types: `struct Reading { at: Float, sensor: Int }` and `struct \
+Node { item: Reading, next: Option[Box[Node]] }`. Write `merge_by(take a: \
+Option[Box[Node]], take b: Option[Box[Node]], take before: fn(in Reading, in \
+Reading) -> Bool) -> Option[Box[Node]]` as a loop that moves cells onto a \
+backwards result and turns it round at the end with `turn_onto(take done: \
+Option[Box[Node]], take rest: Option[Box[Node]]) -> Option[Box[Node]]`, the \
+cells of `done` reversed and then `rest`. When neither reading comes before \
+the other, the one from `a` goes first; an empty log leaves the other one as \
+it is. `overtakes(in y: Node, in x: Node, take before: fn(in Reading, in \
+Reading) -> Bool) -> Bool` applies the order to two cells, and \
+`earlier(in a: Reading, in b: Reading) -> Bool` and `later(in a: Reading, in \
+b: Reading) -> Bool` are the two orders. For the specs: `log(take sensor: \
+Int, in times: Array[Float]) -> Option[Box[Node]]` and `sensors(take list: \
+Option[Box[Node]]) -> Int`, the sensor numbers in order as decimal digits. \
+`main` merges readings of sensor 1 at 1.5 and 3.5 with one of sensor 2 at \
+0.75 and exits with the sensors, 211."""
+notes = """
+The loop looks at both front cells but may take only one apart, so it lends \
+them to `overtakes` through `std::boxed::get` first and calls \
+`std::boxed::into` on the winner alone. The loser's box goes back into its \
+variable, which every path through the loop has to fill again."""
+run_exit = 211
+tier = "executable"
+difficulty = 4

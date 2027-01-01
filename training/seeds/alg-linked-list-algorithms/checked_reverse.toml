@@ -1,0 +1,21 @@
+task = """
+Harden list reversal against corrupt input. The links of a list come from \
+outside as `nexts`, one entry per slot, and nothing about them may be \
+trusted: an entry should be a slot or -1 for the end, but it can be any \
+number, and the links can run in a circle. `checked_reverse(mut nexts: \
+Array[Int], take head: Int) -> Result[Int, Str]` reverses the list that \
+starts at `head` in place and gives the new first slot, -1 for the empty \
+list. If the list is broken it must neither trap nor loop, must leave every \
+link as it was, and returns `Err` with "no such slot" (the head or a link \
+is not a slot and not -1) or "endless list" (a cycle). Do the checking \
+beforehand in `survey(in nexts: Array[Int], take head: Int) -> Result[Int, \
+Str]`, which counts the nodes and gives up once there are more than the \
+arena has slots. `complaint(in outcome: Result[Int, Str]) -> Str` is the \
+message of an `Err`, and "fine" for an `Ok`."""
+notes = """
+`survey` borrows the arena with `in`, so the compiler guarantees that the \
+check changes nothing; only after it succeeds does `checked_reverse` write \
+through its `mut` parameter. That order is what makes a failure leave the \
+links untouched."""
+tier = "executable"
+difficulty = 3

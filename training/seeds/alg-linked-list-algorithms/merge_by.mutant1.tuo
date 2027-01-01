@@ -1,0 +1,168 @@
+module app;
+
+/// One measurement: when it was taken, in seconds, and by which sensor.
+struct Reading {
+    at: Float,
+    sensor: Int,
+}
+
+/// One cell of a log of readings.
+struct Node {
+    item: Reading,
+    next: Option[Box[Node]],
+}
+
+/// Whether `a` was taken before `b`.
+fn earlier(in a: Reading, in b: Reading) -> Bool {
+    a.at < b.at
+}
+
+/// Whether `a` was taken after `b`, for logs with the newest entry first.
+fn later(in a: Reading, in b: Reading) -> Bool {
+    a.at > b.at
+}
+
+/// Whether the reading of `y` has to go in front of the one of `x`.
+fn overtakes(in y: Node, in x: Node, take before: fn(in Reading, in Reading) -> Bool) -> Bool {
+    !before(x.item, y.item)
+}
+
+/// The cells of `done` in reverse order, followed by `rest`. Time O(length
+/// of `done`).
+fn turn_onto(take done: Option[Box[Node]], take rest: Option[Box[Node]]) -> Option[Box[Node]] {
+    match done {
+        None => rest,
+        Some { value: boxed } => {
+            let Node { item, next } = std::boxed::into(boxed);
+            turn_onto(next, Some { value: std::boxed::new(Node { item, next: rest }) })
+        },
+    }
+}
+
+/// Merges two logs that are each in the order `before` into one in that
+/// order. Readings that neither precede nor follow each other keep those of
+/// `a` in front. Uses both lists up.
+///
+/// Running time: O(n + m) for n and m cells, with at most n + m - 1 calls
+/// of `before`. Invariant: `done` holds the merged cells so far, last one
+/// first, and none of the cells in `x` and `y` belongs in front of them.
+fn merge_by(take a: Option[Box[Node]], take b: Option[Box[Node]], take before: fn(in Reading, in Reading) -> Bool) -> Option[Box[Node]] {
+    var x = a;
+    var y = b;
+    var done: Option[Box[Node]] = None;
+    loop {
+        match x {
+            None => return turn_onto(done, y),
+            Some { value: front_x } => match y {
+                None => return turn_onto(done, Some { value: front_x }),
+                Some { value: front_y } => {
+                    if overtakes(std::boxed::get(front_y), std::boxed::get(front_x), before) {
+                        let Node { item, next } = std::boxed::into(front_y);
+                        done = Some { value: std::boxed::new(Node { item, next: done }) };
+                        y = next;
+                        x = Some { value: front_x };
+                    } else {
+                        let Node { item, next } = std::boxed::into(front_x);
+                        done = Some { value: std::boxed::new(Node { item, next: done }) };
+                        x = next;
+                        y = Some { value: front_y };
+                    }
+                },
+            },
+        }
+    }
+}
+
+/// A log of the readings that `sensor` took at `times`, in that order.
+fn log(take sensor: Int, in times: Array[Float]) -> Option[Box[Node]] {
+    var list: Option[Box[Node]] = None;
+    var i = std::array::len(times);
+    while i > 0 {
+        i = i - 1;
+        list = Some { value: std::boxed::new(Node { item: Reading { at: times[i], sensor }, next: list }) };
+    }
+    list
+}
+
+/// The sensors of `list` in order, as the digits of a number. For sensors 1
+/// to 9; the empty log gives 0.
+fn sensors(take list: Option[Box[Node]]) -> Int {
+    var seen = 0;
+    var left = list;
+    loop {
+        match left {
+            None => return seen,
+            Some { value } => {
+                let node = std::boxed::into(value);
+                seen = seen * 10 + node.item.sensor;
+                left = node.next;
+            },
+        }
+    }
+}
+
+spec "merging by time" {
+    when let a = log(1, [0.5, 2.0, 2.25, 9.0]);
+    when let b = log(2, [1.0, 2.125]);
+    then sensors(merge_by(a, b, earlier)) == 121211;
+    then sensors(merge_by(log(3, [7.5]), log(4, [0.25, 7.25, 8.0]), earlier)) == 4434;
+}
+
+spec "the order is an argument" {
+    when let a = log(1, [9.0, 2.0]);
+    when let b = log(2, [5.5, 2.5, 0.5]);
+    then sensors(merge_by(a, b, later)) == 12212;
+}
+
+spec "readings of the same time keep the first log in front" {
+    then sensors(merge_by(log(1, [1.5, 1.5]), log(2, [1.5]), earlier)) == 112;
+    then sensors(merge_by(log(2, [1.5]), log(1, [1.5, 1.5]), earlier)) == 211;
+    then sensors(merge_by(log(1, [3.0, 1.5]), log(2, [3.0]), later)) == 121;
+}
+
+spec "merging with an empty log" {
+    then sensors(merge_by(None, log(2, [1.0, 2.0]), earlier)) == 22;
+    then sensors(merge_by(log(1, [1.0, 2.0, 3.0]), None, earlier)) == 111;
+    then sensors(merge_by(None, None, earlier)) == 0;
+}
+
+spec earlier {
+    then earlier(Reading { at: 0.25, sensor: 1 }, Reading { at: 0.5, sensor: 1 });
+    then !earlier(Reading { at: 0.5, sensor: 1 }, Reading { at: 0.5, sensor: 2 });
+}
+
+spec later {
+    then later(Reading { at: 0.5, sensor: 1 }, Reading { at: -0.5, sensor: 1 });
+    then !later(Reading { at: 0.5, sensor: 1 }, Reading { at: 0.5, sensor: 2 });
+}
+
+spec overtakes {
+    when let low = Node { item: Reading { at: 1.0, sensor: 1 }, next: None };
+    when let high = Node { item: Reading { at: 4.0, sensor: 2 }, next: None };
+    then overtakes(low, high, earlier);
+    then !overtakes(high, low, earlier);
+    then overtakes(high, low, later);
+}
+
+spec turn_onto {
+    then sensors(turn_onto(log(3, [1.0, 2.0]), log(4, [3.0]))) == 334;
+    then sensors(turn_onto(log(5, [1.0]), None)) == 5;
+    then sensors(turn_onto(None, log(6, [1.0]))) == 6;
+    then sensors(turn_onto(None, None)) == 0;
+}
+
+spec log {
+    then sensors(log(7, [1.0, 2.0, 3.0])) == 777;
+    then sensors(log(7, [])) == 0;
+}
+
+spec sensors {
+    then sensors(None) == 0;
+    then sensors(log(8, [0.0])) == 8;
+}
+
+/// Merges the logs of sensors 1 and 2 by time. The order 2, 1, 1 makes the
+/// exit status 211.
+fn main() -> Int {
+    sensors(merge_by(log(1, [1.5, 3.5]), log(2, [0.75]), earlier))
+}
