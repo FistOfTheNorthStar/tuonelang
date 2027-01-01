@@ -27,9 +27,9 @@ verification fails."""
 notes = """
 The log is one value, made once and lent with `in` to both the table and \
 the checker, so the two are sure to have seen the same operations. The \
-checker is deliberately slow and shares no bit arithmetic with the \
-table: a mistake in `k / 62` or `k % 62` cannot hide by being made on \
-both sides."""
+checker is deliberately slow and works out what to expect from the log \
+alone, without any bit arithmetic: a mistake in `k / 62` or `k % 62` \
+cannot hide by being made on both sides."""
 run_exit = 61
 tier = "executable"
 difficulty = 5
