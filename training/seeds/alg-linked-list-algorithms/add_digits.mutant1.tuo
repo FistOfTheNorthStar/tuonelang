@@ -1,0 +1,154 @@
+module app;
+
+/// One digit of a number, 0 to 9, and the next more significant one.
+struct Digit {
+    value: Int,
+    higher: Option[Box[Digit]],
+}
+
+/// The sum of two numbers stored as lists of decimal digits, units first.
+/// No digits at all count as zero.
+///
+/// Running time: O(n + m) for n and m digits, one call per digit of the
+/// longer number and one more for a last carry. Invariant: see `add_with`.
+fn add(in a: Option[Box[Digit]], in b: Option[Box[Digit]]) -> Option[Box[Digit]] {
+    add_with(a, b, 0)
+}
+
+/// The digits of `a + b + carry`, for a carry of 0 or 1.
+///
+/// Recursion invariant: the digit made here is final, and everything it
+/// could not hold goes on as the next carry, which is again 0 or 1 because
+/// 9 + 9 + 1 is 19.
+fn add_with(in a: Option[Box[Digit]], in b: Option[Box[Digit]], take carry: Int) -> Option[Box[Digit]] {
+    match a {
+        None => match b {
+            None => None,
+            Some { value: y } => raise(std::boxed::get(y), carry),
+        },
+        Some { value: x } => match b {
+            None => raise(std::boxed::get(x), carry),
+            Some { value: y } => both(std::boxed::get(x), std::boxed::get(y), carry),
+        },
+    }
+}
+
+/// The digits of `x + y + carry`, where both numbers still have digits.
+fn both(in x: Digit, in y: Digit, take carry: Int) -> Option[Box[Digit]] {
+    let sum = x.value + y.value + carry;
+    digit(sum % 10, add_with(x.higher, y.higher, sum / 10))
+}
+
+/// The digits of `x + carry`, once the other number has run out.
+fn raise(in x: Digit, take carry: Int) -> Option[Box[Digit]] {
+    let sum = x.value + carry;
+    digit(sum % 10, add_with(x.higher, None, sum / 10))
+}
+
+/// A list with the digit `value` in front of the more significant digits
+/// `higher`.
+fn digit(take value: Int, take higher: Option[Box[Digit]]) -> Option[Box[Digit]] {
+    Some { value: std::boxed::new(Digit { value, higher }) }
+}
+
+/// The digits of `n`, units first. Zero is the one digit 0, and `n` must
+/// not be negative.
+fn digits(take n: Int) -> Option[Box[Digit]] {
+    if n < 10 {
+        digit(n, None)
+    } else {
+        digit(n % 10, digits(n / 10))
+    }
+}
+
+/// The digits of `number` as they are written by hand, units last. Uses the
+/// list up; no digits give the empty text.
+fn written(take number: Option[Box[Digit]]) -> String {
+    match number {
+        None => std::str::builder(),
+        Some { value: boxed } => {
+            let Digit { value, higher } = std::boxed::into(boxed);
+            var text = written(higher);
+            std::str::push_int(text, value);
+            text
+        },
+    }
+}
+
+/// The written sum of two numbers that are given as integers.
+fn sum_text(take a: Int, take b: Int) -> String {
+    written(add(digits(a), digits(b)))
+}
+
+spec add {
+    when let plain = sum_text(342, 465);
+    then std::string::as_str(plain) == "807";
+    when let uneven = sum_text(7, 12345);
+    then std::string::as_str(uneven) == "12352";
+    when let turned = sum_text(12345, 7);
+    then std::string::as_str(turned) == "12352";
+}
+
+spec "a carry through every digit adds one" {
+    when let short = sum_text(99, 1);
+    then std::string::as_str(short) == "100";
+    when let long = sum_text(1, 99999);
+    then std::string::as_str(long) == "100000";
+    when let nines = sum_text(999, 999);
+    then std::string::as_str(nines) == "1998";
+}
+
+spec "zero and empty numbers" {
+    when let same = sum_text(508, 0);
+    then std::string::as_str(same) == "508";
+    when let zero = sum_text(0, 0);
+    then std::string::as_str(zero) == "0";
+    when let missing = written(add(None, digits(31)));
+    then std::string::as_str(missing) == "31";
+    when let nothing = written(add(None, None));
+    then std::string::as_str(nothing) == "";
+}
+
+spec add_with {
+    when let carried = written(add_with(digits(8), digits(1), 1));
+    then std::string::as_str(carried) == "10";
+    when let alone = written(add_with(None, None, 1));
+    then std::string::as_str(alone) == "1";
+}
+
+spec both {
+    when let text = written(both(Digit { value: 6, higher: None }, Digit { value: 7, higher: digits(2) }, 0));
+    then std::string::as_str(text) == "33";
+}
+
+spec raise {
+    when let text = written(raise(Digit { value: 9, higher: digits(4) }, 1));
+    then std::string::as_str(text) == "50";
+}
+
+spec digit {
+    when let text = written(digit(3, digits(12)));
+    then std::string::as_str(text) == "123";
+}
+
+spec digits {
+    when let text = written(digits(9075));
+    then std::string::as_str(text) == "9075";
+    when let zero = written(digits(0));
+    then std::string::as_str(zero) == "0";
+}
+
+spec written {
+    when let text = written(None);
+    then std::string::as_str(text) == "";
+}
+
+spec sum_text {
+    when let text = sum_text(20, 22);
+    then std::string::as_str(text) == "42";
+}
+
+/// The number of digits in 99999999 + 1, which is 9.
+fn main() -> Int {
+    std::string::len(sum_text(99999999, 1))
+}

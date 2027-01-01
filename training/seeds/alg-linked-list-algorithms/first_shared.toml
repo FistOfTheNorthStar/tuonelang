@@ -1,0 +1,22 @@
+task = """
+Two linked lists may join and share every node from there on. Find the \
+intersection node, the first one both of them contain. The nodes live in \
+`struct Pool { values: Array[Int], nexts: Array[Int] }` and are named by \
+slot; `nexts[i]` is -1 at the end of a list. (Boxed lists cannot express \
+this: a box has exactly one owner, so two lists never share a tail.) Write \
+`first_shared(in pool: Pool, take a: Int, take b: Int) -> Int` for the lists \
+that start at slots a and b: move a cursor along each list, and let a cursor \
+that has run off its own list continue at the start of the other one. They \
+meet at the shared node, or at -1 when there is none or a list is empty. \
+Compare slots, since different nodes may hold equal values. Put one step of \
+a cursor into `onward(in pool: Pool, take at: Int, take other: Int) -> \
+Int`. `sample() -> Pool` has values 10, 20, 30, 40, 50, 10, 40, 50 and links \
+1, 2, 3, 4, -1, 3, 7, -1. `main` exits with the value at the node where the \
+lists from 0 and 5 join, 40."""
+notes = """
+On an arena a node's identity is its slot, an ordinary `Int` that `==` \
+compares. tuonelang offers no comparison of two boxes by address, so this \
+question can only be asked of a list whose links are data."""
+run_exit = 40
+tier = "executable"
+difficulty = 3

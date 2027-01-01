@@ -1,0 +1,154 @@
+module app;
+
+/// A linked text: letter `i` is `letters[i]` and the one after it is at
+/// slot `nexts[i]`, or nowhere when that is -1. `head` is the first slot,
+/// -1 for the empty text.
+struct Text {
+    letters: Array[Str],
+    nexts: Array[Int],
+    head: Int,
+}
+
+/// Turns round the links from slot `from` to the end of the list and
+/// returns the slot that was last, or -1 when `from` is -1. Time O(length
+/// of that part).
+fn turn(mut nexts: Array[Int], take from: Int) -> Int {
+    var done = -1;
+    var at = from;
+    while at != -1 {
+        let after = nexts[at];
+        nexts[at] = done;
+        done = at;
+        at = after;
+    }
+    done
+}
+
+/// The slot where the second half of the list from `head` begins. The
+/// middle node of an odd list is left to the first half; lists of one node
+/// or none have no second half and give -1.
+fn second_half(in nexts: Array[Int], take head: Int) -> Int {
+    if head == -1 {
+        return -1;
+    }
+    var slow = head;
+    var fast = nexts[head];
+    while fast != -1 && nexts[fast] != -1 {
+        slow = nexts[slow];
+        fast = nexts[nexts[fast]];
+    }
+    nexts[slow]
+}
+
+/// Whether `text` reads the same in both directions. Its links are as
+/// before when the function returns.
+///
+/// Running time: O(n) for n letters and three cursors of extra storage, no
+/// letter being copied out. Invariant of the comparison: `left` and `right`
+/// are equally far from the two ends, and all pairs outside them agree.
+fn is_palindrome(mut text: Text) -> Bool {
+    let half = second_half(text.nexts, text.head);
+    let back = turn(text.nexts, half);
+    var same = true;
+    var left = text.head;
+    var right = back;
+    while right != -1 {
+        if text.letters[left] != text.letters[right] {
+            same = false;
+        }
+        left = text.nexts[left];
+        right = text.nexts[right];
+    }
+    same
+}
+
+/// The bytes of `word` as a linked text in slot order.
+fn linked(in word: Str) -> Text {
+    let n = std::str::len(word);
+    var letters: Array[Str] = [];
+    var nexts: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        std::array::push(letters, std::str::slice(word, i, i + 1));
+        i = i + 1;
+        if i < n {
+            std::array::push(nexts, i);
+        } else {
+            std::array::push(nexts, -1);
+        }
+    }
+    let head = if n == 0 {
+        -1
+    } else {
+        0
+    };
+    Text { letters, nexts, head }
+}
+
+/// 1 when `word` is a palindrome and 0 when it is not.
+fn score(in word: Str) -> Int {
+    var text = linked(word);
+    if is_palindrome(text) {
+        1
+    } else {
+        0
+    }
+}
+
+spec "palindromes of odd and even length" {
+    then score("level") == 1;
+    then score("noon") == 1;
+    then score("aa") == 1;
+}
+
+spec "texts that differ in one pair" {
+    then score("abxyba") == 0;
+    then score("abxcyba") == 0;
+    then score("nooh") == 0;
+    then score("ab") == 0;
+}
+
+spec "one letter and none" {
+    then score("z") == 1;
+    then score("") == 1;
+}
+
+spec "the links are restored" {
+    when var text = linked("abcba");
+    when let answer = is_palindrome(text);
+    then answer;
+    then text.nexts[0] == 1;
+    then text.nexts[2] == 3;
+    then text.nexts[3] == 4;
+    then text.nexts[4] == -1;
+}
+
+spec turn {
+    when var nexts: Array[Int] = [1, 2, 3, -1];
+    when let last = turn(nexts, 2);
+    then last == 3;
+    then nexts[3] == 2;
+    then nexts[2] == -1;
+    then nexts[1] == 2;
+}
+
+spec second_half {
+    then second_half([1, 2, 3, -1], 0) == 2;
+    then second_half([1, 2, 3, 4, -1], 0) == 3;
+    then second_half([-1], 0) == -1;
+    then second_half([], -1) == -1;
+}
+
+spec linked {
+    when let text = linked("ok");
+    then text.head == 0;
+    then text.letters[1] == "k";
+    then text.nexts[0] == 1;
+    then text.nexts[1] == -1;
+    then linked("").head == -1;
+}
+
+spec score {
+    then score("abcba") == 1;
+    then score("abcda") == 0;
+}
