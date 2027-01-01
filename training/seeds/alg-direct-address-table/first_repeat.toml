@@ -11,8 +11,8 @@ and `Distinct` when neither happens, so also for an empty list. With an \
 `m` of 0 or less every key is out of range. To make results easy to \
 compare, add `again_at(in s: Scan) -> Int` and \
 `first_at(in s: Scan) -> Int` (the two positions, -1 when nothing \
-repeated) and `bad_at(in s: Scan) -> Int` (the out-of-range position, or \
--1). `main` scans `[4, 9, 1, 7, 9, 4]` with `m = 10` and exits with \
+repeated), `bad_at(in s: Scan) -> Int` (the out-of-range position, or \
+-1), and `all_distinct(in s: Scan) -> Bool`. `main` scans `[4, 9, 1, 7, 9, 4]` with `m = 10` and exits with \
 `10 * first + again`, 14."""
 notes = """
 There are three outcomes and one of them carries three numbers, so the \

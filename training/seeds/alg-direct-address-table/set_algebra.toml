@@ -11,8 +11,10 @@ members beyond its own universe, so the union gets the larger universe, \
 the intersection the smaller one, and the difference that of `a`. Also \
 write `set_of(take m: Int, in members: Array[Int]) -> BitSet`, which \
 skips members outside `0..m`, `has(in s: BitSet, take x: Int) -> Bool`, \
-false outside the universe, `size(in s: BitSet) -> Int`, and \
-`word_or_zero(in s: BitSet, take w: Int) -> Int`. `main` checks \
+false outside the universe, `size(in s: BitSet) -> Int`, \
+`words_for(take m: Int) -> Int`, the number of words for a universe, and \
+`word_or_zero(in s: BitSet, take w: Int) -> Int`, which reads 0 past the \
+last word. `main` checks \
 `|A or B| = |A - B| + |B - A| + |A and B|` on the multiples of 2 and of \
 3 below 150 and exits with the size of the union, 100, or 255 if the \
 sizes disagree."""

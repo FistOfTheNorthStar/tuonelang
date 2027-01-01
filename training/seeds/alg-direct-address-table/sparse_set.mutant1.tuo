@@ -1,0 +1,180 @@
+module app;
+
+/// A set of keys from `0..m` held twice: `members[0..size]` lists the keys
+/// present, and `slot[key]` is the position of a present key in that list.
+/// What `slot` holds for an absent key has no meaning.
+struct SparseSet {
+    slot: Array[Int],
+    members: Array[Int],
+    size: Int,
+}
+
+/// The empty set over the keys `0..m`, for an `m` of 0 or more.
+fn sparse_set(take m: Int) -> SparseSet {
+    SparseSet { slot: std::array::filled(m, 0), members: std::array::filled(m, 0), size: 0 }
+}
+
+/// Whether `key` is in the set; false outside `0..m`.
+///
+/// Running time: O(1), and so are `insert`, `delete` and `clear`. Invariant
+/// behind it: for every `i` below `size`, `slot[members[i]] == i`, so a
+/// present key passes both tests, and a stale `slot` entry fails one of them
+/// because the place it points to is unused or belongs to another key.
+fn contains(in s: SparseSet, take key: Int) -> Bool {
+    if key < 0 || key >= std::array::len(s.slot) {
+        return false;
+    }
+    let at = s.slot[key];
+    at < s.size && s.members[at] == key
+}
+
+/// Adds `key` after the other members. Returns false when it was already
+/// there or is outside `0..m`.
+fn insert(mut s: SparseSet, take key: Int) -> Bool {
+    if key < 0 || key >= std::array::len(s.slot) || contains(s, key) {
+        return false;
+    }
+    s.members[s.size] = key;
+    s.slot[key] = s.size;
+    s.size = s.size + 1;
+    true
+}
+
+/// Removes `key` by moving the last member into its place. Returns false
+/// when it was not in the set.
+fn delete(mut s: SparseSet, take key: Int) -> Bool {
+    if !contains(s, key) {
+        return false;
+    }
+    let gap = s.slot[key];
+    let last = s.members[s.size - 1];
+    s.members[gap] = last;
+    s.size = s.size - 1;
+    true
+}
+
+/// Empties the set without touching a slot.
+fn clear(mut s: SparseSet) -> () {
+    s.size = 0;
+}
+
+/// The sum of the keys present, reading only their `size` entries.
+fn sum_of_members(in s: SparseSet) -> Int {
+    var sum = 0;
+    var i = 0;
+    while i < s.size {
+        sum = sum + s.members[i];
+        i = i + 1;
+    }
+    sum
+}
+
+spec contains {
+    when var s = sparse_set(10);
+    when let filled = insert(s, 4) && insert(s, 7);
+    then filled;
+    then contains(s, 4);
+    then contains(s, 7);
+    then !contains(s, 0);
+    then !contains(s, 5);
+}
+
+spec "the first and last key, and keys outside the universe" {
+    when var s = sparse_set(6);
+    when let low = insert(s, 0);
+    when let high = insert(s, 5);
+    when let below = insert(s, -1);
+    when let above = insert(s, 6);
+    then low && high;
+    then !below && !above;
+    then contains(s, 0) && contains(s, 5);
+    then !contains(s, -1) && !contains(s, 6);
+    then s.size == 2;
+    when let below_gone = delete(s, -1);
+    when let above_gone = delete(s, 6);
+    then !below_gone && !above_gone;
+    then !contains(sparse_set(0), 0);
+}
+
+spec insert {
+    when var s = sparse_set(4);
+    when let first = insert(s, 2);
+    when let again = insert(s, 2);
+    then first;
+    then !again;
+    then s.size == 1;
+    then s.members[0] == 2;
+}
+
+spec delete {
+    when var s = sparse_set(9);
+    when let filled = insert(s, 1) && insert(s, 6) && insert(s, 3) && insert(s, 8);
+    when let gone = delete(s, 1);
+    then filled && gone;
+    then !contains(s, 1);
+    then contains(s, 6) && contains(s, 3) && contains(s, 8);
+    when let moved_gone = delete(s, 8);
+    then moved_gone;
+    then !contains(s, 8);
+    then contains(s, 6) && contains(s, 3);
+    then s.size == 2;
+    when let absent = delete(s, 1);
+    then !absent;
+    when let last_two = delete(s, 3) && delete(s, 6);
+    then last_two;
+    then s.size == 0;
+}
+
+spec clear {
+    when var s = sparse_set(5);
+    when let filled = insert(s, 3) && insert(s, 1) && insert(s, 4);
+    when clear(s);
+    then filled;
+    then s.size == 0;
+    then !contains(s, 3) && !contains(s, 1) && !contains(s, 4);
+    when let back = insert(s, 4);
+    then back;
+    then contains(s, 4);
+    then !contains(s, 3);
+    then !contains(s, 1);
+}
+
+spec sum_of_members {
+    then sum_of_members(sparse_set(3)) == 0;
+    when var s = sparse_set(12);
+    when let filled = insert(s, 11) && insert(s, 0) && insert(s, 5);
+    then filled;
+    then sum_of_members(s) == 16;
+    when let gone = delete(s, 11);
+    then gone;
+    then sum_of_members(s) == 5;
+}
+
+spec sparse_set {
+    when let s = sparse_set(7);
+    then std::array::len(s.slot) == 7;
+    then std::array::len(s.members) == 7;
+    then s.size == 0;
+    then !contains(s, 0);
+}
+
+spec main {
+    then main() == 120;
+}
+
+/// Fills a set with the multiples of 9 below 100, clears it, inserts 20,
+/// 30, 40 and 50 and deletes 20. Exits with 30 + 40 + 50 = 120, or 255 when
+/// a multiple of 9 is still found.
+fn main() -> Int {
+    var s = sparse_set(100);
+    var key = 0;
+    while insert(s, key) {
+        key = key + 9;
+    }
+    clear(s);
+    let stored = insert(s, 20) && insert(s, 30) && insert(s, 40) && insert(s, 50);
+    if !stored || !delete(s, 20) || contains(s, 9) {
+        return 255;
+    }
+    sum_of_members(s)
+}

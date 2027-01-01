@@ -1,0 +1,176 @@
+module app;
+
+const WORD: Int = 62;
+
+/// The position of the lowest 1 bit among the `width` low bits of `word`, at
+/// least one of which is 1: in the lower half if that is not all zeros,
+/// otherwise in the upper half.
+fn lowest_bit_in(take word: Int, take width: Int) -> Int {
+    if width == 1 {
+        return 0;
+    }
+    let half = width / 2;
+    if word & ((1 << half) - 1) != 0 {
+        lowest_bit_in(word, half)
+    } else {
+        half + lowest_bit_in(word >> half, width - half)
+    }
+}
+
+/// The position of the lowest 1 bit of a positive `word` of 62 bits.
+fn lowest_bit(take word: Int) -> Int {
+    lowest_bit_in(word, WORD)
+}
+
+/// The number of 1 bits in a non-negative `word`: its last bit and those in
+/// the rest.
+fn ones(take word: Int) -> Int {
+    if word == 0 {
+        0
+    } else {
+        (word & 1) + ones(word >> 1)
+    }
+}
+
+/// The set with `i` added. An `i` that no word of the array covers changes
+/// nothing.
+fn with_member(take words: Array[Int], take i: Int) -> Array[Int] {
+    if i < 0 || i >= std::array::len(words) * WORD {
+        return words;
+    }
+    var changed = words;
+    changed[i / WORD] = changed[i / WORD] | (1 << (i % WORD));
+    changed
+}
+
+/// The smallest member that is at least `from`, or `None`.
+///
+/// Running time: O(w) for w words from `from` to the answer, plus about six
+/// halvings in the last one. Invariant of the recursion: no member lies
+/// between the first `from` and the current one. Each call either finds its
+/// answer in the word of `from` or moves on to the start of the next word.
+fn next_member(in words: Array[Int], take from: Int) -> Option[Int] {
+    if from < 0 {
+        return next_member(words, 0);
+    }
+    let w = from / WORD;
+    if w >= std::array::len(words) {
+        return None;
+    }
+    let rest = words[w] >> (from % WORD);
+    if rest == 0 {
+        next_member(words, (w + 1) * WORD)
+    } else {
+        Some { value: from + lowest_bit(rest) }
+    }
+}
+
+/// The number of members in the first `word_count` words: those in the last
+/// of them and those in the words before it.
+fn members_below(in words: Array[Int], take word_count: Int) -> Int {
+    if word_count <= 0 {
+        0
+    } else {
+        ones(words[word_count - 1]) + members_below(words, word_count - 1)
+    }
+}
+
+/// The member at or after `from`, or 200 when there is none.
+fn step(in words: Array[Int], take from: Int) -> Int {
+    std::core::unwrap_or(next_member(words, from), 200)
+}
+
+spec next_member {
+    when let words = with_member(with_member(with_member([0, 0, 0, 0], 5), 9), 190);
+    then std::core::unwrap_or(next_member(words, 0), -1) == 5;
+    then std::core::unwrap_or(next_member(words, 5), -1) == 5;
+    then std::core::unwrap_or(next_member(words, 6), -1) == 9;
+    then std::core::unwrap_or(next_member(words, 10), -1) == 190;
+    then std::core::is_none(next_member(words, 191));
+}
+
+spec "next_member around the word boundary" {
+    when let a = with_member([0, 0], 61);
+    then std::core::unwrap_or(next_member(a, 0), -1) == 61;
+    then std::core::unwrap_or(next_member(a, 61), -1) == 61;
+    then std::core::is_none(next_member(a, 62));
+    when let b = with_member([0, 0], 62);
+    then std::core::unwrap_or(next_member(b, 61), -1) == 62;
+    then std::core::unwrap_or(next_member(b, 62), -1) == 62;
+    then std::core::is_none(next_member(b, 63));
+    when let c = with_member([0, 0], 63);
+    then std::core::unwrap_or(next_member(c, 62), -1) == 63;
+    then std::core::is_none(next_member(c, 64));
+    when let d = with_member([0, 0], 64);
+    then std::core::unwrap_or(next_member(d, 63), -1) == 64;
+    then std::core::is_none(next_member(d, 65));
+}
+
+spec "next_member at the ends and outside the words" {
+    when let words = with_member(with_member([0, 0], 0), 123);
+    then std::core::unwrap_or(next_member(words, -7), -1) == 0;
+    then std::core::unwrap_or(next_member(words, 1), -1) == 123;
+    then std::core::unwrap_or(next_member(words, 123), -1) == 123;
+    then std::core::is_none(next_member(words, 124));
+    then std::core::is_none(next_member([], 0));
+    then std::core::is_none(next_member([0, 0, 0], 0));
+}
+
+spec members_below {
+    when let words = with_member(with_member(with_member([0, 0, 0], 2), 130), 185);
+    then members_below(words, 3) == 3;
+    then members_below(words, 2) == 1;
+    then members_below(words, 0) == 0;
+    then members_below([], 0) == 0;
+    then members_below(with_member([0, 0, 0], 64), 3) == 1;
+}
+
+spec with_member {
+    when let words = with_member(with_member([0, 0], 1), 123);
+    then words[0] == 2;
+    then words[1] == 1 << 61;
+    then members_below(with_member([0], 62), 1) == 0;
+    then members_below(with_member([0], -1), 1) == 0;
+    then members_below(with_member(with_member([0], 8), 8), 1) == 1;
+}
+
+spec lowest_bit {
+    then lowest_bit(1) == 0;
+    then lowest_bit(12) == 2;
+    then lowest_bit(1 << 30) == 30;
+    then lowest_bit(1 << 31) == 31;
+    then lowest_bit(1 << 61) == 61;
+}
+
+spec lowest_bit_in {
+    then lowest_bit_in(1, 1) == 0;
+    then lowest_bit_in(4, 3) == 2;
+    then lowest_bit_in(6, 3) == 1;
+}
+
+spec ones {
+    then ones(0) == 0;
+    then ones(1) == 1;
+    then ones((1 << 62) - 1) == 62;
+    then ones(305419896) == std::bits::count_ones32(305419896);
+}
+
+spec step {
+    then step([8], 0) == 3;
+    then step([8], 4) == 200;
+}
+
+spec main {
+    then main() == 69;
+}
+
+/// The answers from 1 on are 61, 62 and 63. Exits with the last of them
+/// plus the 6 members: 69.
+fn main() -> Int {
+    let near = with_member(with_member(with_member([0, 0, 0, 0], 0), 61), 62);
+    let words = with_member(with_member(with_member(near, 63), 64), 200);
+    let first = step(words, 1);
+    let second = step(words, first + 1);
+    let third = step(words, second + 1);
+    third + members_below(words, 4)
+}

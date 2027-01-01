@@ -1,0 +1,29 @@
+task = """
+A bit vector over `0..m` packs 62 members into each word: member `i` is \
+bit `i % 62` of word `i / 62` of `words: Array[Int]`, and bits at `m` or \
+above are 0. Answer two questions about it by recursion, without a \
+single loop. `next_member(in words: Array[Int], take from: Int) -> Option[Int]` \
+is the smallest member that is at least `from`; a negative `from` means \
+from the start, and `None` means there is none, as for a `from` past the \
+last word or an empty `words`. \
+`members_below(in words: Array[Int], take word_count: Int) -> Int` \
+counts the members in the first `word_count` words, which must not \
+exceed the length. Use the helpers `lowest_bit(take word: Int) -> Int`, \
+the position of the lowest 1 in a positive word, which starts \
+`lowest_bit_in(take word: Int, take width: Int) -> Int` on all 62 bits \
+to test the lower half first, `ones(take word: Int) -> Int`, and \
+`with_member(take words: Array[Int], take i: Int) -> Array[Int]`, which \
+adds a member and returns the array unchanged when `i` has no word. \
+`step(in words: Array[Int], take from: Int) -> Int` is `next_member` \
+with 200 in place of `None`. `main` puts the members 0, 61, 62, 63, 64 \
+and 200 in four words, calls `step` from 1 and then twice from one past \
+the last answer, and exits with the final answer plus the number of members, 69."""
+notes = """
+`with_member` takes the array and returns it, so a set can be built in \
+one expression: ownership goes in and comes back out and no word is \
+copied. The recursive readers only borrow with `in`, so no level \
+copies a word, and every `if` is an expression whose arms are the \
+base case and the step."""
+run_exit = 69
+tier = "executable"
+difficulty = 3

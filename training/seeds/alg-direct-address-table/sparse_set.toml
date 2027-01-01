@@ -1,0 +1,27 @@
+task = """
+An ordinary direct-address table must touch every slot to be emptied. \
+Build the variant that is emptied in constant time and whose members can \
+be listed without visiting the absent keys: a sparse set, \
+`struct SparseSet { slot: Array[Int], members: Array[Int], size: Int }`. \
+The first `size` entries of `members` are the keys present, in no \
+particular order, and `slot[key]` says where `key` stands among them. \
+Entries of `slot` may be stale, so a key counts as present only if the \
+two arrays agree. Write `sparse_set(take m: Int) -> SparseSet` for the \
+keys `0..m`, `contains(in s: SparseSet, take key: Int) -> Bool`, \
+`insert(mut s: SparseSet, take key: Int) -> Bool`, \
+`delete(mut s: SparseSet, take key: Int) -> Bool`, which moves the last \
+member into the gap, `clear(mut s: SparseSet) -> ()` and \
+`sum_of_members(in s: SparseSet) -> Int`. `insert` and `delete` return \
+whether the set changed; a key outside `0..m` is never in the set and \
+changes nothing. `main` fills a set over `0..100` with the multiples of \
+9, clears it, inserts 20, 30, 40 and 50, deletes 20, and exits with the \
+sum of the members, 120."""
+notes = """
+`clear` assigns one `Int` and leaves both arrays as they are. Reading a \
+stale `slot` entry is still safe: the arrays were filled when the set \
+was made, so the entry is some old position, and comparing it with \
+`size` and checking `members` back decides. tuonelang has no \
+uninitialised memory to start from, so making the set costs O(m) once."""
+run_exit = 120
+tier = "executable"
+difficulty = 3

@@ -8,7 +8,9 @@ growable array anywhere. Write `silent() -> Gauges` (no readings), \
 `reading_of(in g: Gauges, take channel: Int) -> Option[Float]`, \
 `forget(mut g: Gauges, take channel: Int) -> Bool`, true when there was \
 a reading to drop, and `mean(in g: Gauges) -> Option[Float]`, the \
-average over the channels that have one. A channel outside 0 to 7 makes \
+average over the channels that have one. \
+`on_board(take channel: Int) -> Bool` recognises the numbers 0 to 7; any \
+other channel makes \
 `record` and `forget` return false and `reading_of` return `None`; \
 `mean` is `None` when no channel has a reading. \
 `float_or(in o: Option[Float], take fallback: Float) -> Float` unpacks \
