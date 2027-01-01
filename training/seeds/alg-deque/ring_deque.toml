@@ -1,0 +1,24 @@
+task = """
+Implement a double-ended queue of at most eight integers on a circular \
+array: `struct Deque { items: [Int; 8], head: Int, count: Int }`, with the \
+front in `items[head]` and the other elements after it, wrapping from slot 7 \
+to slot 0. Write `push_front(mut d: Deque, take x: Int) -> Bool` and \
+`push_back(mut d: Deque, take x: Int) -> Bool`, which return `false` and \
+change nothing when the deque is full; `pop_front(mut d: Deque) -> \
+Option[Int]` and `pop_back(mut d: Deque) -> Option[Int]`; and `front(in d: \
+Deque) -> Option[Int]` and `back(in d: Deque) -> Option[Int]`, which leave \
+the element in place. The last four give `None` for an empty deque. Every \
+operation takes O(1) time. Put the step backwards on the circle in \
+`slot_before(take i: Int) -> Int`. For the specs, write `drill(in moves: \
+Str) -> Int`: it starts from a deque holding only 9, pushes 1, 2, ... at the \
+front for `F` and at the back for `B`, pops for `f` and `b`, and returns the \
+popped digits as one decimal number. `main` fills the deque from both ends, \
+empties it from both ends and exits with 170."""
+notes = """
+In tuonelang -1 % 8 is -1, not 7, and indexing with -1 traps. `slot_before` \
+therefore adds the capacity before it reduces, so the left operand of `%` is \
+never negative. Keeping that step in a function of its own also lets a spec \
+pin it with a plain `==`."""
+run_exit = 170
+tier = "executable"
+difficulty = 2

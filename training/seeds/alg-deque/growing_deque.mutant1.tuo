@@ -1,0 +1,248 @@
+module app;
+
+/// A double-ended queue that grows. The elements are in a circular array
+/// whose capacity is the length of `items`, with the front in `items[head]`.
+struct Growing {
+    items: Array[Int],
+    head: Int,
+    count: Int,
+}
+
+/// An empty deque with room for one element.
+fn new_growing() -> Growing {
+    Growing { items: [0], head: 0, count: 0 }
+}
+
+/// Doubles the capacity of a full deque in place. In a full ring exactly the
+/// elements in slots `0..head` have wrapped; they move to the new slots
+/// behind the old end, and the others stay where they are. Time O(n). Loop
+/// invariant: wrapped elements `0..i` have been moved up by `old` slots.
+fn widen(mut d: Growing) -> () {
+    let old = std::array::len(d.items);
+    while std::array::len(d.items) < 2 * old {
+        std::array::push(d.items, 0);
+    }
+}
+
+/// Puts `x` in front of the first element. Time O(1) amortized: a widening
+/// that costs n follows at least n / 2 pushes since the one before it.
+/// Structural invariant: the elements, front to back, are
+/// `items[(head + i) % capacity]` for `i` in `0..count`.
+fn push_front(mut d: Growing, take x: Int) -> () {
+    if d.count == std::array::len(d.items) {
+        widen(d);
+    }
+    let slots = std::array::len(d.items);
+    d.head = (d.head + slots - 1) % slots;
+    d.items[d.head] = x;
+    d.count = d.count + 1;
+}
+
+/// Puts `x` behind the last element. Time O(1) amortized.
+fn push_back(mut d: Growing, take x: Int) -> () {
+    if d.count == std::array::len(d.items) {
+        widen(d);
+    }
+    let free = (d.head + d.count) % std::array::len(d.items);
+    d.items[free] = x;
+    d.count = d.count + 1;
+}
+
+/// Removes and returns the first element, or `None` when there is none. Time
+/// O(1); the array keeps its length.
+fn pop_front(mut d: Growing) -> Option[Int] {
+    if d.count == 0 {
+        return None;
+    }
+    let x = d.items[d.head];
+    d.head = (d.head + 1) % std::array::len(d.items);
+    d.count = d.count - 1;
+    Some { value: x }
+}
+
+/// Removes and returns the last element, or `None` when there is none. Time
+/// O(1).
+fn pop_back(mut d: Growing) -> Option[Int] {
+    if d.count == 0 {
+        return None;
+    }
+    let x = nth(d, d.count - 1);
+    d.count = d.count - 1;
+    Some { value: x }
+}
+
+/// The element at logical position `i`, 0 being the front. `i` must lie in
+/// `0..count`.
+fn nth(in d: Growing, take i: Int) -> Int {
+    d.items[(d.head + i) % std::array::len(d.items)]
+}
+
+/// Pushes 1 and then 2 onto a deque that holds 9, pops twice, and returns
+/// the two popped digits as one number. Each flag chooses the end of one
+/// operation, in that order: `true` for the front, `false` for the back.
+fn ends(take a: Bool, take b: Bool, take c: Bool, take e: Bool) -> Int {
+    var d = Growing { items: [9], head: 0, count: 1 };
+    if a {
+        push_front(d, 1)
+    } else {
+        push_back(d, 1)
+    }
+    ;
+    if b {
+        push_front(d, 2)
+    } else {
+        push_back(d, 2)
+    }
+    ;
+    let tens = if c {
+        pop_front(d)
+    } else {
+        pop_back(d)
+    };
+    let units = if e {
+        pop_front(d)
+    } else {
+        pop_back(d)
+    };
+    10 * std::core::unwrap_or(tens, 0) + std::core::unwrap_or(units, 0)
+}
+
+spec ends {
+    then ends(true, true, true, true) == 21;
+    then ends(true, true, true, false) == 29;
+    then ends(true, true, false, true) == 92;
+    then ends(true, true, false, false) == 91;
+    then ends(true, false, true, true) == 19;
+    then ends(true, false, true, false) == 12;
+    then ends(true, false, false, true) == 21;
+    then ends(true, false, false, false) == 29;
+    then ends(false, true, true, true) == 29;
+    then ends(false, true, true, false) == 21;
+    then ends(false, true, false, true) == 12;
+    then ends(false, true, false, false) == 19;
+    then ends(false, false, true, true) == 91;
+    then ends(false, false, true, false) == 92;
+    then ends(false, false, false, true) == 29;
+    then ends(false, false, false, false) == 21;
+}
+
+spec "growing while the elements wrap keeps their order" {
+    when var d = new_growing();
+    when push_back(d, 30);
+    when push_back(d, 40);
+    when push_front(d, 20);
+    when push_front(d, 10);
+    then std::array::len(d.items) == 4;
+    then d.count == 4;
+    then d.head == 2;
+    when push_back(d, 50);
+    then std::array::len(d.items) == 8;
+    then d.head == 2;
+    then nth(d, 0) == 10;
+    then nth(d, 1) == 20;
+    then nth(d, 2) == 30;
+    then nth(d, 3) == 40;
+    then nth(d, 4) == 50;
+}
+
+spec push_front {
+    when var d = Growing { items: [0, 0, 0], head: 0, count: 0 };
+    when push_front(d, 7);
+    then d.head == 2;
+    then d.items[2] == 7;
+    when push_front(d, 6);
+    when push_front(d, 5);
+    then std::array::len(d.items) == 3;
+    when push_front(d, 4);
+    then std::array::len(d.items) == 6;
+    then d.head == 5;
+    then nth(d, 0) == 4;
+    then nth(d, 1) == 5;
+    then nth(d, 3) == 7;
+}
+
+spec push_back {
+    when var d = Growing { items: [0, 0, 1], head: 2, count: 1 };
+    when push_back(d, 2);
+    then d.items[0] == 2;
+    when push_back(d, 3);
+    when push_back(d, 4);
+    then std::array::len(d.items) == 6;
+    then nth(d, 0) == 1;
+    then nth(d, 3) == 4;
+}
+
+spec "an emptied deque gives nothing and can be filled again" {
+    when var d = new_growing();
+    when let none = pop_front(d);
+    when let nil = pop_back(d);
+    then std::core::is_none(none);
+    then std::core::is_none(nil);
+    when push_front(d, 1);
+    when let one = pop_back(d);
+    when let gone = pop_back(d);
+    then std::core::unwrap_or(one, -1) == 1;
+    then std::core::is_none(gone);
+    when push_back(d, 2);
+    when let two = pop_front(d);
+    then std::core::unwrap_or(two, -1) == 2;
+    then std::array::len(d.items) == 1;
+}
+
+spec widen {
+    when var d = Growing { items: [3, 4, 1, 2], head: 2, count: 4 };
+    when widen(d);
+    then std::array::len(d.items) == 8;
+    then d.head == 2;
+    then d.count == 4;
+    then d.items[2] == 1;
+    then d.items[3] == 2;
+    then d.items[4] == 3;
+    then d.items[5] == 4;
+}
+
+spec pop_front {
+    when var d = Growing { items: [8, 0, 7], head: 2, count: 2 };
+    when let a = pop_front(d);
+    then std::core::unwrap_or(a, -1) == 7;
+    then d.head == 0;
+    when let b = pop_front(d);
+    then std::core::unwrap_or(b, -1) == 8;
+}
+
+spec pop_back {
+    when var d = Growing { items: [8, 0, 7], head: 2, count: 2 };
+    when let a = pop_back(d);
+    when let b = pop_back(d);
+    then std::core::unwrap_or(a, -1) == 8;
+    then std::core::unwrap_or(b, -1) == 7;
+    then d.head == 2;
+}
+
+spec nth {
+    when let d = Growing { items: [8, 0, 7], head: 2, count: 2 };
+    then nth(d, 0) == 7;
+    then nth(d, 1) == 8;
+}
+
+spec new_growing {
+    then std::array::len(new_growing().items) == 1;
+    then new_growing().count == 0;
+}
+
+/// Pushes 1 to 50, odd numbers at the front and even ones at the back, so
+/// the deque reads 49, 47, ..., 1, 2, ..., 50. Exits with the capacity plus
+/// the last element, 64 + 50 = 114.
+fn main() -> Int {
+    var d = new_growing();
+    var x = 1;
+    while x <= 50 {
+        if x % 2 == 1 {
+            push_front(d, x);
+        } else {
+            push_back(d, x);
+        }
+        x = x + 1;
+    }
+    std::array::len(d.items) + std::core::unwrap_or(pop_back(d), 0)
+}

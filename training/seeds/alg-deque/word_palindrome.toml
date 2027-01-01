@@ -1,0 +1,21 @@
+task = """
+"Fall leaves after leaves fall" reads the same word by word in both \
+directions. Write `word_palindrome(in sentence: Str) -> Bool` with a deque: \
+load every word at the back, then pop one word from each end and compare \
+them until at most one word is left. Words are separated by one or more \
+spaces and compared byte for byte; a sentence with one word or none counts \
+as a palindrome. Nothing is ever added at the front, so the deque can be an \
+array with a moving start: `struct Words { items: Array[Str], from: Int }`, \
+holding `items[from..]`. Write `load(in sentence: Str) -> Words`, \
+`size(in w: Words) -> Int`, `push_back(mut w: Words, take word: Str) -> ()`, \
+`pop_front(mut w: Words) -> Option[Str]` and `pop_back(mut w: Words) -> \
+Option[Str]` (both `None` once the deque is empty), and `text(in found: \
+Option[Str]) -> Str`, which turns `None` into the empty string. `main` \
+exits with how many of five sentences are word palindromes, 3."""
+notes = """
+The deque stores `Str` values, which are views into the sentence. They are \
+`Copy`, so popping hands out a pointer and a length and no word is ever \
+duplicated, where an `Array[String]` would own, copy and free each one."""
+run_exit = 3
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,24 @@
+task = """
+Rotate a bounded deque. `struct Carousel { seats: Array[Int], head: Int, \
+count: Int }` is a circular array with one slot per seat. Write \
+`rotate(mut d: Carousel, take k: Int) -> ()`, which has the effect of moving \
+the front element to the back `k` times: first reduce `k` modulo the count, \
+so that a negative `k` rotates the other way and any size of `k` is cheap, \
+then take the shorter way round. An empty deque is left alone. When every \
+seat is taken the rotation only has to move `head`, in O(1); otherwise it \
+makes single steps with `step_left(mut d: Carousel) -> ()` (front element to \
+the back) and `step_right(mut d: Carousel) -> ()` (back element to the \
+front), which both expect a deque that is not empty. The deque is loaded at \
+the back and emptied at both ends: `carousel(take seats: Int) -> Carousel` \
+with at least one seat, `push_back(mut d: Carousel, take x: Int) -> Bool` \
+(`false` when full), `pop_front(mut d: Carousel) -> Option[Int]` and \
+`pop_back(mut d: Carousel) -> Option[Int]` (`None` when empty). \
+`digits(in d: Carousel) -> Int` reads one-digit elements front to back as \
+one decimal number."""
+notes = """
+`%` takes the sign of its left operand, so `k % n` lies between -(n - 1) and \
+n - 1. Adding `n` and reducing once more lands in 0 to n - 1 for every `k`. \
+With a negative remainder left in place the stepping loop would simply not \
+run, and the mistake would go unnoticed until someone rotated backwards."""
+tier = "executable"
+difficulty = 3

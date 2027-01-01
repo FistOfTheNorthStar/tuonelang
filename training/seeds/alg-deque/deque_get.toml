@@ -1,0 +1,25 @@
+task = """
+Give a circular deque random access. In `struct Ring { slots: [Int; 16], \
+head: Int, count: Int }` the capacity is a power of two, so a position is \
+brought back onto the circle with a bit mask: `slot(in d: Ring, take i: Int) \
+-> Int` is `(head + i) & 15`, also for `i` = -1. Write `get(in d: Ring, take \
+i: Int) -> Option[Int]`, the element at logical index `i` with 0 at the \
+front, and `None` for every `i` outside 0 to `count` - 1, negative ones \
+included; and `get_from_back(in d: Ring, take i: Int) -> Option[Int]`, the \
+same with 0 at the back. The operations that fill and empty it are \
+`push_front(mut d: Ring, take x: Int) -> Bool`, `push_back(mut d: Ring, take \
+x: Int) -> Bool` (`false` when sixteen elements are stored), `pop_front(mut \
+d: Ring) -> Option[Int]` and `pop_back(mut d: Ring) -> Option[Int]` (`None` \
+when empty). All of it is O(1). For the specs, `holds(in d: Ring, in want: \
+Array[Int]) -> Bool` compares the whole deque with an array, reading it \
+through `get` alone; `built(in ends: Str) -> Ring` pushes 1 and then 2 onto \
+a deque holding 9, an `f` in `ends` standing for the front and any other \
+letter for the back; and `popped(take d: Ring, in ends: Str) -> Int` pops \
+once per letter and returns the digits as one number."""
+notes = """
+`&` works on the two's complement bits, and -1 is all ones, so `-1 & 15` is \
+15. The mask therefore wraps in both directions, which `%` does not: -1 % 16 \
+is -1. The trick holds for a capacity that is a power of two and for no \
+other."""
+tier = "executable"
+difficulty = 3

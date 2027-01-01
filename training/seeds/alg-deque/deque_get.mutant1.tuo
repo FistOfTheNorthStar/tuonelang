@@ -1,0 +1,249 @@
+module app;
+
+/// A double-ended queue of at most sixteen integers in a circular array,
+/// with the front in `slots[head]`.
+struct Ring {
+    slots: [Int; 16],
+    head: Int,
+    count: Int,
+}
+
+/// The slot `i` places after the front, going round the circle; `i` may be
+/// negative. Masking with 15 is reduction modulo 16 for either sign.
+fn slot(in d: Ring, take i: Int) -> Int {
+    (d.head + i) & 15
+}
+
+/// The element at logical index `i`, 0 being the front, or `None` when `i`
+/// is not in `0..count`. Time O(1). Structural invariant: the element at
+/// logical index `i` is `slots[(head + i) & 15]`, and slots outside that
+/// stretch hold leftovers that must never be handed out.
+fn get(in d: Ring, take i: Int) -> Option[Int] {
+    if i < 0 || i > d.count {
+        None
+    } else {
+        Some { value: d.slots[slot(d, i)] }
+    }
+}
+
+/// The element `i` places before the last one, or `None` when `i` is not in
+/// `0..count`. Counting from the other end maps the valid range onto itself,
+/// so `get` does the checking.
+fn get_from_back(in d: Ring, take i: Int) -> Option[Int] {
+    get(d, d.count - 1 - i)
+}
+
+/// Adds `x` at the front; `false`, with nothing changed, when the deque is
+/// full. Time O(1).
+fn push_front(mut d: Ring, take x: Int) -> Bool {
+    let fits = d.count < 16;
+    if fits {
+        d.head = slot(d, -1);
+        d.slots[d.head] = x;
+        d.count = d.count + 1;
+    }
+    fits
+}
+
+/// Adds `x` at the back; `false`, with nothing changed, when the deque is
+/// full. Time O(1).
+fn push_back(mut d: Ring, take x: Int) -> Bool {
+    let fits = d.count < 16;
+    if fits {
+        let end = d.count;
+        let free = slot(d, end);
+        d.slots[free] = x;
+        d.count = end + 1;
+    }
+    fits
+}
+
+/// Removes and returns the first element, `None` when there is none.
+fn pop_front(mut d: Ring) -> Option[Int] {
+    let found = get(d, 0);
+    if std::core::is_some(found) {
+        d.head = slot(d, 1);
+        d.count = d.count - 1;
+    }
+    found
+}
+
+/// Removes and returns the last element, `None` when there is none.
+fn pop_back(mut d: Ring) -> Option[Int] {
+    let found = get_from_back(d, 0);
+    if std::core::is_some(found) {
+        d.count = d.count - 1;
+    }
+    found
+}
+
+/// Whether the deque holds exactly the non-negative elements of `want`,
+/// front to back. Time O(n).
+fn holds(in d: Ring, in want: Array[Int]) -> Bool {
+    var i = 0;
+    for x in want {
+        if std::core::unwrap_or(get(d, i), -1) != x {
+            return false;
+        }
+        i = i + 1;
+    }
+    std::core::is_none(get(d, i))
+}
+
+/// A deque that held 9 before 1 and then 2 were pushed, each at the front
+/// where `ends` has an `f` and at the back otherwise.
+fn built(in ends: Str) -> Ring {
+    var d = Ring { slots: [9; 16], head: 0, count: 1 };
+    var x = 1;
+    while x <= 2 {
+        if std::str::slice(ends, x - 1, x) == "f" {
+            push_front(d, x);
+        } else {
+            push_back(d, x);
+        }
+        x = x + 1;
+    }
+    d
+}
+
+/// Uses up `d` to pop one digit per letter of `ends`, `f` for the front and
+/// anything else for the back, and returns the digits as one number.
+fn popped(take d: Ring, in ends: Str) -> Int {
+    var rest = d;
+    var digits = 0;
+    var i = 0;
+    while i < std::str::len(ends) {
+        let at_front = std::str::slice(ends, i, i + 1) == "f";
+        let found = if at_front {
+            pop_front(rest)
+        } else {
+            pop_back(rest)
+        };
+        digits = digits * 10 + std::core::unwrap_or(found, 0);
+        i = i + 1;
+    }
+    digits
+}
+
+spec get {
+    when let d = Ring { slots: [3, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2], head: 14, count: 5 };
+    then std::core::unwrap_or(get(d, 0), -1) == 1;
+    then std::core::unwrap_or(get(d, 1), -1) == 2;
+    then std::core::unwrap_or(get(d, 2), -1) == 3;
+    then std::core::unwrap_or(get(d, 4), -1) == 5;
+}
+
+spec "get outside the deque" {
+    when let d = Ring { slots: [3, 4, 5, 77, 0, 0, 0, 0, 0, 0, 0, 0, 0, 88, 1, 2], head: 14, count: 5 };
+    then std::core::is_none(get(d, -1));
+    then std::core::is_none(get(d, 5));
+    then std::core::is_none(get(d, 16));
+    when let empty = Ring { slots: [6; 16], head: 9, count: 0 };
+    then std::core::is_none(get(empty, 0));
+    then std::core::is_none(get(empty, -1));
+    when let full = Ring { slots: [6; 16], head: 9, count: 16 };
+    then std::core::unwrap_or(get(full, 15), -1) == 6;
+    then std::core::is_none(get(full, 16));
+}
+
+spec get_from_back {
+    when let d = Ring { slots: [3, 4, 5, 77, 0, 0, 0, 0, 0, 0, 0, 0, 0, 88, 1, 2], head: 14, count: 5 };
+    then std::core::unwrap_or(get_from_back(d, 0), -1) == 5;
+    then std::core::unwrap_or(get_from_back(d, 3), -1) == 2;
+    then std::core::unwrap_or(get_from_back(d, 4), -1) == 1;
+    then std::core::is_none(get_from_back(d, 5));
+    then std::core::is_none(get_from_back(d, -1));
+}
+
+spec popped {
+    then popped(built("ff"), "ff") == 21;
+    then popped(built("ff"), "fb") == 29;
+    then popped(built("ff"), "bf") == 92;
+    then popped(built("ff"), "bb") == 91;
+    then popped(built("fb"), "ff") == 19;
+    then popped(built("fb"), "fb") == 12;
+    then popped(built("fb"), "bf") == 21;
+    then popped(built("fb"), "bb") == 29;
+    then popped(built("bf"), "ff") == 29;
+    then popped(built("bf"), "fb") == 21;
+    then popped(built("bf"), "bf") == 12;
+    then popped(built("bf"), "bb") == 19;
+    then popped(built("bb"), "ff") == 91;
+    then popped(built("bb"), "fb") == 92;
+    then popped(built("bb"), "bf") == 29;
+    then popped(built("bb"), "bb") == 21;
+}
+
+spec built {
+    then holds(built("ff"), [2, 1, 9]);
+    then holds(built("fb"), [1, 9, 2]);
+    then holds(built("bf"), [2, 9, 1]);
+    then holds(built("bb"), [9, 1, 2]);
+}
+
+spec push_front {
+    when var d = Ring { slots: [0; 16], head: 0, count: 0 };
+    when let stored = push_front(d, 5);
+    then stored;
+    then d.head == 15;
+    then d.slots[15] == 5;
+    when push_front(d, 4);
+    then holds(d, [4, 5]);
+    when var full = Ring { slots: [6; 16], head: 0, count: 16 };
+    when let refused = push_front(full, 1);
+    then refused == false;
+    then full.head == 0;
+    then full.slots[15] == 6;
+}
+
+spec push_back {
+    when var d = Ring { slots: [0; 16], head: 15, count: 0 };
+    when let a = push_back(d, 7);
+    when let b = push_back(d, 8);
+    then a && b;
+    then d.slots[15] == 7;
+    then d.slots[0] == 8;
+    when var full = Ring { slots: [6; 16], head: 0, count: 16 };
+    when let refused = push_back(full, 1);
+    then refused == false;
+    then full.count == 16;
+    then full.slots[0] == 6;
+}
+
+spec pop_front {
+    when var d = Ring { slots: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], head: 15, count: 2 };
+    when let a = pop_front(d);
+    then std::core::unwrap_or(a, -1) == 1;
+    then d.head == 0;
+    when let b = pop_front(d);
+    when let none = pop_front(d);
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::is_none(none);
+    then d.head == 1;
+}
+
+spec pop_back {
+    when var d = Ring { slots: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], head: 15, count: 2 };
+    when let b = pop_back(d);
+    when let a = pop_back(d);
+    when let none = pop_back(d);
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::is_none(none);
+    then d.count == 0;
+}
+
+spec slot {
+    when let d = Ring { slots: [0; 16], head: 0, count: 0 };
+    then slot(d, -1) == 15;
+    then slot(d, 0) == 0;
+    then slot(d, 16) == 0;
+}
+
+spec holds {
+    when let d = Ring { slots: [8; 16], head: 4, count: 2 };
+    then holds(d, [8, 8]);
+    then holds(d, [8]) == false;
+    then holds(d, [8, 8, 8]) == false;
+    then holds(d, [8, 7]) == false;
+}

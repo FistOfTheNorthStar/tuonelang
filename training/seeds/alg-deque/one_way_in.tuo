@@ -1,0 +1,159 @@
+module app;
+
+/// A deque with one entrance: elements come in at the back and leave at
+/// either end. They have the positions `first..next`, and position `p` lives
+/// in slot `p % 6`.
+struct Inlet {
+    slots: [Int; 6],
+    first: Int,
+    next: Int,
+}
+
+/// How many elements the deque holds, from 0 to 6.
+fn held(in d: Inlet) -> Int {
+    d.next - d.first
+}
+
+/// Adds `x` at the back and returns `true`, or returns `false` and changes
+/// nothing when six elements are held. Time O(1). Structural invariant:
+/// `0 <= first <= next <= first + 6`, and the elements, front to back, are
+/// `slots[p % 6]` for the positions `p` in `first..next`.
+fn insert(mut d: Inlet, take x: Int) -> Bool {
+    let fits = held(d) < 6;
+    if fits {
+        d.slots[d.next % 6] = x;
+        d.next = d.next + 1;
+    }
+    fits
+}
+
+/// Removes and returns the element at the front, or `None` when nothing is
+/// held. Time O(1).
+fn remove_first(mut d: Inlet) -> Option[Int] {
+    if held(d) == 0 {
+        return None;
+    }
+    d.first = d.first + 1;
+    Some { value: d.slots[(d.first - 1) % 6] }
+}
+
+/// Removes and returns the element at the back, or `None` when nothing is
+/// held. Time O(1). `next` is above `first` here, so stepping it back never
+/// makes it negative.
+fn remove_last(mut d: Inlet) -> Option[Int] {
+    if held(d) == 0 {
+        return None;
+    }
+    d.next = d.next - 1;
+    Some { value: d.slots[d.next % 6] }
+}
+
+/// Inserts 1, 2 and 3, removes two elements and returns them as the digits
+/// of one number. A flag is `true` to remove at the front, `false` at the
+/// back.
+fn two_out(take a: Bool, take b: Bool) -> Int {
+    var d = Inlet { slots: [0; 6], first: 4, next: 4 };
+    insert(d, 1);
+    insert(d, 2);
+    insert(d, 3);
+    let tens = if a {
+        remove_first(d)
+    } else {
+        remove_last(d)
+    };
+    let units = if b {
+        remove_first(d)
+    } else {
+        remove_last(d)
+    };
+    10 * std::core::unwrap_or(tens, 0) + std::core::unwrap_or(units, 0)
+}
+
+spec two_out {
+    then two_out(true, true) == 12;
+    then two_out(true, false) == 13;
+    then two_out(false, true) == 31;
+    then two_out(false, false) == 32;
+}
+
+spec insert {
+    when var d = Inlet { slots: [0; 6], first: 5, next: 5 };
+    when let a = insert(d, 10);
+    when let b = insert(d, 20);
+    then a && b;
+    then d.slots[5] == 10;
+    then d.slots[0] == 20;
+    then d.first == 5;
+    then d.next == 7;
+}
+
+spec "a seventh element is refused and changes nothing" {
+    when var d = Inlet { slots: [5, 6, 1, 2, 3, 4], first: 8, next: 14 };
+    when let seventh = insert(d, 7);
+    then seventh == false;
+    then d.next == 14;
+    then d.slots[2] == 1;
+    when let first = remove_first(d);
+    when let now = insert(d, 7);
+    then std::core::unwrap_or(first, -1) == 1;
+    then now;
+    then d.slots[2] == 7;
+}
+
+spec "the order survives a mixed sequence" {
+    when var d = Inlet { slots: [0; 6], first: 0, next: 0 };
+    when insert(d, 1);
+    when insert(d, 2);
+    when insert(d, 3);
+    when insert(d, 4);
+    when let a = remove_first(d);
+    when let b = remove_last(d);
+    when insert(d, 5);
+    when insert(d, 6);
+    when insert(d, 7);
+    when insert(d, 8);
+    then held(d) == 6;
+    when let c = remove_last(d);
+    when let e = remove_first(d);
+    when let f = remove_first(d);
+    when let g = remove_last(d);
+    when let h = remove_first(d);
+    when let i = remove_first(d);
+    when let j = remove_first(d);
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::core::unwrap_or(b, -1) == 4;
+    then std::core::unwrap_or(c, -1) == 8;
+    then std::core::unwrap_or(e, -1) == 2;
+    then std::core::unwrap_or(f, -1) == 3;
+    then std::core::unwrap_or(g, -1) == 7;
+    then std::core::unwrap_or(h, -1) == 5;
+    then std::core::unwrap_or(i, -1) == 6;
+    then std::core::is_none(j);
+}
+
+spec remove_first {
+    when var d = Inlet { slots: [9, 0, 0, 0, 0, 8], first: 5, next: 7 };
+    when let a = remove_first(d);
+    when let b = remove_first(d);
+    when let none = remove_first(d);
+    then std::core::unwrap_or(a, -1) == 8;
+    then std::core::unwrap_or(b, -1) == 9;
+    then std::core::is_none(none);
+    then d.first == 7;
+}
+
+spec remove_last {
+    when var d = Inlet { slots: [9, 0, 0, 0, 0, 8], first: 5, next: 7 };
+    when let b = remove_last(d);
+    when let a = remove_last(d);
+    when let none = remove_last(d);
+    then std::core::unwrap_or(b, -1) == 9;
+    then std::core::unwrap_or(a, -1) == 8;
+    then std::core::is_none(none);
+    then d.next == 5;
+}
+
+spec held {
+    then held(Inlet { slots: [0; 6], first: 3, next: 3 }) == 0;
+    then held(Inlet { slots: [0; 6], first: 3, next: 9 }) == 6;
+}
