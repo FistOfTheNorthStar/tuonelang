@@ -1,0 +1,208 @@
+module app;
+
+/// The people waiting at a clinic, on a ring of chairs. The next one to be
+/// called sits on chair `first`, the others on the chairs after it, and a
+/// free chair holds the empty string.
+struct Line {
+    names: Array[String],
+    first: Int,
+    waiting: Int,
+}
+
+/// An empty line with `chairs` chairs, or with one when that is below 1.
+fn open_line(take chairs: Int) -> Line {
+    var names: Array[String] = [std::string::empty()];
+    while std::array::len(names) < chairs {
+        std::array::push(names, std::string::empty());
+    }
+    Line { names, first: 0, waiting: 0 }
+}
+
+/// How many people are waiting.
+fn people(in l: Line) -> Int {
+    l.waiting
+}
+
+/// The chair before chair `i` on a ring of `chairs` chairs: the last one for
+/// chair 0.
+fn chair_before(take i: Int, take chairs: Int) -> Int {
+    (i + chairs - 1) % chairs
+}
+
+/// Seats `name` at the end of the line and returns `None`, or hands the name
+/// back when every chair is taken. Time O(1).
+fn walk_in(mut l: Line, take name: String) -> Option[String] {
+    let chairs = std::array::len(l.names);
+    if l.waiting == chairs {
+        return Some { value: name };
+    }
+    std::array::set(l.names, (l.first + l.waiting) % chairs, name);
+    l.waiting = l.waiting + 1;
+    None
+}
+
+/// Seats `name` at the front of the line and returns `None`, or hands the
+/// name back when every chair is taken. Time O(1): nobody has to move.
+/// Structural invariant: the people, in the order they will be called, sit
+/// on chairs `(first + i) % chairs` for `i` in `0..waiting`.
+fn ambulance(mut l: Line, take name: String) -> Option[String] {
+    let chairs = std::array::len(l.names);
+    if l.waiting == chairs {
+        return Some { value: name };
+    }
+    std::array::set(l.names, l.first, name);
+    l.first = chair_before(l.first, chairs);
+    l.waiting = l.waiting + 1;
+    None
+}
+
+/// Calls the person at the front and frees the chair, or returns `None` when
+/// nobody is waiting. Time O(1), apart from copying the name.
+fn call_next(mut l: Line) -> Option[String] {
+    if l.waiting == 0 {
+        return None;
+    }
+    let name = std::array::get(l.names, l.first);
+    std::array::set(l.names, l.first, std::string::empty());
+    l.first = (l.first + 1) % std::array::len(l.names);
+    l.waiting = l.waiting - 1;
+    Some { value: name }
+}
+
+/// The name in `found`, or "-" when there is none.
+fn name_in(in found: Option[String]) -> String {
+    match found {
+        Some { value } => std::string::slice(value, 0, std::string::len(value)),
+        None => std::string::from_str("-"),
+    }
+}
+
+/// Replays `events` in a clinic with three chairs and returns the people
+/// called, in order. A small letter walks in, a capital comes by ambulance,
+/// and `.` calls the next person, which adds "-" when nobody waits. Somebody
+/// who finds no chair goes away.
+fn day(in events: Str) -> String {
+    var l = open_line(3);
+    var called = std::string::empty();
+    var i = 0;
+    while i < std::str::len(events) {
+        let event = std::str::byte_at(events, i);
+        let letter = std::str::slice(events, i, i + 1);
+        if event == 46 {
+            let next = name_in(call_next(l));
+            std::string::append(called, std::string::as_str(next));
+        } else if event <= 90 {
+            ambulance(l, std::string::from_str(letter));
+        } else {
+            walk_in(l, std::string::from_str(letter));
+        }
+        i = i + 1;
+    }
+    called
+}
+
+spec chair_before {
+    then chair_before(0, 3) == 2;
+    then chair_before(2, 3) == 1;
+    then chair_before(0, 1) == 0;
+}
+
+spec "two arrivals of either kind, then two calls" {
+    then std::string::as_str(day("zAB..")) == "BA";
+    then std::string::as_str(day("zAb..")) == "Az";
+    then std::string::as_str(day("zaB..")) == "Bz";
+    then std::string::as_str(day("zab..")) == "za";
+}
+
+spec day {
+    then std::string::as_str(day("")) == "";
+    then std::string::as_str(day(".")) == "-";
+    then std::string::as_str(day("A.b.")) == "Ab";
+    then std::string::as_str(day("abcd....")) == "abc-";
+    then std::string::as_str(day("abcD....")) == "abc-";
+    then std::string::as_str(day("ab.cD.e...")) == "aDbce";
+}
+
+spec ambulance {
+    when var l = open_line(4);
+    when let a = ambulance(l, std::string::from_str("Aino"));
+    then std::string::as_str(name_in(a)) == "-";
+    then l.first == 3;
+    then people(l) == 1;
+    when ambulance(l, std::string::from_str("Ilmari"));
+    then l.first == 2;
+    when let first = call_next(l);
+    when let second = call_next(l);
+    when let nobody = call_next(l);
+    then std::string::as_str(name_in(first)) == "Ilmari";
+    then std::string::as_str(name_in(second)) == "Aino";
+    then std::string::as_str(name_in(nobody)) == "-";
+}
+
+spec walk_in {
+    when var l = open_line(1);
+    when let seated = walk_in(l, std::string::from_str("Aino"));
+    when let sent_away = walk_in(l, std::string::from_str("Joukahainen"));
+    when let too_late = ambulance(l, std::string::from_str("Louhi"));
+    then std::string::as_str(name_in(seated)) == "-";
+    then std::string::as_str(name_in(sent_away)) == "Joukahainen";
+    then std::string::as_str(name_in(too_late)) == "Louhi";
+    then people(l) == 1;
+}
+
+spec "the line goes round the ring of chairs" {
+    when var l = open_line(2);
+    when walk_in(l, std::string::from_str("one"));
+    when walk_in(l, std::string::from_str("two"));
+    when let one = call_next(l);
+    when walk_in(l, std::string::from_str("three"));
+    then std::string::as_str(l.names[0]) == "three";
+    then l.first == 1;
+    when let two = call_next(l);
+    when let three = call_next(l);
+    then std::string::as_str(name_in(one)) == "one";
+    then std::string::as_str(name_in(two)) == "two";
+    then std::string::as_str(name_in(three)) == "three";
+}
+
+spec call_next {
+    when var l = open_line(2);
+    when let nobody = call_next(l);
+    then std::string::as_str(name_in(nobody)) == "-";
+    then l.first == 0;
+    when walk_in(l, std::string::from_str("Kyllikki"));
+    when call_next(l);
+    then std::string::len(l.names[0]) == 0;
+    then l.first == 1;
+}
+
+spec people {
+    when var l = open_line(3);
+    then people(l) == 0;
+    when walk_in(l, std::string::from_str("Aino"));
+    when ambulance(l, std::string::from_str("Louhi"));
+    then people(l) == 2;
+}
+
+spec name_in {
+    then std::string::as_str(name_in(None)) == "-";
+    then std::string::as_str(name_in(Some { value: std::string::from_str("Aino") })) == "Aino";
+}
+
+spec open_line {
+    then std::array::len(open_line(3).names) == 3;
+    then std::array::len(open_line(0).names) == 1;
+    then people(open_line(3)) == 0;
+}
+
+/// Replays a morning in which `d` finds no chair and `E` overtakes `b` and
+/// `c`. Exits with 42 when the people are called in the right order, and
+/// with 1 otherwise.
+fn main() -> Int {
+    let called = day("abcd.E....");
+    if std::string::as_str(called) == "aEbc-" {
+        42
+    } else {
+        1
+    }
+}

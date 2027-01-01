@@ -14,7 +14,10 @@ count: Int }` on a circular array with \
 `push_back(mut c: Candidates, take i: Int) -> Bool` (`false` when full), \
 `pop_front(mut c: Candidates) -> Option[Int]`, `pop_back(mut c: Candidates) \
 -> Option[Int]`, `front(in c: Candidates) -> Option[Int]` and `back(in c: \
-Candidates) -> Option[Int]`, all four `None` when it is empty. `main` slides \
+Candidates) -> Option[Int]`, all four `None` when it is empty. The specs use \
+`finds(in t: Tally, in want: Array[Int]) -> Bool`, whether the maxima are \
+those in `want`, and `popped(take first: Bool, take second: Bool) -> Int`, \
+two digits popped from a deque holding 1, 2, 3, `true` for the front. `main` slides \
 a window of 7 over 100 values and exits with pushes plus pops, 198, or with \
 255 if the bound is broken."""
 notes = """

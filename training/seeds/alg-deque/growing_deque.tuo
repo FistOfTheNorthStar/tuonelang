@@ -150,6 +150,23 @@ spec "growing while the elements wrap keeps their order" {
     then nth(d, 4) == 50;
 }
 
+spec "the order after a mixed sequence" {
+    when var d = new_growing();
+    when push_back(d, 1);
+    when push_front(d, 2);
+    when push_back(d, 3);
+    when pop_front(d);
+    when push_back(d, 4);
+    when push_front(d, 5);
+    when pop_back(d);
+    when push_front(d, 6);
+    then d.count == 4;
+    then nth(d, 0) == 6;
+    then nth(d, 1) == 5;
+    then nth(d, 2) == 1;
+    then nth(d, 3) == 3;
+}
+
 spec push_front {
     when var d = Growing { items: [0, 0, 0], head: 0, count: 0 };
     when push_front(d, 7);

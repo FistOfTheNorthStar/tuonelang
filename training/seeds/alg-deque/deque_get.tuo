@@ -181,6 +181,21 @@ spec built {
     then holds(built("bb"), [9, 1, 2]);
 }
 
+spec "the order after a mixed sequence" {
+    when var d = Ring { slots: [0; 16], head: 1, count: 0 };
+    when push_back(d, 1);
+    when push_front(d, 2);
+    when push_front(d, 3);
+    when push_back(d, 4);
+    when pop_front(d);
+    when push_front(d, 5);
+    when pop_back(d);
+    when push_back(d, 6);
+    when push_back(d, 7);
+    then d.head == 15;
+    then holds(d, [5, 2, 1, 6, 7]);
+}
+
 spec push_front {
     when var d = Ring { slots: [0; 16], head: 0, count: 0 };
     when let stored = push_front(d, 5);

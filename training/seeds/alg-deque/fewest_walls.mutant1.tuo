@@ -1,0 +1,372 @@
+module app;
+
+/// The cost of a cell that has not been reached.
+const UNKNOWN: Int = -1;
+
+/// A maze of `width` by `height` cells, row after row; `wall[c]` tells
+/// whether cell `c` is a wall.
+struct Maze {
+    wall: Array[Bool],
+    width: Int,
+    height: Int,
+}
+
+/// Cells waiting to be explored, in a double-ended queue that starts in the
+/// middle of its array and grows towards both ends: `cells[low..high]`.
+struct Frontier {
+    cells: Array[Int],
+    low: Int,
+    high: Int,
+}
+
+/// An empty frontier that can take `room` cells at each end.
+fn new_frontier(take room: Int) -> Frontier {
+    let side = std::core::max(room, 0);
+    Frontier { cells: std::array::filled(2 * side, 0), low: side, high: side }
+}
+
+/// Adds `cell` at the front and returns `true`, or returns `false` when
+/// there is no room before the front.
+fn add_near(mut f: Frontier, take cell: Int) -> Bool {
+    if f.low == 0 {
+        return false;
+    }
+    f.low = f.low - 1;
+    f.cells[f.low] = cell;
+    true
+}
+
+/// Adds `cell` at the back and returns `true`, or returns `false` when there
+/// is no room after the back.
+fn add_far(mut f: Frontier, take cell: Int) -> Bool {
+    if f.high == std::array::len(f.cells) {
+        return false;
+    }
+    f.cells[f.high] = cell;
+    f.high = f.high + 1;
+    true
+}
+
+/// Removes and returns the cell at the front, or `None` when no cell waits.
+fn nearest(mut f: Frontier) -> Option[Int] {
+    if f.low == f.high {
+        return None;
+    }
+    f.low = f.low + 1;
+    Some { value: f.cells[f.low - 1] }
+}
+
+/// The cell above (side 0), right of (1), below (2) or left of (3) `cell`,
+/// or -1 when that is outside the maze.
+fn neighbour(in m: Maze, take cell: Int, take side: Int) -> Int {
+    let row = cell / m.width;
+    let col = cell % m.width;
+    if side == 0 && row > 0 {
+        cell - m.width
+    } else if side == 1 && col < m.width - 1 {
+        cell + 1
+    } else if side == 2 && row < m.height - 1 {
+        cell + m.width
+    } else if side == 3 && col > 0 {
+        cell - 1
+    } else {
+        -1
+    }
+}
+
+/// The price of stepping into `cell`: 1 for a wall and 0 for an open cell.
+fn price(in m: Maze, take cell: Int) -> Int {
+    if m.wall[cell] {
+        1
+    } else {
+        0
+    }
+}
+
+/// The fewest walls to dig through on the way from `start` to each cell, or
+/// an empty array when `start` is not a cell or the maze does not have
+/// `width * height` of them. Time O(cells). Loop invariant: the costs in the
+/// frontier never decrease from front to back and differ by at most 1, so
+/// cells leave it in order of cost. What a cell costs depends only on the
+/// neighbour it is entered from, hence the first cost found is the lowest
+/// and no cell is added twice.
+fn costs_from(in m: Maze, take start: Int) -> Array[Int] {
+    let n = std::array::len(m.wall);
+    if start < 0 || start >= n || m.width < 1 || m.width * m.height != n {
+        return [];
+    }
+    var costs = std::array::filled(n, UNKNOWN);
+    costs[start] = 0;
+    var f = new_frontier(n);
+    add_near(f, start);
+    loop {
+        let cell = std::core::unwrap_or(nearest(f), -1);
+        if cell == -1 {
+            break;
+        }
+        var side = 0;
+        while side < 4 {
+            let to = neighbour(m, cell, side);
+            if to != -1 && costs[to] == UNKNOWN {
+                costs[to] = costs[cell] + price(m, to);
+                add_far(f, to);
+            }
+            side = side + 1;
+        }
+    }
+    costs
+}
+
+/// The first cell whose entry in `costs` is not the fewest walls from
+/// `start`, or -1 when all are right; 0 when `costs` has the wrong length.
+/// It uses no queue: it sweeps over all cells, lowering each to the best
+/// offer of its neighbours, until a sweep changes nothing. `start` must be a
+/// cell of `m`. Loop invariant: no entry of `best` is below the true cost.
+fn first_wrong(in m: Maze, in costs: Array[Int], take start: Int) -> Int {
+    let n = std::array::len(m.wall);
+    if std::array::len(costs) != n {
+        return 0;
+    }
+    var best = std::array::filled(n, n + 1);
+    best[start] = 0;
+    var changed = true;
+    while changed {
+        changed = false;
+        var cell = 0;
+        while cell < n {
+            var side = 0;
+            while side < 4 {
+                let from = neighbour(m, cell, side);
+                if from != -1 && best[from] + price(m, cell) < best[cell] {
+                    best[cell] = best[from] + price(m, cell);
+                    changed = true;
+                }
+                side = side + 1;
+            }
+            cell = cell + 1;
+        }
+    }
+    var cell = 0;
+    while cell < n {
+        if costs[cell] != best[cell] {
+            return cell;
+        }
+        cell = cell + 1;
+    }
+    -1
+}
+
+/// The maze drawn in `rows`, with `#` for a wall. The first row sets the
+/// width.
+fn maze_of(in rows: Array[Str]) -> Maze {
+    let height = std::array::len(rows);
+    let width = if height == 0 {
+        0
+    } else {
+        std::str::len(rows[0])
+    };
+    var wall: Array[Bool] = [];
+    for row in rows {
+        var col = 0;
+        while col < std::str::len(row) {
+            std::array::push(wall, std::str::slice(row, col, col + 1) == "#");
+            col = col + 1;
+        }
+    }
+    Maze { wall, width, height }
+}
+
+/// The next state of a linear congruential generator modulo 2^31.
+fn next_state(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// A maze of `width` by `height` cells in which about six out of ten are
+/// walls, always the same one for the same seed.
+fn random_maze(take width: Int, take height: Int, take seed: Int) -> Maze {
+    var wall: Array[Bool] = [];
+    var state = seed;
+    while std::array::len(wall) < width * height {
+        state = next_state(state);
+        std::array::push(wall, state / 65536 % 10 < 6);
+    }
+    Maze { wall, width, height }
+}
+
+spec costs_from {
+    when let costs = costs_from(maze_of(["..#", "###", "#.."]), 0);
+    then std::array::len(costs) == 9;
+    then costs[0] == 0;
+    then costs[1] == 0;
+    then costs[2] == 1;
+    then costs[3] == 1;
+    then costs[5] == 2;
+    then costs[6] == 2;
+    then costs[7] == 1;
+    then costs[8] == 1;
+    when let detour = costs_from(maze_of(["...", "##.", "..."]), 0);
+    then detour[3] == 1;
+    then detour[6] == 0;
+}
+
+spec "costs_from in the smallest mazes and for impossible input" {
+    when let single = costs_from(maze_of(["#"]), 0);
+    then std::array::len(single) == 1;
+    then single[0] == 0;
+    when let tunnel = costs_from(maze_of([".###."]), 4);
+    then tunnel[0] == 3;
+    then tunnel[4] == 0;
+    then std::array::len(costs_from(maze_of(["..", ".."]), 4)) == 0;
+    then std::array::len(costs_from(maze_of(["..", ".."]), -1)) == 0;
+    then std::array::len(costs_from(maze_of(["..", "."]), 0)) == 0;
+    then std::array::len(costs_from(maze_of([]), 0)) == 0;
+}
+
+spec "the checker agrees on generated mazes" {
+    when let m = random_maze(9, 7, 3);
+    then first_wrong(m, costs_from(m, 0), 0) == -1;
+    then first_wrong(m, costs_from(m, 31), 31) == -1;
+    when let thin = random_maze(1, 20, 5);
+    then first_wrong(thin, costs_from(thin, 19), 19) == -1;
+}
+
+spec first_wrong {
+    when let m = maze_of(["..#", "###", "#.."]);
+    then first_wrong(m, [0, 0, 1, 1, 1, 2, 2, 1, 1], 0) == -1;
+    then first_wrong(m, [0, 0, 1, 1, 1, 2, 2, 2, 1], 0) == 7;
+    then first_wrong(m, [0, 0, 1, 1, 0, 2, 2, 1, 1], 0) == 4;
+    then first_wrong(m, [0, 0, 1], 0) == 0;
+}
+
+spec "two cells added at every choice of ends, then taken" {
+    when var a = new_frontier(2);
+    when add_near(a, 1);
+    when add_near(a, 2);
+    when let a1 = nearest(a);
+    when let a2 = nearest(a);
+    then std::core::unwrap_or(a1, -1) == 2;
+    then std::core::unwrap_or(a2, -1) == 1;
+    when var b = new_frontier(2);
+    when add_near(b, 1);
+    when add_far(b, 2);
+    when let b1 = nearest(b);
+    when let b2 = nearest(b);
+    then std::core::unwrap_or(b1, -1) == 1;
+    then std::core::unwrap_or(b2, -1) == 2;
+    when var c = new_frontier(2);
+    when add_far(c, 1);
+    when add_near(c, 2);
+    when let c1 = nearest(c);
+    when let c2 = nearest(c);
+    then std::core::unwrap_or(c1, -1) == 2;
+    then std::core::unwrap_or(c2, -1) == 1;
+    when var d = new_frontier(2);
+    when add_far(d, 1);
+    when add_far(d, 2);
+    when let d1 = nearest(d);
+    when let d2 = nearest(d);
+    then std::core::unwrap_or(d1, -1) == 1;
+    then std::core::unwrap_or(d2, -1) == 2;
+}
+
+spec nearest {
+    when var f = new_frontier(3);
+    when let none = nearest(f);
+    then std::core::is_none(none);
+    when add_far(f, 5);
+    when add_far(f, 6);
+    when add_near(f, 4);
+    when let four = nearest(f);
+    when let five = nearest(f);
+    when add_near(f, 7);
+    when let seven = nearest(f);
+    when let six = nearest(f);
+    when let gone = nearest(f);
+    then std::core::unwrap_or(four, -1) == 4;
+    then std::core::unwrap_or(five, -1) == 5;
+    then std::core::unwrap_or(seven, -1) == 7;
+    then std::core::unwrap_or(six, -1) == 6;
+    then std::core::is_none(gone);
+    when add_near(f, 8);
+    when let eight = nearest(f);
+    then std::core::unwrap_or(eight, -1) == 8;
+}
+
+spec add_near {
+    when var f = new_frontier(1);
+    when let first = add_near(f, 3);
+    when let second = add_near(f, 4);
+    then first;
+    then second == false;
+    then f.low == 0;
+    then f.cells[0] == 3;
+}
+
+spec add_far {
+    when var f = new_frontier(1);
+    when let first = add_far(f, 3);
+    when let second = add_far(f, 4);
+    then first;
+    then second == false;
+    then f.high == 2;
+    then f.cells[1] == 3;
+}
+
+spec new_frontier {
+    then std::array::len(new_frontier(4).cells) == 8;
+    then new_frontier(4).low == 4;
+    then new_frontier(4).high == 4;
+    then std::array::len(new_frontier(-1).cells) == 0;
+}
+
+spec neighbour {
+    when let m = maze_of(["...", "..."]);
+    then neighbour(m, 4, 0) == 1;
+    then neighbour(m, 4, 1) == 5;
+    then neighbour(m, 4, 2) == -1;
+    then neighbour(m, 4, 3) == 3;
+    then neighbour(m, 1, 0) == -1;
+    then neighbour(m, 1, 2) == 4;
+    then neighbour(m, 2, 1) == -1;
+    then neighbour(m, 3, 3) == -1;
+}
+
+spec price {
+    then price(maze_of([".#"]), 0) == 0;
+    then price(maze_of([".#"]), 1) == 1;
+}
+
+spec maze_of {
+    when let m = maze_of([".#.", "##."]);
+    then m.width == 3;
+    then m.height == 2;
+    then std::array::len(m.wall) == 6;
+    then m.wall[0] == false;
+    then m.wall[1];
+    then m.wall[3];
+    then m.wall[5] == false;
+    then maze_of([]).width == 0;
+}
+
+spec next_state {
+    then next_state(0) == 12345;
+    then next_state(1) == 1103527590;
+}
+
+spec random_maze {
+    then std::array::len(random_maze(4, 5, 1).wall) == 20;
+    then random_maze(4, 5, 1).height == 5;
+    then std::array::len(random_maze(0, 5, 1).wall) == 0;
+}
+
+/// Solves a generated maze of 40 by 30 cells from its first cell and checks
+/// every cost with the sweeping checker. Exits with the walls to dig through
+/// on the way to the last cell, 14, or with 255 when a cost is wrong.
+fn main() -> Int {
+    let m = random_maze(40, 30, 152);
+    let costs = costs_from(m, 0);
+    if first_wrong(m, costs, 0) != -1 {
+        return 255;
+    }
+    costs[std::array::len(costs) - 1]
+}

@@ -182,6 +182,25 @@ spec push {
     then d.slots[1] == 10;
 }
 
+spec "the order after a mixed sequence" {
+    when var d = opened(4);
+    when push(d, End::Back, 1);
+    when push(d, End::Front, 2);
+    when push(d, End::Front, 3);
+    when pop(d, End::Back);
+    when push(d, End::Back, 4);
+    when pop(d, End::Front);
+    when push(d, End::Front, 5);
+    when let a = pop(d, End::Front);
+    when let b = pop(d, End::Front);
+    when let c = pop(d, End::Front);
+    when let none = pop(d, End::Front);
+    then ok_or(a, -1) == 5;
+    then ok_or(b, -1) == 2;
+    then ok_or(c, -1) == 4;
+    then refusal_code(none) == 3;
+}
+
 spec "a full deque refuses at both ends and keeps its elements" {
     when var d = Guarded { slots: [5, 6], head: 1, count: 2 };
     when let a = push(d, End::Front, 7);

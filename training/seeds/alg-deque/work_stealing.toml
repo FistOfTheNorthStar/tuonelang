@@ -1,0 +1,39 @@
+task = """
+Simulate the work-stealing scheduler that runs parallel loops, and check that \
+no piece of work is lost or done twice. `units` units of work are numbered \
+from 0; a job is `struct Span { from: Int, to: Int }`, the units `from` up to \
+but not including `to`. Each worker has a deque of jobs: it adds and takes \
+its own at the back, the newest first, and a worker with nothing left steals \
+at the front of another's deque, the oldest and so usually the largest job. \
+All deques share one array, `struct Crew { jobs: Array[Span], room: Int, \
+first: Array[Int], held: Array[Int] }`, in which the circular deque of worker \
+`w` has the `room` slots from `w * room` on. Write `new_crew(take workers: \
+Int, take room: Int) -> Crew`, `give(mut c: Crew, take w: Int, take job: \
+Span) -> Bool` (`false` when that deque is full), `take_newest(mut c: Crew, \
+take w: Int) -> Option[Span]` and `steal_oldest(mut c: Crew, take w: Int) -> \
+Option[Span]`, both `None` when it is empty. In `run_crew(take units: Int, \
+take workers: Int, take grain: Int) -> Report` worker 0 starts with \
+everything and the workers act in turn, round after round: take the newest \
+job of your own, or else steal from the next worker after you that has one; \
+while the job has more than `grain` units and your deque has room, give \
+yourself the upper half and keep the lower; then do what you kept. The choice \
+is made by `victim(in c: Crew, take w: Int) -> Int`, -1 when nobody has a \
+job, and the splitting and the work by `perform(mut c: Crew, mut r: Report, \
+take w: Int, take from: Int, take to: Int, take grain: Int) -> Int`, which \
+returns the number of units done. Return \
+`struct Report { times: Array[Int], did: Array[Int], steals: Int }`: how \
+often each unit was done, how many units each worker did, and the number of \
+thefts. Fewer than one worker does nothing, a grain below 1 counts as 1, and \
+negative `units` count as 0. `exactly_once(in r: Report) -> Bool` checks that \
+every unit was done once and that the workers' counts add up. For the specs, \
+`start_of(in job: Option[Span]) -> Int` is where a job starts, -1 for `None`. \
+`main` runs 1000 units on 4 workers with a grain of 10, and exits with the \
+number of thefts, 5, or 255 if the check fails."""
+notes = """
+Arrays do not nest, so there can be no array of deques. One array cut into \
+equal stretches does the same: `w * room` is where a worker's stretch begins, \
+and the ring arithmetic is done inside the stretch before that offset is \
+added."""
+run_exit = 5
+tier = "executable"
+difficulty = 5
