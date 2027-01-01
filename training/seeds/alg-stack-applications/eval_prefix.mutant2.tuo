@@ -53,7 +53,7 @@ fn read_part(in text: Str, take at: Int) -> Result[Part, Str] {
     }
     match read_part(text, at + 1) {
         Err { error } => Err { error: error },
-        Ok { value: left } => match read_part(text, at + 2) {
+        Ok { value: left } => match read_part(text, left.next) {
             Err { error } => Err { error: error },
             Ok { value: right } => match compute(b, left.value, right.value) {
                 Some { value } => Ok { value: Part { value: value, next: right.next } },
@@ -69,11 +69,7 @@ fn read_part(in text: Str, take at: Int) -> Result[Part, Str] {
 fn eval_prefix(in text: Str) -> Result[Int, Str] {
     match read_part(text, 0) {
         Err { error } => Err { error: error },
-        Ok { value: whole } => if whole.next == std::str::len(text) {
-            Ok { value: whole.value }
-        } else {
-            Err { error: "leftover" }
-        },
+        Ok { value: whole } => Ok { value: whole.value },
     }
 }
 
