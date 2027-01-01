@@ -1,0 +1,20 @@
+task = """
+Shorten an absolute Unix-style path to its simplest form by keeping the \
+directories on a stack. In this exercise every directory name is one byte \
+long. Write `simplify_path(in path: Str) -> Result[String, Str]`: segments \
+are separated by one or more slashes; `.` stays where it is; `..` leaves the \
+directory entered last and does nothing at the root; anything else is a name \
+to enter. The result starts with `/`, has single slashes and no slash at the \
+end, except that the root is `/` alone. Symbolic links play no part. A path \
+that does not start with `/`, which includes the empty text, gives \
+`Err("not absolute")`, and a segment longer than one byte other than `..` \
+gives `Err("long segment")`. Helpers: `segment_end(in path: Str, take from: \
+Int) -> Int`, the position of the next slash or the length; `spelled(in \
+names: Array[Int]) -> String`, the path through the given name bytes; and \
+`shown(in path: Str) -> String`, the result, or "!" followed by the error."""
+notes = """
+`std::str::slice` of a `Str` is a view, not a copy, and a `Str` compares \
+with `==`, so a segment can be tested against ".." and "." directly. The \
+empty slice between two slashes is a valid one, equal to ""."""
+tier = "executable"
+difficulty = 3

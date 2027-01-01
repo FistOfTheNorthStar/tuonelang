@@ -1,0 +1,104 @@
+module app;
+
+const DOT: Int = 46;
+const SLASH: Int = 47;
+
+/// The position of the first slash in `path` at or after `from`, or the
+/// length of `path` when there is none.
+fn segment_end(in path: Str, take from: Int) -> Int {
+    var i = from;
+    while i < std::str::len(path) && std::str::byte_at(path, i) != SLASH {
+        i = i + 1;
+    }
+    i
+}
+
+/// The absolute path that visits the one-byte directories `names` from the
+/// root down: "/" alone when there are none.
+fn spelled(in names: Array[Int]) -> String {
+    var out = std::string::empty();
+    for name in names {
+        std::string::push_byte(out, SLASH);
+        std::string::push_byte(out, name);
+    }
+    if std::string::len(out) == 0 {
+        std::string::push_byte(out, SLASH);
+    }
+    out
+}
+
+/// The shortest absolute path to the same place as `path`, whose segments
+/// are one byte long, or why `path` is refused. Time O(n): each segment is
+/// pushed and popped at most once. Loop invariant: `names` is the way from
+/// the root to where the segments before `i` lead, and `i` is either at a
+/// slash or at the end of `path`.
+fn simplify_path(in path: Str) -> Result[String, Str] {
+    let n = std::str::len(path);
+    if n == 0 || std::str::byte_at(path, 0) != SLASH {
+        return Err { error: "not absolute" };
+    }
+    var names: Array[Int] = [];
+    var i = 0;
+    while i < n {
+        let start = i + 1;
+        let end = segment_end(path, start);
+        let segment = std::str::slice(path, start, end);
+        if segment == ".." {
+            // At the root there is nothing to pop, and the root stays.
+            let left = std::array::pop(names);
+        } else if end - start > 1 {
+            return Err { error: "long segment" };
+        } else if segment != "" {
+            std::array::push(names, std::str::byte_at(path, start));
+        }
+        i = end;
+    }
+    Ok { value: spelled(names) }
+}
+
+/// The simplified path, or the error text behind a "!".
+fn shown(in path: Str) -> String {
+    match simplify_path(path) {
+        Ok { value } => value,
+        Err { error } => std::string::concat("!", error),
+    }
+}
+
+spec simplify_path {
+    then std::string::as_str(shown("/a/b/c")) == "/a/b/c";
+    then std::string::as_str(shown("/a/./b/.")) == "/a/b";
+    then std::string::as_str(shown("/a/b/../c")) == "/a/c";
+    then std::string::as_str(shown("/a/b/../../c/d/..")) == "/c";
+    then std::string::as_str(shown("//a///b")) == "/a/b";
+    then std::string::as_str(shown("/a/b/")) == "/a/b";
+}
+
+spec "simplify_path at the root and on refused paths" {
+    then std::string::as_str(shown("/")) == "/";
+    then std::string::as_str(shown("///")) == "/";
+    then std::string::as_str(shown("/..")) == "/";
+    then std::string::as_str(shown("/../../a")) == "/a";
+    then std::string::as_str(shown("/a/../..")) == "/";
+    then std::string::as_str(shown("")) == "!not absolute";
+    then std::string::as_str(shown("a/b")) == "!not absolute";
+    then std::string::as_str(shown("../a")) == "!not absolute";
+    then std::string::as_str(shown("/a/bc")) == "!long segment";
+    then std::string::as_str(shown("/a/...")) == "!long segment";
+}
+
+spec segment_end {
+    then segment_end("/a/bc", 1) == 2;
+    then segment_end("/a/bc", 3) == 5;
+    then segment_end("//", 1) == 1;
+    then segment_end("/", 1) == 1;
+}
+
+spec spelled {
+    then std::string::as_str(spelled([])) == "/";
+    then std::string::as_str(spelled([120, DOT])) == "/x/.";
+}
+
+spec shown {
+    then std::string::as_str(shown("/a")) == "/a";
+    then std::string::as_str(shown("")) == "!not absolute";
+}
