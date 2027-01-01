@@ -1,18 +1,25 @@
 module app;
 
-/// One broadcast message: which process sent it, the Lamport clock it
-/// carried at send time, and an opaque body. Total order compares the
-/// clock first and the sender second, so every process that buffers the
-/// same messages inserts them at the same place.
+/// A broadcast message: its sender, the Lamport clock it was sent at, and
+/// an opaque body. Clock and sender together name the message.
 struct Msg {
     sender: Int,
     clock: Int,
     body: Int,
 }
 
-/// Whether message `a` orders before message `b` in the total broadcast
-/// order: smaller clock first, equal clocks broken by smaller sender id.
-/// A message never orders before itself.
+/// One thing a process heard: process `from` has the message named by
+/// (clock, sender). It is the message itself when `from` is the sender,
+/// and an acknowledgement with body 0 otherwise.
+struct Arrival {
+    from: Int,
+    sender: Int,
+    clock: Int,
+    body: Int,
+}
+
+/// Whether message `a` comes before message `b` in the total order:
+/// smaller clock first, equal clocks by smaller sender id.
 fn msg_less(in a: Msg, in b: Msg) -> Bool {
     if a.clock != b.clock {
         a.clock < b.clock
@@ -21,22 +28,17 @@ fn msg_less(in a: Msg, in b: Msg) -> Bool {
     }
 }
 
-/// The buffer `msgs` with message `m` inserted where the total order
-/// puts it: after every message that orders before `m`, and before the
-/// first message that does not. The scan is from the front, so a buffer
-/// that was sorted stays sorted.
+/// The queue `msgs` with `m` put where the total order wants it. Assumes
+/// `msgs` is already in order.
 fn insert_in_order(in msgs: Array[Msg], take m: Msg) -> Array[Msg] {
     var out: Array[Msg] = [];
     var placed = false;
-    var i = 0;
-    while i < std::array::len(msgs) {
-        let cur = std::array::get(msgs, i);
+    for cur in msgs {
         if !placed && msg_less(m, cur) {
             std::array::push(out, m);
             placed = true;
         }
         std::array::push(out, cur);
-        i = i + 1;
     }
     if !placed {
         std::array::push(out, m);
@@ -44,19 +46,49 @@ fn insert_in_order(in msgs: Array[Msg], take m: Msg) -> Array[Msg] {
     out
 }
 
-/// The position message `m` occupies once inserted into `msgs`: the
-/// count of messages that order before it. That is exactly the index
-/// `insert_in_order` inserts at.
-fn delivery_index(in msgs: Array[Msg], take m: Msg) -> Int {
-    var count = 0;
-    var i = 0;
-    while i < std::array::len(msgs) {
-        if msg_less(std::array::get(msgs, i), m) {
-            count = count + 1;
+/// The messages heard so far in total order, whatever order they arrived
+/// in. Acknowledgements are left out.
+fn queued(in log: Array[Arrival]) -> Array[Msg] {
+    var queue: Array[Msg] = [];
+    for a in log {
+        if a.from == a.sender {
+            queue = insert_in_order(queue, Msg { sender: a.sender, clock: a.clock, body: a.body });
         }
+    }
+    queue
+}
+
+/// Whether the log shows that every process 0..n has message `m`: one
+/// arrival naming it from each of them, the sender included.
+fn known_to_all(in log: Array[Arrival], in m: Msg, take n: Int) -> Bool {
+    var p = 0;
+    while p < n {
+        var heard = false;
+        for a in log {
+            if a.from == p && a.clock == m.clock && a.sender == m.sender {
+                heard = true;
+            }
+        }
+        if !heard {
+            return false;
+        }
+        p = p + 1;
+    }
+    true
+}
+
+/// The bodies a process with this log has delivered, in order. Delivery
+/// stops at the first queued message some process has not acknowledged,
+/// so a later message never overtakes it.
+fn delivered(in log: Array[Arrival], take n: Int) -> Array[Int] {
+    let queue = queued(log);
+    var bodies: Array[Int] = [];
+    var i = 0;
+    while i < std::array::len(queue) && known_to_all(log, std::array::get(queue, i), n) {
+        std::array::push(bodies, std::array::get(queue, i).body);
         i = i + 1;
     }
-    count
+    bodies
 }
 
 spec msg_less {
@@ -67,28 +99,87 @@ spec msg_less {
     then msg_less(Msg { sender: 1, clock: 2, body: 0 }, Msg { sender: 1, clock: 2, body: 0 }) == false;
 }
 
-spec delivery_index {
-    let buf: Array[Msg] = [Msg { sender: 0, clock: 3, body: 10 }, Msg { sender: 1, clock: 2, body: 20 }, Msg { sender: 1, clock: 4, body: 30 }];
-    then delivery_index(buf, Msg { sender: 2, clock: 3, body: 40 }) == 2;
-    then delivery_index(buf, Msg { sender: 0, clock: 1, body: 50 }) == 0;
-    then delivery_index(buf, Msg { sender: 1, clock: 9, body: 60 }) == 3;
+spec insert_in_order {
+    let queue: Array[Msg] = [Msg { sender: 1, clock: 2, body: 20 }, Msg { sender: 0, clock: 3, body: 10 }];
+    let middle = insert_in_order(queue, Msg { sender: 2, clock: 2, body: 40 });
+    then std::array::len(middle) == 3;
+    then std::array::get(middle, 0).body == 20;
+    then std::array::get(middle, 1).body == 40;
+    then std::array::get(middle, 2).body == 10;
+    then std::array::get(insert_in_order(queue, Msg { sender: 2, clock: 3, body: 40 }), 2).body == 40;
+    then std::array::get(insert_in_order(queue, Msg { sender: 0, clock: 1, body: 40 }), 0).body == 40;
+    then std::array::len(insert_in_order([], Msg { sender: 0, clock: 1, body: 40 })) == 1;
 }
 
-spec "insertion keeps the buffer sorted in total order" {
-    let buf: Array[Msg] = [Msg { sender: 1, clock: 2, body: 20 }, Msg { sender: 0, clock: 3, body: 10 }];
-    let out = insert_in_order(buf, Msg { sender: 2, clock: 3, body: 40 });
-    then std::array::len(out) == 3;
-    then std::array::get(out, 0).sender == 1;
-    then std::array::get(out, 1).sender == 0;
-    then std::array::get(out, 2).sender == 2;
-    then msg_less(std::array::get(out, 0), std::array::get(out, 1)) == true;
-    then msg_less(std::array::get(out, 1), std::array::get(out, 2)) == true;
+spec queued {
+    // process 1's message arrives first but is second in the order
+    let log: Array[Arrival] = [Arrival { from: 1, sender: 1, clock: 1, body: 20 }, Arrival { from: 1, sender: 0, clock: 1, body: 0 }, Arrival { from: 0, sender: 0, clock: 1, body: 10 }];
+    then std::array::len(queued(log)) == 2;
+    then std::array::get(queued(log), 0).body == 10;
+    then std::array::get(queued(log), 1).body == 20;
+    then std::array::len(queued([])) == 0;
 }
 
-/// The task's example: sender 2's clock-3 message slots after sender 0's
-/// clock-3 (id 2 > 0) and after sender 1's clock-2, but before sender 1's
-/// clock-4, so its delivery index is 2.
+spec known_to_all {
+    let m = Msg { sender: 0, clock: 1, body: 10 };
+    let log: Array[Arrival] = [Arrival { from: 0, sender: 0, clock: 1, body: 10 }, Arrival { from: 1, sender: 0, clock: 1, body: 0 }];
+    then known_to_all(log, m, 2) == true;
+    // process 2 has said nothing
+    then known_to_all(log, m, 3) == false;
+    then known_to_all([], m, 1) == false;
+    // acknowledging another sender's or another clock's message is no help
+    then known_to_all(log, Msg { sender: 1, clock: 1, body: 0 }, 2) == false;
+    then known_to_all(log, Msg { sender: 0, clock: 2, body: 0 }, 2) == false;
+}
+
+spec "an unacknowledged message holds back the ones behind it" {
+    // both processes have the second message, only its sender the first
+    let log: Array[Arrival] = [Arrival { from: 0, sender: 0, clock: 1, body: 10 }, Arrival { from: 0, sender: 0, clock: 2, body: 11 }, Arrival { from: 1, sender: 0, clock: 2, body: 0 }];
+    then std::array::len(delivered(log, 2)) == 0;
+}
+
+spec delivered {
+    // the same four arrivals, heard in two orders
+    let one = delivered([Arrival { from: 0, sender: 0, clock: 1, body: 10 }, Arrival { from: 0, sender: 1, clock: 1, body: 0 }, Arrival { from: 1, sender: 1, clock: 1, body: 20 }, Arrival { from: 1, sender: 0, clock: 1, body: 0 }], 2);
+    let two = delivered([Arrival { from: 1, sender: 1, clock: 1, body: 20 }, Arrival { from: 1, sender: 0, clock: 1, body: 0 }, Arrival { from: 0, sender: 0, clock: 1, body: 10 }, Arrival { from: 0, sender: 1, clock: 1, body: 0 }], 2);
+    then std::array::len(one) == 2;
+    then std::array::len(two) == 2;
+    then std::array::get(one, 0) == 10;
+    then std::array::get(two, 0) == 10;
+    then std::array::get(one, 1) == 20;
+    then std::array::get(two, 1) == 20;
+    // without process 0's acknowledgement only the first message is out
+    then std::array::len(delivered([Arrival { from: 0, sender: 0, clock: 1, body: 10 }, Arrival { from: 1, sender: 1, clock: 1, body: 20 }, Arrival { from: 1, sender: 0, clock: 1, body: 0 }], 2)) == 1;
+    then std::array::len(delivered([], 2)) == 0;
+}
+
+/// Three processes broadcast one message each. Two logs of the same nine
+/// arrivals must both deliver 10, 20, 30, and the first six arrivals, with
+/// process 2 silent, must deliver nothing. Exits with the 3 deliveries, or
+/// with 10 or 11 for the check that failed.
 fn main() -> Int {
-    let buf: Array[Msg] = [Msg { sender: 0, clock: 3, body: 10 }, Msg { sender: 1, clock: 2, body: 20 }, Msg { sender: 1, clock: 4, body: 30 }];
-    delivery_index(buf, Msg { sender: 2, clock: 3, body: 40 })
+    let log: Array[Arrival] = [Arrival { from: 0, sender: 0, clock: 1, body: 10 }, Arrival { from: 0, sender: 1, clock: 1, body: 0 }, Arrival { from: 1, sender: 1, clock: 1, body: 20 }, Arrival { from: 1, sender: 0, clock: 1, body: 0 }, Arrival { from: 0, sender: 2, clock: 4, body: 0 }, Arrival { from: 1, sender: 2, clock: 4, body: 0 }, Arrival { from: 2, sender: 0, clock: 1, body: 0 }, Arrival { from: 2, sender: 1, clock: 1, body: 0 }, Arrival { from: 2, sender: 2, clock: 4, body: 30 }];
+    let other: Array[Arrival] = [Arrival { from: 2, sender: 0, clock: 1, body: 0 }, Arrival { from: 1, sender: 1, clock: 1, body: 20 }, Arrival { from: 2, sender: 1, clock: 1, body: 0 }, Arrival { from: 2, sender: 2, clock: 4, body: 30 }, Arrival { from: 1, sender: 0, clock: 1, body: 0 }, Arrival { from: 1, sender: 2, clock: 4, body: 0 }, Arrival { from: 0, sender: 0, clock: 1, body: 10 }, Arrival { from: 0, sender: 1, clock: 1, body: 0 }, Arrival { from: 0, sender: 2, clock: 4, body: 0 }];
+    let here = delivered(log, 3);
+    let there = delivered(other, 3);
+    if std::array::len(here) != 3 || std::array::len(there) != 3 {
+        return 10;
+    }
+    var i = 0;
+    while i < 3 {
+        if here[i] != (i + 1) * 10 || there[i] != here[i] {
+            return 10;
+        }
+        i = i + 1;
+    }
+    var early: Array[Arrival] = [];
+    var k = 0;
+    while k < 6 {
+        std::array::push(early, std::array::get(log, k));
+        k = k + 1;
+    }
+    if std::array::len(delivered(early, 3)) != 0 {
+        return 11;
+    }
+    std::array::len(here)
 }

@@ -6,7 +6,9 @@ one local or send event: the old value plus one. Also write \
 after receiving a message whose sender sent it at `sender_clock`: one more \
 than the larger of the two, so the receiver lands strictly after the sender. \
 `main` exits with the receive of a message sent at clock 7 by a process at \
-clock 4, which is 8."""
+clock 4, which is 8, after checking that a local event at clock 4 gives 5 \
+(exit 10 if not) and that the receive is later than both clocks (exit 11 if \
+not)."""
 notes = """
 `std::core::max` names the larger side and the `+ 1` is written outside it, \
 mirroring the definition: a receive is a tick taken after the clocks are \

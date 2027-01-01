@@ -3,11 +3,14 @@ Two events with the same Lamport timestamp still need an order, so the \
 process id breaks the tie. Write `event_key(take clock: Int, take process: \
 Int, take n: Int) -> Int`, which packs a Lamport timestamp and a process id \
 into one comparable key: `clock * n + process`, valid while every process id \
-is 0..n-1. Also write `key_less(take a_clock: Int, a_process: Int, \
-b_clock: Int, b_process: Int, take n: Int) -> Bool`, true when the event \
+is 0..n-1. Also write `key_less(take a_clock: Int, take a_process: \
+Int, take b_clock: Int, take b_process: Int, take n: Int) -> Bool`, true when the event \
 (a_clock, a_process) comes before (b_clock, b_process) in the total order: \
 smaller timestamp first, equal timestamps ordered by process id. `main` \
-exits with the key of clock 5 on process 1 of 4 processes, which is 21."""
+exits with the key of clock 5 on process 1 of 4 processes, which is 21, \
+after checking that process 1 precedes process 2 at equal timestamps and not \
+the reverse (exit 10 if not) and that process 3 at clock 4 precedes process \
+0 at clock 5 (exit 11 if not)."""
 notes = """
 The packing is a mixed-radix number: timestamp times the number of \
 processes, plus the id. Comparing packed keys is then one `<`, which is \
@@ -15,4 +18,4 @@ why `key_less` never branches."""
 run_exit = 21
 tier = "executable"
 difficulty = 2
-stdlib_deps = ["core"]
+stdlib_deps = []

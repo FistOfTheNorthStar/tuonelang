@@ -56,8 +56,15 @@ spec "the count depends on the order the stamps arrive in" {
 
 /// The task's example: merging [2, 0, 0] moves entry 0 (1 -> 2), then
 /// [0, 1, 0] moves entry 1 (0 -> 1), then [3, 1, 0] moves entry 0
-/// (2 -> 3): three entries grew in total.
+/// (2 -> 3): three entries grew in total. Exits 10 when merging nothing
+/// counts something, and 11 when the newest stamp first does not count 2.
 fn main() -> Int {
+    if count_merged_entries([], [1, 0, 0]) != 0 {
+        return 10;
+    }
+    if count_merged_entries([3, 1, 0, 0, 1, 0, 2, 0, 0], [1, 0, 0]) != 2 {
+        return 11;
+    }
     let stamps: Array[Int] = [2, 0, 0, 0, 1, 0, 3, 1, 0];
     count_merged_entries(stamps, [1, 0, 0])
 }

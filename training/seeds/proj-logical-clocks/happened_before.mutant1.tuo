@@ -68,12 +68,30 @@ spec "two distinct events are ordered or concurrent, never both and never neithe
     then (happened_before([1, 0], [2, 1]) || concurrent([1, 0], [2, 1])) == true;
 }
 
-/// Exits 1 when the two claims of the task hold: [2, 0, 0] happened
-/// before [2, 1, 0], and [1, 1, 0] is concurrent with [0, 0, 2].
+spec "happened before is one-way and carries through a middle event" {
+    // p0 sends, p1 receives and sends, p2 receives
+    then happened_before([1, 0, 0], [1, 1, 0]) == true;
+    then happened_before([1, 1, 0], [1, 2, 1]) == true;
+    then happened_before([1, 0, 0], [1, 2, 1]) == true;
+    then happened_before([1, 2, 1], [1, 0, 0]) == false;
+    // concurrency reads the same from both sides
+    then concurrent([0, 0, 2], [1, 1, 0]) == true;
+    then concurrent([2, 1, 0], [2, 0, 0]) == false;
+}
+
+/// Exits 1 when the task's two claims hold, 10 when [2, 0, 0] is not
+/// before [2, 1, 0] alone, and 11 when [1, 1, 0] and [0, 0, 2] are not
+/// reported concurrent alone.
 fn main() -> Int {
-    if happened_before([2, 0, 0], [2, 1, 0]) && concurrent([1, 1, 0], [0, 0, 2]) {
-        1
-    } else {
-        0
+    let a: Array[Int] = [2, 0, 0];
+    let b: Array[Int] = [2, 1, 0];
+    if !happened_before(a, b) || concurrent(a, b) {
+        return 10;
     }
+    let c: Array[Int] = [1, 1, 0];
+    let d: Array[Int] = [0, 0, 2];
+    if !concurrent(c, d) || happened_before(c, d) {
+        return 11;
+    }
+    1
 }

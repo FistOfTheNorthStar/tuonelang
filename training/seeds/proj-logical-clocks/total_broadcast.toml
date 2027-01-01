@@ -1,21 +1,38 @@
 task = """
-Totally ordered broadcast delivers the same messages in the same order \
-everywhere, by timestamp and then sender id. A message is `Msg { sender: \
-Int, clock: Int, body: Int }`. Write `msg_less(in a: Msg, in b: Msg) -> \
-Bool`, whether `a` orders before `b`: smaller Lamport clock first, equal \
-clocks broken by smaller sender id, equal sender and clock never (same \
-message). Write `insert_in_order(in msgs: Array[Msg], take m: Msg) -> \
-Array[Msg]`, the buffer with `m` inserted at the position its order \
-demands: before the first message it orders before, after messages that \
-order before it. Write `delivery_index(in msgs: Array[Msg], take m: Msg) \
--> Int`, the position `m` occupies once inserted. `main` exits with the \
-delivery position of sender 2's clock-3 message in the buffer [sender 0 \
-clock 3, sender 1 clock 2, sender 1 clock 4], which is 2."""
+Totally ordered broadcast makes every process deliver the same messages in \
+the same order. Messages are ordered by Lamport clock, then by sender id, \
+and a process may deliver a message only once every process is known to \
+have it, because until then an earlier-ordered message could still be on \
+its way. Each process sends over channels that keep their order, and it \
+acknowledges every message it did not send itself. What one process has \
+heard is a log of `Arrival { from: Int, sender: Int, clock: Int, body: Int \
+}`: the message named by (clock, sender), heard from process `from`. When \
+`from` equals `sender` it is the message itself; otherwise it is `from`'s \
+acknowledgement of that message, and its body is 0. An acknowledgement may \
+arrive before the message it names. A message is `Msg { sender: Int, \
+clock: Int, body: Int }`. Write `msg_less(in a: Msg, in b: Msg) -> Bool`, \
+whether a comes before b in the total order; a message never comes before \
+itself. Write `insert_in_order(in msgs: Array[Msg], take m: Msg) -> \
+Array[Msg]`, the sorted queue `msgs` with m put in its place. Write \
+`queued(in log: Array[Arrival]) -> Array[Msg]`, the messages in the log, \
+without the acknowledgements, in total order. Write `known_to_all(in log: \
+Array[Arrival], in m: Msg, take n: Int) -> Bool`, whether each of the \
+processes 0..n has an arrival in the log naming m. Write `delivered(in \
+log: Array[Arrival], take n: Int) -> Array[Int]`, the bodies delivered so \
+far: walk the queue from its front and stop at the first message not known \
+to all, even if a later one is. `main` takes three processes, where 0 \
+sends body 10 at clock 1, 1 sends body 20 at clock 1 and 2 sends body 30 \
+at clock 4, and two logs of the same nine arrivals in different orders. It \
+exits with the number of messages delivered, 3, after checking that both \
+logs deliver 10, 20, 30 (exit 10 if not) and that nothing is delivered \
+from the first log without its last three arrivals, the ones from process \
+2 (exit 11 if not)."""
 notes = """
-`insert_in_order` scans for the first message that does NOT order before \
-`m`; inserting there keeps the buffer sorted under `msg_less`, which the \
-spec checks with explicit orderings after each insertion."""
-run_exit = 2
+The sender's own message doubles as its acknowledgement, so one test, an \
+arrival from every process, covers both. `delivered` is recomputed from \
+the log instead of updating a queue in place, which keeps every function \
+pure and lets a spec compare two arrival orders directly."""
+run_exit = 3
 tier = "executable"
-difficulty = 3
-stdlib_deps = ["core"]
+difficulty = 4
+stdlib_deps = []

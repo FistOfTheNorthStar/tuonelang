@@ -10,7 +10,8 @@ Array[Int]) -> Int`, which merges every stamp in turn into a copy of \
 grew, over all the merges. An entry that is equal to or below the running \
 clock does not count, and no stamps means 0. `main` exits with the count \
 when [2, 0, 0] then [0, 1, 0] then [3, 1, 0] are merged into [1, 0, 0], \
-which is 3."""
+which is 3, after checking that no stamps count 0 (exit 10 if not) and \
+that the same three stamps in reverse order count 2 (exit 11 if not)."""
 notes = """
 The clock comes in as `in`, a read-only borrow, so the function builds its \
 own running copy to write to. The count depends on arrival order even \

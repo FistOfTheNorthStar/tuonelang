@@ -1,0 +1,97 @@
+module app;
+
+/// Whether the event stamped with vector clock `a` happened before the one
+/// stamped `b`: every entry of `a` is at most the matching entry of `b`,
+/// and at least one is strictly below, so `b` knows strictly more than
+/// `a`. Equal clocks name one event and are not a before pair.
+fn happened_before(in a: Array[Int], in b: Array[Int]) -> Bool {
+    var all_le = true;
+    var any_lt = false;
+    var i = 0;
+    while i < std::array::len(a) {
+        let x = std::array::get(a, i);
+        let y = std::array::get(b, i);
+        if x > y {
+            all_le = false;
+        }
+        if x < y {
+            any_lt = true;
+        }
+        i = i + 1;
+    }
+    all_le && any_lt
+}
+
+/// Whether the events stamped `a` and `b` are concurrent: neither clock
+/// dominates the other, so some entry of `a` is ahead and some entry of
+/// `b` is ahead. Neither event can see the other in its clock.
+fn concurrent(in a: Array[Int], in b: Array[Int]) -> Bool {
+    var a_wins = false;
+    var b_wins = false;
+    var i = 0;
+    while i < std::array::len(a) {
+        let x = std::array::get(a, i);
+        let y = std::array::get(b, i);
+        if x > y {
+            a_wins = true;
+        }
+        if x < y {
+            b_wins = true;
+        }
+        i = i + 1;
+    }
+    b_wins
+}
+
+spec happened_before {
+    then happened_before([2, 0, 0], [2, 1, 0]) == true;
+    then happened_before([1, 0, 0], [2, 0, 0]) == true;
+    then happened_before([2, 1, 0], [2, 0, 0]) == false;
+    then happened_before([1, 1, 1], [1, 1, 1]) == false;
+    then happened_before([0, 0], [0, 0]) == false;
+    then happened_before([3, 1], [3, 1]) == false;
+}
+
+spec concurrent {
+    then concurrent([1, 1, 0], [0, 0, 2]) == true;
+    then concurrent([2, 0, 0], [2, 1, 0]) == false;
+    then concurrent([1, 1, 1], [1, 1, 1]) == false;
+    then concurrent([0, 1], [1, 0]) == true;
+    then concurrent([5, 0], [5, 1]) == false;
+}
+
+spec "two distinct events are ordered or concurrent, never both and never neither" {
+    then (happened_before([2, 0, 0], [2, 1, 0]) || concurrent([2, 0, 0], [2, 1, 0])) == true;
+    then (happened_before([2, 0, 0], [2, 1, 0]) && concurrent([2, 0, 0], [2, 1, 0])) == false;
+    then (happened_before([1, 1, 0], [0, 0, 2]) || concurrent([1, 1, 0], [0, 0, 2])) == true;
+    then (happened_before([1, 1, 0], [0, 0, 2]) && concurrent([1, 1, 0], [0, 0, 2])) == false;
+    then (happened_before([1, 0], [2, 1]) || concurrent([1, 0], [2, 1])) == true;
+}
+
+spec "happened before is one-way and carries through a middle event" {
+    // p0 sends, p1 receives and sends, p2 receives
+    then happened_before([1, 0, 0], [1, 1, 0]) == true;
+    then happened_before([1, 1, 0], [1, 2, 1]) == true;
+    then happened_before([1, 0, 0], [1, 2, 1]) == true;
+    then happened_before([1, 2, 1], [1, 0, 0]) == false;
+    // concurrency reads the same from both sides
+    then concurrent([0, 0, 2], [1, 1, 0]) == true;
+    then concurrent([2, 1, 0], [2, 0, 0]) == false;
+}
+
+/// Exits 1 when the task's two claims hold, 10 when [2, 0, 0] is not
+/// before [2, 1, 0] alone, and 11 when [1, 1, 0] and [0, 0, 2] are not
+/// reported concurrent alone.
+fn main() -> Int {
+    let a: Array[Int] = [2, 0, 0];
+    let b: Array[Int] = [2, 1, 0];
+    if !happened_before(a, b) || concurrent(a, b) {
+        return 10;
+    }
+    let c: Array[Int] = [1, 1, 0];
+    let d: Array[Int] = [0, 0, 2];
+    if !concurrent(c, d) || happened_before(c, d) {
+        return 11;
+    }
+    1
+}

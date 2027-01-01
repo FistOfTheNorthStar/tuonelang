@@ -7,14 +7,15 @@ take n: Int) -> Array[Int]`, which replays the trace over `n` processes \
 and returns each event's resulting Lamport clock, in trace order: a local \
 or send event on process p is clocks[p] + 1; a receive on p is \
 max(clocks[p], stamp) + 1. A send or local event's stamp field is \
-ignored. `main` exits with the clock of the third event of the trace \
-[p0 local, p1 receive stamp 5, p0 local], which is 2: the receive moved p1, \
-not p0, so p0's second local is 2."""
+ignored. `main` replays p0 local, p0 send, p1 local, p1 receive stamp 2, \
+p1 send, p0 receive stamp 4 over two processes, whose clocks are 1, 2, 1, \
+3, 4, 5. It exits with the last one, 5, or with 10 if the fourth event is \
+not at 3 and 11 if either receive is not later than its send."""
 notes = """
 The replay mutates a clocks array of size n; the returned array collects \
 each event's own resulting clock. The receive rule is the only place the \
 stamp is read, which is why sends may carry 0 there."""
-run_exit = 2
+run_exit = 5
 tier = "executable"
 difficulty = 3
 stdlib_deps = ["core"]

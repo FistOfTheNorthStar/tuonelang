@@ -8,12 +8,13 @@ Array[Int]) -> Array[Int]`, the entrywise maximum of two equal-length \
 clocks. Write `vector_receive(in v: Array[Int], in sent: Array[Int], take \
 process: Int) -> Array[Int]`, the clock after `process` receives a message \
 stamped `sent`: the tick of the merge, so every entry is at least both \
-inputs and the own entry has grown. `main` exits with entry 1 of [1, 0, 2] \
-after process 1 merges [0, 3, 2] into it, which is 4."""
+inputs and the own entry has grown. `main` lets process 1 at [1, 0, 2] \
+receive a message stamped [0, 3, 2] and exits with entry 1 of the result, \
+which is 4, or with 10 if entry 0 is not 1 and 11 if entry 2 is not 2."""
 notes = """
 `vector_receive` is the composition `vector_tick(vector_merge(v, sent), \
-process)`, and its merge contract makes the receive total: own entry ends \
-strictly above both inputs, every other entry at least both."""
+process)`, and both take their clocks as `in`: each builds a new array, so the \
+caller's clock and the message's stamp can still be read afterwards."""
 run_exit = 4
 tier = "executable"
 difficulty = 3

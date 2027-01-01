@@ -4,13 +4,15 @@ process and its kind: local, send or receive. Write `event_counts(in events: \
 Array[Event]) -> Array[Int]`, which returns a three-element array holding how \
 many local, send and receive events the trace has, in that order. `Event` is \
 the struct `Event { process: Int, kind: Int }`, where `kind` is 0 for local, \
-1 for send and 2 for receive. An empty trace counts three zeros. `main` exits \
-with the local count of the trace `p0 local, p1 send, p1 receive, p0 local, \
-p1 local`, which is 3."""
+1 for send and 2 for receive. An empty trace counts three zeros, and an event \
+of any other kind is not counted. `main` counts the trace `p0 local, p1 \
+send, p1 receive, p0 local, p1 local` and exits with its local count, 3, or \
+with 10 if the send count is not 1 and 11 if the receive count is not 1."""
 notes = """
-The counter array is grown with three pushes or written with indexed \
-assignments; both spellings compile, and the spec only fixes the result."""
+`[0, 0, 0]` becomes a growable `Array[Int]` because the binding says so; \
+without the annotation it would be a fixed `[Int; 3]`, which the declared \
+return type would refuse."""
 run_exit = 3
 tier = "executable"
 difficulty = 2
-stdlib_deps = ["core"]
+stdlib_deps = []
