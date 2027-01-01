@@ -1,0 +1,34 @@
+task = """
+Harden a direct-address table so that no argument, however wrong, can \
+stop the program. Every refusal is a value of \
+`enum TableError { BadSize { size: Int }, NoSuchKey { key: Int }, Vacant { key: Int } }`. \
+The table is \
+`struct Vault { filled: Array[Bool], amounts: Array[Int], held: Int }`, \
+where `held` counts the keys present. \
+`open_vault(take size: Int) -> Result[Vault, TableError]` accepts sizes \
+from 1 to 1000000 and answers `BadSize` otherwise, a negative size \
+included. \
+`store(mut v: Vault, take key: Int, take amount: Int) -> Result[Int, TableError]` \
+returns `held` after storing or replacing, \
+`fetch(in v: Vault, take key: Int) -> Result[Int, TableError]` the \
+amount, and `erase(mut v: Vault, take key: Int) -> Result[Int, TableError]` \
+the amount it removed. A key outside `0..size` is `NoSuchKey`; `fetch` \
+and `erase` of an absent key are `Vacant`. Put the test for `fetch` and \
+`erase` in one place, \
+`find_slot(in v: Vault, take key: Int) -> Result[Int, TableError]`, and \
+add `value_or(in r: Result[Int, TableError], take fallback: Int) -> Int`, \
+`error_code(in e: TableError) -> Int` (1, 2 and 3 in the order above), \
+`failure(in r: Result[Int, TableError]) -> Int` and \
+`open_failure(in r: Result[Vault, TableError]) -> Int` (the code, or 0 \
+for `Ok`), and `vault_or_tiny(take r: Result[Vault, TableError]) -> Vault`, \
+which falls back to a vault with no slots. `main` runs one good call and \
+one of each failure and exits with the amount plus the codes, 48."""
+notes = """
+`std::array::filled` traps on a negative length just as an index traps \
+when it is out of range, so the size has to be checked before the arrays \
+exist, and only `open_vault` can do it. With `Result` in the signature \
+the caller cannot reach the vault without a `match` that also says what \
+happens on `Err`."""
+run_exit = 48
+tier = "executable"
+difficulty = 3
