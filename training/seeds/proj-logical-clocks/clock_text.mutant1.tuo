@@ -52,33 +52,25 @@ fn render_pair(in a: Array[Int], in b: Array[Int]) -> String {
 /// "ordered" when one clock happened before the other, "concurrent"
 /// when neither dominates, and "same" when the two clocks are equal.
 fn dominance_note(in a: Array[Int], in b: Array[Int]) -> String {
-    var all_le_ab = true;
-    var any_lt_ab = false;
-    var any_gt_ab = false;
+    var a_ahead = false;
+    var b_ahead = false;
     var i = 0;
     while i < std::array::len(a) {
-        let x = std::array::get(a, i);
-        let y = std::array::get(b, i);
-        if x > y {
-            all_le_ab = false;
-            any_gt_ab = true;
+        if a[i] > b[i] {
+            a_ahead = true;
         }
-        if x < y {
-            any_lt_ab = true;
+        if a[i] < b[i] {
+            b_ahead = true;
         }
         i = i + 1;
     }
-    if !any_lt_ab && !any_gt_ab {
-        std::string::from_str("same")
+    if a_ahead && b_ahead {
+        std::string::from_str("concurrent")
     } else {
-        if all_le_ab || (any_gt_ab && any_lt_ab == false) {
+        if a_ahead || b_ahead {
             std::string::from_str("ordered")
         } else {
-            if any_lt_ab && any_gt_ab {
-                std::string::from_str("concurrent")
-            } else {
-                std::string::from_str("ordered")
-            }
+            std::string::from_str("same")
         }
     }
 }
@@ -112,8 +104,16 @@ spec dominance_note {
     then std::string::as_str(dominance_note([0, 0], [0, 0])) == "same";
 }
 
-/// The task's example: "[12, 3]" (7 bytes) + " vs " (4) + "[4, 56]"
-/// (7) is 18 bytes long.
+/// Renders the task's pair and exits with its length, 7 + 4 + 7 = 18
+/// bytes, or with 10 when the text is wrong and 11 when the two clocks are
+/// not noted as concurrent.
 fn main() -> Int {
-    std::string::len(render_pair([12, 3], [4, 56]))
+    let text = render_pair([12, 3], [4, 56]);
+    if std::string::as_str(text) != "[12, 3] vs [4, 56]" {
+        return 10;
+    }
+    if std::string::as_str(dominance_note([12, 3], [4, 56])) != "concurrent" {
+        return 11;
+    }
+    std::string::len(text)
 }

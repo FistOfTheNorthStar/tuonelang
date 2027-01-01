@@ -1,21 +1,24 @@
 task = """
-A cut of a trace picks a subset of events; the cut is consistent when it \
-is closed under happened-before: whenever a kept event has a predecessor \
-in the trace, that predecessor is kept too. Over three processes, a trace \
-of k events is held flat as `stamps: Array[Int]` of length 3k (event i's \
-vector stamp at 3i..3i+3), plus `kept: Array[Bool]` of length k. Write \
-`stamp_less(in stamps: Array[Int], take i: Int, take j: Int) -> Bool`, \
-whether event i's stamp happened before event j's: entrywise at most, at \
-least one strictly below. Write `cut_is_consistent(in stamps: Array[Int], \
-in kept: Array[Bool]) -> Bool`, true when for every kept event, every \
-event whose stamp happened before it is also kept. `main` exits with 1 \
-when, over the stamps [[2, 1, 0], [1, 0, 0], [0, 2, 1]], keeping events 0 \
-and 1 is consistent but keeping only event 0 is not, and 0 otherwise."""
+A cut of a run picks some of its events; the cut is consistent when it is \
+closed under happened-before: whenever an event is kept, everything that \
+happened before it is kept too. So a cut that keeps a receive but not its \
+send is inconsistent. Over three processes a run of k events is held flat \
+as `stamps: Array[Int]` of length 3k, event i's vector stamp at entries \
+3i..3i+3, next to `kept: Array[Bool]` of length k. Write `stamp_less(in \
+stamps: Array[Int], take i: Int, take j: Int) -> Bool`, whether event i \
+happened before event j: its stamp is entrywise at most j's, and smaller \
+in at least one entry. Write `cut_is_consistent(in stamps: Array[Int], in \
+kept: Array[Bool]) -> Bool`; the empty cut is consistent. `main` uses the \
+run p0 sends [1, 0, 0], p1 receives it [1, 1, 0], p1 sends [1, 2, 0], p2 \
+has a local event [0, 0, 1], p2 receives from p1 [1, 2, 2]. It exits with \
+10 if keeping the first two events is not reported consistent, with 11 if \
+keeping only p1's receive is, and otherwise with the number of single \
+events that are a consistent cut on their own, 2."""
 notes = """
-Flat storage sidesteps v0's element-type limit (ADR-0012). `stamp_less` \
-reads three entries per side; `cut_is_consistent` walks all ordered pairs \
-(i kept, j before i) and requires kept[j] — quadratic, fine for a checker."""
-run_exit = 1
+Arrays do not nest, so the stamps share one flat array and event i's row \
+is found by arithmetic. The `kept` flags are a second array with the same \
+event numbering, which works because `Bool` is an element type too."""
+run_exit = 2
 tier = "executable"
 difficulty = 3
-stdlib_deps = ["core"]
+stdlib_deps = []

@@ -62,7 +62,14 @@ spec with_default {
 }
 
 /// The task's example: the out-of-range read of [7, 9] comes back 0 and
-/// the in-range read at 1 comes back 9, so main exits 9.
+/// the read at 1 comes back 9, so main exits 9. Exits 10 or 11 when a
+/// negative or a too-large index does not give the fallback.
 fn main() -> Int {
+    if entry_or([7, 9], -1, 5) != 5 {
+        return 10;
+    }
+    if entry_or([7, 9], 2, 5) != 5 {
+        return 11;
+    }
     with_default([7, 9], 5) + entry_or([7, 9], 1, 0)
 }

@@ -6,9 +6,10 @@ is entrywise at most b and at least one entry is strictly smaller. Equal \
 clocks are the same event, not a before pair. Write `concurrent(in a: \
 Array[Int], in b: Array[Int]) -> Bool`, true when neither clock dominates \
 the other: some entry of a beats b and some entry of b beats a. Two \
-distinct events are ordered or concurrent, never both. `main` exits with 1 \
-when [2, 0, 0] happened before [2, 1, 0] and [1, 1, 0] is concurrent with \
-[0, 0, 2], and 0 otherwise."""
+distinct events are ordered or concurrent, never both. `main` exits with 10 \
+unless [2, 0, 0] happened before [2, 1, 0] and is not concurrent with it, \
+with 11 unless [1, 1, 0] is concurrent with [0, 0, 2] and not before it, \
+and with 1 when both hold."""
 notes = """
 Both functions are two-flag loops: `<=` everywhere with one strict entry \
 means before; a strict win on both sides means concurrent. The specs pin \
@@ -17,4 +18,4 @@ true and never both false."""
 run_exit = 1
 tier = "executable"
 difficulty = 3
-stdlib_deps = ["core"]
+stdlib_deps = []

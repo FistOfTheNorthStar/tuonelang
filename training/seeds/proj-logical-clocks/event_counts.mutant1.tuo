@@ -40,9 +40,39 @@ spec event_counts {
     then std::array::get(event_counts([Event { process: 0, kind: 1 }, Event { process: 0, kind: 2 }]), 2) == 1;
 }
 
+spec "the three counts add up to the length of the trace" {
+    let counts = event_counts([Event { process: 0, kind: 1 }, Event { process: 1, kind: 2 }, Event { process: 1, kind: 1 }, Event { process: 0, kind: 2 }, Event { process: 2, kind: 0 }]);
+    then std::array::len(counts) == 3;
+    then counts[0] + counts[1] + counts[2] == 5;
+    then counts[0] == 1;
+    then counts[1] == 2;
+    then counts[2] == 2;
+}
+
+spec "the process an event happened on does not matter" {
+    then event_counts([Event { process: 1, kind: 0 }, Event { process: 2, kind: 0 }])[0] == 2;
+    then event_counts([Event { process: 1, kind: 0 }, Event { process: 2, kind: 0 }])[1] == 0;
+    then event_counts([Event { process: 1, kind: 0 }, Event { process: 2, kind: 0 }])[2] == 0;
+}
+
+spec "an event of no known kind is not counted" {
+    let counts = event_counts([Event { process: 0, kind: 3 }, Event { process: 0, kind: -1 }, Event { process: 0, kind: 1 }]);
+    then counts[0] == 0;
+    then counts[1] == 1;
+    then counts[2] == 0;
+}
+
 /// Counts the trace named in the task: three local events, one send and
-/// one receive, and exits with the local count, 3.
+/// one receive. Exits with the local count, 3, or with 10 or 11 when the
+/// send or the receive count is wrong.
 fn main() -> Int {
     let trace: Array[Event] = [Event { process: 0, kind: 0 }, Event { process: 1, kind: 1 }, Event { process: 1, kind: 2 }, Event { process: 0, kind: 0 }, Event { process: 1, kind: 0 }];
-    std::array::get(event_counts(trace), 0)
+    let counts = event_counts(trace);
+    if counts[1] != 1 {
+        return 10;
+    }
+    if counts[2] != 1 {
+        return 11;
+    }
+    counts[0]
 }

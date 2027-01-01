@@ -38,7 +38,21 @@ spec "the total order is irreflexive and transitive on a chain" {
     then key_less(3, 0, 1, 0, 4) == false;
 }
 
-/// The key of clock 5 on process 1 of 4 processes: 5 * 4 + 1 = 21.
+spec "of two different events exactly one comes first" {
+    then key_less(3, 1, 3, 2, 4) != key_less(3, 2, 3, 1, 4);
+    then key_less(2, 3, 3, 0, 4) != key_less(3, 0, 2, 3, 4);
+    // the last process at one timestamp still precedes the first at the next
+    then key_less(2, 3, 3, 0, 4) == true;
+}
+
+/// The key of clock 5 on process 1 of 4 processes, 5 * 4 + 1 = 21, or 10
+/// or 11 when a tie or a timestamp is ordered the wrong way.
 fn main() -> Int {
+    if !key_less(5, 1, 5, 2, 4) || key_less(5, 2, 5, 1, 4) {
+        return 10;
+    }
+    if !key_less(4, 3, 5, 0, 4) {
+        return 11;
+    }
     event_key(5, 1, 4)
 }

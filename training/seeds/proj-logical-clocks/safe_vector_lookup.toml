@@ -9,7 +9,9 @@ range and `None` when it is not, without ever reading out of range. Write \
 `with_default(in v: Array[Int], take index: Int) -> Int`, `entry_or(v, \
 index, 0)` by way of `entry`: the Option is matched, so a bad index \
 travels as a value the whole way. `main` exits with \
-`with_default([7, 9], 5) + entry_or([7, 9], 1, 0)`, which is 9."""
+`with_default([7, 9], 5) + entry_or([7, 9], 1, 0)`, which is 9, after \
+checking that `entry_or` with fallback 5 gives 5 at index -1 (exit 10 if \
+not) and at index 2 (exit 11 if not)."""
 notes = """
 The range test is `index >= 0 && index < len(v)`; the `&&` short-circuits, \
 so a negative index never reaches the array read. Every function returns a \

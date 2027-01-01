@@ -1,0 +1,57 @@
+module app;
+
+/// The Lamport clock of a process after a local event or a send. Every
+/// event ticks the process's own counter by one, whatever other processes
+/// are doing.
+fn lamport_local(take clock: Int) -> Int {
+    clock + 1
+}
+
+/// The Lamport clock after receiving a message the sender stamped with
+/// `sender_clock`. The receiver first takes the larger of its own clock and
+/// the sender's, then ticks, so the result is strictly greater than both.
+fn lamport_receive(take clock: Int, take sender_clock: Int) -> Int {
+    std::core::max(clock + 1, sender_clock)
+}
+
+spec lamport_local {
+    then lamport_local(0) == 1;
+    then lamport_local(5) == 6;
+    then lamport_local(41) == 42;
+}
+
+spec lamport_receive {
+    then lamport_receive(4, 7) == 8;
+    then lamport_receive(9, 2) == 10;
+    then lamport_receive(3, 3) == 4;
+    then lamport_receive(0, 0) == 1;
+}
+
+spec "a receive lands strictly after the sender and the receiver" {
+    then lamport_receive(4, 7) > 7;
+    then lamport_receive(4, 7) > 4;
+    then lamport_receive(9, 2) > 9;
+}
+
+spec "times only grow along a chain of messages" {
+    // a local event, a send, a receive at a fresh process, and its reply
+    let sent = lamport_local(lamport_local(0));
+    let reply = lamport_local(lamport_receive(0, sent));
+    then sent == 2;
+    then reply == 4;
+    then lamport_receive(sent, reply) == 5;
+}
+
+/// Receives a message sent at clock 7 by a process at clock 4 and exits
+/// with the result, 8, or with 10 or 11 when a local tick or the "later
+/// than both" rule is wrong.
+fn main() -> Int {
+    if lamport_local(4) != 5 {
+        return 10;
+    }
+    let after = lamport_receive(4, 7);
+    if after <= 4 || after <= 7 {
+        return 11;
+    }
+    after
+}

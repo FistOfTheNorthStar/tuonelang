@@ -53,7 +53,7 @@ spec vector_merge {
     then std::array::len(vector_merge([1, 2, 3], [3, 2, 1])) == 3;
 }
 
-spec "a receive dominates both inputs and grows the own entry" {
+spec vector_receive {
     let r = vector_receive([1, 0, 2], [0, 3, 2], 1);
     then std::array::get(r, 1) == 4;
     then std::array::get(r, 0) >= 1;
@@ -62,8 +62,24 @@ spec "a receive dominates both inputs and grows the own entry" {
     then std::array::get(vector_receive([1, 3], [4, 0], 1), 0) == 4;
 }
 
-/// The task's example: process 1 merges [0, 3, 2] into [1, 0, 2] and
-/// ticks, so entry 1 is max(0, 3) + 1 = 4.
+spec "merging in either order, or twice, gives the same clock" {
+    let one = vector_merge([1, 0, 2], [0, 3, 2]);
+    let two = vector_merge([0, 3, 2], [1, 0, 2]);
+    let again = vector_merge(one, [0, 3, 2]);
+    then one[0] == two[0] && one[1] == two[1] && one[2] == two[2];
+    then one[0] == again[0] && one[1] == again[1] && one[2] == again[2];
+}
+
+/// Process 1 at [1, 0, 2] receives a message stamped [0, 3, 2]. Exits with
+/// its own entry, max(0, 3) + 1 = 4, or with 10 or 11 when entry 0 or
+/// entry 2 is not the plain maximum.
 fn main() -> Int {
-    std::array::get(vector_receive([1, 0, 2], [0, 3, 2], 1), 1)
+    let after = vector_receive([1, 0, 2], [0, 3, 2], 1);
+    if after[0] != 1 {
+        return 10;
+    }
+    if after[2] != 2 {
+        return 11;
+    }
+    after[1]
 }
