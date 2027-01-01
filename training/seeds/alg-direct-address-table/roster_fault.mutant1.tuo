@@ -1,0 +1,133 @@
+module app;
+
+/// A set of keys with two cached facts: `size` is the number of true flags
+/// and `top` the largest key whose flag is true, or -1 without any.
+struct Roster {
+    present: Array[Bool],
+    size: Int,
+    top: Int,
+}
+
+/// What a check of a roster found.
+enum Fault {
+    Sound,
+    WrongSize { actual: Int },
+    TopAbsent,
+    KeyAbove { key: Int },
+}
+
+/// The number of true flags.
+fn count_present(in present: Array[Bool]) -> Int {
+    var found = 0;
+    for flag in present {
+        if flag {
+            found = found + 1;
+        }
+    }
+    found
+}
+
+/// The smallest present key larger than `top`, or -1. `top` is at least -1.
+fn key_above(in present: Array[Bool], take top: Int) -> Int {
+    var key = top + 2;
+    while key < std::array::len(present) {
+        if present[key] {
+            return key;
+        }
+        key = key + 1;
+    }
+    -1
+}
+
+/// The first fault of `r`, or `Fault::Sound` when both cached fields agree
+/// with the flags.
+///
+/// Running time: O(m), at most two passes over the m flags. The passes keep
+/// this: in `count_present`, `found` is the number of present keys visited;
+/// in `key_above`, no key between `top` and `key` is present.
+fn roster_fault(in r: Roster) -> Fault {
+    let actual = count_present(r.present);
+    if actual != r.size {
+        return Fault::WrongSize { actual: actual };
+    }
+    let none = r.top == -1 && actual == 0;
+    let m = std::array::len(r.present);
+    if !none && (r.top < 0 || r.top >= m || !r.present[r.top]) {
+        return Fault::TopAbsent;
+    }
+    let above = key_above(r.present, r.top);
+    if above >= 0 {
+        return Fault::KeyAbove { key: above };
+    }
+    Fault::Sound
+}
+
+/// A number for each fault: 0 when sound, 1 for the size, 2 for an absent
+/// top, and 100 plus the key that lies above the top.
+fn fault_code(in f: Fault) -> Int {
+    match f {
+        Fault::Sound => 0,
+        Fault::WrongSize { actual: _ } => 1,
+        Fault::TopAbsent => 2,
+        Fault::KeyAbove { key } => 100 + key,
+    }
+}
+
+spec roster_fault {
+    then fault_code(roster_fault(Roster { present: [false, true, true, false], size: 2, top: 2 })) == 0;
+    then fault_code(roster_fault(Roster { present: [false, true, true, false], size: 3, top: 2 })) == 1;
+    then fault_code(roster_fault(Roster { present: [false, true, true, false], size: 2, top: 3 })) == 2;
+    then fault_code(roster_fault(Roster { present: [false, true, true, false], size: 2, top: 1 })) == 102;
+}
+
+spec "the first key, the last key and the empty set" {
+    then fault_code(roster_fault(Roster { present: [true, false, false], size: 1, top: 0 })) == 0;
+    then fault_code(roster_fault(Roster { present: [false, false, true], size: 1, top: 2 })) == 0;
+    then fault_code(roster_fault(Roster { present: [false, false], size: 0, top: -1 })) == 0;
+    then fault_code(roster_fault(Roster { present: [], size: 0, top: -1 })) == 0;
+    then fault_code(roster_fault(Roster { present: [], size: 0, top: 0 })) == 2;
+    then fault_code(roster_fault(Roster { present: [], size: 1, top: -1 })) == 1;
+}
+
+spec "a top that no flag belongs to" {
+    then fault_code(roster_fault(Roster { present: [true, true], size: 2, top: 2 })) == 2;
+    then fault_code(roster_fault(Roster { present: [true, true], size: 2, top: -1 })) == 2;
+    then fault_code(roster_fault(Roster { present: [true, true], size: 2, top: -2 })) == 2;
+    then fault_code(roster_fault(Roster { present: [false, false], size: 0, top: -2 })) == 2;
+}
+
+spec count_present {
+    then count_present([true, false, true, true]) == 3;
+    then count_present([false]) == 0;
+    then count_present([]) == 0;
+}
+
+spec key_above {
+    then key_above([true, false, true, true], 0) == 2;
+    then key_above([true, false, true, true], 2) == 3;
+    then key_above([true, false, true, true], 3) == -1;
+    then key_above([true, false], -1) == 0;
+    then key_above([], -1) == -1;
+}
+
+spec fault_code {
+    then fault_code(Fault::Sound) == 0;
+    then fault_code(Fault::WrongSize { actual: 9 }) == 1;
+    then fault_code(Fault::TopAbsent) == 2;
+    then fault_code(Fault::KeyAbove { key: 7 }) == 107;
+}
+
+spec main {
+    then main() == 108;
+}
+
+/// Checks four rosters over the keys 0 to 5: a sound one, a wrong size, an
+/// absent top, and a top of 1 although 5 is present. Exits with the sum of
+/// their codes, 0 + 1 + 2 + 105 = 108.
+fn main() -> Int {
+    let sound = Roster { present: [true, true, false, false, false, true], size: 3, top: 5 };
+    let size = Roster { present: [true, true, false, false, false, true], size: 2, top: 5 };
+    let absent = Roster { present: [true, true, false, false, false, true], size: 3, top: 4 };
+    let low = Roster { present: [true, true, false, false, false, true], size: 3, top: 1 };
+    fault_code(roster_fault(sound)) + fault_code(roster_fault(size)) + fault_code(roster_fault(absent)) + fault_code(roster_fault(low))
+}

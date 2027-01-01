@@ -1,0 +1,111 @@
+module app;
+
+/// The largest modulus accepted.
+const MAX_M: Int = 1000000;
+
+/// Marks a value that has not been met yet.
+const NEVER: Int = -1;
+
+/// The shape of a sequence that ends in a loop, and the work it took to
+/// find it.
+struct Orbit {
+    tail: Int,
+    period: Int,
+    lookups: Int,
+}
+
+/// The value after `x`.
+fn next_value(take x: Int, take mult: Int, take add: Int, take m: Int) -> Int {
+    (mult * x + add) % m
+}
+
+/// Whether `n` is one of the values `0..m`.
+fn is_value(take n: Int, take m: Int) -> Bool {
+    n >= 0 && n < m
+}
+
+/// Follows the sequence from `start` until a value comes back. All fields
+/// are 0 when an argument is out of range.
+///
+/// Running time: O(m), of which the search is `tail + period + 1` lookups.
+/// Loop invariant: the values met at the steps below `step` are all
+/// different, and `met_at` holds the step of each of them. Only m different
+/// values exist, so lookup m + 1 at the latest finds one already met.
+fn orbit(take start: Int, take mult: Int, take add: Int, take m: Int) -> Orbit {
+    if m > MAX_M || !is_value(start, m) || !is_value(mult, m) || !is_value(add, m) {
+        return Orbit { tail: 0, period: 0, lookups: 0 };
+    }
+    var met_at = std::array::filled(m, NEVER);
+    var x = start;
+    var step = 0;
+    var lookups = 1;
+    while met_at[x] == NEVER {
+        met_at[x] = step;
+        x = next_value(x, mult, add, m);
+        step = step + 1;
+        lookups = lookups + 1;
+    }
+    Orbit { tail: met_at[x], period: step - met_at[x], lookups: lookups }
+}
+
+spec orbit {
+    when let o = orbit(1, 2, 0, 10);
+    then o.tail == 1;
+    then o.period == 4;
+    then o.lookups == 6;
+    when let fixed = orbit(4, 0, 7, 9);
+    then fixed.tail == 1;
+    then fixed.period == 1;
+    then fixed.lookups == 3;
+}
+
+spec "orbit from the first and last value, and out of range" {
+    when let low = orbit(0, 1, 1, 50);
+    then low.tail == 0;
+    then low.period == 50;
+    then low.lookups == 51;
+    when let high = orbit(49, 1, 0, 50);
+    then high.tail == 0;
+    then high.period == 1;
+    then high.lookups == 2;
+    then orbit(0, 0, 0, 1).period == 1;
+    then orbit(-1, 1, 1, 50).lookups == 0;
+    then orbit(50, 1, 1, 50).lookups == 0;
+    then orbit(0, 50, 1, 50).period == 0;
+    then orbit(0, 1, -1, 50).period == 0;
+    then orbit(0, 0, 0, 0).period == 0;
+    then orbit(0, 1, 1, 1000001).period == 0;
+}
+
+spec "a value repeats within m + 1 lookups" {
+    given start: Int in 0 .. 13, mult: Int in 0 .. 13, add: Int in 0 .. 13;
+    when let o = orbit(start, mult, add, 30);
+    then o.lookups <= 31;
+    then o.lookups == o.tail + o.period + 1;
+    then o.period >= 1;
+}
+
+spec next_value {
+    then next_value(7, 3, 4, 10) == 5;
+    then next_value(0, 9, 0, 10) == 0;
+    then next_value(999999, 999999, 999999, 1000000) == 0;
+}
+
+spec is_value {
+    then is_value(0, 5);
+    then is_value(4, 5);
+    then !is_value(5, 5);
+    then !is_value(-1, 5);
+    then !is_value(0, 0);
+}
+
+spec main {
+    then main() == 52;
+}
+
+/// Doubling from 1 modulo 96 passes 1, 2, 4, 8 and 16 and then goes round
+/// 32 and 64. Exits with 5 * 10 + 2 = 52.
+fn main() -> Int {
+    let o = orbit(1, 2, 0, 96);
+    o.tail * 10 + o.period
+}
