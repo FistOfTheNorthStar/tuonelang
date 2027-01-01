@@ -1,0 +1,29 @@
+task = """
+Show that the shunting-yard algorithm does linear work by counting it. \
+Write `conversion_work(in text: Str) -> Option[Work]`, which converts an \
+infix expression of single digits, `+ - * /` and parentheses to postfix with \
+a stack of operators and returns `struct Work { postfix: String, pushes: \
+Int, pops: Int, compares: Int, deepest: Int }`: the postfix text, how often \
+the stack was pushed and popped, how often an arriving operator was compared \
+with the top of the stack (an open parenthesis there counts too, an empty \
+stack does not), and the greatest size the stack had. `*` and `/` bind \
+tighter than `+` and `-`, and equals group to the left. A malformed text, \
+the empty one and one with spaces included, gives `None`. With m operators \
+and p pairs of parentheses there must be exactly m + p pushes, as many pops, \
+and at most 2m comparisons; `within_bound(in text: Str) -> Bool` checks \
+this, false for a malformed text, with the help of `operators_in(in text: \
+Str) -> Int`. Count in `push_counted(mut w: Work, mut stack: Array[Int], \
+take b: Int) -> ()` and `pop_counted(mut w: Work, mut stack: Array[Int]) -> \
+Int`, which returns 0 and counts nothing on an empty stack. `level(take b: \
+Int) -> Int` is 1 for `+ -`, 2 for `* /`, else 0, and `work_of(in text: Str) \
+-> Work` is the work, or for a malformed text -1 in every count and "none". \
+`main` exits with the sum of the pushes, pops and comparisons for \
+`9-8*7+(6-5/4)*(3+2)-1`, 29."""
+notes = """
+There are no global variables to count in, so the counters travel with the \
+result in a struct passed as `mut`, and every push and pop goes through a \
+function that counts it. The `String` sits in the same struct: returning \
+`w` moves it out without a copy."""
+run_exit = 29
+tier = "executable"
+difficulty = 4

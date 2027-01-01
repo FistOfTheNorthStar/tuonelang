@@ -1,0 +1,242 @@
+module app;
+
+const OPEN: Int = 40;
+const CLOSE: Int = 41;
+const TIMES: Int = 42;
+const PLUS: Int = 43;
+const MINUS: Int = 45;
+const DIVIDE: Int = 47;
+
+/// A postfix text, and what it cost to produce: how often the stack of
+/// operators was pushed, popped, and its top compared with a new operator,
+/// and how many entries it held at most.
+struct Work {
+    postfix: String,
+    pushes: Int,
+    pops: Int,
+    compares: Int,
+    deepest: Int,
+}
+
+/// The level of the operator `b`: 1 for `+` and `-`, 2 for `*` and `/`, and
+/// 0 for any other byte.
+fn level(take b: Int) -> Int {
+    if b == PLUS || b == MINUS {
+        1
+    } else if b == TIMES || b == DIVIDE {
+        2
+    } else {
+        0
+    }
+}
+
+/// Puts `b` on `stack` and counts it in `w`.
+fn push_counted(mut w: Work, mut stack: Array[Int], take b: Int) -> () {
+    std::array::push(stack, b);
+    w.pushes = w.pushes + 1;
+    w.deepest = std::core::max(w.deepest, std::array::len(stack));
+}
+
+/// Takes the top off `stack` and counts it in `w`. Returns 0, counting
+/// nothing, when `stack` is empty.
+fn pop_counted(mut w: Work, mut stack: Array[Int]) -> Int {
+    match std::array::pop(stack) {
+        Some { value } => {
+            w.pops = w.pops + 1;
+            value
+        },
+        None => 0,
+    }
+}
+
+/// Converts the infix expression `text` to postfix by the shunting-yard
+/// algorithm and counts the work, or returns `None` when it is malformed.
+/// Time O(n). Loop invariant: `w.pushes` is `w.pops` plus the size of
+/// `stack`, and each comparison so far either led to a pop or ended the turn
+/// of its operator. So for m operators and p pairs of parentheses there are
+/// m + p pushes, as many pops, and at most 2m comparisons.
+fn conversion_work(in text: Str) -> Option[Work] {
+    var w = Work { postfix: std::string::empty(), pushes: 0, pops: 0, compares: 0, deepest: 0 };
+    var stack: Array[Int] = [];
+    var wants_operand = true;
+    var i = 0;
+    while i < std::str::len(text) {
+        let b = std::str::byte_at(text, i);
+        if wants_operand {
+            if std::str::is_digit(b) {
+                std::string::push_byte(w.postfix, b);
+                wants_operand = false;
+            } else if b == OPEN {
+                push_counted(w, stack, b);
+            } else {
+                return None;
+            }
+        } else if b == CLOSE {
+            var top = pop_counted(w, stack);
+            while level(top) > 0 {
+                std::string::push_byte(w.postfix, top);
+                top = pop_counted(w, stack);
+            }
+            if top != OPEN {
+                return None;
+            }
+        } else if level(b) > 0 {
+            while std::array::len(stack) > 0 {
+                if level(stack[std::array::len(stack) - 1]) < level(b) {
+                    break;
+                }
+                w.compares = w.compares + 1;
+                let top = pop_counted(w, stack);
+                std::string::push_byte(w.postfix, top);
+            }
+            push_counted(w, stack, b);
+            wants_operand = true;
+        } else {
+            return None;
+        }
+        i = i + 1;
+    }
+    if wants_operand {
+        return None;
+    }
+    while std::array::len(stack) > 0 {
+        let top = pop_counted(w, stack);
+        if top == OPEN {
+            return None;
+        }
+        std::string::push_byte(w.postfix, top);
+    }
+    Some { value: w }
+}
+
+/// The number of operators in `text`.
+fn operators_in(in text: Str) -> Int {
+    var found = 0;
+    var i = 0;
+    while i < std::str::len(text) {
+        if level(std::str::byte_at(text, i)) > 0 {
+            found = found + 1;
+        }
+        i = i + 1;
+    }
+    found
+}
+
+/// Whether converting `text` succeeds with one push and one pop for every
+/// operator and every pair of parentheses, and at most two comparisons for
+/// every operator.
+fn within_bound(in text: Str) -> Bool {
+    match conversion_work(text) {
+        Some { value } => {
+            let operators = operators_in(text);
+            let pairs = std::str::count(text, "(");
+            value.pushes == operators + pairs && value.pops == value.pushes && value.compares <= 2 * operators
+        },
+        None => false,
+    }
+}
+
+/// The work for `text`, or for a malformed one a record of -1s with the
+/// postfix text "none".
+fn work_of(in text: Str) -> Work {
+    match conversion_work(text) {
+        Some { value } => value,
+        None => Work { postfix: std::string::from_str("none"), pushes: -1, pops: -1, compares: -1, deepest: -1 },
+    }
+}
+
+spec conversion_work {
+    // By hand: `-` meets an empty stack; the second `-` compares with the
+    // first and pops it, then finds the stack empty.
+    when let left = work_of("8-3-2");
+    then std::string::as_str(left.postfix) == "83-2-";
+    then left.pushes == 2 && left.pops == 2;
+    then left.compares == 1;
+    then left.deepest == 1;
+    // `+` is compared with by `*`, which stays above it; `-` then pops both.
+    when let mixed = work_of("1+2*3-4");
+    then std::string::as_str(mixed.postfix) == "123*+4-";
+    then mixed.pushes == 3 && mixed.pops == 3;
+    then mixed.compares == 3;
+    then mixed.deepest == 2;
+    // `+` is compared with the parenthesis; `*` then meets an empty stack.
+    when let grouped = work_of("(1+2)*3");
+    then std::string::as_str(grouped.postfix) == "12+3*";
+    then grouped.pushes == 3 && grouped.pops == 3;
+    then grouped.compares == 1;
+    then grouped.deepest == 2;
+    then std::string::as_str(work_of("8/4/2").postfix) == "84/2/";
+    then std::string::as_str(work_of("8-(3-2)").postfix) == "832--";
+}
+
+spec "conversion_work on the shortest and on malformed texts" {
+    when let one = work_of("7");
+    then std::string::as_str(one.postfix) == "7";
+    then one.pushes == 0 && one.compares == 0 && one.deepest == 0;
+    then work_of("").pushes == 0 - 1;
+    then work_of("()").pushes == 0 - 1;
+    then work_of("1+").pushes == 0 - 1;
+    then work_of("*1").pushes == 0 - 1;
+    then work_of("12").pushes == 0 - 1;
+    then work_of("(1+2").pushes == 0 - 1;
+    then work_of("1+2)").pushes == 0 - 1;
+    then work_of("1 + 2").pushes == 0 - 1;
+}
+
+spec within_bound {
+    then within_bound("1+2+3+4+5+6+7+8+9");
+    then within_bound("1+2*3+4*5+6*7");
+    then within_bound("((1+2)*(3-4)/5-6)*(7)");
+    then within_bound("1");
+    then !within_bound("1+");
+}
+
+spec push_counted {
+    when var w = work_of("7");
+    when var stack: Array[Int] = [];
+    when push_counted(w, stack, PLUS);
+    when push_counted(w, stack, TIMES);
+    when let top = pop_counted(w, stack);
+    when push_counted(w, stack, OPEN);
+    then top == TIMES;
+    then w.pushes == 3 && w.pops == 1;
+    then w.deepest == 2;
+}
+
+spec pop_counted {
+    when var w = work_of("7");
+    when var stack: Array[Int] = [MINUS];
+    when let top = pop_counted(w, stack);
+    when let nothing = pop_counted(w, stack);
+    then top == MINUS;
+    then nothing == 0;
+    then w.pops == 1;
+}
+
+spec level {
+    then level(PLUS) == 1 && level(MINUS) == 1;
+    then level(TIMES) == 2 && level(DIVIDE) == 2;
+    then level(OPEN) == 0 && level(CLOSE) == 0;
+}
+
+spec operators_in {
+    then operators_in("(1+2)*3-4/5") == 4;
+    then operators_in("") == 0;
+}
+
+spec work_of {
+    then work_of("1+2").pushes == 1;
+    then std::string::as_str(work_of("+").postfix) == "none";
+}
+
+/// Counts the work for one expression of 8 operators and 2 pairs of
+/// parentheses and exits with its pushes and pops together, 20, plus its
+/// comparisons, 9. Exits 255 if the work is over the bound.
+fn main() -> Int {
+    let text = "9-8*7+(6-5/4)*(3+2)-1";
+    if !within_bound(text) {
+        return 255;
+    }
+    let w = work_of(text);
+    w.pushes + w.pops + w.compares
+}
