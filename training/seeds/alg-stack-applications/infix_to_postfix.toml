@@ -1,0 +1,25 @@
+task = """
+Rewrite infix formulas such as `a+b*c` in postfix, `abc*+`, by the \
+shunting-yard method. Write `infix_to_postfix(in text: Str) -> \
+Result[String, Int]`. Operands are single characters, a digit or a lowercase \
+letter; the operators are `+ - * /`, with `*` and `/` binding tighter and \
+all four grouping to the left; parentheses override both. The output has no \
+spaces. Treat the whole text as if it were wrapped in one more pair of \
+parentheses, so that the end of the text is handled as a closing \
+parenthesis. A malformed text gives `Err` with the position of the first \
+byte that cannot stand where it is, a space or any unknown character \
+included; what is missing at the end, such as an operand or a closing \
+parenthesis, is reported at the length of the text, so the empty text gives \
+`Err` with 0. Helpers: `binding(take b: Int) -> Int` is 2, 1 or 0 for a \
+byte that is no operator, `is_operand(take b: Int) -> Bool`, `release(mut \
+held: Array[Int], mut out: String, take floor: Int) -> ()` writes held \
+operators that bind at least `floor`, down to the nearest parenthesis, and \
+`shown(in text: Str) -> String` is the postfix form, or "?" followed by the \
+position."""
+notes = """
+Reading the top of a stack as `held[len - 1]` traps when it is empty. The \
+added parenthesis at the bottom binds 0, below every `floor`, so the loop \
+in `release` needs no emptiness test. `mut held` and `mut out` may be lent \
+in one call because they are different variables."""
+tier = "executable"
+difficulty = 4
