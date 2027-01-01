@@ -1,0 +1,29 @@
+task = """
+Report the ordinary, averaged median of an integer stream as a `Float`, \
+using two heaps that grow in turn. `struct Middles { lower: Array[Int], \
+upper: Array[Int] }` holds a binary max-heap of the smaller half and a \
+binary min-heap of the larger half. The 1st, 3rd, 5th ... value makes \
+`lower` one longer and the 2nd, 4th ... makes `upper` one longer, so no \
+rebalancing is needed: `include(mut m: Middles, take value: Int) -> ()` \
+first trades the value against the top of the half that is not growing \
+and lodges what comes back in the one that is. Write \
+`trade_min(mut heap: Array[Int], take value: Int) -> Int`, which returns \
+the smallest of the min-heap and `value` and keeps the rest, its mirror \
+`trade_max(mut heap: Array[Int], take value: Int) -> Int`, and \
+`lodge_max(mut heap: Array[Int], take value: Int) -> ()` and \
+`lodge_min(mut heap: Array[Int], take value: Int) -> ()`, which add a \
+value. `average_median(in m: Middles) -> Option[Float]` is the middle \
+value for an odd count, the mean of the two middle values for an even \
+one, and `None` for an empty stream; it must not trap for two middles of \
+9000000000000000000. `parted(in m: Middles) -> Bool` checks the sizes and \
+that no lower value exceeds an upper one, and \
+`float_or(in o: Option[Float], take fallback: Float) -> Float` unwraps. \
+`main` streams 4 3 9 1 and exits with ten times the final average, 35."""
+notes = """
+Each middle is cast before the addition: `(a as Float + b as Float) / \
+2.0` cannot overflow, while `(a + b) as Float / 2.0` adds two `Int`s \
+first and traps when their sum passes the largest `Int`. A `Float` is \
+exact only up to 2^53, so a larger middle comes back rounded."""
+run_exit = 35
+tier = "executable"
+difficulty = 3

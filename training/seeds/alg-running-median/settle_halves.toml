@@ -1,0 +1,27 @@
+task = """
+In a running median kept as two heaps, write the rebalancing step as a \
+function of its own. The state is \
+`struct Halves { low: Array[Int], high: Array[Int] }`. Both arrays are \
+binary min-heaps: `high` holds the upper half as it is, and `low` holds \
+the bitwise complement `~v` of each value `v` of the lower half, so its \
+smallest entry stands for the largest value. \
+`settle(mut h: Halves) -> ()` takes halves of which one is at most one \
+value too heavy: when `low` has two more values than `high` its largest \
+value moves up, when `high` has one more than `low` its smallest value \
+moves down, and halves in balance (`low` equal to `high` or one larger) \
+stay exactly as they are. Around it write \
+`heap_in(mut heap: Array[Int], take key: Int) -> ()`, \
+`heap_out(mut heap: Array[Int]) -> Option[Int]` (`None` when empty), \
+`min_ordered(in heap: Array[Int]) -> Bool`, \
+`settled(in h: Halves) -> Bool`, true when both heaps are ordered, the \
+sizes are in balance and no low value is above a high one, \
+`observe(mut h: Halves, take v: Int) -> ()`, which files a value equal to \
+the median in `low` and then settles, and \
+`middle(in h: Halves) -> Option[Int]`, the lower median or `None` before \
+the first value."""
+notes = """
+The complement `~v` reverses the order of all `Int` values and exists \
+for every one of them. Negation would do the same job until the smallest \
+`Int` arrived: `0 - v` overflows there, and overflow traps."""
+tier = "executable"
+difficulty = 3

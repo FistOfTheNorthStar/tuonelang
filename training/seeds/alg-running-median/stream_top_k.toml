@@ -1,0 +1,24 @@
+task = """
+Keep the `k` largest values of a stream in a binary min-heap that never \
+holds more than `k` of them, with both sifts written recursively. \
+`struct TopK { k: Int, heap: Array[Int] }` starts from \
+`keep_top(take k: Int) -> TopK`. \
+`offer(mut t: TopK, take value: Int) -> ()` adds a value while there is \
+room; after that a value larger than the heap's minimum replaces it, and \
+any other value, one equal to the minimum included, is dropped. A `k` \
+below 1 keeps nothing. `ranking(in t: TopK) -> Array[Int]` lists what is \
+kept from largest to smallest, which is every value when fewer than `k` \
+have arrived and an empty array when none have, without changing `t`. \
+The helpers are `rise(mut heap: Array[Int], take i: Int) -> ()`, \
+`sink(mut heap: Array[Int], take size: Int, take i: Int) -> ()` over \
+`heap[0..size]`, and `least_first(in heap: Array[Int], take i: Int) -> Bool`, \
+which checks the heap below slot `i`. `main` offers nine values with \
+`k = 3` and exits with the ranking 9 8 7 read as digits mod 256, 219."""
+notes = """
+A `mut` parameter can be lent on: `sink` passes its own `heap` borrow to \
+the recursive call as plain `heap`, and because the call is the last \
+thing it does there is no state to restore afterwards. The depth is the \
+height of the heap, so recursion stays shallow."""
+run_exit = 219
+tier = "executable"
+difficulty = 3

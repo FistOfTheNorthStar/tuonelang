@@ -1,0 +1,238 @@
+/// A stream split in two min-heaps. `high` holds the upper half; `low`
+/// holds the complement `~v` of every value `v` of the lower half, so its
+/// smallest entry stands for the largest low value.
+struct Halves {
+    low: Array[Int],
+    high: Array[Int],
+}
+
+/// Adds `key` to the min-heap `heap`: larger parents move down until the
+/// hole they leave is where `key` belongs.
+fn heap_in(mut heap: Array[Int], take key: Int) -> () {
+    var hole = std::array::len(heap);
+    std::array::push(heap, key);
+    while hole > 0 {
+        let parent = (hole - 1) / 2;
+        if heap[parent] <= key {
+            break;
+        }
+        heap[hole] = heap[parent];
+        hole = parent;
+    }
+    heap[hole] = key;
+}
+
+/// Removes and returns the smallest key of the min-heap `heap`, or `None`
+/// when it is empty.
+fn heap_out(mut heap: Array[Int]) -> Option[Int] {
+    if std::array::len(heap) == 0 {
+        return None;
+    }
+    let least = heap[0];
+    let moved = heap[std::array::len(heap) - 1];
+    std::array::pop(heap);
+    let n = std::array::len(heap);
+    var hole = 0;
+    var child = 1;
+    while child < n {
+        if child + 1 < n && heap[child + 1] < heap[child] {
+            child = child + 1;
+        }
+        if moved <= heap[child] {
+            break;
+        }
+        heap[hole] = heap[child];
+        hole = child;
+        child = 2 * hole + 1;
+    }
+    if n > 0 {
+        heap[hole] = moved;
+    }
+    Some { value: least }
+}
+
+/// Whether no key of `heap` is smaller than its parent.
+fn min_ordered(in heap: Array[Int]) -> Bool {
+    var i = 1;
+    while i < std::array::len(heap) {
+        if heap[i] < heap[(i - 1) / 2] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Brings halves that are at most one value out of balance back to `low`
+/// holding as many values as `high` or one more. Time O(log n). It keeps
+/// the invariant that no low value is above a high one, because only the
+/// value next to the border crosses it; halves in balance do not change.
+fn settle(mut h: Halves) -> () {
+    let lead = std::array::len(h.low) - std::array::len(h.high);
+    if lead > 1 {
+        match heap_out(h.low) {
+            Some { value } => heap_in(h.high, ~value),
+            None => (),
+        }
+    }
+    if lead < 0 {
+        match heap_out(h.high) {
+            Some { value } => heap_in(h.low, value),
+            None => (),
+        }
+    }
+}
+
+/// Whether both heaps are ordered, `low` holds as many values as `high` or
+/// one more, and the largest low value is at most the smallest high one.
+fn settled(in h: Halves) -> Bool {
+    let lead = std::array::len(h.low) - std::array::len(h.high);
+    if lead != 0 && lead != 1 {
+        return false;
+    }
+    if !min_ordered(h.low) || !min_ordered(h.high) {
+        return false;
+    }
+    std::array::len(h.high) == 0 || ~h.low[0] <= h.high[0]
+}
+
+/// Adds `v` to the stream: into `low` when it is at most the median, into
+/// `high` otherwise, then settles the halves. Time O(log n).
+fn observe(mut h: Halves, take v: Int) -> () {
+    if std::array::len(h.low) > 0 && v > ~h.low[0] {
+        heap_in(h.high, v);
+    } else {
+        heap_in(h.low, ~v);
+    }
+    settle(h);
+}
+
+/// The lower median, or `None` before the first value.
+fn middle(in h: Halves) -> Option[Int] {
+    if std::array::len(h.low) == 0 {
+        None
+    } else {
+        Some { value: ~h.low[0] }
+    }
+}
+
+spec settle {
+    when var low_heavy = Halves { low: [~6, ~2, ~4], high: [9] };
+    when settle(low_heavy);
+    then std::array::len(low_heavy.low) == 2;
+    then std::array::len(low_heavy.high) == 2;
+    then low_heavy.low[0] == ~4;
+    then low_heavy.high[0] == 6;
+    then settled(low_heavy);
+    when var high_heavy = Halves { low: [~3], high: [5, 8] };
+    when settle(high_heavy);
+    then std::array::len(high_heavy.low) == 2;
+    then std::array::len(high_heavy.high) == 1;
+    then high_heavy.low[0] == ~5;
+    then high_heavy.high[0] == 8;
+    then settled(high_heavy);
+}
+
+spec "settle leaves balanced halves alone" {
+    when var even = Halves { low: [~3, ~1], high: [5, 8] };
+    when settle(even);
+    then even.low[0] == ~3;
+    then even.low[1] == ~1;
+    then even.high[0] == 5;
+    then even.high[1] == 8;
+    then std::array::len(even.low) == 2;
+    then std::array::len(even.high) == 2;
+    when var odd = Halves { low: [~3, ~1], high: [5] };
+    when settle(odd);
+    then std::array::len(odd.low) == 2;
+    then std::array::len(odd.high) == 1;
+    then odd.low[0] == ~3;
+    then odd.high[0] == 5;
+}
+
+spec "settle at the smallest sizes" {
+    when var none = Halves { low: [], high: [] };
+    when settle(none);
+    then std::array::len(none.low) == 0;
+    then std::array::len(none.high) == 0;
+    when var two_low = Halves { low: [~7, ~4], high: [] };
+    when settle(two_low);
+    then two_low.low[0] == ~4;
+    then two_low.high[0] == 7;
+    when var one_high = Halves { low: [], high: [7] };
+    when settle(one_high);
+    then one_high.low[0] == ~7;
+    then std::array::len(one_high.high) == 0;
+}
+
+spec observe {
+    when var h = Halves { low: [], high: [] };
+    when observe(h, 4);
+    then std::core::unwrap_or(middle(h), 0) == 4;
+    then settled(h);
+    when observe(h, 7);
+    then std::core::unwrap_or(middle(h), 0) == 4;
+    then settled(h);
+    when observe(h, 7);
+    then std::core::unwrap_or(middle(h), 0) == 7;
+    then settled(h);
+    when observe(h, 1);
+    then std::core::unwrap_or(middle(h), 0) == 4;
+    then settled(h);
+    when observe(h, 6);
+    then std::core::unwrap_or(middle(h), 0) == 6;
+    then settled(h);
+    when observe(h, 6);
+    then std::core::unwrap_or(middle(h), 0) == 6;
+    then settled(h);
+    when observe(h, -2);
+    then std::core::unwrap_or(middle(h), 0) == 6;
+    then settled(h);
+    when observe(h, 0);
+    then std::core::unwrap_or(middle(h), 0) == 4;
+    then settled(h);
+}
+
+spec middle {
+    then std::core::is_none(middle(Halves { low: [], high: [] }));
+    then std::core::unwrap_or(middle(Halves { low: [~3, ~1], high: [5, 8] }), 0) == 3;
+}
+
+spec heap_in {
+    when var heap: Array[Int] = [2, 5, 3];
+    when heap_in(heap, 1);
+    then heap[0] == 1;
+    then heap[1] == 2;
+    then heap[3] == 5;
+    then min_ordered(heap);
+}
+
+spec heap_out {
+    when var heap: Array[Int] = [1, 2, 3, 5];
+    when let a = heap_out(heap);
+    then std::core::unwrap_or(a, 0) == 1;
+    then min_ordered(heap);
+    when let b = heap_out(heap);
+    when let c = heap_out(heap);
+    when let d = heap_out(heap);
+    when let e = heap_out(heap);
+    then std::core::unwrap_or(b, 0) == 2;
+    then std::core::unwrap_or(c, 0) == 3;
+    then std::core::unwrap_or(d, 0) == 5;
+    then std::core::is_none(e);
+}
+
+spec min_ordered {
+    then min_ordered([]);
+    then min_ordered([1, 4, 2, 4]);
+    then min_ordered([1, 4, 2, 3]) == false;
+}
+
+spec settled {
+    then settled(Halves { low: [], high: [] });
+    then settled(Halves { low: [~3], high: [3] });
+    then settled(Halves { low: [~3], high: [2] }) == false;
+    then settled(Halves { low: [~3, ~1], high: [] }) == false;
+    then settled(Halves { low: [], high: [2] }) == false;
+    then settled(Halves { low: [~1, ~3], high: [5] }) == false;
+}

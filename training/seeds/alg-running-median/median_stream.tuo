@@ -1,0 +1,348 @@
+/// The values of a stream in two halves: `low` is a binary max-heap of the
+/// lower half and `high` a binary min-heap of the upper half. `low` holds
+/// as many values as `high`, or one more.
+struct MedianStream {
+    low: Array[Int],
+    high: Array[Int],
+}
+
+/// An empty stream.
+fn new_stream() -> MedianStream {
+    MedianStream { low: [], high: [] }
+}
+
+/// Adds `value` to the max-heap `heap`, swapping it up past every smaller
+/// parent.
+fn push_max(mut heap: Array[Int], take value: Int) -> () {
+    std::array::push(heap, value);
+    var i = std::array::len(heap) - 1;
+    while i > 0 && heap[(i - 1) / 2] < heap[i] {
+        let parent = (i - 1) / 2;
+        let held = heap[parent];
+        heap[parent] = heap[i];
+        heap[i] = held;
+        i = parent;
+    }
+}
+
+/// Removes and returns the largest value of the max-heap `heap`, or `None`
+/// when it is empty.
+fn pop_max(mut heap: Array[Int]) -> Option[Int] {
+    let last = match std::array::pop(heap) {
+        Some { value } => value,
+        None => return None,
+    };
+    let n = std::array::len(heap);
+    if n == 0 {
+        return Some { value: last };
+    }
+    let top = heap[0];
+    heap[0] = last;
+    var i = 0;
+    loop {
+        var big = i;
+        if 2 * i + 1 < n && heap[2 * i + 1] > heap[big] {
+            big = 2 * i + 1;
+        }
+        if 2 * i + 2 < n && heap[2 * i + 2] > heap[big] {
+            big = 2 * i + 2;
+        }
+        if big == i {
+            break;
+        }
+        heap[i] = heap[big];
+        heap[big] = last;
+        i = big;
+    }
+    Some { value: top }
+}
+
+/// Adds `value` to the min-heap `heap`, swapping it up past every larger
+/// parent.
+fn push_min(mut heap: Array[Int], take value: Int) -> () {
+    std::array::push(heap, value);
+    var i = std::array::len(heap) - 1;
+    while i > 0 && heap[(i - 1) / 2] > heap[i] {
+        let parent = (i - 1) / 2;
+        let held = heap[parent];
+        heap[parent] = heap[i];
+        heap[i] = held;
+        i = parent;
+    }
+}
+
+/// Removes and returns the smallest value of the min-heap `heap`, or `None`
+/// when it is empty.
+fn pop_min(mut heap: Array[Int]) -> Option[Int] {
+    let last = match std::array::pop(heap) {
+        Some { value } => value,
+        None => return None,
+    };
+    let n = std::array::len(heap);
+    if n == 0 {
+        return Some { value: last };
+    }
+    let top = heap[0];
+    heap[0] = last;
+    var i = 0;
+    loop {
+        var small = i;
+        if 2 * i + 1 < n && heap[2 * i + 1] < heap[small] {
+            small = 2 * i + 1;
+        }
+        if 2 * i + 2 < n && heap[2 * i + 2] < heap[small] {
+            small = 2 * i + 2;
+        }
+        if small == i {
+            break;
+        }
+        heap[i] = heap[small];
+        heap[small] = last;
+        i = small;
+    }
+    Some { value: top }
+}
+
+/// Pushes `value` onto the half it belongs to: `low` when the stream is
+/// empty or `value` is at most the current median, `high` otherwise. The
+/// halves may be one value out of balance afterwards.
+fn place(mut s: MedianStream, take value: Int) -> () {
+    if std::array::len(s.low) == 0 || value <= s.low[0] {
+        push_max(s.low, value);
+    } else {
+        push_min(s.high, value);
+    }
+}
+
+/// Restores the size rule after one `place` by moving the top of the half
+/// that is too heavy onto the other.
+fn rebalance(mut s: MedianStream) -> () {
+    if std::array::len(s.low) > std::array::len(s.high) + 1 {
+        match pop_max(s.low) {
+            Some { value } => push_min(s.high, value),
+            None => (),
+        }
+    } else if std::array::len(s.high) > std::array::len(s.low) {
+        match pop_min(s.high) {
+            Some { value } => push_max(s.low, value),
+            None => (),
+        }
+    }
+}
+
+/// Adds one value to the stream. Time O(log n). Invariant, before and after
+/// every call: no value in `low` exceeds a value in `high`, and `low` holds
+/// as many values as `high` or one more, so its top is the lower median.
+fn add(mut s: MedianStream, take value: Int) -> () {
+    place(s, value);
+    rebalance(s);
+}
+
+/// The lower median of the values added so far, or `None` before the first
+/// one. Time O(1).
+fn median(in s: MedianStream) -> Option[Int] {
+    if std::array::len(s.low) == 0 {
+        return None;
+    }
+    Some { value: s.low[0] }
+}
+
+/// Whether `low` holds as many values as `high` or one more, and no value
+/// in `low` exceeds a value in `high`.
+fn in_balance(in s: MedianStream) -> Bool {
+    let extra = std::array::len(s.low) - std::array::len(s.high);
+    if extra < 0 || extra > 1 {
+        return false;
+    }
+    for a in s.low {
+        for b in s.high {
+            if a > b {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+spec add {
+    when var s = new_stream();
+    then std::core::is_none(median(s));
+    when add(s, 5);
+    then std::core::unwrap_or(median(s), 0) == 5;
+    then in_balance(s);
+    when add(s, 2);
+    then std::core::unwrap_or(median(s), 0) == 2;
+    then in_balance(s);
+    when add(s, 8);
+    then std::core::unwrap_or(median(s), 0) == 5;
+    then in_balance(s);
+    when add(s, 1);
+    then std::core::unwrap_or(median(s), 0) == 2;
+    then in_balance(s);
+    when add(s, 9);
+    then std::core::unwrap_or(median(s), 0) == 5;
+    then in_balance(s);
+    when add(s, 3);
+    then std::core::unwrap_or(median(s), 0) == 3;
+    then in_balance(s);
+    when add(s, 5);
+    then std::core::unwrap_or(median(s), 0) == 5;
+    then in_balance(s);
+    when add(s, 5);
+    then std::core::unwrap_or(median(s), 0) == 5;
+    then in_balance(s);
+    then std::array::len(s.low) == 4;
+    then std::array::len(s.high) == 4;
+}
+
+spec "ascending and descending streams" {
+    when var up = new_stream();
+    when add(up, 10);
+    then std::core::unwrap_or(median(up), 0) == 10;
+    when add(up, 20);
+    then std::core::unwrap_or(median(up), 0) == 10;
+    when add(up, 30);
+    then std::core::unwrap_or(median(up), 0) == 20;
+    when add(up, 40);
+    then std::core::unwrap_or(median(up), 0) == 20;
+    when add(up, 50);
+    then std::core::unwrap_or(median(up), 0) == 30;
+    then in_balance(up);
+    when var down = new_stream();
+    when add(down, 50);
+    then std::core::unwrap_or(median(down), 0) == 50;
+    when add(down, 40);
+    then std::core::unwrap_or(median(down), 0) == 40;
+    when add(down, 30);
+    then std::core::unwrap_or(median(down), 0) == 40;
+    when add(down, 20);
+    then std::core::unwrap_or(median(down), 0) == 30;
+    when add(down, 10);
+    then std::core::unwrap_or(median(down), 0) == 30;
+    then in_balance(down);
+}
+
+spec "boundary streams" {
+    then std::core::is_none(median(new_stream()));
+    when var one = new_stream();
+    when add(one, 42);
+    then std::core::unwrap_or(median(one), 0) == 42;
+    then std::array::len(one.low) == 1;
+    then std::array::len(one.high) == 0;
+    when var same = new_stream();
+    when add(same, 7);
+    when add(same, 7);
+    then std::core::unwrap_or(median(same), 0) == 7;
+    when add(same, 7);
+    when add(same, 7);
+    then std::core::unwrap_or(median(same), 0) == 7;
+    then in_balance(same);
+    then std::array::len(same.high) == 2;
+    when var negative = new_stream();
+    when add(negative, -3);
+    when add(negative, -8);
+    then std::core::unwrap_or(median(negative), 0) == -8;
+    when add(negative, 4);
+    then std::core::unwrap_or(median(negative), 0) == -3;
+    when add(negative, -5);
+    then std::core::unwrap_or(median(negative), 0) == -5;
+    then in_balance(negative);
+}
+
+spec place {
+    when var s = MedianStream { low: [5], high: [] };
+    when place(s, 5);
+    then std::array::len(s.low) == 2;
+    then std::array::len(s.high) == 0;
+    when var above = MedianStream { low: [5], high: [] };
+    when place(above, 6);
+    then std::array::len(above.low) == 1;
+    then above.high[0] == 6;
+    when var fresh = new_stream();
+    when place(fresh, 9);
+    then fresh.low[0] == 9;
+}
+
+spec rebalance {
+    when var heavy_low = MedianStream { low: [4, 1], high: [] };
+    when rebalance(heavy_low);
+    then heavy_low.low[0] == 1;
+    then heavy_low.high[0] == 4;
+    when var heavy_high = MedianStream { low: [3], high: [6, 8] };
+    when rebalance(heavy_high);
+    then heavy_high.low[0] == 6;
+    then heavy_high.high[0] == 8;
+    then std::array::len(heavy_high.low) == 2;
+}
+
+spec median {
+    then std::core::unwrap_or(median(MedianStream { low: [3, 1], high: [4, 9] }), 0) == 3;
+    then std::core::unwrap_or(median(MedianStream { low: [6], high: [] }), 0) == 6;
+    then std::core::is_none(median(new_stream()));
+}
+
+spec push_max {
+    when var heap: Array[Int] = [9, 4, 7];
+    when push_max(heap, 8);
+    then heap[0] == 9;
+    then heap[1] == 8;
+    then heap[3] == 4;
+}
+
+spec pop_max {
+    when var heap: Array[Int] = [9, 8, 7, 4];
+    when let top = pop_max(heap);
+    then std::core::unwrap_or(top, 0) == 9;
+    then heap[0] == 8;
+    then heap[1] == 4;
+    then std::array::len(heap) == 3;
+    when var empty: Array[Int] = [];
+    when let nothing = pop_max(empty);
+    then std::core::is_none(nothing);
+}
+
+spec push_min {
+    when var heap: Array[Int] = [2, 6, 3];
+    when push_min(heap, 1);
+    then heap[0] == 1;
+    then heap[1] == 2;
+    then heap[3] == 6;
+}
+
+spec pop_min {
+    when var heap: Array[Int] = [1, 2, 3, 6];
+    when let top = pop_min(heap);
+    then std::core::unwrap_or(top, 0) == 1;
+    then heap[0] == 2;
+    then heap[1] == 6;
+    then std::array::len(heap) == 3;
+    when var empty: Array[Int] = [];
+    when let nothing = pop_min(empty);
+    then std::core::is_none(nothing);
+}
+
+spec in_balance {
+    then in_balance(new_stream());
+    then in_balance(MedianStream { low: [3, 1], high: [3] });
+    then in_balance(MedianStream { low: [3, 1], high: [] }) == false;
+    then in_balance(MedianStream { low: [], high: [3] }) == false;
+    then in_balance(MedianStream { low: [5], high: [4] }) == false;
+}
+
+spec new_stream {
+    then std::array::len(new_stream().low) == 0;
+    then std::array::len(new_stream().high) == 0;
+}
+
+/// Adds eight values and exits with the sum of the medians after each:
+/// 5 + 2 + 5 + 2 + 5 + 3 + 5 + 5 = 32.
+fn main() -> Int {
+    let values: [Int; 8] = [5, 2, 8, 1, 9, 3, 5, 5];
+    var s = new_stream();
+    var total = 0;
+    for v in values {
+        add(s, v);
+        total = total + std::core::unwrap_or(median(s), 0);
+    }
+    total
+}
