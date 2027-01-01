@@ -1,0 +1,207 @@
+module app;
+
+/// One element of a deque and everything behind it. A deque is an
+/// `Option[Box[Cell]]`: its front cell, or `None` when it is empty.
+struct Cell {
+    item: Int,
+    rest: Option[Box[Cell]],
+}
+
+/// What a pop leaves: the element, `None` if there was none, and the deque
+/// without it.
+struct Taken {
+    item: Option[Int],
+    rest: Option[Box[Cell]],
+}
+
+/// The deque `d` with `x` in front of it. Time O(1).
+fn push_front(take x: Int, take d: Option[Box[Cell]]) -> Option[Box[Cell]] {
+    Some { value: std::boxed::new(Cell { item: x, rest: d }) }
+}
+
+/// The deque `d` with `x` behind its last element. Time O(n), one call per
+/// element. What each call keeps true: the cell it opened goes back in front
+/// of the longer rest, so the order of the old elements does not change.
+fn push_back(take d: Option[Box[Cell]], take x: Int) -> Option[Box[Cell]] {
+    match d {
+        None => push_front(x, None),
+        Some { value } => {
+            let Cell { item, rest } = std::boxed::into(value);
+            push_front(x, push_back(rest, item))
+        },
+    }
+}
+
+/// The first element and the deque behind it. Time O(1).
+fn pop_front(take d: Option[Box[Cell]]) -> Taken {
+    match d {
+        None => Taken { item: None, rest: None },
+        Some { value } => {
+            let Cell { item, rest } = std::boxed::into(value);
+            Taken { item: Some { value: item }, rest }
+        },
+    }
+}
+
+/// The last element and the deque in front of it. Time O(n), one call per
+/// element. A rest with no last element is empty, which makes this cell the
+/// last one; any other cell goes back in front of the shortened rest.
+fn pop_back(take d: Option[Box[Cell]]) -> Taken {
+    match d {
+        None => Taken { item: None, rest: None },
+        Some { value } => {
+            let Cell { item, rest } = std::boxed::into(value);
+            let Taken { item: last, rest: others } = pop_back(rest);
+            if std::core::is_none(last) {
+                Taken { item: Some { value: item }, rest: others }
+            } else {
+                Taken { item: last, rest: push_front(item, others) }
+            }
+        },
+    }
+}
+
+/// The number of elements from `cell` to the back.
+fn length_from(in cell: Cell) -> Int {
+    1 + length(cell.rest)
+}
+
+/// The number of elements in `d`. Time O(n).
+fn length(in d: Option[Box[Cell]]) -> Int {
+    match d {
+        None => 0,
+        Some { value } => length_from(std::boxed::get(value)),
+    }
+}
+
+/// The elements of `d`, each from 0 to 9, read front to back as one number,
+/// after the digits already in `number`. Uses `d` up, one call per element.
+fn spelled(take d: Option[Box[Cell]], take number: Int) -> Int {
+    match d {
+        None => number,
+        Some { value } => {
+            let Cell { item, rest } = std::boxed::into(value);
+            spelled(rest, number * 10 + item)
+        },
+    }
+}
+
+/// A deque that held 9 before 1 and then 2 were added, each at the front
+/// when its flag is `true` and at the back otherwise.
+fn grown(take one_front: Bool, take two_front: Bool) -> Option[Box[Cell]] {
+    let nine = push_front(9, None);
+    let more = if one_front {
+        push_front(1, nine)
+    } else {
+        push_back(nine, 1)
+    };
+    if two_front {
+        push_front(2, more)
+    } else {
+        push_back(more, 2)
+    }
+}
+
+/// Pops `d` twice, at the front where the flag is `true`, and returns the
+/// two digits as one number.
+fn two_pops(take d: Option[Box[Cell]], take first: Bool, take second: Bool) -> Int {
+    let a = if first {
+        pop_front(d)
+    } else {
+        pop_back(d)
+    };
+    let Taken { item: tens, rest } = a;
+    let b = if second {
+        pop_front(rest)
+    } else {
+        pop_back(rest)
+    };
+    std::core::unwrap_or(tens, 0) * 10 + std::core::unwrap_or(b.item, 0)
+}
+
+spec two_pops {
+    then two_pops(grown(true, true), true, true) == 21;
+    then two_pops(grown(true, true), true, false) == 29;
+    then two_pops(grown(true, true), false, true) == 92;
+    then two_pops(grown(true, true), false, false) == 91;
+    then two_pops(grown(true, false), true, true) == 19;
+    then two_pops(grown(true, false), true, false) == 12;
+    then two_pops(grown(true, false), false, true) == 21;
+    then two_pops(grown(true, false), false, false) == 29;
+    then two_pops(grown(false, true), true, true) == 29;
+    then two_pops(grown(false, true), true, false) == 21;
+    then two_pops(grown(false, true), false, true) == 12;
+    then two_pops(grown(false, true), false, false) == 19;
+    then two_pops(grown(false, false), true, true) == 91;
+    then two_pops(grown(false, false), true, false) == 92;
+    then two_pops(grown(false, false), false, true) == 29;
+    then two_pops(grown(false, false), false, false) == 21;
+}
+
+spec grown {
+    then spelled(grown(true, true), 0) == 219;
+    then spelled(grown(true, false), 0) == 192;
+    then spelled(grown(false, true), 0) == 291;
+    then spelled(grown(false, false), 0) == 912;
+}
+
+spec pop_back {
+    when let a = pop_back(push_front(1, push_front(2, push_front(3, push_front(4, None)))));
+    then std::core::unwrap_or(a.item, -1) == 4;
+    then length(a.rest) == 3;
+    when let b = pop_back(a.rest);
+    then std::core::unwrap_or(b.item, -1) == 3;
+    then spelled(b.rest, 0) == 12;
+}
+
+spec "the order after a mixed sequence" {
+    when let a = pop_front(push_back(push_front(2, push_back(None, 1)), 3));
+    when let b = pop_back(push_back(push_front(4, a.rest), 5));
+    when let c = push_front(6, push_back(b.rest, 7));
+    then std::core::unwrap_or(a.item, -1) == 2;
+    then std::core::unwrap_or(b.item, -1) == 5;
+    then spelled(c, 0) == 64137;
+}
+
+spec "an empty deque gives nothing and can be used again" {
+    when let a = pop_back(None);
+    then std::core::is_none(a.item);
+    then length(a.rest) == 0;
+    when let b = pop_front(push_back(a.rest, 6));
+    then std::core::unwrap_or(b.item, -1) == 6;
+    when let c = pop_front(b.rest);
+    then std::core::is_none(c.item);
+    when let d = pop_back(push_front(7, c.rest));
+    then std::core::unwrap_or(d.item, -1) == 7;
+    then length(d.rest) == 0;
+}
+
+spec pop_front {
+    when let a = pop_front(push_front(1, push_front(2, None)));
+    then std::core::unwrap_or(a.item, -1) == 1;
+    then spelled(a.rest, 0) == 2;
+}
+
+spec push_front {
+    then spelled(push_front(4, push_front(5, push_front(6, None))), 0) == 456;
+}
+
+spec push_back {
+    then spelled(push_back(None, 4), 0) == 4;
+    then spelled(push_back(push_back(push_front(3, None), 4), 5), 0) == 345;
+}
+
+spec length {
+    then length(None) == 0;
+    then length(push_back(push_back(None, 8), 8)) == 2;
+}
+
+spec length_from {
+    then length_from(Cell { item: 1, rest: None }) == 1;
+    then length_from(Cell { item: 1, rest: push_front(2, None) }) == 2;
+}
+
+spec spelled {
+    then spelled(None, 0) == 0;
+    then spelled(push_front(3, push_front(0, None)), 12) == 1230;
+}

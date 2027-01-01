@@ -1,0 +1,37 @@
+task = """
+A mole wants to reach every cell of a maze while digging through as few walls \
+as possible. Write a complete program that computes the cost of each cell and \
+checks its own answer. `struct Maze { wall: Array[Bool], width: Int, height: \
+Int }` stores the rows one after another; a step goes to one of the four \
+neighbours and costs 1 into a wall, 0 into an open cell. `costs_from(in m: \
+Maze, take start: Int) -> Array[Int]` gives the lowest cost from cell `start` \
+to every cell, the start costing 0 even if it is a wall, and an empty array \
+when `start` is no cell or `wall` has the wrong length. Use 0-1 breadth-first \
+search: a deque of cells in which a neighbour reached for 0 goes to the front \
+and one reached for 1 goes to the back. The deque does not wrap; it starts in \
+the middle of an array with room on both sides, `struct Frontier { cells: \
+Array[Int], low: Int, high: Int }` holding `cells[low..high]`, with \
+`new_frontier(take room: Int) -> Frontier`, `add_near(mut f: Frontier, take \
+cell: Int) -> Bool` at the front, `add_far(mut f: Frontier, take cell: Int) \
+-> Bool` at the back (`false` when that side has no room left) and \
+`nearest(mut f: Frontier) -> Option[Int]`, which removes the front cell, \
+`None` when there is none. `neighbour(in m: Maze, take cell: Int, take side: \
+Int) -> Int` is the cell above, right, below or left for side 0 to 3, or -1 \
+outside the maze, and `price(in m: Maze, take cell: Int) -> Int` is the cost \
+of entering a cell. `first_wrong(in m: Maze, in costs: Array[Int], take start: \
+Int) -> Int` recomputes the costs by sweeping over the maze until nothing \
+improves and returns the first cell that differs, or -1. `maze_of(in rows: \
+Array[Str]) -> Maze` reads `#` as a wall, and `random_maze(take width: Int, \
+take height: Int, take seed: Int) -> Maze` makes a cell a wall when \
+`state / 65536 % 10` is below 6, with `next_state(take state: Int) -> Int` = \
+`(state * 1103515245 + 12345) % 2147483648`. `main` solves a 40 by 30 maze \
+from seed 152 and exits with the cost of the last cell, 14, or 255 \
+if `first_wrong` objects."""
+notes = """
+Everything that describes the maze is borrowed with `in`, so the search and \
+the checker read one and the same value and neither can spoil it for the \
+other. The checker has its own way of finding the costs: a checker that \
+called the search would repeat its mistakes."""
+run_exit = 14
+tier = "executable"
+difficulty = 5

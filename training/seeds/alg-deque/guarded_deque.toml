@@ -1,0 +1,29 @@
+task = """
+Harden a bounded deque so that no argument can make it trap, not even a \
+struct somebody filled in by hand. Every operation answers with a `Result` \
+whose error is `enum Refusal { BadCapacity { asked: Int }, Full { capacity: \
+Int }, Empty, BadIndex { index: Int }, Corrupt }`. The state is `struct \
+Guarded { slots: Array[Int], head: Int, count: Int }`, and the end to work \
+on is an argument, `enum End { Front, Back }`. Write `open(take capacity: \
+Int) -> Result[Guarded, Refusal]` for a capacity from 1 to 1024, \
+`push(mut d: Guarded, in end: End, take x: Int) -> Result[Int, Refusal]`, \
+which gives the new number of elements, `pop(mut d: Guarded, in end: End) -> \
+Result[Int, Refusal]`, which gives the element, and `replace(mut d: Guarded, \
+take i: Int, take x: Int) -> Result[Int, Refusal]`, which changes the \
+element at logical index `i`, 0 being the front, and gives the old one. A \
+refused call changes nothing. Before anything else each of the three checks \
+`sound(in d: Guarded) -> Bool`, that there is a slot, that `head` is one and \
+that `count` is possible, and answers `Corrupt` when that fails. \
+`refusal_code(in r: Result[Int, Refusal]) -> Int` is 0 for `Ok` and 1 to 5 \
+for the errors in the order above; `ok_or(in r: Result[Int, Refusal], take \
+fallback: Int) -> Int` unwraps. For the specs, `opened(take capacity: Int) -> \
+Guarded` turns a refused `open` into a deque without slots, and `trial(in a: \
+End, in b: End, in c: End, in e: End) -> Int` pushes 1 and 2 onto a deque \
+holding 9, pops twice and returns the two digits as one number."""
+notes = """
+The refusals carry data, and a caller has to take a `Result` apart with \
+`match` before it can touch the number inside. Errors that are ordinary \
+values can be counted and compared in a spec, which a trap cannot: a trap \
+ends the whole program."""
+tier = "executable"
+difficulty = 3

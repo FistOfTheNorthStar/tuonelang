@@ -1,0 +1,27 @@
+task = """
+A cold store has to prove how long its temperature stayed steady. Write \
+`steady_stretch(in readings: Array[Float], take limit: Float) -> Stretch` \
+that finds the longest run of consecutive readings in which the warmest and \
+the coldest differ by at most `limit`, and returns it as `struct Stretch { \
+start: Int, length: Int }`, the earliest one when several are equally long. \
+No readings, or a `limit` below 0.0, give start 0 and length 0. Do it in O(n) \
+with two monotonic deques of indices, one led by the warmest reading of the \
+current run and one by the coldest. Both use the same code, with the order \
+passed as a function value: `admit(mut t: Track, in readings: Array[Float], \
+take i: Int, take beats: fn(take Float, take Float) -> Bool) -> ()` drops \
+from the back every index whose reading does not beat reading `i` and then \
+adds `i`, and the two orders are `warmer(take a: Float, take b: Float) -> \
+Bool` and `colder(take a: Float, take b: Float) -> Bool`, both strict. \
+`struct Track { at: Array[Int], from: Int }` holds the indices `at[from..]`; \
+give it `held(in t: Track) -> Int`, `drop_first(mut t: Track) -> Option[Int]` \
+and `drop_last(mut t: Track) -> Option[Int]` (`None` when nothing is held), \
+`leave(mut t: Track, take start: Int) -> ()`, which drops indices before \
+`start` from the front, and `leader(in t: Track, in readings: Array[Float]) \
+-> Float`, the reading at the front of a track that is not empty."""
+notes = """
+A bare function name is a value, so `admit(high, readings, i, warmer)` and \
+`admit(low, readings, i, colder)` are the same code with two orders. Its \
+type spells out the parameter modes, `fn(take Float, take Float) -> Bool`, \
+and it cannot capture anything."""
+tier = "executable"
+difficulty = 4

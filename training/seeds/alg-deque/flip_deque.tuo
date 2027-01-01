@@ -1,0 +1,230 @@
+module app;
+
+/// A double-ended queue of at most eight integers that can be reversed
+/// without moving them. They fill `count` slots of a circular array from
+/// `items[head]` upwards; `flipped` tells that the front is the upper end.
+struct Flip {
+    items: [Int; 8],
+    head: Int,
+    count: Int,
+    flipped: Bool,
+}
+
+/// Stores `x` below the lowest element when `low` is `true` and above the
+/// highest one otherwise, and returns `true`; returns `false` and changes
+/// nothing when every slot is taken. Time O(1).
+fn add_at(mut d: Flip, take low: Bool, take x: Int) -> Bool {
+    if d.count == 8 {
+        return false;
+    }
+    if low {
+        d.head = (d.head + 7) % 8;
+        d.items[d.head] = x;
+    } else {
+        d.items[(d.head + d.count) % 8] = x;
+    }
+    d.count = d.count + 1;
+    true
+}
+
+/// Removes and returns the lowest element when `low` is `true` and the
+/// highest one otherwise, or returns `None` when there is none. Time O(1).
+fn take_at(mut d: Flip, take low: Bool) -> Option[Int] {
+    if d.count == 0 {
+        return None;
+    }
+    let slot = if low {
+        d.head
+    } else {
+        (d.head + d.count - 1) % 8
+    };
+    if low {
+        d.head = (slot + 1) % 8;
+    }
+    d.count = d.count - 1;
+    Some { value: d.items[slot] }
+}
+
+/// Reverses the deque. Time O(1), whatever its length. Structural invariant:
+/// with `k = (head + i) % 8`, the element `items[k]` is number `i` from the
+/// front when `flipped` is `false` and number `i` from the back when it is
+/// `true`, for `i` in `0..count`.
+fn flip(mut d: Flip) -> () {
+    d.flipped = !d.flipped;
+}
+
+/// Adds `x` in front of the first element; `false` when the deque is full.
+fn push_front(mut d: Flip, take x: Int) -> Bool {
+    let low = !d.flipped;
+    add_at(d, low, x)
+}
+
+/// Adds `x` behind the last element; `false` when the deque is full.
+fn push_back(mut d: Flip, take x: Int) -> Bool {
+    let low = d.flipped;
+    add_at(d, low, x)
+}
+
+/// Removes and returns the first element, `None` when there is none.
+fn pop_front(mut d: Flip) -> Option[Int] {
+    let low = !d.flipped;
+    take_at(d, low)
+}
+
+/// Removes and returns the last element, `None` when there is none.
+fn pop_back(mut d: Flip) -> Option[Int] {
+    let low = d.flipped;
+    take_at(d, low)
+}
+
+/// Runs `steps` on a deque that holds only 9 and returns the popped digits
+/// as one number. `F` and `B` push the next of 1, 2, 3, ... at the front and
+/// at the back, `f` and `b` pop there, and `~` reverses the deque.
+fn script(in steps: Str) -> Int {
+    var d = Flip { items: [9; 8], head: 0, count: 1, flipped: false };
+    var next = 1;
+    var result = 0;
+    var i = 0;
+    while i < std::str::len(steps) {
+        let step = std::str::slice(steps, i, i + 1);
+        if step == "~" {
+            flip(d);
+        } else if step == "F" || step == "B" {
+            if step == "F" {
+                push_front(d, next);
+            } else {
+                push_back(d, next);
+            }
+            next = next + 1;
+        } else {
+            let found = if step == "f" {
+                pop_front(d)
+            } else {
+                pop_back(d)
+            };
+            result = result * 10 + std::core::unwrap_or(found, 0);
+        }
+        i = i + 1;
+    }
+    result
+}
+
+spec "two pushes and two pops, the deque as built" {
+    then script("FFff") == 21;
+    then script("FFfb") == 29;
+    then script("FFbf") == 92;
+    then script("FFbb") == 91;
+    then script("FBff") == 19;
+    then script("FBfb") == 12;
+    then script("FBbf") == 21;
+    then script("FBbb") == 29;
+    then script("BFff") == 29;
+    then script("BFfb") == 21;
+    then script("BFbf") == 12;
+    then script("BFbb") == 19;
+    then script("BBff") == 91;
+    then script("BBfb") == 92;
+    then script("BBbf") == 29;
+    then script("BBbb") == 21;
+}
+
+spec "a flip between the pushes and the pops swaps the ends" {
+    then script("FF~ff") == 91;
+    then script("FF~fb") == 92;
+    then script("FF~bf") == 29;
+    then script("FF~bb") == 21;
+    then script("FB~ff") == 29;
+    then script("FB~fb") == 21;
+    then script("BF~bf") == 21;
+    then script("BB~bb") == 91;
+}
+
+spec script {
+    then script("") == 0;
+    then script("~~f") == 9;
+    then script("~F~Bf") == 9;
+    then script("FB~fF~Bbfb") == 2413;
+    then script("FFF~BBBffffffff") == 91234560;
+}
+
+spec push_front {
+    when var d = Flip { items: [0; 8], head: 0, count: 0, flipped: false };
+    when let stored = push_front(d, 4);
+    then stored;
+    then d.head == 7;
+    then d.items[7] == 4;
+    when flip(d);
+    when push_front(d, 5);
+    then d.head == 7;
+    then d.items[0] == 5;
+    when let five = pop_front(d);
+    when let four = pop_front(d);
+    when let none = pop_front(d);
+    then std::core::unwrap_or(five, -1) == 5;
+    then std::core::unwrap_or(four, -1) == 4;
+    then std::core::is_none(none);
+}
+
+spec push_back {
+    when var d = Flip { items: [0; 8], head: 0, count: 0, flipped: true };
+    when push_back(d, 4);
+    then d.items[7] == 4;
+    when flip(d);
+    when push_back(d, 5);
+    then d.items[0] == 5;
+    then d.count == 2;
+}
+
+spec pop_front {
+    when var d = Flip { items: [2, 3, 0, 0, 0, 0, 0, 1], head: 7, count: 3, flipped: true };
+    when let a = pop_front(d);
+    then std::core::unwrap_or(a, -1) == 3;
+    then d.head == 7;
+}
+
+spec pop_back {
+    when var d = Flip { items: [2, 3, 0, 0, 0, 0, 0, 1], head: 7, count: 3, flipped: true };
+    when let a = pop_back(d);
+    then std::core::unwrap_or(a, -1) == 1;
+    then d.head == 0;
+    when var empty = Flip { items: [2; 8], head: 7, count: 0, flipped: true };
+    when let none = pop_back(empty);
+    then std::core::is_none(none);
+}
+
+spec add_at {
+    when var d = Flip { items: [3, 4, 5, 6, 7, 8, 1, 2], head: 6, count: 8, flipped: false };
+    when let low = add_at(d, true, 9);
+    when let high = add_at(d, false, 9);
+    then low == false;
+    then high == false;
+    then d.head == 6;
+    then d.items[5] == 8;
+    then d.items[6] == 1;
+}
+
+spec take_at {
+    when var d = Flip { items: [3, 4, 5, 6, 7, 8, 1, 2], head: 6, count: 8, flipped: true };
+    when let low = take_at(d, true);
+    when let high = take_at(d, false);
+    then std::core::unwrap_or(low, -1) == 1;
+    then std::core::unwrap_or(high, -1) == 8;
+    then d.head == 7;
+    then d.count == 6;
+}
+
+spec flip {
+    when var d = Flip { items: [5; 8], head: 2, count: 3, flipped: false };
+    when flip(d);
+    then d.flipped;
+    then d.head == 2;
+    when flip(d);
+    then d.flipped == false;
+}
+
+/// Reverses a deque that reads 1, 9, 2, swaps its first element for a 3,
+/// reverses it back and pops both ends. Exits with the three digits popped:
+/// 213.
+fn main() -> Int {
+    script("FB~fF~fb")
+}

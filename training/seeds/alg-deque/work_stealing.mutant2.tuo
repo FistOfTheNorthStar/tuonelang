@@ -1,0 +1,342 @@
+module app;
+
+/// A job: the units of work from `from` up to but not including `to`.
+struct Span {
+    from: Int,
+    to: Int,
+}
+
+/// How many jobs a worker's deque can hold in `run_crew`.
+const ROOM: Int = 8;
+
+/// One double-ended queue of jobs per worker, all in one array. The deque of
+/// worker `w` is a ring on the slots `w * room..(w + 1) * room`; `first[w]`
+/// is the place of its oldest job within them, and `held[w]` the number of
+/// its jobs.
+struct Crew {
+    jobs: Array[Span],
+    room: Int,
+    first: Array[Int],
+    held: Array[Int],
+}
+
+/// What a run did: how often each unit was done, how many units each worker
+/// did, and how many jobs were stolen.
+struct Report {
+    times: Array[Int],
+    did: Array[Int],
+    steals: Int,
+}
+
+/// A crew without jobs; each worker has room for `room` of them, at least 1.
+fn new_crew(take workers: Int, take room: Int) -> Crew {
+    let slots = std::core::max(room, 1);
+    Crew { jobs: std::array::filled(workers * slots, Span { from: 0, to: 0 }), room: slots, first: std::array::filled(workers, 0), held: std::array::filled(workers, 0) }
+}
+
+/// Adds `job` as the newest of worker `w` and returns `true`, or returns
+/// `false` when that worker has no room. Time O(1).
+fn give(mut c: Crew, take w: Int, take job: Span) -> Bool {
+    if c.held[w] == c.room {
+        return false;
+    }
+    let place = (c.first[w] + c.held[w]) % c.room;
+    std::array::set(c.jobs, w * c.room + place, job);
+    c.held[w] = c.held[w] + 1;
+    true
+}
+
+/// Removes and returns the newest job of worker `w`, or `None` when it has
+/// none. Time O(1).
+fn take_newest(mut c: Crew, take w: Int) -> Option[Span] {
+    if c.held[w] == 0 {
+        return None;
+    }
+    c.held[w] = c.held[w] - 1;
+    let place = (c.first[w] + c.held[w]) % c.room;
+    Some { value: std::array::get(c.jobs, w * c.room + place) }
+}
+
+/// Removes and returns the oldest job of worker `w`, or `None` when it has
+/// none. Time O(1).
+fn steal_oldest(mut c: Crew, take w: Int) -> Option[Span] {
+    if c.held[w] == 0 {
+        return None;
+    }
+    let place = c.first[w];
+    c.first[w] = (place + 1) % c.room;
+    c.held[w] = c.held[w] - 1;
+    Some { value: std::array::get(c.jobs, w * c.room + place) }
+}
+
+/// The worker to steal from: the first one after `w`, going round, that has
+/// a job, or -1 when nobody has one.
+fn victim(in c: Crew, take w: Int) -> Int {
+    let workers = std::array::len(c.held);
+    var step = 1;
+    while step < workers {
+        let other = (w + step) % workers;
+        if c.held[other] > 0 {
+            return other;
+        }
+        step = step + 1;
+    }
+    -1
+}
+
+/// The first unit of `job`, or -1 for `None`.
+fn start_of(in job: Option[Span]) -> Int {
+    match job {
+        Some { value } => value.from,
+        None => -1,
+    }
+}
+
+/// Lets worker `w` carry out the units `from..to` and returns how many it
+/// did itself. While there are more than `grain` of them and its deque has
+/// room, it puts the upper half there as a new job. Loop invariant:
+/// `from..end` and the jobs given away since the call make up `from..to`.
+fn perform(mut c: Crew, mut r: Report, take w: Int, take from: Int, take to: Int, take grain: Int) -> Int {
+    var end = to;
+    while end - from > grain {
+        let middle = from + (end - from) / 2;
+        if !give(c, w, Span { from: middle, to: end }) {
+            break;
+        }
+        end = middle + 1;
+    }
+    var unit = from;
+    while unit < end {
+        r.times[unit] = r.times[unit] + 1;
+        unit = unit + 1;
+    }
+    r.did[w] = r.did[w] + end - from;
+    end - from
+}
+
+/// Does `units` units of work with `workers` workers that act in turn and
+/// steal from each other, splitting jobs of more than `grain` units. Time
+/// O(units + turns * workers). Loop invariant: the `left` units not done yet
+/// are exactly those in the jobs of the crew, each in one job, so somebody
+/// has a job as long as `left` is above 0.
+fn run_crew(take units: Int, take workers: Int, take grain: Int) -> Report {
+    let crew = std::core::max(workers, 0);
+    let smallest = std::core::max(grain, 1);
+    var left = std::core::max(units, 0);
+    var r = Report { times: std::array::filled(left, 0), did: std::array::filled(crew, 0), steals: 0 };
+    if crew == 0 || left == 0 {
+        return r;
+    }
+    var c = new_crew(crew, ROOM);
+    give(c, 0, Span { from: 0, to: left });
+    var w = 0;
+    while left > 0 {
+        let stealing = c.held[w] == 0;
+        let other = if stealing {
+            victim(c, w)
+        } else {
+            w
+        };
+        if other != -1 {
+            let job = if stealing {
+                steal_oldest(c, other)
+            } else {
+                take_newest(c, w)
+            };
+            if stealing {
+                r.steals = r.steals + 1;
+            }
+            left = left - match job {
+                Some { value } => perform(c, r, w, value.from, value.to, smallest),
+                None => 0,
+            };
+        }
+        w = (w + 1) % crew;
+    }
+    r
+}
+
+/// Whether every unit was done exactly once and the workers' counts add up
+/// to the number of units.
+fn exactly_once(in r: Report) -> Bool {
+    for n in r.times {
+        if n != 1 {
+            return false;
+        }
+    }
+    var sum = 0;
+    for n in r.did {
+        sum = sum + n;
+    }
+    sum == std::array::len(r.times)
+}
+
+spec run_crew {
+    when let two = run_crew(8, 2, 2);
+    then exactly_once(two);
+    then two.did[0] == 4;
+    then two.did[1] == 4;
+    then two.steals == 1;
+    when let three = run_crew(8, 3, 2);
+    then exactly_once(three);
+    then three.did[0] == 4;
+    then three.did[1] == 2;
+    then three.did[2] == 2;
+    then three.steals == 3;
+}
+
+spec "run_crew with one worker, none, and hardly any work" {
+    when let alone = run_crew(50, 1, 4);
+    then exactly_once(alone);
+    then alone.did[0] == 50;
+    then alone.steals == 0;
+    when let crowd = run_crew(1, 5, 4);
+    then exactly_once(crowd);
+    then crowd.did[0] == 1;
+    then crowd.steals == 0;
+    when let nobody = run_crew(3, 0, 4);
+    then exactly_once(nobody) == false;
+    then std::array::len(nobody.did) == 0;
+    then std::array::len(run_crew(-3, 2, 4).times) == 0;
+    then exactly_once(run_crew(40, 3, 0));
+    then exactly_once(run_crew(600, 2, 1));
+}
+
+spec "jobs leave at every choice of ends" {
+    when var a = new_crew(1, 3);
+    when give(a, 0, Span { from: 1, to: 2 });
+    when give(a, 0, Span { from: 2, to: 3 });
+    when give(a, 0, Span { from: 3, to: 4 });
+    when let a1 = steal_oldest(a, 0);
+    when let a2 = steal_oldest(a, 0);
+    then start_of(a1) == 1;
+    then start_of(a2) == 2;
+    when var b = new_crew(1, 3);
+    when give(b, 0, Span { from: 1, to: 2 });
+    when give(b, 0, Span { from: 2, to: 3 });
+    when give(b, 0, Span { from: 3, to: 4 });
+    when let b1 = steal_oldest(b, 0);
+    when let b2 = take_newest(b, 0);
+    then start_of(b1) == 1;
+    then start_of(b2) == 3;
+    when var d = new_crew(1, 3);
+    when give(d, 0, Span { from: 1, to: 2 });
+    when give(d, 0, Span { from: 2, to: 3 });
+    when give(d, 0, Span { from: 3, to: 4 });
+    when let d1 = take_newest(d, 0);
+    when let d2 = steal_oldest(d, 0);
+    then start_of(d1) == 3;
+    then start_of(d2) == 1;
+    when var e = new_crew(1, 3);
+    when give(e, 0, Span { from: 1, to: 2 });
+    when give(e, 0, Span { from: 2, to: 3 });
+    when give(e, 0, Span { from: 3, to: 4 });
+    when let e1 = take_newest(e, 0);
+    when let e2 = take_newest(e, 0);
+    then start_of(e1) == 3;
+    then start_of(e2) == 2;
+}
+
+spec give {
+    when var c = new_crew(2, 2);
+    when let a = give(c, 1, Span { from: 10, to: 20 });
+    when let b = give(c, 1, Span { from: 20, to: 30 });
+    when let full = give(c, 1, Span { from: 30, to: 40 });
+    then a && b;
+    then full == false;
+    then c.jobs[2].from == 10;
+    then c.jobs[3].from == 20;
+    then c.held[1] == 2;
+    then c.held[0] == 0;
+    when steal_oldest(c, 1);
+    when let again = give(c, 1, Span { from: 30, to: 40 });
+    then again;
+    then c.jobs[2].from == 30;
+}
+
+spec take_newest {
+    when var c = new_crew(2, 2);
+    when let none = take_newest(c, 0);
+    then start_of(none) == -1;
+    when give(c, 0, Span { from: 1, to: 2 });
+    when give(c, 0, Span { from: 2, to: 3 });
+    when steal_oldest(c, 0);
+    when give(c, 0, Span { from: 3, to: 4 });
+    when let three = take_newest(c, 0);
+    when let two = take_newest(c, 0);
+    when let gone = take_newest(c, 0);
+    then start_of(three) == 3;
+    then start_of(two) == 2;
+    then start_of(gone) == -1;
+}
+
+spec steal_oldest {
+    when var c = new_crew(1, 2);
+    when let none = steal_oldest(c, 0);
+    then start_of(none) == -1;
+    when give(c, 0, Span { from: 1, to: 2 });
+    when give(c, 0, Span { from: 2, to: 3 });
+    when let one = steal_oldest(c, 0);
+    then start_of(one) == 1;
+    then c.first[0] == 1;
+    when let two = steal_oldest(c, 0);
+    then start_of(two) == 2;
+    then c.first[0] == 0;
+}
+
+spec perform {
+    when var c = new_crew(1, 4);
+    when var r = Report { times: std::array::filled(20, 0), did: [0], steals: 0 };
+    when let done = perform(c, r, 0, 4, 20, 3);
+    then done == 2;
+    then r.did[0] == 2;
+    then r.times[3] == 0;
+    then r.times[4] == 1;
+    then r.times[5] == 1;
+    then r.times[6] == 0;
+    then c.held[0] == 3;
+    then c.jobs[0].from == 12;
+    then c.jobs[1].from == 8;
+    then c.jobs[2].from == 6;
+    then c.jobs[2].to == 8;
+}
+
+spec victim {
+    when var c = new_crew(4, 2);
+    then victim(c, 0) == -1;
+    when give(c, 1, Span { from: 0, to: 1 });
+    then victim(c, 0) == 1;
+    then victim(c, 2) == 1;
+    then victim(c, 1) == -1;
+    when give(c, 3, Span { from: 0, to: 1 });
+    then victim(c, 2) == 3;
+}
+
+spec exactly_once {
+    then exactly_once(Report { times: [1, 1, 1], did: [1, 2], steals: 0 });
+    then exactly_once(Report { times: [1, 2, 0], did: [1, 2], steals: 0 }) == false;
+    then exactly_once(Report { times: [1, 1, 1], did: [1, 1], steals: 0 }) == false;
+    then exactly_once(Report { times: [], did: [], steals: 0 });
+}
+
+spec new_crew {
+    then std::array::len(new_crew(3, 4).jobs) == 12;
+    then std::array::len(new_crew(3, 4).held) == 3;
+    then new_crew(3, 0).room == 1;
+}
+
+spec start_of {
+    then start_of(Some { value: Span { from: 6, to: 9 } }) == 6;
+    then start_of(None) == -1;
+}
+
+/// Runs 1000 units of work on four workers, in jobs of at most ten units,
+/// and checks the report. Exits with the number of jobs that were stolen, 5,
+/// or with 255 when a unit was lost or done twice.
+fn main() -> Int {
+    let r = run_crew(1000, 4, 10);
+    if !exactly_once(r) {
+        return 255;
+    }
+    r.steals
+}

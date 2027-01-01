@@ -1,0 +1,25 @@
+task = """
+Make a deque out of two stacks that stand back to back. In `struct Halves { \
+front: Array[Int], back: Array[Int] }` each array is a stack whose top is its \
+last element: the top of `front` is the first element of the deque, the top \
+of `back` is the last one. `push_front(mut d: Halves, take x: Int) -> ()` and \
+`push_back(mut d: Halves, take x: Int) -> ()` push on their own stack, and \
+`pop_front(mut d: Halves) -> Option[Int]` and `pop_back(mut d: Halves) -> \
+Option[Int]` pop from it. When a pop finds its own stack empty it first \
+rebalances: `share(mut empty: Array[Int], mut full: Array[Int]) -> ()` moves \
+the bottom half of `full`, rounded up, into `empty` and keeps the rest, so \
+that pops at alternating ends stay O(1) amortized. An empty deque gives \
+`None`. `size(in d: Halves) -> Int` counts the elements, and `replay(in \
+moves: Array[Int]) -> Int` is for the specs: on a deque holding 9 a positive \
+move pushes its value at the front, a negative one pushes the value without \
+the sign at the back, 0 pops the front and 10 pops the back, and the result \
+is the popped digits as one number. `main` pushes 1 to 100 at the back, \
+empties the deque from alternating ends and exits with the number of \
+rebalancings it took, 1."""
+notes = """
+`share(d.front, d.back)` borrows two fields of one struct mutably in the \
+same call. The compiler allows it because the fields are disjoint, so one \
+function serves both directions and the caller only swaps the arguments."""
+run_exit = 1
+tier = "executable"
+difficulty = 3

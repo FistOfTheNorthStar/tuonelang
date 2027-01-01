@@ -1,0 +1,231 @@
+module app;
+
+/// A run of consecutive readings.
+struct Stretch {
+    start: Int,
+    length: Int,
+}
+
+/// Indices of readings in increasing order, added at the back and dropped at
+/// either end: those in `at[from..]` are held.
+struct Track {
+    at: Array[Int],
+    from: Int,
+}
+
+/// Whether `a` is a higher temperature than `b`.
+fn warmer(take a: Float, take b: Float) -> Bool {
+    a > b
+}
+
+/// Whether `a` is a lower temperature than `b`.
+fn colder(take a: Float, take b: Float) -> Bool {
+    a < b
+}
+
+/// How many indices the track holds.
+fn held(in t: Track) -> Int {
+    std::array::len(t.at) - t.from
+}
+
+/// Drops and returns the index at the front, or `None` when none is held.
+fn drop_first(mut t: Track) -> Option[Int] {
+    if held(t) == 0 {
+        return None;
+    }
+    t.from = t.from + 1;
+    Some { value: t.at[t.from - 1] }
+}
+
+/// Drops and returns the index at the back, or `None` when none is held.
+fn drop_last(mut t: Track) -> Option[Int] {
+    if held(t) == 0 {
+        return None;
+    }
+    std::array::pop(t.at)
+}
+
+/// The reading whose index is at the front of a track that is not empty.
+fn leader(in t: Track, in readings: Array[Float]) -> Float {
+    readings[t.at[t.from]]
+}
+
+/// Adds index `i` at the back after dropping the indices there whose
+/// readings do not beat reading `i`. They come earlier and are no better, so
+/// they can never lead again. Loop invariant: from front to back, each held
+/// reading beats the next.
+fn admit(mut t: Track, in readings: Array[Float], take i: Int, take beats: fn(take Float, take Float) -> Bool) -> () {
+    while held(t) > 0 && !beats(readings[t.at[std::array::len(t.at) - 1]], readings[i]) {
+        drop_last(t);
+    }
+    std::array::push(t.at, i);
+}
+
+/// Drops the indices before `start` from the front.
+fn leave(mut t: Track, take start: Int) -> () {
+    while held(t) > 0 && t.at[t.from] < start {
+        drop_first(t);
+    }
+}
+
+/// The longest run whose readings differ by at most `limit`, the earliest of
+/// equals; start 0 and length 0 without readings or for a negative limit.
+/// Time O(n), since every index joins and leaves each track at most once.
+/// Loop invariant: `start..=i` is the longest allowed run that ends at `i`,
+/// `high` is led by its warmest reading and `low` by its coldest.
+fn steady_stretch(in readings: Array[Float], take limit: Float) -> Stretch {
+    var best = Stretch { start: 0, length: 0 };
+    if limit < 0.0 {
+        return best;
+    }
+    var high = Track { at: [], from: 0 };
+    var low = Track { at: [], from: 0 };
+    var start = 0;
+    var i = 0;
+    while i < std::array::len(readings) {
+        admit(high, readings, i, warmer);
+        admit(low, readings, i, colder);
+        while leader(high, readings) - leader(low, readings) > limit {
+            start = i;
+            leave(high, start);
+            leave(low, start);
+        }
+        if i + 1 - start > best.length {
+            best = Stretch { start, length: i + 1 - start };
+        }
+        i = i + 1;
+    }
+    best
+}
+
+spec steady_stretch {
+    when let a = steady_stretch([4.0, 4.5, 5.5, 5.0, 4.75, 7.0, 6.5], 1.0);
+    then a.start == 1;
+    then a.length == 4;
+    when let b = steady_stretch([8.0, 2.0, 4.0, 7.0], 4.0);
+    then b.start == 1;
+    then b.length == 2;
+    when let c = steady_stretch([10.0, 1.0, 2.0, 4.0, 7.0, 2.0], 5.0);
+    then c.start == 2;
+    then c.length == 4;
+}
+
+spec "steady_stretch without readings and at extreme limits" {
+    then steady_stretch([], 1.0).length == 0;
+    then steady_stretch([3.5], 0.0).length == 1;
+    then steady_stretch([3.5, 3.5], -0.5).length == 0;
+    when let level = steady_stretch([1.0, 2.0, 2.0, 2.0, 1.0], 0.0);
+    then level.start == 1;
+    then level.length == 3;
+    then steady_stretch([1.0, 9.0, -9.0, 4.0], 18.0).length == 4;
+    when let falling = steady_stretch([5.0, 4.0, 3.0, 2.0], 0.5);
+    then falling.start == 0;
+    then falling.length == 1;
+}
+
+spec admit {
+    when let readings: Array[Float] = [5.0, 3.0, 4.0, 4.0, 6.0];
+    when var t = Track { at: [], from: 0 };
+    when admit(t, readings, 0, warmer);
+    when admit(t, readings, 1, warmer);
+    then held(t) == 2;
+    when admit(t, readings, 2, warmer);
+    then held(t) == 2;
+    then t.at[1] == 2;
+    when admit(t, readings, 3, warmer);
+    then t.at[1] == 3;
+    when admit(t, readings, 4, warmer);
+    then held(t) == 1;
+    then t.at[0] == 4;
+}
+
+spec "indices come off at every choice of ends" {
+    when var a = Track { at: [0, 1, 2, 3], from: 1 };
+    when let a1 = drop_first(a);
+    when let a2 = drop_first(a);
+    then std::core::unwrap_or(a1, -1) == 1;
+    then std::core::unwrap_or(a2, -1) == 2;
+    when var b = Track { at: [0, 1, 2, 3], from: 1 };
+    when let b1 = drop_first(b);
+    when let b2 = drop_last(b);
+    then std::core::unwrap_or(b1, -1) == 1;
+    then std::core::unwrap_or(b2, -1) == 3;
+    when var c = Track { at: [0, 1, 2, 3], from: 1 };
+    when let c1 = drop_last(c);
+    when let c2 = drop_first(c);
+    then std::core::unwrap_or(c1, -1) == 3;
+    then std::core::unwrap_or(c2, -1) == 1;
+    when var d = Track { at: [0, 1, 2, 3], from: 1 };
+    when let d1 = drop_last(d);
+    when let d2 = drop_last(d);
+    then std::core::unwrap_or(d1, -1) == 3;
+    then std::core::unwrap_or(d2, -1) == 2;
+}
+
+spec "the order after a mixed sequence" {
+    when var t = Track { at: [], from: 0 };
+    when std::array::push(t.at, 1);
+    when std::array::push(t.at, 2);
+    when std::array::push(t.at, 3);
+    when drop_last(t);
+    when std::array::push(t.at, 4);
+    when drop_first(t);
+    when std::array::push(t.at, 5);
+    when let a = drop_first(t);
+    when let b = drop_first(t);
+    when let c = drop_first(t);
+    then std::core::unwrap_or(a, -1) == 2;
+    then std::core::unwrap_or(b, -1) == 4;
+    then std::core::unwrap_or(c, -1) == 5;
+    then held(t) == 0;
+}
+
+spec drop_first {
+    when var t = Track { at: [], from: 0 };
+    when let none = drop_first(t);
+    then std::core::is_none(none);
+    when std::array::push(t.at, 6);
+    when let six = drop_first(t);
+    then std::core::unwrap_or(six, -1) == 6;
+    when std::array::push(t.at, 7);
+    then held(t) == 1;
+    then t.at[t.from] == 7;
+}
+
+spec drop_last {
+    when var t = Track { at: [4, 5], from: 1 };
+    when let five = drop_last(t);
+    when let none = drop_last(t);
+    then std::core::unwrap_or(five, -1) == 5;
+    then std::core::is_none(none);
+    then std::array::len(t.at) == 1;
+}
+
+spec leave {
+    when var t = Track { at: [0, 2, 5, 6], from: 1 };
+    when leave(t, 2);
+    then t.from == 1;
+    when leave(t, 6);
+    then t.at[t.from] == 6;
+    when leave(t, 9);
+    then held(t) == 0;
+}
+
+spec leader {
+    then leader(Track { at: [0, 2], from: 1 }, [1.5, 2.5, 3.5]) == 3.5;
+}
+
+spec held {
+    then held(Track { at: [0, 2, 5], from: 1 }) == 2;
+    then held(Track { at: [0, 2, 5], from: 3 }) == 0;
+}
+
+spec warmer {
+    then warmer(2.5, 2.0);
+    then warmer(2.0, 2.0) == false;
+}
+
+spec colder {
+    then colder(-3.0, 2.0);
+    then colder(2.0, 2.0) == false;
+}

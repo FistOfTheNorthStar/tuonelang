@@ -1,0 +1,27 @@
+task = """
+Write a deque without a size limit: a circular `Array[Int]` that doubles \
+when it is full. The struct is `struct Growing { items: Array[Int], head: \
+Int, count: Int }`, its capacity is the length of `items`, and \
+`new_growing() -> Growing` starts with a single free slot. \
+`push_front(mut d: Growing, take x: Int) -> ()` and `push_back(mut d: \
+Growing, take x: Int) -> ()` always succeed, calling `widen(mut d: Growing) \
+-> ()` first when there is no room; `pop_front(mut d: Growing) -> \
+Option[Int]` and `pop_back(mut d: Growing) -> Option[Int]` return `None` \
+when nothing is stored. `widen` must keep the array and extend it in place: \
+append as many free slots as there are slots now, then move only the \
+elements that had wrapped round to the start of the array. Say what a push \
+costs when averaged over many. `nth(in d: Growing, take i: Int) -> Int` \
+reads logical position `i`, which the caller keeps within the count, and \
+`ends(take a: Bool, take b: Bool, take c: Bool, take e: Bool) -> Int` pushes \
+1 and 2 onto a deque holding 9 and pops twice, with `true` for the front \
+each time, and returns the two popped digits as one number. `main` pushes 1 \
+to 50 at alternating ends and exits with the capacity plus the last \
+element, 114."""
+notes = """
+`std::array::push` lengthens an array through the `mut` borrow of the struct \
+that owns it, so the ring can be widened without building a second array and \
+assigning it. What the library cannot know is that the ring has wrapped: \
+moving the part that wrapped is left to `widen`."""
+run_exit = 114
+tier = "executable"
+difficulty = 3

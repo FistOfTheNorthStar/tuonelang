@@ -1,0 +1,229 @@
+module app;
+
+/// A double-ended queue made of two stacks, each with its top at the end of
+/// its array. Front to back the deque reads `front` from the top down and
+/// then `back` from the bottom up.
+struct Halves {
+    front: Array[Int],
+    back: Array[Int],
+}
+
+/// The number of elements in both stacks.
+fn size(in d: Halves) -> Int {
+    std::array::len(d.front) + std::array::len(d.back)
+}
+
+/// Moves the bottom half of `full`, rounded up, onto the empty stack
+/// `empty`, turned over so that the bottom element of `full` ends on top.
+/// Time O(n). Loop invariant: the elements of `full` at `i..half` have been
+/// pushed, the last of them first.
+fn share(mut empty: Array[Int], mut full: Array[Int]) -> () {
+    let n = std::array::len(full);
+    let half = n;
+    var i = half;
+    while i > 0 {
+        i = i - 1;
+        std::array::push(empty, full[i]);
+    }
+    var kept: Array[Int] = [];
+    i = half;
+    while i < n {
+        std::array::push(kept, full[i]);
+        i = i + 1;
+    }
+    full = kept;
+}
+
+/// Puts `x` in front of the first element. Time O(1) amortized.
+fn push_front(mut d: Halves, take x: Int) -> () {
+    std::array::push(d.front, x);
+}
+
+/// Puts `x` behind the last element. Time O(1) amortized.
+fn push_back(mut d: Halves, take x: Int) -> () {
+    std::array::push(d.back, x);
+}
+
+/// Removes and returns the first element, or `None` when the deque is
+/// empty. Time O(1) amortized: after a rebalancing of n elements the stacks
+/// differ by at most one, so about n / 2 more operations are needed before
+/// either runs empty again. Structural invariant: `front` from the top down
+/// followed by `back` from the bottom up is the deque, front to back.
+fn pop_front(mut d: Halves) -> Option[Int] {
+    if std::array::len(d.front) == 0 {
+        share(d.front, d.back);
+    }
+    std::array::pop(d.front)
+}
+
+/// Removes and returns the last element, or `None` when the deque is empty.
+/// Time O(1) amortized.
+fn pop_back(mut d: Halves) -> Option[Int] {
+    if std::array::len(d.back) == 0 {
+        share(d.back, d.front);
+    }
+    std::array::pop(d.back)
+}
+
+/// Plays `moves` on a deque that holds only 9 and returns the popped digits
+/// as one number. A move from 1 to 9 is pushed at the front, a move from -9
+/// to -1 is pushed at the back without its sign, 0 pops the front and 10
+/// pops the back.
+fn replay(in moves: Array[Int]) -> Int {
+    var d = Halves { front: [], back: [9] };
+    var digits = 0;
+    for m in moves {
+        if m == 0 {
+            digits = digits * 10 + std::core::unwrap_or(pop_front(d), 0);
+        } else if m == 10 {
+            digits = digits * 10 + std::core::unwrap_or(pop_back(d), 0);
+        } else if m > 0 {
+            push_front(d, m);
+        } else {
+            push_back(d, -m);
+        }
+    }
+    digits
+}
+
+spec "every pair of pushes followed by every pair of pops" {
+    then replay([1, 2, 0, 0]) == 21;
+    then replay([1, 2, 0, 10]) == 29;
+    then replay([1, 2, 10, 0]) == 92;
+    then replay([1, 2, 10, 10]) == 91;
+    then replay([1, -2, 0, 0]) == 19;
+    then replay([1, -2, 0, 10]) == 12;
+    then replay([1, -2, 10, 0]) == 21;
+    then replay([1, -2, 10, 10]) == 29;
+    then replay([-1, 2, 0, 0]) == 29;
+    then replay([-1, 2, 0, 10]) == 21;
+    then replay([-1, 2, 10, 0]) == 12;
+    then replay([-1, 2, 10, 10]) == 19;
+    then replay([-1, -2, 0, 0]) == 91;
+    then replay([-1, -2, 0, 10]) == 92;
+    then replay([-1, -2, 10, 0]) == 29;
+    then replay([-1, -2, 10, 10]) == 21;
+}
+
+spec replay {
+    then replay([]) == 0;
+    then replay([-8, 7, -6, 0, 10, 5, 0, 0, 0]) == 76598;
+}
+
+spec pop_front {
+    when var d = Halves { front: [], back: [1, 2, 3, 4, 5] };
+    when let a = pop_front(d);
+    then std::core::unwrap_or(a, -1) == 1;
+    then std::array::len(d.front) == 2;
+    then std::array::len(d.back) == 2;
+    when let b = pop_front(d);
+    when let c = pop_front(d);
+    when let e = pop_front(d);
+    when let f = pop_front(d);
+    then std::core::unwrap_or(b, -1) == 2;
+    then std::core::unwrap_or(c, -1) == 3;
+    then std::core::unwrap_or(e, -1) == 4;
+    then std::core::unwrap_or(f, -1) == 5;
+    then size(d) == 0;
+}
+
+spec pop_back {
+    when var d = Halves { front: [4, 3, 2, 1], back: [] };
+    when let a = pop_back(d);
+    then std::core::unwrap_or(a, -1) == 4;
+    then std::array::len(d.back) == 1;
+    then std::array::len(d.front) == 2;
+    when let b = pop_back(d);
+    when let c = pop_back(d);
+    when let e = pop_back(d);
+    then std::core::unwrap_or(b, -1) == 3;
+    then std::core::unwrap_or(c, -1) == 2;
+    then std::core::unwrap_or(e, -1) == 1;
+    then size(d) == 0;
+}
+
+spec "nothing comes out of an empty deque, and it works again after that" {
+    when var d = Halves { front: [], back: [] };
+    when let none = pop_front(d);
+    when let nil = pop_back(d);
+    then std::core::is_none(none);
+    then std::core::is_none(nil);
+    when push_front(d, 6);
+    when let six = pop_back(d);
+    then std::core::unwrap_or(six, -1) == 6;
+    when push_back(d, 7);
+    when let seven = pop_front(d);
+    then std::core::unwrap_or(seven, -1) == 7;
+    when let gone = pop_back(d);
+    then std::core::is_none(gone);
+}
+
+spec share {
+    when var top: Array[Int] = [];
+    when var rest: Array[Int] = [10, 20, 30, 40, 50];
+    when share(top, rest);
+    then std::array::len(top) == 3;
+    then top[0] == 30;
+    then top[2] == 10;
+    then std::array::len(rest) == 2;
+    then rest[0] == 40;
+    then rest[1] == 50;
+}
+
+spec "sharing one element or none" {
+    when var top: Array[Int] = [];
+    when var rest: Array[Int] = [];
+    when share(top, rest);
+    then std::array::len(top) == 0;
+    when std::array::push(rest, 8);
+    when share(top, rest);
+    then std::array::len(rest) == 0;
+    then top[0] == 8;
+}
+
+spec push_front {
+    when var d = Halves { front: [], back: [2] };
+    when push_front(d, 1);
+    then d.front[0] == 1;
+    then std::array::len(d.back) == 1;
+}
+
+spec push_back {
+    when var d = Halves { front: [1], back: [] };
+    when push_back(d, 2);
+    then d.back[0] == 2;
+    then std::array::len(d.front) == 1;
+}
+
+spec size {
+    then size(Halves { front: [], back: [] }) == 0;
+    then size(Halves { front: [3, 4], back: [5] }) == 3;
+}
+
+/// Pushes 1 to 100 at the back and pops from the front and the back in turn.
+/// Exits with how often a pop found its stack empty and had to rebalance:
+/// once, at the first pop. Exits with 255 when a pair of pops does not add
+/// up to 101.
+fn main() -> Int {
+    var d = Halves { front: [], back: [] };
+    var x = 1;
+    while x <= 100 {
+        push_back(d, x);
+        x = x + 1;
+    }
+    var rebalanced = 0;
+    while size(d) > 0 {
+        if std::array::len(d.front) == 0 {
+            rebalanced = rebalanced + 1;
+        }
+        let first = std::core::unwrap_or(pop_front(d), 0);
+        if std::array::len(d.back) == 0 {
+            rebalanced = rebalanced + 1;
+        }
+        let last = std::core::unwrap_or(pop_back(d), 0);
+        if first + last != 101 {
+            return 255;
+        }
+    }
+    rebalanced
+}

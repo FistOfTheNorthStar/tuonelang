@@ -1,0 +1,20 @@
+task = """
+An input-restricted deque takes elements in at the back only but lets them \
+out at both ends. Write one over six slots without a count: `struct Inlet { \
+slots: [Int; 6], first: Int, next: Int }` numbers the positions 0, 1, 2, ... \
+without ever wrapping them, holds the elements at positions `first` up to but \
+not including `next`, and keeps position `p` in slot `p % 6`. Operations: \
+`held(in d: Inlet) -> Int`, the number of elements; `insert(mut d: Inlet, \
+take x: Int) -> Bool`, at the back, `false` with nothing changed when six are \
+held; `remove_first(mut d: Inlet) -> Option[Int]` and `remove_last(mut d: \
+Inlet) -> Option[Int]`, both `None` when nothing is held. There is no way to \
+insert at the front. All of them are O(1). `two_out(take a: Bool, take b: \
+Bool) -> Int` inserts 1, 2, 3 and returns two removed digits as one number, \
+each flag `true` for the front."""
+notes = """
+Overflow traps in tuonelang, so a counter that only grows deserves a \
+thought: an `Int` has 64 bits, and a position that advances a billion times \
+a second needs almost three centuries to reach the limit. In exchange, full \
+and empty are told apart by `next - first` alone."""
+tier = "executable"
+difficulty = 2

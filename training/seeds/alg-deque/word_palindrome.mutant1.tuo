@@ -1,0 +1,191 @@
+module app;
+
+/// A deque of words that is filled at the back and emptied at both ends. It
+/// holds `items[from..]`, the front at `from`.
+struct Words {
+    items: Array[Str],
+    from: Int,
+}
+
+/// The number of words in the deque.
+fn size(in w: Words) -> Int {
+    std::array::len(w.items) - w.from
+}
+
+/// Adds `word` at the back.
+fn push_back(mut w: Words, take word: Str) -> () {
+    std::array::push(w.items, word);
+}
+
+/// Removes and returns the word at the front, or `None` when the deque is
+/// empty. The array keeps its length; only the start moves.
+fn pop_front(mut w: Words) -> Option[Str] {
+    if size(w) == 0 {
+        return None;
+    }
+    w.from = w.from + 1;
+    Some { value: w.items[w.from - 1] }
+}
+
+/// Removes and returns the word at the back, or `None` when the deque is
+/// empty. Words already popped at the front are still in the array, so the
+/// array being non-empty is not enough.
+fn pop_back(mut w: Words) -> Option[Str] {
+    if size(w) == 0 {
+        None
+    } else {
+        std::array::pop(w.items)
+    }
+}
+
+/// The word inside `found`, or the empty string for `None`.
+fn text(in found: Option[Str]) -> Str {
+    match found {
+        Some { value } => value,
+        None => "",
+    }
+}
+
+/// The words of `sentence`, first word at the front. Runs of spaces count as
+/// one separator. Time O(n) for n bytes. Loop invariant: every word that
+/// ends before byte `i` is loaded, and the bytes in `start..i` belong to the
+/// word being read.
+fn load(in sentence: Str) -> Words {
+    var w = Words { items: [], from: 0 };
+    let n = std::str::len(sentence);
+    var start = 0;
+    var i = 0;
+    while i <= n {
+        if i == n || std::str::byte_at(sentence, i) == 32 {
+            if start < i {
+                push_back(w, std::str::slice(sentence, start, i));
+            }
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    w
+}
+
+/// Whether the words of `sentence` read the same in both directions. Time
+/// O(n) for n bytes. Loop invariant: the words popped so far form equal
+/// pairs, so the sentence is a palindrome exactly when the words still in
+/// the deque are one.
+fn word_palindrome(in sentence: Str) -> Bool {
+    var w = load(sentence);
+    while size(w) > 0 {
+        let first = text(pop_front(w));
+        let last = text(pop_back(w));
+        if first != last {
+            return false;
+        }
+    }
+    true
+}
+
+spec word_palindrome {
+    then word_palindrome("fall leaves after leaves fall");
+    then word_palindrome("one for all all for one");
+    then word_palindrome("all for one and one for us") == false;
+    then word_palindrome("you can cage a swallow but not swallow a cage can you") == false;
+}
+
+spec "sentences of two words or fewer, and uneven spaces" {
+    then word_palindrome("");
+    then word_palindrome("   ");
+    then word_palindrome("alone");
+    then word_palindrome("now now");
+    then word_palindrome("now then") == false;
+    then word_palindrome("  step   by step ");
+    then word_palindrome("Step by step") == false;
+    then word_palindrome("was saw") == false;
+}
+
+spec "two pops at every choice of ends" {
+    when var a = load("x y z");
+    when let a1 = pop_front(a);
+    when let a2 = pop_front(a);
+    then text(a1) == "x";
+    then text(a2) == "y";
+    when var b = load("x y z");
+    when let b1 = pop_front(b);
+    when let b2 = pop_back(b);
+    then text(b1) == "x";
+    then text(b2) == "z";
+    when var c = load("x y z");
+    when let c1 = pop_back(c);
+    when let c2 = pop_front(c);
+    then text(c1) == "z";
+    then text(c2) == "x";
+    when var d = load("x y z");
+    when let d1 = pop_back(d);
+    when let d2 = pop_back(d);
+    then text(d1) == "z";
+    then text(d2) == "y";
+}
+
+spec load {
+    when let w = load(" to be  or not ");
+    then size(w) == 4;
+    then w.items[0] == "to";
+    then w.items[1] == "be";
+    then w.items[2] == "or";
+    then w.items[3] == "not";
+    then size(load("")) == 0;
+}
+
+spec push_back {
+    when var w = Words { items: [], from: 0 };
+    when push_back(w, "left");
+    when let left = pop_front(w);
+    then text(left) == "left";
+    then size(w) == 0;
+    when push_back(w, "right");
+    when push_back(w, "middle");
+    then size(w) == 2;
+    when let right = pop_front(w);
+    when let middle = pop_back(w);
+    then text(right) == "right";
+    then text(middle) == "middle";
+}
+
+spec pop_front {
+    when var w = Words { items: ["a", "b"], from: 1 };
+    when let b = pop_front(w);
+    then text(b) == "b";
+    when let none = pop_front(w);
+    then text(none) == "";
+    then w.from == 2;
+}
+
+spec pop_back {
+    when var w = Words { items: ["a", "b"], from: 1 };
+    when let b = pop_back(w);
+    then text(b) == "b";
+    when let none = pop_back(w);
+    then text(none) == "";
+    then std::array::len(w.items) == 1;
+}
+
+spec size {
+    then size(Words { items: [], from: 0 }) == 0;
+    then size(Words { items: ["a", "b", "c"], from: 1 }) == 2;
+}
+
+spec text {
+    then text(Some { value: "word" }) == "word";
+    then text(None) == "";
+}
+
+/// Exits with the number of word palindromes among five sentences: the
+/// first, the third and the fifth.
+fn main() -> Int {
+    let sentences: Array[Str] = ["first ladies rule the state and state the rule ladies first", "first come first served", "never say never", "never ever say never", "so"];
+    var found = 0;
+    for sentence in sentences {
+        if word_palindrome(sentence) {
+            found = found + 1;
+        }
+    }
+    found
+}

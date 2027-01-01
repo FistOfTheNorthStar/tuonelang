@@ -1,0 +1,28 @@
+task = """
+Store a deque as a doubly linked ring of nodes inside three parallel arrays, \
+and write the function that checks it. In `struct Links { item: Array[Int], \
+next: Array[Int], prev: Array[Int] }` node 0 is a sentinel without an \
+element: `next[0]` is the first node, `prev[0]` the last, and both are 0 \
+when the deque is empty. `link_fault(in d: Links) -> Int` returns the first \
+rule broken: 1 when the arrays differ in length or lack the sentinel, 2 when \
+a link is not the number of a node, 3 when some node is not the `prev` of \
+its `next`, 4 when following `next` from the sentinel comes back before \
+visiting every node, and 0 when all is well. The deque itself is \
+`new_links() -> Links`; `insert_after(mut d: Links, take node: Int, take x: \
+Int) -> ()` and `remove_node(mut d: Links, take node: Int) -> Int`, which \
+fills the hole with the last node of the arrays so that no slot is wasted \
+(both need the number of an existing node, and the sentinel cannot be \
+removed); and `push_front(mut d: Links, take x: Int) -> ()`, `push_back(mut \
+d: Links, take x: Int) -> ()`, `pop_front(mut d: Links) -> Option[Int]` and \
+`pop_back(mut d: Links) -> Option[Int]`, `None` when empty, each a single \
+call to one of those two. `exercise(in pushes: [Bool; 2], in pops: [Bool; \
+2]) -> Int` pushes 1 and 2 onto a deque holding 9 and returns two popped \
+digits as one number, `true` meaning the front, or -1 if `link_fault` \
+objects along the way."""
+notes = """
+A node that two others point to cannot be built from `Box`, which has \
+exactly one owner. Node numbers in arrays have no owner at all, so nothing \
+stops a wrong number from being stored: the compiler's guarantee is gone, \
+and a checker run from the specs takes its place."""
+tier = "executable"
+difficulty = 4

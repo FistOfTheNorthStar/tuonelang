@@ -1,0 +1,26 @@
+task = """
+At a walk-in clinic people wait in one line. Somebody who walks in goes to \
+the end of it, somebody brought in by ambulance goes straight to the front, \
+and only the person at the front is ever called. Model the line as an \
+output-restricted deque of owned names on a circular array, `struct Line { \
+names: Array[String], first: Int, waiting: Int }`, where a free chair holds \
+the empty string. Write `open_line(take chairs: Int) -> Line` with at least \
+one chair; `walk_in(mut l: Line, take name: String) -> Option[String]` and \
+`ambulance(mut l: Line, take name: String) -> Option[String]`, which return \
+`None` once the person has a chair and hand the name back when all chairs \
+are taken; `call_next(mut l: Line) -> Option[String]`, `None` when nobody is \
+waiting; and `people(in l: Line) -> Int`. The chair before chair `i` in a \
+ring of `chairs` is `chair_before(take i: Int, take chairs: Int) -> Int`. \
+`name_in(in found: Option[String]) -> String` is the name or `"-"`, and \
+`day(in events: Str) -> String` replays a morning on three chairs: a small \
+letter walks in, a capital comes by ambulance, `.` calls the next person, \
+and the result lists in order who was called, with `-` for a call into an \
+empty room. `main` replays one and exits with 42 if the list is right."""
+notes = """
+A `String` has one owner, so a full line cannot just say no: the name was \
+moved into the call and would be lost. Returning it as `Some` gives it back \
+to the caller. Inside the ring `std::array::set` puts an empty string in the \
+chair of whoever is called, since an array slot can never be left vacant."""
+run_exit = 42
+tier = "executable"
+difficulty = 3

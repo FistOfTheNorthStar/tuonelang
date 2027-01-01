@@ -1,0 +1,244 @@
+module app;
+
+/// A double-ended queue of indices on a circular array, with the front in
+/// `at[head]`.
+struct Candidates {
+    at: Array[Int],
+    head: Int,
+    count: Int,
+}
+
+/// The maximum of every window, left to right, and the number of deque
+/// operations it took to find them.
+struct Tally {
+    maxima: Array[Int],
+    pushes: Int,
+    pops: Int,
+}
+
+/// The index at the front, left in place, or `None` when there is none.
+fn front(in c: Candidates) -> Option[Int] {
+    if c.count == 0 {
+        return None;
+    }
+    Some { value: c.at[c.head] }
+}
+
+/// The index at the back, left in place, or `None` when there is none.
+fn back(in c: Candidates) -> Option[Int] {
+    if c.count == 0 {
+        return None;
+    }
+    Some { value: c.at[(c.head + c.count - 1) % std::array::len(c.at)] }
+}
+
+/// Adds `i` at the back; `false`, with nothing changed, when no slot is free.
+fn push_back(mut c: Candidates, take i: Int) -> Bool {
+    let slots = std::array::len(c.at);
+    if c.count == slots {
+        return false;
+    }
+    c.at[(c.head + c.count) % slots] = i;
+    c.count = c.count + 1;
+    true
+}
+
+/// Removes and returns the index at the front, or `None` when there is none.
+fn pop_front(mut c: Candidates) -> Option[Int] {
+    let found = front(c);
+    if std::core::is_some(found) {
+        c.head = (c.head + 1) % std::array::len(c.at);
+        c.count = c.count - 1;
+    }
+    found
+}
+
+/// Removes and returns the index at the back, or `None` when there is none.
+fn pop_back(mut c: Candidates) -> Option[Int] {
+    let found = back(c);
+    if std::core::is_some(found) {
+        c.count = c.count - 1;
+    }
+    found
+}
+
+/// The largest value in each window of `width` neighbours in `xs`, with the
+/// pushes and pops counted; nothing at all when `width` is not in
+/// `1..=len(xs)`. Time O(n): an index is pushed once and popped at most
+/// once, so there are at most 2n operations. Loop invariant: the deque holds
+/// the indices in the window ending before `i` whose values are larger than
+/// every later value there, so they increase while their values decrease.
+fn window_maxima(in xs: Array[Int], take width: Int) -> Tally {
+    var t = Tally { maxima: [], pushes: 0, pops: 0 };
+    let n = std::array::len(xs);
+    if width < 1 || width > n {
+        return t;
+    }
+    var c = Candidates { at: std::array::filled(width, 0), head: 0, count: 0 };
+    var i = 0;
+    while i < n {
+        if std::core::unwrap_or(front(c), i) <= i - width {
+            pop_front(c);
+            t.pops = t.pops + 1;
+        }
+        while c.count > 0 && xs[std::core::unwrap_or(back(c), 0)] <= xs[i] {
+            pop_back(c);
+            t.pops = t.pops + 1;
+        }
+        push_back(c, i);
+        t.pushes = t.pushes + 1;
+        if i >= width - 1 {
+            std::array::push(t.maxima, xs[std::core::unwrap_or(front(c), i)]);
+        }
+        i = i + 1;
+    }
+    t
+}
+
+/// Whether the maxima in `t` are the entries of `want`.
+fn finds(in t: Tally, in want: Array[Int]) -> Bool {
+    if std::array::len(t.maxima) != std::array::len(want) {
+        return false;
+    }
+    var i = 0;
+    for m in want {
+        if t.maxima[i] != m {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec window_maxima {
+    then finds(window_maxima([1, 3, -1, -3, 5, 3, 6, 7], 3), [3, 3, 5, 5, 6, 7]);
+    then finds(window_maxima([9, 8, 7, 6, 5], 2), [9, 8, 7, 6]);
+    then finds(window_maxima([4, 4, 1, 4], 2), [4, 4, 4]);
+}
+
+spec "window_maxima at the limits of the width" {
+    then finds(window_maxima([5, 2, 8], 1), [5, 2, 8]);
+    then finds(window_maxima([5, 2, 8], 3), [8]);
+    then finds(window_maxima([-7], 1), [-7]);
+    then finds(window_maxima([5, 2, 8], 4), []);
+    then finds(window_maxima([5, 2, 8], 0), []);
+    then finds(window_maxima([], 1), []);
+    then window_maxima([5, 2, 8], 4).pushes == 0;
+}
+
+spec "the operations are counted and stay within two per value" {
+    when let mixed = window_maxima([4, 2, 5, 1], 2);
+    then finds(mixed, [4, 5, 5]);
+    then mixed.pushes == 4;
+    then mixed.pops == 2;
+    when let rising = window_maxima([1, 2, 3, 4, 5, 6, 7, 8], 4);
+    then rising.pushes == 8;
+    then rising.pops == 7;
+    then rising.pushes + rising.pops <= 16;
+    when let falling = window_maxima([8, 7, 6, 5, 4, 3, 2, 1], 4);
+    then falling.pops == 4;
+    then falling.pushes + falling.pops <= 16;
+    when let level = window_maxima([3, 3, 3, 3, 3, 3], 6);
+    then level.pops == 5;
+    then level.pushes + level.pops <= 12;
+}
+
+/// Pushes 1, 2 and 3 across the end of the array and returns two popped
+/// indices as the digits of one number, each from the front when its flag is
+/// `true`.
+fn popped(take first: Bool, take second: Bool) -> Int {
+    var c = Candidates { at: [0, 0, 0, 0], head: 2, count: 0 };
+    push_back(c, 1);
+    push_back(c, 2);
+    push_back(c, 3);
+    let tens = if first {
+        pop_front(c)
+    } else {
+        pop_back(c)
+    };
+    let units = if second {
+        pop_front(c)
+    } else {
+        pop_back(c)
+    };
+    std::core::unwrap_or(tens, 0) * 10 + std::core::unwrap_or(units, 0)
+}
+
+spec popped {
+    then popped(true, true) == 12;
+    then popped(true, false) == 13;
+    then popped(false, true) == 31;
+    then popped(false, false) == 32;
+}
+
+spec push_back {
+    when var c = Candidates { at: [0, 0], head: 1, count: 0 };
+    when let a = push_back(c, 6);
+    when let b = push_back(c, 7);
+    when let full = push_back(c, 8);
+    then a && b;
+    then full == false;
+    then c.at[1] == 6;
+    then c.at[0] == 7;
+    then c.count == 2;
+}
+
+spec pop_front {
+    when var c = Candidates { at: [7, 6], head: 1, count: 2 };
+    when let a = pop_front(c);
+    then std::core::unwrap_or(a, -1) == 6;
+    then c.head == 0;
+    when push_back(c, 8);
+    when let b = pop_front(c);
+    when let d = pop_front(c);
+    when let none = pop_front(c);
+    then std::core::unwrap_or(b, -1) == 7;
+    then std::core::unwrap_or(d, -1) == 8;
+    then std::core::is_none(none);
+}
+
+spec pop_back {
+    when var c = Candidates { at: [7, 6], head: 1, count: 2 };
+    when let a = pop_back(c);
+    when let b = pop_back(c);
+    when let none = pop_back(c);
+    then std::core::unwrap_or(a, -1) == 7;
+    then std::core::unwrap_or(b, -1) == 6;
+    then std::core::is_none(none);
+    then c.head == 1;
+}
+
+spec front {
+    then std::core::unwrap_or(front(Candidates { at: [7, 5, 6], head: 2, count: 2 }), -1) == 6;
+    then std::core::is_none(front(Candidates { at: [7, 6], head: 1, count: 0 }));
+}
+
+spec back {
+    then std::core::unwrap_or(back(Candidates { at: [7, 5, 6], head: 2, count: 2 }), -1) == 7;
+    then std::core::is_none(back(Candidates { at: [7, 6], head: 1, count: 0 }));
+}
+
+spec finds {
+    when let t = Tally { maxima: [3, 1], pushes: 0, pops: 0 };
+    then finds(t, [3, 1]);
+    then finds(t, [3]) == false;
+    then finds(t, [3, 2]) == false;
+}
+
+/// Slides a window of 7 over the 100 values `i * 37 % 101`. Exits with the
+/// number of deque operations, 100 pushes and 98 pops as two indices are
+/// left at the end, or with 255 when there are more than 200 of them or not
+/// 94 maxima.
+fn main() -> Int {
+    var xs: Array[Int] = [];
+    var i = 0;
+    while i < 100 {
+        std::array::push(xs, i * 37 % 101);
+        i = i + 1;
+    }
+    let t = window_maxima(xs, 7);
+    if t.pushes + t.pops > 200 || std::array::len(t.maxima) != 94 {
+        return 255;
+    }
+    t.pushes + t.pops
+}
