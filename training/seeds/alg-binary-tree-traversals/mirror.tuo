@@ -1,0 +1,151 @@
+/// A binary tree of numbers; `Leaf` is the empty tree.
+enum Tree {
+    Leaf,
+    Node { left: Box[Tree], value: Int, right: Box[Tree] },
+}
+
+/// A new tree that is `t` seen in a mirror: left and right change places at
+/// every node.
+///
+/// Running time: O(n), one new node per node of `t`; `t` itself is only
+/// read. Invariant: each call returns the finished mirror of the subtree it
+/// is lent, so the node above only has to attach the two the other way
+/// round.
+fn mirror(in t: Tree) -> Tree {
+    match t {
+        Tree::Leaf => Tree::Leaf,
+        Tree::Node { left, value, right } => {
+            branch(mirror(std::boxed::get(right)), value, mirror(std::boxed::get(left)))
+        },
+    }
+}
+
+/// Whether `a` and `b` have the same shape and the same values in the same
+/// places. Stops at the first difference; time O(size of the smaller).
+fn same_tree(in a: Tree, in b: Tree) -> Bool {
+    match a {
+        Tree::Leaf => is_empty(b),
+        Tree::Node { left: a_left, value: a_value, right: a_right } => match b {
+            Tree::Leaf => false,
+            Tree::Node { left: b_left, value: b_value, right: b_right } => {
+                if a_value != b_value || !same_tree(std::boxed::get(a_left), std::boxed::get(b_left)) {
+                    return false;
+                }
+                same_tree(std::boxed::get(a_right), std::boxed::get(b_right))
+            },
+        },
+    }
+}
+
+/// Whether `b` is the mirror image of `a`, without building it: the outer
+/// subtrees must reflect each other and so must the inner ones.
+fn reflects(in a: Tree, in b: Tree) -> Bool {
+    match a {
+        Tree::Leaf => is_empty(b),
+        Tree::Node { left: a_left, value: a_value, right: a_right } => match b {
+            Tree::Leaf => false,
+            Tree::Node { left: b_left, value: b_value, right: b_right } => {
+                if a_value != b_value || !reflects(std::boxed::get(a_left), std::boxed::get(b_right)) {
+                    return false;
+                }
+                reflects(std::boxed::get(a_right), std::boxed::get(b_left))
+            },
+        },
+    }
+}
+
+/// Whether `t` is its own mirror image, values included. Time O(n).
+fn is_symmetric(in t: Tree) -> Bool {
+    match t {
+        Tree::Leaf => true,
+        Tree::Node { left, value: _, right } => {
+            reflects(std::boxed::get(left), std::boxed::get(right))
+        },
+    }
+}
+
+/// Whether `t` has no nodes.
+fn is_empty(in t: Tree) -> Bool {
+    match t {
+        Tree::Leaf => true,
+        Tree::Node { left: _, value: _, right: _ } => false,
+    }
+}
+
+/// A node over two subtrees.
+fn branch(take left: Tree, take value: Int, take right: Tree) -> Tree {
+    Tree::Node { left: std::boxed::new(left), value, right: std::boxed::new(right) }
+}
+
+/// A node with no children.
+fn tip(take value: Int) -> Tree {
+    branch(Tree::Leaf, value, Tree::Leaf)
+}
+
+/// 1 over 2 and 3, with 4 and 5 below 2 and 6 to the right of 3.
+fn lopsided() -> Tree {
+    branch(branch(tip(4), 2, tip(5)), 1, branch(Tree::Leaf, 3, tip(6)))
+}
+
+spec mirror {
+    when let expected = branch(branch(tip(6), 3, Tree::Leaf), 1, branch(tip(5), 2, tip(4)));
+    then same_tree(mirror(lopsided()), expected);
+    then !same_tree(mirror(lopsided()), lopsided());
+    then same_tree(mirror(mirror(lopsided())), lopsided());
+}
+
+spec "mirror of empty, single and one-sided trees" {
+    then is_empty(mirror(Tree::Leaf));
+    then same_tree(mirror(tip(8)), tip(8));
+    when let down_left = branch(branch(tip(3), 2, Tree::Leaf), 1, Tree::Leaf);
+    when let down_right = branch(Tree::Leaf, 1, branch(Tree::Leaf, 2, tip(3)));
+    then same_tree(mirror(down_left), down_right);
+    then same_tree(mirror(mirror(down_left)), down_left);
+}
+
+spec is_symmetric {
+    when let even = branch(branch(tip(3), 2, tip(4)), 1, branch(tip(4), 2, tip(3)));
+    then is_symmetric(even);
+    then is_symmetric(Tree::Leaf);
+    then is_symmetric(tip(9));
+    when let wrong_shape = branch(branch(Tree::Leaf, 2, tip(3)), 1, branch(Tree::Leaf, 2, tip(3)));
+    then !is_symmetric(wrong_shape);
+    when let wrong_values = branch(branch(tip(3), 2, tip(4)), 1, branch(tip(3), 2, tip(4)));
+    then !is_symmetric(wrong_values);
+    then !is_symmetric(branch(tip(2), 1, Tree::Leaf));
+}
+
+spec same_tree {
+    then same_tree(Tree::Leaf, Tree::Leaf);
+    then same_tree(lopsided(), lopsided());
+    then !same_tree(tip(1), Tree::Leaf);
+    then !same_tree(Tree::Leaf, tip(1));
+    then !same_tree(tip(1), tip(2));
+    then !same_tree(branch(tip(2), 1, Tree::Leaf), branch(Tree::Leaf, 1, tip(2)));
+}
+
+spec reflects {
+    then reflects(branch(tip(2), 1, Tree::Leaf), branch(Tree::Leaf, 1, tip(2)));
+    then !reflects(branch(tip(2), 1, Tree::Leaf), branch(tip(2), 1, Tree::Leaf));
+    then !reflects(tip(1), tip(2));
+    then reflects(Tree::Leaf, Tree::Leaf);
+}
+
+spec lopsided {
+    then same_tree(lopsided(), branch(branch(tip(4), 2, tip(5)), 1, branch(Tree::Leaf, 3, tip(6))));
+    then !is_symmetric(lopsided());
+}
+
+spec is_empty {
+    then is_empty(Tree::Leaf);
+    then !is_empty(tip(0));
+}
+
+spec branch {
+    then !is_empty(branch(Tree::Leaf, 0, Tree::Leaf));
+    then same_tree(branch(tip(1), 5, tip(2)), branch(tip(1), 5, tip(2)));
+}
+
+spec tip {
+    then same_tree(tip(7), branch(Tree::Leaf, 7, Tree::Leaf));
+}

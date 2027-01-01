@@ -1,0 +1,19 @@
+task = """
+Three structural questions about boxed binary trees, all answered by \
+recursion on `enum Tree { Leaf, Node { left: Box[Tree], value: Int, right: \
+Box[Tree] } }`. (1) `mirror(in t: Tree) -> Tree` returns the mirror image: \
+children swapped at every level, `Leaf` for `Leaf`. (2) `same_tree(in a: \
+Tree, in b: Tree) -> Bool` is structural equality, comparing shape and \
+values; two empty trees are equal. (3) `is_symmetric(in t: Tree) -> Bool` \
+says whether a tree equals its own mirror image, in values as well as in \
+shape, and is true for the empty tree; it must not build the mirror, so \
+give it a helper `reflects(in a: Tree, in b: Tree) -> Bool` that is true when \
+`b` is the mirror image of `a`. Other helpers: `is_empty(in t: Tree) -> \
+Bool`, `branch(take left: Tree, take value: Int, take right: Tree) -> Tree` \
+and `tip(take value: Int) -> Tree`, a node without children."""
+notes = """
+`==` compares scalars only, so equality of trees is a function one writes. \
+Matching two `in` trees at once lends the boxes of both, and a field can be \
+renamed in the pattern (`left: a_left`) to keep the two sides apart."""
+tier = "executable"
+difficulty = 3

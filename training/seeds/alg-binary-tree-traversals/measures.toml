@@ -1,0 +1,23 @@
+task = """
+Five recursive measures of a binary tree `enum Tree { Leaf, Node { left: \
+Box[Tree], value: Int, right: Box[Tree] } }`, each a postorder computation: \
+a node's answer is made from its subtrees' answers. `size(in t: Tree) -> \
+Int` counts the nodes. `height(in t: Tree) -> Int` counts the nodes on the \
+longest way down, so the empty tree has height 0. `leaf_count(in t: Tree) -> \
+Int` counts the nodes whose two children are both empty (the `Leaf` variant \
+is the empty tree and is not counted). `sum(in t: Tree) -> Int` adds the \
+values, 0 when there are none. `maximum(in t: Tree) -> Option[Int]` is the \
+largest value, `None` for the empty tree, and must be right when every value \
+is negative. To build trees, write `join(take left: Tree, take value: Int, \
+take right: Tree) -> Tree` and `stairs(take top: Int) -> Tree`, the path \
+`top`, ..., 1 down right links (empty below 1). `main` adds up the five \
+measures of the tree 4 over 9 and 2, 9 over 1 and 6, 6 over 3 (a left \
+child), and exits with 47."""
+notes = """
+Returning `Option[Int]` keeps "no values" apart from every number a tree \
+could hold, so no starting value like 0 can win against negative ones. \
+Inside a node there is always one value to fall back on, its own, which is \
+what `unwrap_or` is given."""
+run_exit = 47
+tier = "executable"
+difficulty = 2

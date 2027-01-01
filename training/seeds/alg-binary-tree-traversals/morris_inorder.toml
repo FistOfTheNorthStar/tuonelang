@@ -1,0 +1,23 @@
+task = """
+Morris inorder traversal: visit a binary tree in inorder with two index \
+variables and nothing else, by threading the tree through its own empty \
+right links. The tree is `struct Arena { lefts: Array[Int], rights: \
+Array[Int], values: Array[Int], root: Int }` with -1 for a missing child and \
+for an empty tree's root. `morris_inorder(mut t: Arena) -> Array[Int]` may \
+use no stack, queue or recursion. At a node with a left child it finds the \
+inorder predecessor; if that node's right link is free it points it at the \
+current node and goes left, and if it already points there it clears the \
+link, outputs the current value and goes right. After the call every entry \
+of `lefts` and `rights` must be what it was. The empty tree returns an empty \
+array. Helpers: `predecessor(in t: Arena, take at: Int) -> Int`, for a node \
+that has a left child, and `same_links(in xs: Array[Int], in ys: \
+Array[Int]) -> Bool`. `main` walks one nine-node arena three times in a row \
+and exits with the sum of the three fifth values, 150."""
+notes = """
+The parameter is `mut` although the caller gets the tree back unchanged: the \
+signature has to admit the writes made on the way. The read-only step, \
+`predecessor`, takes the same arena `in`, and the borrow ends with the call, \
+so the next line may write a link."""
+run_exit = 150
+tier = "executable"
+difficulty = 4

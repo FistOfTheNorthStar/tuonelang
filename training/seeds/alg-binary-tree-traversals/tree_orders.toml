@@ -1,0 +1,22 @@
+task = """
+Write the three depth-first traversals of a binary tree, recursively. The \
+tree is `enum Tree { Leaf, Node { left: Box[Tree], value: Int, right: \
+Box[Tree] } }`, where `Leaf` is the empty tree. `inorder(in t: Tree, mut \
+out: Array[Int]) -> ()` appends the left subtree's values, the node's value, \
+then the right subtree's; `preorder(in t: Tree, mut out: Array[Int]) -> ()` \
+appends the node before both subtrees; `postorder(in t: Tree, mut out: \
+Array[Int]) -> ()` appends it after both. Each keeps what `out` already \
+holds, and appends nothing for `Leaf`. Add the constructors `node(take left: \
+Tree, take value: Int, take right: Tree) -> Tree` and `single(take value: \
+Int) -> Tree`. `main` walks the tree with root 7, whose left child 3 has \
+children 9 and 1 (4 is the left child of 1) and whose right child 5 has only \
+a right child 8, and exits with the fourth value of the preorder, inorder \
+and postorder read as decimal digits, 113."""
+notes = """
+One `mut` array threads through the whole recursion, so no call builds an \
+array of its own. It has a price: `std::boxed::get(left)` lends the subtree \
+only when every other argument is an `in` borrow or a `Copy` value, so \
+beside `mut out` it copies the subtree at every level."""
+run_exit = 113
+tier = "executable"
+difficulty = 2

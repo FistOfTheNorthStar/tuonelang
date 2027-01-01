@@ -1,0 +1,23 @@
+task = """
+Iterative inorder traversal with an explicit stack, over a binary tree held \
+in an index arena. Node `i` of `struct Arena { lefts: Array[Int], rights: \
+Array[Int], values: Array[Int], root: Int }` has the children `lefts[i]` and \
+`rights[i]`; the constant `NONE`, -1, stands for a missing child and for the \
+root of an empty tree. Write `inorder(in t: Arena) -> Array[Int]` with no \
+recursion: run down the left links stacking every node, then pop one, take \
+its value and turn to its right child. An empty tree gives an empty array. \
+Also write `no_tree() -> Arena`, `add_node(mut t: Arena, take left: Int, \
+take value: Int, take right: Int) -> Int`, which appends a node and returns \
+its index without touching `root`, and `plant(mut t: Arena, take low: Int, \
+take high: Int) -> Int`, which adds a tree whose inorder is `low`, `low + \
+1`, ..., `high - 1` with the middle number on top and returns its root \
+(`NONE` when the range is empty). `main` plants 0 to 199 and exits with the \
+number of values found at their own position, 200."""
+notes = """
+A `Box` may not be an element of a growable array, so a stack of boxed \
+subtrees cannot be written. A stack of `Int` indices can, which is the \
+reason an iterative traversal goes with an arena. `std::array::pop` returns \
+an `Option`, and its `None` arm is the loop's exit."""
+run_exit = 200
+tier = "executable"
+difficulty = 3

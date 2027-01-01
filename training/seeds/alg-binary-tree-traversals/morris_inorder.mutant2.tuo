@@ -1,0 +1,153 @@
+module app;
+
+/// A binary tree in an index arena. -1 is a missing child, and the root of
+/// the empty tree.
+struct Arena {
+    lefts: Array[Int],
+    rights: Array[Int],
+    values: Array[Int],
+    root: Int,
+}
+
+/// The values of `t` in inorder by Morris's method: no stack, no queue and
+/// no recursion, only `at` and `before`. The links of `t` change during the
+/// walk and are all back in place when it returns.
+///
+/// Running time: O(n). The search for a predecessor follows each right link
+/// at most twice, once to lay a thread and once to take it up. Loop
+/// invariant: `out` holds the values before the subtree at `at`, and every
+/// node still owed a visit above it is reached by a thread: a right link,
+/// otherwise -1, from the last node of its left subtree.
+fn morris_inorder(mut t: Arena) -> Array[Int] {
+    var out: Array[Int] = [];
+    var at = t.root;
+    while at != -1 {
+        if t.lefts[at] == -1 {
+            std::array::push(out, t.values[at]);
+            at = t.rights[at];
+        } else {
+            let before = predecessor(t, at);
+            if t.rights[before] == -1 {
+                t.rights[before] = at;
+                std::array::push(out, t.values[at]);
+                at = t.lefts[at];
+            } else {
+                t.rights[before] = -1;
+                at = t.rights[at];
+            }
+        }
+    }
+    out
+}
+
+/// The last node of the left subtree of `at` in inorder: one step left, then
+/// right until the links end or lead back to `at` over a thread. `at` must
+/// have a left child.
+fn predecessor(in t: Arena, take at: Int) -> Int {
+    var before = t.lefts[at];
+    while t.rights[before] != -1 && t.rights[before] != at {
+        before = t.rights[before];
+    }
+    before
+}
+
+/// Whether two link arrays agree in every entry.
+fn same_links(in xs: Array[Int], in ys: Array[Int]) -> Bool {
+    var same = std::array::len(xs) == std::array::len(ys);
+    var i = 0;
+    while same && i < std::array::len(xs) {
+        same = xs[i] == ys[i];
+        i = i + 1;
+    }
+    same
+}
+
+/// Nine nodes. Node 0 is the root; 1 and 2 are its children, 3 and 4 those
+/// of 1, 5 is left of 4, 6 right of 5, 7 left of 2 and 8 right of 7.
+fn sample() -> Arena {
+    Arena { lefts: [1, 3, 7, -1, 5, -1, -1, -1, -1], rights: [2, 4, -1, -1, -1, 6, -1, 8, -1], values: [60, 20, 90, 10, 50, 30, 40, 70, 80], root: 0 }
+}
+
+spec morris_inorder {
+    when var t = sample();
+    when let out = morris_inorder(t);
+    then std::array::len(out) == 9;
+    then out[0] == 10;
+    then out[1] == 20;
+    then out[2] == 30;
+    then out[3] == 40;
+    then out[4] == 50;
+    then out[5] == 60;
+    then out[6] == 70;
+    then out[7] == 80;
+    then out[8] == 90;
+}
+
+spec "every link is as it was before the walk" {
+    when var t = sample();
+    when let out = morris_inorder(t);
+    then same_links(t.lefts, sample().lefts);
+    then same_links(t.rights, sample().rights);
+    then t.root == 0;
+    when let again = morris_inorder(t);
+    then same_links(again, out);
+}
+
+spec "morris_inorder of empty and one-sided trees" {
+    when var none = Arena { lefts: [], rights: [], values: [], root: -1 };
+    then std::array::len(morris_inorder(none)) == 0;
+    when var falling = Arena { lefts: [1, 2, -1], rights: [-1, -1, -1], values: [3, 2, 1], root: 0 };
+    when let up = morris_inorder(falling);
+    then std::array::len(up) == 3;
+    then up[0] == 1;
+    then up[1] == 2;
+    then up[2] == 3;
+    then same_links(falling.lefts, [1, 2, -1]);
+    then same_links(falling.rights, [-1, -1, -1]);
+    when var rising = Arena { lefts: [-1, -1, -1], rights: [-1, 0, 1], values: [3, 2, 1], root: 2 };
+    when let down = morris_inorder(rising);
+    then std::array::len(down) == 3;
+    then down[0] == 1;
+    then down[1] == 2;
+    then down[2] == 3;
+    then same_links(rising.rights, [-1, 0, 1]);
+}
+
+spec predecessor {
+    then predecessor(sample(), 0) == 4;
+    then predecessor(sample(), 1) == 3;
+    then predecessor(sample(), 4) == 6;
+    then predecessor(sample(), 2) == 8;
+    when let threaded = Arena { lefts: [1, -1, -1], rights: [-1, 2, 0], values: [3, 1, 2], root: 0 };
+    then predecessor(threaded, 0) == 2;
+}
+
+spec same_links {
+    then same_links([], []);
+    then same_links([1, -1], [1, -1]);
+    then !same_links([1, -1], [1, 0]);
+    then !same_links([1], [1, 0]);
+}
+
+spec sample {
+    then std::array::len(sample().values) == 9;
+    then sample().values[sample().root] == 60;
+}
+
+/// Walks the sample three times over the same arena and exits with the sum
+/// of the fifth value of each walk, 50 + 50 + 50. A link left changed by one
+/// walk would show in the next.
+fn main() -> Int {
+    var t = sample();
+    var total = 0;
+    var round = 0;
+    while round < 3 {
+        let out = morris_inorder(t);
+        if std::array::len(out) != 9 {
+            return 0;
+        }
+        total = total + out[4];
+        round = round + 1;
+    }
+    total
+}

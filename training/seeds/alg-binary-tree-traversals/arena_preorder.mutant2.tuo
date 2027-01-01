@@ -1,0 +1,121 @@
+/// The values of the tree at `root` in preorder, kept on an explicit stack.
+/// Node `i` holds `values[i]` above `lefts[i]` and `rights[i]`; -1 is no
+/// node, and as the root it is the empty tree.
+///
+/// Running time: O(n), one push and one pop per node. Loop invariant: the
+/// values still to come are the subtrees on `waiting`, the top one first,
+/// so the right child has to go on before the left one.
+fn preorder(in lefts: Array[Int], in rights: Array[Int], in values: Array[Int], take root: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var waiting: Array[Int] = [];
+    push_child(waiting, root);
+    while std::array::len(waiting) > 0 {
+        let at = std::core::unwrap_or(std::array::pop(waiting), -1);
+        std::array::push(out, values[at]);
+        push_child(waiting, rights[at]);
+        push_child(waiting, lefts[at]);
+    }
+    out
+}
+
+/// Puts `child` on the stack unless it is -1.
+fn push_child(mut waiting: Array[Int], take child: Int) -> () {
+    if child != -1 {
+        std::array::push(waiting, child);
+    }
+}
+
+/// Appends the values below and at node `at` to `out` in preorder, letting
+/// the call stack remember the way back. -1 appends nothing. Time O(n).
+fn preorder_rec(in lefts: Array[Int], in rights: Array[Int], in values: Array[Int], take at: Int, mut out: Array[Int]) -> () {
+    if at == -1 {
+        return;
+    }
+    std::array::push(out, values[at]);
+    preorder_rec(lefts, rights, values, lefts[at], out);
+    preorder_rec(lefts, rights, values, rights[at], out);
+}
+
+/// The first position where `xs` and `ys` differ, counting a missing element
+/// as a difference, or -1 when they are the same sequence. Time O(n).
+fn first_difference(in xs: Array[Int], in ys: Array[Int]) -> Int {
+    let shorter = std::core::min(std::array::len(xs), std::array::len(ys));
+    var i = 0;
+    while i < shorter {
+        if xs[i] != ys[i] {
+            return i;
+        }
+        i = i + 1;
+    }
+    -1
+}
+
+spec preorder {
+    // 1 over 2 and 3; 2 over 4 and 5; 3 over 6 on the right; 5 over 7.
+    when let out = preorder([1, 3, -1, -1, 6, -1, -1], [2, 4, 5, -1, -1, -1, -1], [1, 2, 3, 4, 5, 6, 7], 0);
+    then std::array::len(out) == 7;
+    then out[0] == 1;
+    then out[1] == 2;
+    then out[2] == 4;
+    then out[3] == 5;
+    then out[4] == 7;
+    then out[5] == 3;
+    then out[6] == 6;
+}
+
+spec "preorder of empty and one-sided trees" {
+    then std::array::len(preorder([], [], [], -1)) == 0;
+    when let lefts_only = preorder([-1, 0, 1], [-1, -1, -1], [30, 20, 10], 2);
+    then std::array::len(lefts_only) == 3;
+    then lefts_only[0] == 10;
+    then lefts_only[1] == 20;
+    then lefts_only[2] == 30;
+    when let rights_only = preorder([-1, -1, -1], [1, 2, -1], [30, 20, 10], 0);
+    then std::array::len(rights_only) == 3;
+    then rights_only[0] == 30;
+    then rights_only[1] == 20;
+    then rights_only[2] == 10;
+}
+
+spec "the stack and the recursion give the same sequence" {
+    when let lefts: Array[Int] = [3, -1, 0, -1, 8, -1, 1, -1, -1];
+    when let rights: Array[Int] = [5, -1, 4, -1, 6, 7, -1, -1, -1];
+    when let values: Array[Int] = [11, 22, 33, 44, 55, 66, 77, 88, 99];
+    when var branching: Array[Int] = [];
+    when preorder_rec(lefts, rights, values, 2, branching);
+    then std::array::len(branching) == 9;
+    then first_difference(preorder(lefts, rights, values, 2), branching) == -1;
+    when var one_sided: Array[Int] = [];
+    when preorder_rec([1, 2, 3, -1], [-1, -1, -1, -1], [4, 3, 2, 1], 0, one_sided);
+    then std::array::len(one_sided) == 4;
+    then first_difference(preorder([1, 2, 3, -1], [-1, -1, -1, -1], [4, 3, 2, 1], 0), one_sided) == -1;
+    when var nothing: Array[Int] = [];
+    when preorder_rec([], [], [], -1, nothing);
+    then first_difference(preorder([], [], [], -1), nothing) == -1;
+}
+
+spec push_child {
+    when var waiting: Array[Int] = [];
+    when push_child(waiting, -1);
+    then std::array::len(waiting) == 0;
+    when push_child(waiting, 0);
+    then std::array::len(waiting) == 1;
+    then waiting[0] == 0;
+}
+
+spec preorder_rec {
+    when var out: Array[Int] = [];
+    when preorder_rec([1, -1, -1], [2, -1, -1], [50, 60, 70], 0, out);
+    then std::array::len(out) == 3;
+    then out[0] == 50;
+    then out[1] == 60;
+    then out[2] == 70;
+}
+
+spec first_difference {
+    then first_difference([], []) == -1;
+    then first_difference([4, 5], [4, 5]) == -1;
+    then first_difference([4, 5], [4, 6]) == 1;
+    then first_difference([4, 5], [4]) == 1;
+    then first_difference([], [4]) == 0;
+}

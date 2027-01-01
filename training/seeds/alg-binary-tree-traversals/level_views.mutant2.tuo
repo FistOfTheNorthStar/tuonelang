@@ -1,0 +1,197 @@
+/// A binary tree in parallel arrays; -1 is a missing child, and the root of
+/// the empty tree.
+struct Arena {
+    lefts: Array[Int],
+    rights: Array[Int],
+    values: Array[Int],
+    root: Int,
+}
+
+/// The values at depth `k` from left to right; the root is at depth 0. A
+/// negative `k`, or one past the deepest level, gives no values.
+///
+/// Running time: O(nodes at depth k or less). Loop invariant: `level` holds
+/// the nodes at depth `depth` from left to right.
+fn at_depth(in t: Arena, take k: Int) -> Array[Int] {
+    if k < 0 {
+        return [];
+    }
+    var level = top_level(t);
+    var depth = 0;
+    while depth < k && std::array::len(level) > 0 {
+        level = level_below(t, level);
+        depth = depth + 1;
+    }
+    values_at(t, level)
+}
+
+/// What is seen from the right: the last value of every level, from the
+/// root down. Time O(n).
+fn right_side(in t: Arena) -> Array[Int] {
+    var seen: Array[Int] = [];
+    var at = t.root;
+    while at != -1 {
+        std::array::push(seen, t.values[at]);
+        at = t.rights[at];
+    }
+    seen
+}
+
+/// Level order in which every other level is read backwards: the root, then
+/// depth 1 from right to left, depth 2 from left to right, and so on. Time
+/// O(n).
+fn zigzag(in t: Arena) -> Array[Int] {
+    var out: Array[Int] = [];
+    var level = top_level(t);
+    var rightward = true;
+    while std::array::len(level) > 0 {
+        let width = std::array::len(level);
+        var i = 0;
+        while i < width {
+            let place = if rightward {
+                i
+            } else {
+                width - 1 - i
+            };
+            std::array::push(out, t.values[level[place]]);
+            i = i + 1;
+        }
+        rightward = !rightward;
+        level = level_below(t, level);
+    }
+    out
+}
+
+/// The level at depth 0: the root alone, or nothing.
+fn top_level(in t: Arena) -> Array[Int] {
+    if t.root == -1 {
+        return [];
+    }
+    [t.root]
+}
+
+/// The children of the nodes in `level`, still from left to right.
+fn level_below(in t: Arena, in level: Array[Int]) -> Array[Int] {
+    var below: Array[Int] = [];
+    for at in level {
+        if t.lefts[at] != -1 {
+            std::array::push(below, t.lefts[at]);
+        }
+        if t.rights[at] != -1 {
+            std::array::push(below, t.rights[at]);
+        }
+    }
+    below
+}
+
+/// The values of the nodes in `level`.
+fn values_at(in t: Arena, in level: Array[Int]) -> Array[Int] {
+    var out: Array[Int] = [];
+    for at in level {
+        std::array::push(out, t.values[at]);
+    }
+    out
+}
+
+/// 1 over 2 and 3; 2 over 4 and 5; 3 over 6 on the left; 4 over 7 on the
+/// right. The deepest level holds only 7, far on the left side.
+fn drawn() -> Arena {
+    Arena { lefts: [1, 3, 5, -1, -1, -1, -1], rights: [2, 4, -1, 6, -1, -1, -1], values: [1, 2, 3, 4, 5, 6, 7], root: 0 }
+}
+
+/// The values 9, 8, 7 down left links, stored bottom first.
+fn left_path() -> Arena {
+    Arena { lefts: [-1, 0, 1], rights: [-1, -1, -1], values: [7, 8, 9], root: 2 }
+}
+
+/// The empty tree.
+fn no_tree() -> Arena {
+    Arena { lefts: [], rights: [], values: [], root: -1 }
+}
+
+spec at_depth {
+    then std::array::len(at_depth(drawn(), 0)) == 1;
+    then at_depth(drawn(), 0)[0] == 1;
+    when let third = at_depth(drawn(), 2);
+    then std::array::len(third) == 3;
+    then third[0] == 4;
+    then third[1] == 5;
+    then third[2] == 6;
+    then std::array::len(at_depth(drawn(), 3)) == 1;
+    then at_depth(drawn(), 3)[0] == 7;
+}
+
+spec "at_depth outside the tree" {
+    then std::array::len(at_depth(drawn(), 4)) == 0;
+    then std::array::len(at_depth(drawn(), 1000)) == 0;
+    then std::array::len(at_depth(drawn(), -1)) == 0;
+    then std::array::len(at_depth(no_tree(), 0)) == 0;
+    then at_depth(left_path(), 2)[0] == 7;
+}
+
+spec right_side {
+    when let seen = right_side(drawn());
+    then std::array::len(seen) == 4;
+    then seen[0] == 1;
+    then seen[1] == 3;
+    then seen[2] == 6;
+    then seen[3] == 7;
+    then std::array::len(right_side(no_tree())) == 0;
+    then std::array::len(right_side(left_path())) == 3;
+    then right_side(left_path())[2] == 7;
+}
+
+spec zigzag {
+    when let out = zigzag(drawn());
+    then std::array::len(out) == 7;
+    then out[0] == 1;
+    then out[1] == 3;
+    then out[2] == 2;
+    then out[3] == 4;
+    then out[4] == 5;
+    then out[5] == 6;
+    then out[6] == 7;
+}
+
+spec "zigzag of empty and one-sided trees" {
+    then std::array::len(zigzag(no_tree())) == 0;
+    when let out = zigzag(left_path());
+    then std::array::len(out) == 3;
+    then out[0] == 9;
+    then out[1] == 8;
+    then out[2] == 7;
+}
+
+spec top_level {
+    then std::array::len(top_level(no_tree())) == 0;
+    then top_level(left_path())[0] == 2;
+}
+
+spec level_below {
+    when let below = level_below(drawn(), [1, 2]);
+    then std::array::len(below) == 3;
+    then below[0] == 3;
+    then below[1] == 4;
+    then below[2] == 5;
+    then std::array::len(level_below(drawn(), [6])) == 0;
+}
+
+spec values_at {
+    then values_at(left_path(), [2, 0])[0] == 9;
+    then values_at(left_path(), [2, 0])[1] == 7;
+    then std::array::len(values_at(left_path(), [])) == 0;
+}
+
+spec drawn {
+    then std::array::len(drawn().values) == 7;
+    then drawn().root == 0;
+}
+
+spec left_path {
+    then left_path().values[left_path().root] == 9;
+    then left_path().rights[2] == -1;
+}
+
+spec no_tree {
+    then no_tree().root == -1;
+}

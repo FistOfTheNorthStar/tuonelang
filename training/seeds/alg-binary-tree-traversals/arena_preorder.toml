@@ -1,0 +1,22 @@
+task = """
+Show that an explicit stack can replace the call stack in a preorder \
+traversal. The binary tree is three parallel arrays: node `i` holds \
+`values[i]`, its children are nodes `lefts[i]` and `rights[i]`, and -1 is no \
+node. `preorder(in lefts: Array[Int], in rights: Array[Int], in values: \
+Array[Int], take root: Int) -> Array[Int]` is the iterative version: pop a \
+node, output it, push its children. `preorder_rec(in lefts: Array[Int], in \
+rights: Array[Int], in values: Array[Int], take at: Int, mut out: \
+Array[Int]) -> ()` is the recursive one and appends to `out`. A root of -1 \
+is the empty tree and yields no values in either. Two helpers: \
+`push_child(mut waiting: Array[Int], take child: Int) -> ()` ignores -1, and \
+`first_difference(in xs: Array[Int], in ys: Array[Int]) -> Int` is the first \
+index at which two sequences differ (the shorter length when one is a prefix \
+of the other, -1 when they are equal). Specs check that the two versions \
+return the same sequence on a branching, a one-sided and an empty tree."""
+notes = """
+An array parameter in `in` mode is borrowed whatever the other arguments \
+are, so `preorder_rec` passes the whole arena beside `mut out` at no cost. \
+Only the pointee of a `Box` is copied in that position, which makes the \
+index arena the cheaper tree to recurse over with an output array."""
+tier = "executable"
+difficulty = 3

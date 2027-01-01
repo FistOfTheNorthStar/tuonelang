@@ -1,0 +1,190 @@
+module app;
+
+/// A binary tree of numbers: `Leaf` is the empty tree.
+enum Tree {
+    Leaf,
+    Node { left: Box[Tree], value: Int, right: Box[Tree] },
+}
+
+/// Appends the values of `t` to `out` in inorder: left subtree, node, right
+/// subtree. A `Leaf` appends nothing.
+///
+/// Running time: n calls append a value and n + 1 meet a `Leaf`, but `out`
+/// is `mut`, so each call is handed a copy of the subtree it walks. The
+/// copies add up to the sum of all subtree sizes: O(n log n) on a balanced
+/// tree, O(n^2) on a one-sided one. Invariant: when a call returns, `out`
+/// is what it was before, followed by the inorder of `t`.
+fn inorder(in t: Tree, mut out: Array[Int]) -> () {
+    match t {
+        Tree::Leaf => {},
+        Tree::Node { left, value, right } => {
+            inorder(std::boxed::get(left), out);
+            std::array::push(out, value);
+            inorder(std::boxed::get(right), out);
+        },
+    }
+}
+
+/// Appends the values of `t` to `out` in preorder: node, left subtree,
+/// right subtree. A `Leaf` appends nothing. Time as for `inorder`.
+fn preorder(in t: Tree, mut out: Array[Int]) -> () {
+    match t {
+        Tree::Leaf => {},
+        Tree::Node { left, value, right } => {
+            std::array::push(out, value);
+            preorder(std::boxed::get(left), out);
+            preorder(std::boxed::get(right), out);
+        },
+    }
+}
+
+/// Appends the values of `t` to `out` in postorder: left subtree, right
+/// subtree, node. A `Leaf` appends nothing. Time as for `inorder`.
+fn postorder(in t: Tree, mut out: Array[Int]) -> () {
+    match t {
+        Tree::Leaf => {},
+        Tree::Node { left, value, right } => {
+            postorder(std::boxed::get(right), out);
+            postorder(std::boxed::get(left), out);
+            std::array::push(out, value);
+        },
+    }
+}
+
+/// The tree with `value` at its root above `left` and `right`.
+fn node(take left: Tree, take value: Int, take right: Tree) -> Tree {
+    Tree::Node { left: std::boxed::new(left), value, right: std::boxed::new(right) }
+}
+
+/// The tree of one value.
+fn single(take value: Int) -> Tree {
+    node(Tree::Leaf, value, Tree::Leaf)
+}
+
+/// Seven values, drawn with the root on top:
+///
+///         7
+///       /   \
+///      3     5
+///     / \     \
+///    9   1     8
+///       /
+///      4
+fn drawn() -> Tree {
+    node(node(single(9), 3, node(single(4), 1, Tree::Leaf)), 7, node(Tree::Leaf, 5, single(8)))
+}
+
+/// The values 1, 2, 3 going down left links only.
+fn left_chain() -> Tree {
+    node(node(single(3), 2, Tree::Leaf), 1, Tree::Leaf)
+}
+
+spec inorder {
+    when var out: Array[Int] = [];
+    when inorder(drawn(), out);
+    then std::array::len(out) == 7;
+    then out[0] == 9;
+    then out[1] == 3;
+    then out[2] == 4;
+    then out[3] == 1;
+    then out[4] == 7;
+    then out[5] == 5;
+    then out[6] == 8;
+}
+
+spec preorder {
+    when var out: Array[Int] = [];
+    when preorder(drawn(), out);
+    then std::array::len(out) == 7;
+    then out[0] == 7;
+    then out[1] == 3;
+    then out[2] == 9;
+    then out[3] == 1;
+    then out[4] == 4;
+    then out[5] == 5;
+    then out[6] == 8;
+}
+
+spec postorder {
+    when var out: Array[Int] = [];
+    when postorder(drawn(), out);
+    then std::array::len(out) == 7;
+    then out[0] == 9;
+    then out[1] == 4;
+    then out[2] == 1;
+    then out[3] == 3;
+    then out[4] == 8;
+    then out[5] == 5;
+    then out[6] == 7;
+}
+
+spec "a Leaf appends nothing and leaves out as it was" {
+    when var out: Array[Int] = [42];
+    when inorder(Tree::Leaf, out);
+    when preorder(Tree::Leaf, out);
+    when postorder(Tree::Leaf, out);
+    then std::array::len(out) == 1;
+    then out[0] == 42;
+}
+
+spec "a left chain in all three orders" {
+    when var down: Array[Int] = [];
+    when preorder(left_chain(), down);
+    then std::array::len(down) == 3;
+    then down[0] == 1;
+    then down[1] == 2;
+    then down[2] == 3;
+    when var up: Array[Int] = [];
+    when inorder(left_chain(), up);
+    when postorder(left_chain(), up);
+    then std::array::len(up) == 6;
+    then up[0] == 3;
+    then up[1] == 2;
+    then up[2] == 1;
+    then up[3] == 3;
+    then up[4] == 2;
+    then up[5] == 1;
+}
+
+spec drawn {
+    when var out: Array[Int] = [];
+    when preorder(drawn(), out);
+    then out[0] == 7;
+    then std::array::len(out) == 7;
+}
+
+spec left_chain {
+    when var out: Array[Int] = [];
+    when postorder(left_chain(), out);
+    then std::array::len(out) == 3;
+    then out[0] == 3;
+}
+
+spec node {
+    when var out: Array[Int] = [];
+    when preorder(node(single(2), 1, single(3)), out);
+    then std::array::len(out) == 3;
+    then out[0] == 1;
+    then out[1] == 2;
+    then out[2] == 3;
+}
+
+spec single {
+    when var out: Array[Int] = [];
+    when inorder(single(6), out);
+    then std::array::len(out) == 1;
+    then out[0] == 6;
+}
+
+/// Walks the drawn tree in all three orders and exits with the fourth value
+/// of the preorder, inorder and postorder as decimal digits: 1, 1, 3.
+fn main() -> Int {
+    let t = drawn();
+    var pre: Array[Int] = [];
+    preorder(t, pre);
+    var mid: Array[Int] = [];
+    inorder(t, mid);
+    var post: Array[Int] = [];
+    postorder(t, post);
+    (pre[3] * 10 + mid[3]) * 10 + post[3]
+}

@@ -1,0 +1,142 @@
+module app;
+
+/// The link that means "no child", and the root of an empty tree.
+const NONE: Int = -1;
+
+/// A binary tree in parallel arrays: node `i` holds `values[i]` above the
+/// nodes `lefts[i]` and `rights[i]`.
+struct Arena {
+    lefts: Array[Int],
+    rights: Array[Int],
+    values: Array[Int],
+    root: Int,
+}
+
+/// The values of `t` in inorder, without recursion.
+///
+/// Running time: O(n), since each node is pushed once and popped once; the
+/// stack never holds more nodes than the tree is high. Loop invariant: what
+/// is still to come is the subtree at `at`, then for each node on `pending`,
+/// from the top down, that node followed by its right subtree.
+fn inorder(in t: Arena) -> Array[Int] {
+    var out: Array[Int] = [];
+    var pending: Array[Int] = [];
+    var at = t.root;
+    loop {
+        while at != NONE {
+            std::array::push(pending, at);
+            at = t.rights[at];
+        }
+        match std::array::pop(pending) {
+            Some { value } => {
+                std::array::push(out, t.values[value]);
+                at = t.lefts[value];
+            },
+            None => {
+                break;
+            },
+        }
+    }
+    out
+}
+
+/// Adds a node above two nodes already in the arena (or `NONE`) and returns
+/// its index. The root is left alone.
+fn add_node(mut t: Arena, take left: Int, take value: Int, take right: Int) -> Int {
+    std::array::push(t.lefts, left);
+    std::array::push(t.rights, right);
+    std::array::push(t.values, value);
+    std::array::len(t.values) - 1
+}
+
+/// Adds a tree of the numbers from `low` up to but not including `high`,
+/// the middle one on top, and returns its root, `NONE` for an empty range.
+/// Its inorder is `low`, `low + 1`, and so on. Time O(high - low).
+fn plant(mut t: Arena, take low: Int, take high: Int) -> Int {
+    if low >= high {
+        return NONE;
+    }
+    let middle = low + (high - low) / 2;
+    let left = plant(t, low, middle);
+    let right = plant(t, middle + 1, high);
+    add_node(t, left, middle, right)
+}
+
+/// An arena with no nodes.
+fn no_tree() -> Arena {
+    Arena { lefts: [], rights: [], values: [], root: NONE }
+}
+
+spec inorder {
+    // 6 at the root, 2 and 9 below it, 4 to the right of 2 and 7 left of 9.
+    when let t = Arena { lefts: [1, NONE, 4, NONE, NONE], rights: [2, 3, NONE, NONE, NONE], values: [60, 20, 90, 40, 70], root: 0 };
+    when let out = inorder(t);
+    then std::array::len(out) == 5;
+    then out[0] == 20;
+    then out[1] == 40;
+    then out[2] == 60;
+    then out[3] == 70;
+    then out[4] == 90;
+}
+
+spec "inorder of empty, single and one-sided trees" {
+    then std::array::len(inorder(no_tree())) == 0;
+    when let one = Arena { lefts: [NONE], rights: [NONE], values: [5], root: 0 };
+    then std::array::len(inorder(one)) == 1;
+    then inorder(one)[0] == 5;
+    when let falling = Arena { lefts: [NONE, 0, 1], rights: [NONE, NONE, NONE], values: [8, 6, 7], root: 2 };
+    then std::array::len(inorder(falling)) == 3;
+    then inorder(falling)[0] == 8;
+    then inorder(falling)[1] == 6;
+    then inorder(falling)[2] == 7;
+    when let rising = Arena { lefts: [NONE, NONE, NONE], rights: [1, 2, NONE], values: [8, 6, 7], root: 0 };
+    then std::array::len(inorder(rising)) == 3;
+    then inorder(rising)[0] == 8;
+    then inorder(rising)[1] == 6;
+    then inorder(rising)[2] == 7;
+}
+
+spec add_node {
+    when var t = no_tree();
+    when let low = add_node(t, NONE, 1, NONE);
+    when let top = add_node(t, low, 2, NONE);
+    then low == 0;
+    then top == 1;
+    then t.lefts[1] == 0;
+    then t.rights[1] == NONE;
+    then t.values[1] == 2;
+    then t.root == NONE;
+}
+
+spec plant {
+    when var t = no_tree();
+    when let top = plant(t, 3, 6);
+    then t.values[top] == 4;
+    then t.values[t.lefts[top]] == 3;
+    then t.values[t.rights[top]] == 5;
+    then plant(t, 6, 6) == NONE;
+    then std::array::len(t.values) == 3;
+}
+
+spec no_tree {
+    then no_tree().root == NONE;
+    then std::array::len(no_tree().values) == 0;
+}
+
+/// Plants the numbers 0 to 199 and exits with how many of them the inorder
+/// walk returns at their own position: all 200.
+fn main() -> Int {
+    var t = no_tree();
+    let top = plant(t, 0, 200);
+    t.root = top;
+    let out = inorder(t);
+    var in_place = 0;
+    var i = 0;
+    while i < std::array::len(out) {
+        if out[i] == i {
+            in_place = in_place + 1;
+        }
+        i = i + 1;
+    }
+    in_place
+}

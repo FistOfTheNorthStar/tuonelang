@@ -1,0 +1,29 @@
+task = """
+Two traversals pin down a tree. Write `rebuild(in pre: Array[Int], in mid: \
+Array[Int]) -> Option[Tree]`, which reconstructs the binary tree with \
+preorder `pre` and inorder `mid`, for `enum Tree { Leaf, Node { left: \
+Box[Tree], value: Int, right: Box[Tree] } }`. The values of the tree must be \
+distinct. Return `None` when the two sequences do not describe one such \
+tree: different lengths, a repeated value, a value that only one of them \
+has, or orders that contradict each other. Two empty sequences give `Leaf`. \
+Look places up in a map made by `places_of(in xs: Array[Int]) -> Map[Int, \
+Int]` instead of searching `mid` for each root. Helpers the specs call: \
+`grow(in pre: Array[Int], in places: Map[Int, Int], mut next: Int, take low: \
+Int, take high: Int) -> Option[Tree]`, which builds the part of the tree at \
+places `low` to `high - 1` and advances `next`; `attach(take left: \
+Option[Tree], take value: Int, take right: Option[Tree]) -> Option[Tree]`; \
+`preorder` and `inorder`, both `(in t: Tree, mut out: Array[Int]) -> ()`; \
+`same(in xs: Array[Int], in ys: Array[Int]) -> Bool`; `comes_back(in pre: \
+Array[Int], in mid: Array[Int]) -> Bool`, whether the rebuilt tree walks \
+back to both inputs; and `refused(in pre: Array[Int], in mid: Array[Int]) -> \
+Bool`. `main` rebuilds the tree with preorder 40 20 10 30 60 50 70 and \
+ascending inorder and exits with the last preorder value plus 1 when \
+`comes_back` holds, 71."""
+notes = """
+`attach` unwraps its two owned halves one after the other and returns early \
+on `None`. Nested matches would move the left tree on one path and keep it \
+on the other, which is refused with O0008: tuonelang adds no hidden drop \
+flags, so an owned value must be moved on every path that joins again."""
+run_exit = 71
+tier = "executable"
+difficulty = 4

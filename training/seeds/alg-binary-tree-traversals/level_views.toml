@@ -1,0 +1,22 @@
+task = """
+Look at one binary tree in three ways, each a variation on breadth-first \
+level order that keeps a whole level at a time. Nodes are indices into \
+`struct Arena { lefts: Array[Int], rights: Array[Int], values: Array[Int], \
+root: Int }`, and -1 is no node. `at_depth(in t: Arena, take k: Int) -> \
+Array[Int]`: the values at distance `k` from the root, which is itself at \
+depth 0, left to right; a negative `k` or one below the deepest level \
+returns an empty array. `right_side(in t: Arena) -> Array[Int]`: the \
+rightmost value of every level, top to bottom, wherever in the tree that \
+node hangs. `zigzag(in t: Arena) -> Array[Int]`: all values level by level, \
+the root's level read left to right, the next right to left, and so on \
+alternately. All three return an empty array for the empty tree (root -1). \
+Share the helpers `top_level(in t: Arena) -> Array[Int]`, `level_below(in t: \
+Arena, in level: Array[Int]) -> Array[Int]` (the children, as indices) and \
+`values_at(in t: Arena, in level: Array[Int]) -> Array[Int]`."""
+notes = """
+`level = level_below(t, level)` lends the old array to the call and then \
+replaces it with the result, which drops the old one. Each step builds a \
+fresh level, so no queue has to remember where one level stops and the next \
+begins."""
+tier = "executable"
+difficulty = 3

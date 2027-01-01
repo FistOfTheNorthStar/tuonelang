@@ -1,0 +1,241 @@
+module app;
+
+/// A binary tree; `Leaf` is the empty tree.
+enum Tree {
+    Leaf,
+    Node { left: Box[Tree], value: Int, right: Box[Tree] },
+}
+
+/// The one tree whose preorder is `pre` and whose inorder is `mid`, or
+/// `None` when no tree of distinct values has both: the lengths differ, a
+/// value repeats, a value is missing from one of them, or the orders
+/// contradict each other.
+///
+/// Running time: O(n) map operations and calls. Invariant of the recursion:
+/// the next preorder value is the root of the part being built, and its
+/// place in the inorder splits that part into the left and right subtrees.
+fn rebuild(in pre: Array[Int], in mid: Array[Int]) -> Option[Tree] {
+    let n = std::array::len(pre);
+    if std::array::len(mid) != n {
+        return None;
+    }
+    var next = 0;
+    grow(pre, places_of(mid), next, 0, n)
+}
+
+/// Where each value stands in `xs`. A repeated value keeps its last place
+/// only, so no value leads to its earlier ones, and `grow` fails there.
+fn places_of(in xs: Array[Int]) -> Map[Int, Int] {
+    var places: Map[Int, Int] = std::map::empty();
+    var i = 0;
+    while i < std::array::len(xs) {
+        std::map::insert(places, xs[i], i);
+        i = i + 1;
+    }
+    places
+}
+
+/// Builds the subtree whose inorder is the places `low` up to but not
+/// including `high`, taking its preorder from `pre[next]` on and moving
+/// `next` past it. `None` when the value there belongs to another part.
+///
+/// Invariant: a part of k places takes k values from `pre` or fails, and the
+/// parts never overlap, so `next` stays inside `pre`.
+fn grow(in pre: Array[Int], in places: Map[Int, Int], mut next: Int, take low: Int, take high: Int) -> Option[Tree] {
+    if low == high {
+        return Some { value: Tree::Leaf };
+    }
+    let value = pre[next];
+    let place = std::core::unwrap_or(std::map::get(places, value), -1);
+    if place < low || place >= high {
+        return None;
+    }
+    next = next + 1;
+    let right = grow(pre, places, next, place + 1, high);
+    let left = grow(pre, places, next, low, place);
+    attach(left, value, right)
+}
+
+/// A node over two finished subtrees, or `None` when either has failed.
+fn attach(take left: Option[Tree], take value: Int, take right: Option[Tree]) -> Option[Tree] {
+    let a = match left {
+        Some { value: tree } => tree,
+        None => {
+            return None;
+        },
+    };
+    let b = match right {
+        Some { value: tree } => tree,
+        None => {
+            return None;
+        },
+    };
+    Some { value: Tree::Node { left: std::boxed::new(a), value, right: std::boxed::new(b) } }
+}
+
+/// Appends the values of `t` in preorder.
+fn preorder(in t: Tree, mut out: Array[Int]) -> () {
+    match t {
+        Tree::Leaf => {},
+        Tree::Node { left, value, right } => {
+            std::array::push(out, value);
+            preorder(std::boxed::get(left), out);
+            preorder(std::boxed::get(right), out);
+        },
+    }
+}
+
+/// Appends the values of `t` in inorder.
+fn inorder(in t: Tree, mut out: Array[Int]) -> () {
+    match t {
+        Tree::Leaf => {},
+        Tree::Node { left, value, right } => {
+            inorder(std::boxed::get(left), out);
+            std::array::push(out, value);
+            inorder(std::boxed::get(right), out);
+        },
+    }
+}
+
+/// Whether `xs` and `ys` hold the same values in the same order.
+fn same(in xs: Array[Int], in ys: Array[Int]) -> Bool {
+    if std::array::len(xs) != std::array::len(ys) {
+        return false;
+    }
+    var i = 0;
+    while i < std::array::len(xs) {
+        if xs[i] != ys[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+/// Whether rebuilding gives a tree that walks back to both inputs.
+fn comes_back(in pre: Array[Int], in mid: Array[Int]) -> Bool {
+    let built = rebuild(pre, mid);
+    match built {
+        None => false,
+        Some { value: tree } => {
+            var pre_again: Array[Int] = [];
+            preorder(tree, pre_again);
+            var mid_again: Array[Int] = [];
+            inorder(tree, mid_again);
+            same(pre, pre_again) && same(mid, mid_again)
+        },
+    }
+}
+
+/// Whether the two sequences are refused.
+fn refused(in pre: Array[Int], in mid: Array[Int]) -> Bool {
+    match rebuild(pre, mid) {
+        None => true,
+        Some { value: _ } => false,
+    }
+}
+
+spec rebuild {
+    // 3 over 9 and 20, 20 over 15 and 7, 15 over 4 on the right.
+    then comes_back([3, 9, 20, 15, 4, 7], [9, 3, 15, 4, 20, 7]);
+    then comes_back([1, 2, 4, 5, 3, 6], [4, 2, 5, 1, 3, 6]);
+}
+
+spec "rebuild of empty, single and one-sided trees" {
+    then comes_back([], []);
+    then comes_back([-8], [-8]);
+    then comes_back([1, 2, 3, 4], [4, 3, 2, 1]);
+    then comes_back([1, 2, 3, 4], [1, 2, 3, 4]);
+}
+
+spec "sequences that describe no tree are refused" {
+    then refused([1, 2], [1]);
+    then refused([1], [1, 2]);
+    then refused([], [5]);
+    then refused([1, 2, 3], [2, 1, 4]);
+    then refused([1, 2, 2], [2, 1, 2]);
+    then refused([1, 2, 1], [2, 1, 3]);
+    then refused([1, 2, 3], [3, 1, 2]);
+}
+
+spec places_of {
+    when let places = places_of([6, 4, 5]);
+    then std::core::unwrap_or(std::map::get(places, 6), -1) == 0;
+    then std::core::unwrap_or(std::map::get(places, 5), -1) == 2;
+    then std::map::len(places) == 3;
+    then std::map::len(places_of([6, 4, 6])) == 2;
+}
+
+spec grow {
+    when var next = 1;
+    when let part = grow([1, 2, 3], places_of([2, 1, 3]), next, 0, 1);
+    then next == 2;
+    when let wrong = grow([1, 2, 3], places_of([2, 1, 3]), next, 0, 1);
+    then next == 2;
+    when let nothing = grow([1, 2, 3], places_of([2, 1, 3]), next, 1, 1);
+    then next == 2;
+}
+
+spec attach {
+    when let whole = attach(Some { value: Tree::Leaf }, 4, Some { value: Tree::Leaf });
+    when let broken = attach(Some { value: Tree::Leaf }, 4, None);
+    then match whole {
+        Some { value: _ } => true,
+        None => false,
+    };
+    then match broken {
+        Some { value: _ } => false,
+        None => true,
+    };
+}
+
+spec preorder {
+    when var out: Array[Int] = [];
+    when preorder(Tree::Leaf, out);
+    then std::array::len(out) == 0;
+}
+
+spec inorder {
+    when var out: Array[Int] = [];
+    when inorder(Tree::Leaf, out);
+    then std::array::len(out) == 0;
+}
+
+spec same {
+    then same([1, 2], [1, 2]);
+    then !same([1, 2], [2, 1]);
+    then !same([1, 2], [1]);
+    then same([], []);
+}
+
+spec comes_back {
+    then comes_back([2, 1], [1, 2]);
+    then !comes_back([2, 1], [1, 3]);
+}
+
+spec refused {
+    then refused([2, 1], [1, 3]);
+    then !refused([2, 1], [1, 2]);
+}
+
+/// Exits with the value of the last node that the rebuilt tree's preorder
+/// reaches, 70, plus 1 if the tree walks back to both inputs: 71.
+fn main() -> Int {
+    let pre: Array[Int] = [40, 20, 10, 30, 60, 50, 70];
+    let mid: Array[Int] = [10, 20, 30, 40, 50, 60, 70];
+    var again: Array[Int] = [];
+    match rebuild(pre, mid) {
+        None => {
+            return 0;
+        },
+        Some { value: tree } => {
+            preorder(tree, again);
+        },
+    }
+    let whole = if comes_back(pre, mid) {
+        1
+    } else {
+        0
+    };
+    again[std::array::len(again) - 1] + whole
+}

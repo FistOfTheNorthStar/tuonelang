@@ -1,0 +1,132 @@
+module app;
+
+/// A binary tree in parallel arrays, rooted at node 0 when it has any
+/// nodes. A child index of -1 is a missing child.
+struct Arena {
+    lefts: Array[Int],
+    rights: Array[Int],
+    values: Array[Int],
+}
+
+/// The values of `t` level by level from the root, each level from left to
+/// right.
+///
+/// Running time: O(n); every node enters the queue once and leaves it once.
+/// Loop invariant: `queue[front..]` holds the rest of one level followed by
+/// the children found so far of the part already passed, so nodes leave in
+/// order of depth.
+fn level_order(in t: Arena) -> Array[Int] {
+    var out: Array[Int] = [];
+    var queue = first_level(t);
+    var front = 0;
+    while front < std::array::len(queue) {
+        let at = queue[front];
+        front = front + 1;
+        std::array::push(out, t.values[at]);
+        enqueue_children(t, at, queue);
+    }
+    out
+}
+
+/// The queue a walk starts from: the root, or nothing for an empty tree.
+fn first_level(in t: Arena) -> Array[Int] {
+    var queue: Array[Int] = [];
+    if std::array::len(t.values) > 0 {
+        std::array::push(queue, 0);
+    }
+    queue
+}
+
+/// Puts the children node `at` has at the back of `queue`, left before
+/// right.
+fn enqueue_children(in t: Arena, take at: Int, mut queue: Array[Int]) -> () {
+    if t.rights[at] != -1 {
+        std::array::push(queue, t.rights[at]);
+    }
+    if t.lefts[at] != -1 {
+        std::array::push(queue, t.lefts[at]);
+    }
+}
+
+/// The number of nodes on the fullest level, 0 for an empty tree. The queue
+/// is read one level at a time: when `front` reaches the end of a level,
+/// everything behind it is the next one. Time O(n).
+fn widest(in t: Arena) -> Int {
+    var queue = first_level(t);
+    var front = 0;
+    var best = 0;
+    while front < std::array::len(queue) {
+        let level_end = std::array::len(queue);
+        best = std::core::max(best, level_end - front);
+        while front < level_end {
+            enqueue_children(t, queue[front], queue);
+            front = front + 1;
+        }
+    }
+    best
+}
+
+/// Four levels: 5 over 3 and 8; 3 over 1 on the left; 8 over 6 and 9; 6 over
+/// 7 on the right. Its preorder is 5 3 1 8 6 7 9.
+fn sample() -> Arena {
+    Arena { lefts: [4, -1, 3, -1, 1, -1, -1], rights: [2, -1, 5, 6, -1, -1, -1], values: [5, 1, 8, 6, 3, 9, 7] }
+}
+
+spec level_order {
+    when let out = level_order(sample());
+    then std::array::len(out) == 7;
+    then out[0] == 5;
+    then out[1] == 3;
+    then out[2] == 8;
+    then out[3] == 1;
+    then out[4] == 6;
+    then out[5] == 9;
+    then out[6] == 7;
+}
+
+spec "level_order of empty and one-sided trees" {
+    then std::array::len(level_order(Arena { lefts: [], rights: [], values: [] })) == 0;
+    when let zigzag = level_order(Arena { lefts: [1, -1, 3, -1], rights: [-1, 2, -1, -1], values: [4, 2, 9, 2] });
+    then std::array::len(zigzag) == 4;
+    then zigzag[0] == 4;
+    then zigzag[1] == 2;
+    then zigzag[2] == 9;
+    then zigzag[3] == 2;
+}
+
+spec widest {
+    then widest(sample()) == 3;
+    then widest(Arena { lefts: [], rights: [], values: [] }) == 0;
+    then widest(Arena { lefts: [1, -1], rights: [-1, -1], values: [1, 2] }) == 1;
+}
+
+spec sample {
+    then std::array::len(sample().values) == 7;
+    then sample().values[sample().lefts[0]] == 3;
+    then sample().values[sample().rights[0]] == 8;
+}
+
+spec first_level {
+    then std::array::len(first_level(Arena { lefts: [], rights: [], values: [] })) == 0;
+    then std::array::len(first_level(sample())) == 1;
+    then first_level(sample())[0] == 0;
+}
+
+spec enqueue_children {
+    when var queue: Array[Int] = [0];
+    when enqueue_children(sample(), 2, queue);
+    when enqueue_children(sample(), 3, queue);
+    when enqueue_children(sample(), 6, queue);
+    then std::array::len(queue) == 4;
+    then queue[1] == 3;
+    then queue[2] == 5;
+    then queue[3] == 6;
+}
+
+/// Exits with ten times the width of the sample's fullest level plus the
+/// last value of its level order: 3 and 7.
+fn main() -> Int {
+    let t = sample();
+    let out = level_order(t);
+    10 * widest(t) + out[std::array::len(out) - 1]
+}

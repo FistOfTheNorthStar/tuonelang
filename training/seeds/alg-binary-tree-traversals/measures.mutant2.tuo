@@ -1,0 +1,163 @@
+module app;
+
+/// A binary tree; `Leaf` is the empty tree, not a node.
+enum Tree {
+    Leaf,
+    Node { left: Box[Tree], value: Int, right: Box[Tree] },
+}
+
+/// The number of nodes. Every measure here runs in O(n), one call per node
+/// and one per empty subtree, and lends each subtree to the call below.
+/// Invariant: a call returns the measure of exactly the subtree it is lent,
+/// so the node only has to combine two finished answers.
+fn size(in t: Tree) -> Int {
+    match t {
+        Tree::Leaf => 0,
+        Tree::Node { left, value: _, right } => {
+            size(std::boxed::get(left)) + 1 + size(std::boxed::get(right))
+        },
+    }
+}
+
+/// The number of nodes on the longest path down from the root, so 0 for the
+/// empty tree and 1 for a single node.
+fn height(in t: Tree) -> Int {
+    match t {
+        Tree::Leaf => 0,
+        Tree::Node { left, value: _, right } => {
+            let below = std::core::max(height(std::boxed::get(left)), height(std::boxed::get(right)));
+            below + 1
+        },
+    }
+}
+
+/// The number of nodes with two empty children. A node whose subtrees hold
+/// no such node has no nodes below it, so it is one itself.
+fn leaf_count(in t: Tree) -> Int {
+    match t {
+        Tree::Leaf => 0,
+        Tree::Node { left, value: _, right } => {
+            let below = leaf_count(std::boxed::get(left)) + leaf_count(std::boxed::get(right));
+            if below == 0 {
+                1
+            } else {
+                below
+            }
+        },
+    }
+}
+
+/// The sum of the values, 0 for the empty tree. Traps if it overflows.
+fn sum(in t: Tree) -> Int {
+    match t {
+        Tree::Leaf => 0,
+        Tree::Node { left, value, right } => {
+            sum(std::boxed::get(left)) + value + sum(std::boxed::get(right))
+        },
+    }
+}
+
+/// The largest value, or `None` for the empty tree.
+fn maximum(in t: Tree) -> Option[Int] {
+    match t {
+        Tree::Leaf => None,
+        Tree::Node { left, value, right } => {
+            let on_left = std::core::unwrap_or(maximum(std::boxed::get(left)), 0);
+            let on_right = std::core::unwrap_or(maximum(std::boxed::get(right)), 0);
+            Some { value: std::core::max(value, std::core::max(on_left, on_right)) }
+        },
+    }
+}
+
+/// A node over two subtrees.
+fn join(take left: Tree, take value: Int, take right: Tree) -> Tree {
+    Tree::Node { left: std::boxed::new(left), value, right: std::boxed::new(right) }
+}
+
+/// The path `top`, `top - 1`, ..., 1 down right links; empty below 1.
+fn stairs(take top: Int) -> Tree {
+    if top < 1 {
+        Tree::Leaf
+    } else {
+        join(Tree::Leaf, top, stairs(top - 1))
+    }
+}
+
+/// Six nodes: 4 over 9 and 2, 9 over 1 and 6, 6 over 3 on the left.
+fn bushy() -> Tree {
+    join(join(stairs(1), 9, join(join(Tree::Leaf, 3, Tree::Leaf), 6, Tree::Leaf)), 4, join(Tree::Leaf, 2, Tree::Leaf))
+}
+
+spec "all five measures of a branching tree" {
+    then size(bushy()) == 6;
+    then height(bushy()) == 4;
+    then leaf_count(bushy()) == 3;
+    then sum(bushy()) == 25;
+    then std::core::unwrap_or(maximum(bushy()), 0) == 9;
+}
+
+spec "the empty tree" {
+    then size(Tree::Leaf) == 0;
+    then height(Tree::Leaf) == 0;
+    then leaf_count(Tree::Leaf) == 0;
+    then sum(Tree::Leaf) == 0;
+    then std::core::is_none(maximum(Tree::Leaf));
+}
+
+spec "a one-sided tree" {
+    then size(stairs(5)) == 5;
+    then height(stairs(5)) == 5;
+    then leaf_count(stairs(5)) == 1;
+    then sum(stairs(5)) == 15;
+    then std::core::unwrap_or(maximum(stairs(5)), 0) == 5;
+}
+
+spec maximum {
+    when let cold = join(join(Tree::Leaf, -7, Tree::Leaf), -4, join(Tree::Leaf, -2, Tree::Leaf));
+    then std::core::unwrap_or(maximum(cold), 99) == -2;
+    then std::core::unwrap_or(maximum(join(Tree::Leaf, -5, Tree::Leaf)), 99) == -5;
+}
+
+spec size {
+    then size(join(Tree::Leaf, 0, Tree::Leaf)) == 1;
+    then size(join(bushy(), 0, bushy())) == 13;
+}
+
+spec height {
+    then height(join(Tree::Leaf, 0, Tree::Leaf)) == 1;
+    then height(join(stairs(2), 0, stairs(4))) == 5;
+}
+
+spec leaf_count {
+    then leaf_count(join(Tree::Leaf, 0, Tree::Leaf)) == 1;
+    then leaf_count(join(stairs(2), 0, stairs(4))) == 2;
+}
+
+spec sum {
+    then sum(join(stairs(2), -10, stairs(3))) == -1;
+}
+
+spec bushy {
+    then size(bushy()) == 6;
+    then std::core::unwrap_or(maximum(bushy()), 0) == 9;
+}
+
+spec join {
+    when let t = join(stairs(2), 8, Tree::Leaf);
+    then size(t) == 3;
+    then sum(t) == 11;
+    then height(t) == 3;
+}
+
+spec stairs {
+    then size(stairs(0)) == 0;
+    then size(stairs(-3)) == 0;
+    then sum(stairs(3)) == 6;
+}
+
+/// Exits with the bushy tree's measures added up:
+/// size 6 + height 4 + leaves 3 + sum 25 + maximum 9 = 47.
+fn main() -> Int {
+    let t = bushy();
+    size(t) + height(t) + leaf_count(t) + sum(t) + std::core::unwrap_or(maximum(t), 0)
+}

@@ -1,0 +1,22 @@
+task = """
+Level-order (breadth-first) traversal of a binary tree, with a queue. Use \
+`struct Arena { lefts: Array[Int], rights: Array[Int], values: Array[Int] \
+}`, in which node 0 is the root whenever there are nodes and a child of -1 \
+is absent. `level_order(in t: Arena) -> Array[Int]` returns the root's \
+value, then the values one level down from left to right, and so on; no nodes \
+give no values. `widest(in t: Arena) -> Int` is the largest number of nodes \
+on one level, 0 for the empty tree. Build both on `first_level(in t: Arena) \
+-> Array[Int]`, the starting queue, and `enqueue_children(in t: Arena, take \
+at: Int, mut queue: Array[Int]) -> ()`, which appends the existing children \
+of a node, left first. `main` runs on the tree 5 over 3 and 8, 3 over 1 (a \
+left child), 8 over 6 and 9, 6 over 7 (a right child), and exits with ten \
+times the widest level plus the last value visited, 37."""
+notes = """
+The queue is a growable array and an index, `front`: taking from the front \
+is an increment, where removing element 0 would shift all the others. \
+Nothing is ever taken out, so at the end the array holds every node in \
+level order. The loop is a `while` because a `for` over `queue` would \
+freeze it, and the body has to push."""
+run_exit = 37
+tier = "executable"
+difficulty = 2
