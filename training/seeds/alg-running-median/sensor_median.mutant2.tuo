@@ -1,0 +1,224 @@
+/// Finite samples in two min-heaps: `high` holds the upper half and `low`
+/// the negated lower half, so the smallest entry of `low` is the largest
+/// low sample with its sign turned.
+struct Sensor {
+    low: Array[Float],
+    high: Array[Float],
+}
+
+/// Why `x` cannot be a sample, or "" when it is finite.
+fn fault(take x: Float) -> Str {
+    if x != x {
+        "not a number"
+    } else if x > 1000000.0 {
+        "infinite"
+    } else {
+        ""
+    }
+}
+
+/// Adds `x` to the min-heap `heap`.
+fn insert_least(mut heap: Array[Float], take x: Float) -> () {
+    std::array::push(heap, x);
+    var i = std::array::len(heap) - 1;
+    var up = (i - 1) / 2;
+    while i > 0 && x < heap[up] {
+        heap[i] = heap[up];
+        heap[up] = x;
+        i = up;
+        up = (i - 1) / 2;
+    }
+}
+
+/// Removes and returns the smallest entry of the min-heap `heap`, or
+/// `None` when it is empty. The hole at the top first sinks along the
+/// smaller children to a leaf; the last entry fills it and rises from
+/// there.
+fn remove_least(mut heap: Array[Float]) -> Option[Float] {
+    let n = std::array::len(heap);
+    if n == 0 {
+        return None;
+    }
+    let least = heap[0];
+    var hole = 0;
+    while 2 * hole + 2 < n {
+        let right = 2 * hole + 2;
+        let next = if heap[right] < heap[right - 1] {
+            right
+        } else {
+            right - 1
+        };
+        heap[hole] = heap[next];
+        hole = next;
+    }
+    let last = heap[n - 1];
+    while hole > 0 && last < heap[(hole - 1) / 2] {
+        heap[hole] = heap[(hole - 1) / 2];
+        hole = (hole - 1) / 2;
+    }
+    heap[hole] = last;
+    std::array::pop(heap);
+    Some { value: least }
+}
+
+/// Adds a finite sample and returns the number held, or refuses `x` with
+/// the reason and leaves the heaps as they were. Time O(log n). Invariant:
+/// no low sample exceeds a high one, and `low` holds as many as `high` or
+/// one more.
+fn sample(mut s: Sensor, take x: Float) -> Result[Int, Str] {
+    let reason = fault(x);
+    if reason != "" {
+        return Err { error: reason };
+    }
+    if std::array::len(s.low) > 0 && x > -s.low[0] {
+        insert_least(s.high, x);
+    } else {
+        insert_least(s.low, -x);
+    }
+    let lows = std::array::len(s.low);
+    let highs = std::array::len(s.high);
+    if lows > highs + 1 {
+        insert_least(s.high, -float_or(remove_least(s.low), 0.0));
+    } else if highs > lows {
+        insert_least(s.low, -float_or(remove_least(s.high), 0.0));
+    }
+    Ok { value: lows + highs }
+}
+
+/// The lower median of the accepted samples, or `None` without any. Time
+/// O(1).
+fn typical(in s: Sensor) -> Option[Float] {
+    if std::array::len(s.low) == 0 {
+        return None;
+    }
+    Some { value: -s.low[0] }
+}
+
+/// Whether the sizes follow the rule and every low sample is at most every
+/// high one.
+fn sensor_ok(in s: Sensor) -> Bool {
+    for turned in s.low {
+        for h in s.high {
+            if -turned > h {
+                return false;
+            }
+        }
+    }
+    let spare = std::array::len(s.low) - std::array::len(s.high);
+    spare == 0 || spare == 1
+}
+
+/// The count inside `r`, or `fallback` for an error.
+fn count_or(in r: Result[Int, Str], take fallback: Int) -> Int {
+    match r {
+        Ok { value } => value,
+        Err { error } => fallback,
+    }
+}
+
+/// The number inside `o`, or `fallback` for `None`.
+fn float_or(in o: Option[Float], take fallback: Float) -> Float {
+    match o {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+spec sample {
+    when var s = Sensor { low: [], high: [] };
+    when let a = sample(s, 2.5);
+    then count_or(a, 0) == 1;
+    then float_or(typical(s), 0.0) == 2.5;
+    then sensor_ok(s);
+    when let b = sample(s, 0.5);
+    then float_or(typical(s), 0.0) == 0.5;
+    then sensor_ok(s);
+    when let c = sample(s, 2.5);
+    then float_or(typical(s), 0.0) == 2.5;
+    then sensor_ok(s);
+    when let d = sample(s, -1.25);
+    then float_or(typical(s), 0.0) == 0.5;
+    then sensor_ok(s);
+    when let e = sample(s, 0.75);
+    then float_or(typical(s), 0.0) == 0.75;
+    then sensor_ok(s);
+    when let f = sample(s, 9.0);
+    then float_or(typical(s), 0.0) == 0.75;
+    then sensor_ok(s);
+    when let g = sample(s, 8.0);
+    then count_or(g, 0) == 7;
+    then float_or(typical(s), 0.0) == 2.5;
+    then sensor_ok(s);
+}
+
+spec "bad samples are refused and change nothing" {
+    when var s = Sensor { low: [], high: [] };
+    when let zero = 0.0;
+    when let nan = sample(s, zero / zero);
+    then count_or(nan, -1) == -1;
+    then float_or(typical(s), -7.0) == -7.0;
+    then std::array::len(s.low) == 0;
+    when let a = sample(s, 1.5);
+    when let up = sample(s, 1.0 / zero);
+    when let down = sample(s, -1.0 / zero);
+    then count_or(up, -1) == -1;
+    then count_or(down, -1) == -1;
+    then std::array::len(s.low) == 1;
+    then std::array::len(s.high) == 0;
+    then float_or(typical(s), 0.0) == 1.5;
+    when let b = sample(s, 1.0);
+    then count_or(b, 0) == 2;
+}
+
+spec fault {
+    when let zero = 0.0;
+    then fault(3.5) == "";
+    then fault(-0.0) == "";
+    then fault(zero / zero) == "not a number";
+    then fault(1.0 / zero) == "infinite";
+    then fault(-1.0 / zero) == "infinite";
+}
+
+spec insert_least {
+    when var heap: Array[Float] = [1.5, 4.0, 2.0];
+    when insert_least(heap, 0.5);
+    then heap[0] == 0.5;
+    then heap[1] == 1.5;
+    then heap[3] == 4.0;
+}
+
+spec remove_least {
+    when var heap: Array[Float] = [0.5, 1.5, 1.0, 4.0, 2.0];
+    when let a = remove_least(heap);
+    when let b = remove_least(heap);
+    when let c = remove_least(heap);
+    when let d = remove_least(heap);
+    when let e = remove_least(heap);
+    when let f = remove_least(heap);
+    then float_or(a, 0.0) == 0.5;
+    then float_or(b, 0.0) == 1.0;
+    then float_or(c, 0.0) == 1.5;
+    then float_or(d, 0.0) == 2.0;
+    then float_or(e, 0.0) == 4.0;
+    then float_or(f, -1.0) == -1.0;
+}
+
+spec typical {
+    then float_or(typical(Sensor { low: [], high: [] }), 6.5) == 6.5;
+    then float_or(typical(Sensor { low: [-2.5, -1.0], high: [3.0, 4.0] }), 0.0) == 2.5;
+}
+
+spec sensor_ok {
+    then sensor_ok(Sensor { low: [], high: [] });
+    then sensor_ok(Sensor { low: [-2.5], high: [2.5] });
+    then sensor_ok(Sensor { low: [-2.5], high: [2.0] }) == false;
+    then sensor_ok(Sensor { low: [-2.5, -1.0], high: [] }) == false;
+    then sensor_ok(Sensor { low: [], high: [1.0] }) == false;
+}
+
+spec "the two unwrappers" {
+    then count_or(Ok { value: 3 }, 0) == 3;
+    then count_or(Err { error: "infinite" }, -1) == -1;
+    then float_or(Some { value: 0.25 }, 1.0) == 0.25;
+    then float_or(None, 1.0) == 1.0;
+}

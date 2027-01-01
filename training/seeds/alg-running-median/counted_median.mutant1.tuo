@@ -1,0 +1,265 @@
+/// A running median whose operations report their comparisons: `low` is a
+/// max-heap of the lower half, `high` a min-heap of the upper half.
+struct Metered {
+    low: Array[Int],
+    high: Array[Int],
+}
+
+/// The largest `e` with `2^e <= n`, and 0 for `n` below 2.
+fn floor_log2(take n: Int) -> Int {
+    var e = 0;
+    var rest = n;
+    while rest > 1 {
+        rest = rest / 2;
+        e = e + 1;
+    }
+    e
+}
+
+/// The most comparisons the add that makes the stream `n` values long may
+/// use: one to pick a heap, one per level for each of two climbs, and two
+/// per level for one descent.
+fn add_limit(take n: Int) -> Int {
+    1 + 4 * floor_log2(n)
+}
+
+/// Swaps the last value of `heap` up to its place, in a max-heap when
+/// `max` is true and a min-heap otherwise. Returns the comparisons made,
+/// at most one per level.
+fn climb(mut heap: Array[Int], take max: Bool) -> Int {
+    var compares = 0;
+    var i = std::array::len(heap) - 1;
+    while i > 0 {
+        let parent = (i - 1) / 2;
+        let child_value = heap[i];
+        let parent_value = heap[parent];
+        compares = compares + 1;
+        if child_value == parent_value || (child_value < parent_value) == max {
+            break;
+        }
+        heap[i] = parent_value;
+        heap[parent] = child_value;
+        i = parent;
+    }
+    compares
+}
+
+/// Swaps the first value of `heap` down to its place and returns the
+/// comparisons made, at most two per level: one between the children and
+/// one with the better of them.
+fn descend(mut heap: Array[Int], take max: Bool) -> Int {
+    let n = std::array::len(heap);
+    var compares = 0;
+    var i = 0;
+    while 2 * i + 1 < n {
+        var child = 2 * i + 1;
+        if child + 1 < n {
+            if (heap[child + 1] > heap[child]) == max {
+                child = child + 1;
+            }
+        }
+        let above = heap[i];
+        let below = heap[child];
+        compares = compares + 1;
+        if above == below || (above > below) == max {
+            break;
+        }
+        heap[i] = below;
+        heap[child] = above;
+        i = child;
+    }
+    compares
+}
+
+/// Moves the top of `from` to `to`, a heap of the opposite kind, and
+/// returns the comparisons made. `from_max` says that `from` is the
+/// max-heap. The caller guarantees that `from` is not empty.
+fn shift_top(mut from: Array[Int], mut to: Array[Int], take from_max: Bool) -> Int {
+    let last = std::array::len(from) - 1;
+    std::array::push(to, from[0]);
+    from[0] = from[last];
+    std::array::pop(from);
+    descend(from, from_max) + climb(to, !from_max)
+}
+
+/// Adds `value` and returns the number of comparisons made, at most
+/// `add_limit(n)` when it is the n-th value. Time O(log n). Invariant:
+/// `low` holds as many values as `high` or one more, and no value in `low`
+/// exceeds one in `high`.
+fn metered_add(mut m: Metered, take value: Int) -> Int {
+    var compares = 0;
+    var to_low = true;
+    if std::array::len(m.low) > 0 {
+        compares = 1;
+        to_low = value <= m.low[0];
+    }
+    if to_low {
+        std::array::push(m.low, value);
+        compares = compares + climb(m.low, true);
+    } else {
+        std::array::push(m.high, value);
+        compares = compares + climb(m.high, false);
+    }
+    let lead = std::array::len(m.low) - std::array::len(m.high);
+    if lead > 1 {
+        compares = compares + shift_top(m.low, m.high, true);
+    } else if lead < 0 {
+        compares = compares + shift_top(m.high, m.low, false);
+    }
+    compares
+}
+
+/// The lower median, or `None` for an empty stream. Time O(1), without a
+/// comparison of values.
+fn metered_median(in m: Metered) -> Option[Int] {
+    if std::array::len(m.low) == 0 {
+        return None;
+    }
+    Some { value: m.low[0] }
+}
+
+/// Whether the sizes follow the rule and no value in `low` exceeds one in
+/// `high`.
+fn metered_ok(in m: Metered) -> Bool {
+    let lead = std::array::len(m.low) - std::array::len(m.high);
+    var ok = lead == 0 || lead == 1;
+    for a in m.low {
+        for b in m.high {
+            ok = ok && a <= b;
+        }
+    }
+    ok
+}
+
+/// Streams `xs` and counts the adds that made more comparisons than
+/// `add_limit` allows.
+fn adds_over_limit(in xs: Array[Int]) -> Int {
+    var m = Metered { low: [], high: [] };
+    var n = 0;
+    var over = 0;
+    for x in xs {
+        n = n + 1;
+        if metered_add(m, x) > add_limit(n) {
+            over = over + 1;
+        }
+    }
+    over
+}
+
+spec metered_add {
+    when var m = Metered { low: [], high: [] };
+    when let a = metered_add(m, 4);
+    then a == 0;
+    then std::core::unwrap_or(metered_median(m), 0) == 4;
+    then metered_ok(m);
+    when let b = metered_add(m, 6);
+    then b == 1;
+    then std::core::unwrap_or(metered_median(m), 0) == 4;
+    then metered_ok(m);
+    when let c = metered_add(m, 5);
+    then c == 3;
+    then std::core::unwrap_or(metered_median(m), 0) == 5;
+    then metered_ok(m);
+    when let d = metered_add(m, 1);
+    then d == 4;
+    then std::core::unwrap_or(metered_median(m), 0) == 4;
+    then metered_ok(m);
+    when let e = metered_add(m, 5);
+    then e <= add_limit(5);
+    then std::core::unwrap_or(metered_median(m), 0) == 5;
+    then metered_ok(m);
+    when let f = metered_add(m, 5);
+    then f <= add_limit(6);
+    then std::core::unwrap_or(metered_median(m), 0) == 5;
+    then metered_ok(m);
+}
+
+spec "the limit holds after every value" {
+    then adds_over_limit([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]) == 0;
+    then adds_over_limit([17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]) == 0;
+    then adds_over_limit([8, 3, 8, 14, 1, 8, 20, 3, 3, 11, 9, 8, 2, 17, 8, 5]) == 0;
+}
+
+spec "metered_add boundary cases" {
+    when var m = Metered { low: [], high: [] };
+    then std::core::is_none(metered_median(m));
+    then metered_ok(m);
+    when let first = metered_add(m, 7);
+    when let second = metered_add(m, 7);
+    then first == 0;
+    then second == 2;
+    then std::core::unwrap_or(metered_median(m), 0) == 7;
+    then metered_ok(m);
+    then adds_over_limit([]) == 0;
+}
+
+spec climb {
+    when var heap: Array[Int] = [9, 5, 8, 7];
+    when let up_one = climb(heap, true);
+    then up_one == 2;
+    then heap[1] == 7;
+    then heap[3] == 5;
+    when var least: Array[Int] = [3, 4, 1];
+    when let to_root = climb(least, false);
+    then to_root == 1;
+    then least[0] == 1;
+}
+
+spec descend {
+    when var heap: Array[Int] = [1, 9, 6, 2, 4];
+    when let all_levels = descend(heap, true);
+    then all_levels == 4;
+    then heap[0] == 9;
+    then heap[1] == 4;
+    then heap[4] == 1;
+    when var single: Array[Int] = [5];
+    when let nothing = descend(single, true);
+    then nothing == 0;
+}
+
+spec shift_top {
+    when var low: Array[Int] = [8, 3, 6];
+    when var high: Array[Int] = [9];
+    when let moved = shift_top(low, high, true);
+    then moved == 2;
+    then low[0] == 6;
+    then high[0] == 8;
+    then std::array::len(low) == 2;
+    then std::array::len(high) == 2;
+}
+
+spec metered_median {
+    then std::core::is_none(metered_median(Metered { low: [], high: [] }));
+    then std::core::unwrap_or(metered_median(Metered { low: [5, 2], high: [7, 9] }), 0) == 5;
+}
+
+spec metered_ok {
+    then metered_ok(Metered { low: [5, 2], high: [5] });
+    then metered_ok(Metered { low: [5, 2], high: [4] }) == false;
+    then metered_ok(Metered { low: [5, 2], high: [] }) == false;
+    then metered_ok(Metered { low: [], high: [4] }) == false;
+}
+
+spec floor_log2 {
+    then floor_log2(0) == 0;
+    then floor_log2(1) == 0;
+    then floor_log2(7) == 2;
+    then floor_log2(8) == 3;
+}
+
+spec add_limit {
+    then add_limit(1) == 1;
+    then add_limit(4) == 9;
+    then add_limit(9) == 13;
+}
+
+/// Adds eight values and exits with the number of comparisons all the adds
+/// made together: 0 + 1 + 3 + 4 + 4 + 2 + 3 + 2 = 19.
+fn main() -> Int {
+    var m = Metered { low: [], high: [] };
+    var total = 0;
+    for v in [4, 6, 5, 1, 5, 9, 2, 6] {
+        total = total + metered_add(m, v);
+    }
+    total
+}

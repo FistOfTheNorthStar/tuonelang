@@ -1,0 +1,275 @@
+/// One node of a leftist heap. `rank` counts the nodes met by going right
+/// until the tree ends, and is never larger on the right than on the left.
+struct Node {
+    rank: Int,
+    key: Int,
+    left: Option[Box[Node]],
+    right: Option[Box[Node]],
+}
+
+/// A stream in two leftist heaps: a max-heap `low` of `lows` values and a
+/// min-heap `high` of `highs` values.
+struct Split {
+    low: Option[Box[Node]],
+    high: Option[Box[Node]],
+    lows: Int,
+    highs: Int,
+}
+
+/// A stream without values.
+fn no_values() -> Split {
+    Split { low: None, high: None, lows: 0, highs: 0 }
+}
+
+/// The rank of a heap's root, 0 when the heap is empty.
+fn rank_of(in h: Option[Box[Node]]) -> Int {
+    match h {
+        Some { value } => std::boxed::get(value).rank,
+        None => 0,
+    }
+}
+
+/// A heap that holds only `key`.
+fn lone(take key: Int) -> Option[Box[Node]] {
+    Some { value: std::boxed::new(Node { rank: 1, key: key, left: None, right: None }) }
+}
+
+/// Merges two heaps of the same kind, max-heaps when `max` is true. Time
+/// O(log n): it only ever walks down right paths, and a leftist heap of n
+/// nodes has at most log2(n + 1) nodes on that path.
+fn merge(take a: Option[Box[Node]], take b: Option[Box[Node]], take max: Bool) -> Option[Box[Node]] {
+    let x = match a {
+        Some { value } => std::boxed::into(value),
+        None => return b,
+    };
+    let y = match b {
+        Some { value } => std::boxed::into(value),
+        None => return Some { value: std::boxed::new(x) },
+    };
+    let y_wins = if max {
+        y.key > x.key
+    } else {
+        y.key < x.key
+    };
+    if y_wins {
+        graft(y, x, max)
+    } else {
+        graft(x, y, max)
+    }
+}
+
+/// Merges `other` into the right subtree of `top`, whose key belongs above
+/// every key of `other`, and keeps the larger rank on the left.
+fn graft(take top: Node, take other: Node, take max: Bool) -> Option[Box[Node]] {
+    let Node { rank, key, left, right } = top;
+    let merged = merge(right, Some { value: std::boxed::new(other) }, max);
+    let l = rank_of(left);
+    let r = rank_of(merged);
+    let node = if l >= r {
+        Node { rank: r + 1, key: key, left: left, right: merged }
+    } else {
+        Node { rank: l + 1, key: key, left: merged, right: left }
+    };
+    Some { value: std::boxed::new(node) }
+}
+
+/// The key at the top of a heap, or `None` when it is empty.
+fn top_key(in h: Option[Box[Node]]) -> Option[Int] {
+    match h {
+        Some { value } => Some { value: std::boxed::get(value).key },
+        None => None,
+    }
+}
+
+/// The heap without its top: its two subtrees merged. An empty heap stays
+/// empty.
+fn drop_top(take h: Option[Box[Node]], take max: Bool) -> Option[Box[Node]] {
+    match h {
+        Some { value } => {
+            let Node { rank, key, left, right } = std::boxed::into(value);
+            merge(left, right, max)
+        },
+        None => None,
+    }
+}
+
+/// Moves one top across when a half is one value too heavy, so that `low`
+/// ends with as many values as `high` or one more.
+fn even_out(take s: Split) -> Split {
+    let Split { low, high, lows, highs } = s;
+    if lows > highs + 1 {
+        let moved = lone(std::core::unwrap_or(top_key(low), 0));
+        return Split { low: drop_top(low, false), high: merge(high, moved, false), lows: lows - 1, highs: highs + 1 };
+    }
+    if highs > lows {
+        let moved = lone(std::core::unwrap_or(top_key(high), 0));
+        return Split { low: merge(low, moved, true), high: drop_top(high, false), lows: lows + 1, highs: highs - 1 };
+    }
+    Split { low: low, high: high, lows: lows, highs: highs }
+}
+
+/// The stream with `value` added. Time O(log n). Invariant: no key in
+/// `low` exceeds one in `high`, and `low` has as many keys as `high` or
+/// one more, so the top of `low` is the lower median.
+fn admit(take s: Split, take value: Int) -> Split {
+    let to_low = value <= std::core::unwrap_or(top_key(s.low), value);
+    let Split { low, high, lows, highs } = s;
+    if to_low {
+        even_out(Split { low: merge(low, lone(value), true), high: high, lows: lows + 1, highs: highs })
+    } else {
+        even_out(Split { low: low, high: merge(high, lone(value), false), lows: lows, highs: highs + 1 })
+    }
+}
+
+/// The lower median of the stream, or `None` when it is empty. Time O(1).
+fn lower_middle(in s: Split) -> Option[Int] {
+    top_key(s.low)
+}
+
+/// Whether every key of `h` belongs at or below its parent's and every
+/// rank is right and no larger on the right than on the left.
+fn leftist(in h: Option[Box[Node]], take max: Bool) -> Bool {
+    match h {
+        None => true,
+        Some { value } => {
+            let n = std::boxed::get(value);
+            let a = std::core::unwrap_or(top_key(n.left), n.key);
+            let b = std::core::unwrap_or(top_key(n.right), n.key);
+            let keys = if max {
+                a <= n.key && b <= n.key
+            } else {
+                a >= n.key && b >= n.key
+            };
+            let ranks = rank_of(n.left) >= rank_of(n.right) && n.rank == rank_of(n.right) + 1;
+            keys && ranks && leftist(n.left, max) && leftist(n.right, max)
+        },
+    }
+}
+
+/// How many keys `h` holds.
+fn tally(in h: Option[Box[Node]]) -> Int {
+    match h {
+        None => 0,
+        Some { value } => {
+            let n = std::boxed::get(value);
+            1 + tally(n.left) + tally(n.right)
+        },
+    }
+}
+
+/// Whether both heaps are in order and hold as many keys as the counts
+/// say, the counts follow the size rule, and the largest low key is at
+/// most the smallest high one.
+fn split_ok(in s: Split) -> Bool {
+    let border = std::core::unwrap_or(top_key(s.low), 0);
+    leftist(s.low, true) && leftist(s.high, false) && tally(s.low) == s.lows && tally(s.high) == s.highs && (s.lows == s.highs || s.lows == s.highs + 1) && border <= std::core::unwrap_or(top_key(s.high), border)
+}
+
+spec admit {
+    when let a = admit(no_values(), 6);
+    then std::core::unwrap_or(lower_middle(a), 0) == 6;
+    then split_ok(a);
+    when let b = admit(a, 2);
+    then std::core::unwrap_or(lower_middle(b), 0) == 2;
+    then split_ok(b);
+    when let c = admit(b, 6);
+    then std::core::unwrap_or(lower_middle(c), 0) == 6;
+    then split_ok(c);
+    when let d = admit(c, 3);
+    then std::core::unwrap_or(lower_middle(d), 0) == 3;
+    then split_ok(d);
+    when let e = admit(d, 3);
+    then std::core::unwrap_or(lower_middle(e), 0) == 3;
+    then split_ok(e);
+    when let f = admit(e, 8);
+    then std::core::unwrap_or(lower_middle(f), 0) == 3;
+    then split_ok(f);
+    when let g = admit(f, 7);
+    then std::core::unwrap_or(lower_middle(g), 0) == 6;
+    then split_ok(g);
+    then g.lows == 4;
+    then g.highs == 3;
+}
+
+spec "the smallest streams" {
+    when let none = no_values();
+    then std::core::is_none(lower_middle(none));
+    then split_ok(none);
+    when let pair = admit(admit(none, -4), -9);
+    then std::core::unwrap_or(lower_middle(pair), 0) == -9;
+    then split_ok(pair);
+}
+
+spec even_out {
+    when let low_heavy = even_out(Split { low: merge(lone(4), lone(1), true), high: None, lows: 2, highs: 0 });
+    then std::core::unwrap_or(top_key(low_heavy.low), 0) == 1;
+    then std::core::unwrap_or(top_key(low_heavy.high), 0) == 4;
+    then split_ok(low_heavy);
+    when let high_heavy = even_out(Split { low: None, high: lone(5), lows: 0, highs: 1 });
+    then std::core::unwrap_or(top_key(high_heavy.low), 0) == 5;
+    then split_ok(high_heavy);
+    when let level = even_out(Split { low: lone(2), high: lone(5), lows: 1, highs: 1 });
+    then std::core::unwrap_or(top_key(level.low), 0) == 2;
+    then split_ok(level);
+}
+
+spec merge {
+    when let h = merge(merge(lone(3), lone(8), true), merge(lone(5), lone(8), true), true);
+    then tally(h) == 4;
+    then leftist(h, true);
+    then std::core::unwrap_or(top_key(h), 0) == 8;
+    when let least = merge(merge(lone(3), lone(8), false), lone(5), false);
+    then leftist(least, false);
+    then std::core::unwrap_or(top_key(least), 0) == 3;
+    then tally(merge(None, None, true)) == 0;
+}
+
+spec graft {
+    when let top = Node { rank: 1, key: 1, left: None, right: None };
+    when let other = Node { rank: 1, key: 2, left: None, right: None };
+    when let h = graft(top, other, false);
+    then std::core::unwrap_or(top_key(h), 0) == 1;
+    then rank_of(h) == 1;
+    then leftist(h, false);
+}
+
+spec drop_top {
+    when let h = drop_top(merge(merge(lone(2), lone(9), true), lone(7), true), true);
+    then std::core::unwrap_or(top_key(h), 0) == 7;
+    then tally(h) == 2;
+    then std::core::is_none(top_key(drop_top(None, true)));
+}
+
+spec leftist {
+    then leftist(None, true);
+    then leftist(Some { value: std::boxed::new(Node { rank: 1, key: 4, left: lone(3), right: None }) }, true);
+    then leftist(Some { value: std::boxed::new(Node { rank: 1, key: 4, left: lone(5), right: None }) }, true) == false;
+    then leftist(Some { value: std::boxed::new(Node { rank: 1, key: 4, left: None, right: lone(3) }) }, true) == false;
+}
+
+spec split_ok {
+    then split_ok(Split { low: lone(4), high: lone(4), lows: 1, highs: 1 });
+    then split_ok(Split { low: lone(4), high: lone(3), lows: 1, highs: 1 }) == false;
+    then split_ok(Split { low: None, high: lone(3), lows: 0, highs: 1 }) == false;
+    then split_ok(Split { low: lone(4), high: None, lows: 2, highs: 0 }) == false;
+}
+
+spec "reading a heap" {
+    then rank_of(None) == 0;
+    then rank_of(lone(7)) == 1;
+    then tally(None) == 0;
+    then tally(lone(7)) == 1;
+    then std::core::is_none(top_key(None));
+    then std::core::unwrap_or(top_key(lone(7)), 0) == 7;
+}
+
+/// Admits eight values and exits with the sum of the medians after each.
+fn main() -> Int {
+    var s = no_values();
+    var sum = 0;
+    for v in [3, 1, 4, 1, 5, 9, 2, 6] {
+        s = admit(s, v);
+        sum = sum + std::core::unwrap_or(lower_middle(s), 0);
+    }
+    sum
+}

@@ -1,0 +1,34 @@
+task = """
+Implement the running median with two leftist heaps, trees of boxes that \
+are changed only by merging. A node is \
+`struct Node { rank: Int, key: Int, left: Option[Box[Node]], right: \
+Option[Box[Node]] }`, where `rank` is the number of nodes on the path that \
+keeps going right, and `rank_of(in h: Option[Box[Node]]) -> Int` is 0 for \
+an empty heap. `merge(take a: Option[Box[Node]], take b: \
+Option[Box[Node]], take max: Bool) -> Option[Box[Node]]` joins two \
+max-heaps or two min-heaps; `graft(take top: Node, take other: Node, take \
+max: Bool) -> Option[Box[Node]]` merges `other` into the right subtree of \
+`top` and puts the child of smaller rank on the right. \
+`lone(take key: Int) -> Option[Box[Node]]` is a heap of one, \
+`top_key(in h: Option[Box[Node]]) -> Option[Int]` reads the root and \
+`drop_top(take h: Option[Box[Node]], take max: Bool) -> \
+Option[Box[Node]]` removes it; an empty heap has no top and stays empty. \
+The stream is `struct Split { low: Option[Box[Node]], high: \
+Option[Box[Node]], lows: Int, highs: Int }`. `admit(take s: Split, take \
+value: Int) -> Split` adds a value, one equal to the median to `low`, \
+and passes the result through `even_out(take s: Split) -> Split`, which \
+leaves `low` with as many values as `high` or one more. \
+`lower_middle(in s: Split) -> Option[Int]` is the lower median or `None`, \
+`no_values() -> Split` the empty stream, \
+`leftist(in h: Option[Box[Node]], take max: Bool) -> Bool` checks key \
+order and ranks, `tally(in h: Option[Box[Node]]) -> Int` counts nodes, and \
+`split_ok(in s: Split) -> Bool` checks the whole state. `main` admits \
+3 1 4 1 5 9 2 6 and exits with the sum of the medians after each, 20."""
+notes = """
+`admit` takes the `Split` and returns a new one. A `Box` cannot be moved \
+out of a field behind a `mut` borrow and leave a hole there, but an owned \
+struct can be taken apart with `let Split { .. } = s`, its trees \
+merged and a struct built again, without copying a node."""
+run_exit = 20
+tier = "executable"
+difficulty = 4

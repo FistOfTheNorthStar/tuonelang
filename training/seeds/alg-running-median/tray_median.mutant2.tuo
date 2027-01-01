@@ -1,0 +1,286 @@
+/// How many values a tray can hold.
+const ROOM: Int = 9;
+
+/// Two heaps in one block: a max-heap of `low` values from the left end
+/// and a min-heap of `high` values from the right end.
+struct Tray {
+    cells: [Int; 9],
+    low: Int,
+    high: Int,
+}
+
+/// A tray without values.
+fn empty_tray() -> Tray {
+    Tray { cells: [0; 9], low: 0, high: 0 }
+}
+
+/// The cell that holds heap slot `slot`, counted from the left end or from
+/// the right one.
+fn cell_of(take slot: Int, take left: Bool) -> Int {
+    if left {
+        slot
+    } else {
+        ROOM - 1 - slot
+    }
+}
+
+/// Whether `a` belongs above `b`: the larger value in the left heap, the
+/// smaller one in the right heap.
+fn ahead(take a: Int, take b: Int, take left: Bool) -> Bool {
+    if left {
+        a > b
+    } else {
+        a < b
+    }
+}
+
+/// Adds `value` to one of the heaps. The caller guarantees a free cell.
+fn seat(mut t: Tray, take value: Int, take left: Bool) -> () {
+    var slot = 0;
+    if left {
+        slot = t.low;
+        t.low = t.low + 1;
+    } else {
+        slot = t.high;
+        t.high = t.high + 1;
+    }
+    while slot > 0 {
+        let parent = t.cells[cell_of((slot - 1) / 2, left)];
+        if !ahead(value, parent, left) {
+            break;
+        }
+        t.cells[cell_of(slot, left)] = parent;
+        slot = (slot - 1) / 2;
+    }
+    t.cells[cell_of(slot, left)] = value;
+}
+
+/// Removes and returns the top of one of the heaps. The caller guarantees
+/// that it is not empty.
+fn unseat(mut t: Tray, take left: Bool) -> Int {
+    var size = 0;
+    if left {
+        t.low = t.low - 1;
+        size = t.low;
+    } else {
+        t.high = t.high - 1;
+        size = t.high;
+    }
+    let top = t.cells[cell_of(0, left)];
+    let moving = t.cells[cell_of(size, left)];
+    var slot = 0;
+    while 2 * slot + 1 < size {
+        var child = 2 * slot + 1;
+        var child_value = t.cells[cell_of(child, left)];
+        if child + 1 < size {
+            let sibling = t.cells[cell_of(child + 1, left)];
+            if ahead(sibling, child_value, left) {
+                child = child + 1;
+                child_value = sibling;
+            }
+        }
+        if !ahead(child_value, moving, left) {
+            break;
+        }
+        t.cells[cell_of(slot, left)] = child_value;
+        slot = child;
+    }
+    t.cells[cell_of(slot, left)] = moving;
+    top
+}
+
+/// Adds `value` and returns true, or returns false and leaves the tray as
+/// it was when all nine cells are in use. Time O(log n), at most three
+/// levels here. Invariant: no value in the left heap exceeds one in the
+/// right heap, and the left heap is as large as the right one or larger by
+/// one.
+fn record(mut t: Tray, take value: Int) -> Bool {
+    if t.low + t.high == ROOM {
+        return false;
+    }
+    let left = t.low == 0 || value <= t.cells[0];
+    seat(t, value, left);
+    if t.low > t.high + 1 {
+        let up = unseat(t, true);
+        seat(t, up, false);
+    }
+    if t.high > t.low {
+        let down = unseat(t, false);
+        seat(t, down, true);
+    }
+    true
+}
+
+/// Records the values of `xs` in order and returns how many were accepted.
+fn record_all(mut t: Tray, in xs: Array[Int]) -> Int {
+    var accepted = 0;
+    for x in xs {
+        if record(t, x) {
+            accepted = accepted + 1;
+        }
+    }
+    accepted
+}
+
+/// The lower median of the recorded values, or `None` when there are none.
+fn middle(in t: Tray) -> Option[Int] {
+    if t.low == 0 {
+        None
+    } else if t.low == t.high {
+        Some { value: t.cells[ROOM - 1] }
+    } else {
+        Some { value: t.cells[0] }
+    }
+}
+
+/// Whether both heaps are ordered, their sizes follow the rule, and the
+/// largest left value is at most the smallest right one.
+fn tray_ok(in t: Tray) -> Bool {
+    if t.low != t.high && t.low != t.high + 1 {
+        return false;
+    }
+    for left in [true, false] {
+        let size = if left {
+            t.low
+        } else {
+            t.high
+        };
+        var slot = 1;
+        while slot < size {
+            let parent = t.cells[cell_of((slot - 1) / 2, left)];
+            if ahead(t.cells[cell_of(slot, left)], parent, left) {
+                return false;
+            }
+            slot = slot + 1;
+        }
+    }
+    t.high == 0 || t.cells[0] <= t.cells[ROOM - 1]
+}
+
+spec record {
+    when var t = empty_tray();
+    when let a = record(t, 4);
+    then a;
+    then std::core::unwrap_or(middle(t), 0) == 4;
+    then tray_ok(t);
+    when let b = record(t, 4);
+    then std::core::unwrap_or(middle(t), 0) == 4;
+    then tray_ok(t);
+    when let c = record(t, 7);
+    then std::core::unwrap_or(middle(t), 0) == 4;
+    then tray_ok(t);
+    when let d = record(t, 9);
+    then std::core::unwrap_or(middle(t), 0) == 4;
+    then tray_ok(t);
+    when let e = record(t, 8);
+    then std::core::unwrap_or(middle(t), 0) == 7;
+    then tray_ok(t);
+    when let f = record(t, 7);
+    then std::core::unwrap_or(middle(t), 0) == 7;
+    then tray_ok(t);
+    when let g = record(t, 1);
+    then std::core::unwrap_or(middle(t), 0) == 7;
+    then tray_ok(t);
+    when let h = record(t, 1);
+    then std::core::unwrap_or(middle(t), 0) == 4;
+    then tray_ok(t);
+    when let i = record(t, 2);
+    then i;
+    then std::core::unwrap_or(middle(t), 0) == 4;
+    then tray_ok(t);
+    then t.low == 5;
+    then t.high == 4;
+}
+
+spec "a full tray refuses and an empty one has no median" {
+    when var t = empty_tray();
+    then std::core::is_none(middle(t));
+    then tray_ok(t);
+    when let accepted = record_all(t, [9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    then accepted == 9;
+    then t.low + t.high == 9;
+    then std::core::unwrap_or(middle(t), 0) == 5;
+    when let refused = record(t, 100);
+    then refused == false;
+    then std::core::unwrap_or(middle(t), 0) == 5;
+    then t.low == 5;
+    then t.cells[8] == 6;
+    then tray_ok(t);
+}
+
+spec record_all {
+    when var t = empty_tray();
+    when let none = record_all(t, []);
+    then none == 0;
+    when let eleven = record_all(t, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    then eleven == 9;
+    then std::core::unwrap_or(middle(t), 0) == 5;
+}
+
+spec seat {
+    when var t = empty_tray();
+    when seat(t, 3, true);
+    when seat(t, 5, true);
+    then t.cells[0] == 5;
+    then t.cells[1] == 3;
+    then t.low == 2;
+    when seat(t, 8, false);
+    when seat(t, 6, false);
+    then t.cells[8] == 6;
+    then t.cells[7] == 8;
+    then t.high == 2;
+}
+
+spec unseat {
+    when var t = Tray { cells: [9, 7, 8, 2, 0, 0, 0, 6, 4], low: 4, high: 2 };
+    when let largest = unseat(t, true);
+    then largest == 9;
+    then t.cells[0] == 8;
+    then t.cells[2] == 2;
+    then t.low == 3;
+    when let smallest = unseat(t, false);
+    then smallest == 4;
+    then t.cells[8] == 6;
+    then t.high == 1;
+}
+
+spec middle {
+    then std::core::is_none(middle(empty_tray()));
+    then std::core::unwrap_or(middle(Tray { cells: [-2; 9], low: 1, high: 1 }), 0) == -2;
+}
+
+spec tray_ok {
+    then tray_ok(Tray { cells: [5, 2, 0, 0, 0, 0, 0, 8, 5], low: 2, high: 2 });
+    then tray_ok(Tray { cells: [5, 2, 0, 0, 0, 0, 0, 8, 4], low: 2, high: 2 }) == false;
+    then tray_ok(Tray { cells: [2, 5, 0, 0, 0, 0, 0, 8, 6], low: 2, high: 2 }) == false;
+    then tray_ok(Tray { cells: [5, 2, 0, 0, 0, 0, 0, 6, 8], low: 2, high: 2 }) == false;
+    then tray_ok(Tray { cells: [5, 2, 0, 0, 0, 0, 0, 0, 0], low: 2, high: 0 }) == false;
+}
+
+spec cell_of {
+    then cell_of(0, true) == 0;
+    then cell_of(3, true) == 3;
+    then cell_of(0, false) == 8;
+    then cell_of(3, false) == 5;
+}
+
+spec ahead {
+    then ahead(4, 3, true);
+    then ahead(3, 4, false);
+    then ahead(4, 4, true) == false;
+    then ahead(4, 4, false) == false;
+}
+
+spec empty_tray {
+    then empty_tray().low == 0;
+    then empty_tray().high == 0;
+}
+
+/// Records ten values, of which the last finds the tray full, and exits
+/// with ten times the median of the nine plus their number:
+/// 10 * 5 + 9 = 59.
+fn main() -> Int {
+    var t = empty_tray();
+    let accepted = record_all(t, [6, 1, 8, 1, 7, 3, 9, 2, 5, 4]);
+    10 * std::core::unwrap_or(middle(t), 0) + accepted
+}

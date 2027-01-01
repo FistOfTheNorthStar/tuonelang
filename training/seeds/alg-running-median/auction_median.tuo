@@ -1,0 +1,231 @@
+/// One bid: the key it is ordered by, and who made it.
+struct Bid {
+    amount: Int,
+    bidder: Int,
+}
+
+/// All bids by arrival, and two heaps of positions in `bids`: `low` has
+/// the highest bid of the lower half on top, `high` the lowest of the
+/// upper half.
+struct Auction {
+    bids: Array[Bid],
+    low: Array[Int],
+    high: Array[Int],
+}
+
+/// An auction before the first bid.
+fn new_auction() -> Auction {
+    Auction { bids: [], low: [], high: [] }
+}
+
+/// Whether the bid at position `p` comes before the one at `q`: a smaller
+/// amount first, and of equal amounts the earlier arrival.
+fn lower_bid(in a: Auction, take p: Int, take q: Int) -> Bool {
+    let x = a.bids[p].amount;
+    let y = a.bids[q].amount;
+    x < y || (x == y && p < q)
+}
+
+/// Adds position `p` to the heap `low`.
+fn add_low(mut a: Auction, take p: Int) -> () {
+    std::array::push(a.low, p);
+    var i = std::array::len(a.low) - 1;
+    while i > 0 && lower_bid(a, a.low[(i - 1) / 2], p) {
+        a.low[i] = a.low[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    a.low[i] = p;
+}
+
+/// Adds position `p` to the heap `high`.
+fn add_high(mut a: Auction, take p: Int) -> () {
+    std::array::push(a.high, p);
+    var i = std::array::len(a.high) - 1;
+    while i > 0 && lower_bid(a, p, a.high[(i - 1) / 2]) {
+        a.high[i] = a.high[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    a.high[i] = p;
+}
+
+/// Removes and returns the position of the highest bid in `low`, which
+/// must not be empty.
+fn cut_low(mut a: Auction) -> Int {
+    let top = a.low[0];
+    let n = std::array::len(a.low) - 1;
+    let last = a.low[n];
+    std::array::pop(a.low);
+    var i = 0;
+    var c = 1;
+    while c < n {
+        if c + 1 < n && lower_bid(a, a.low[c], a.low[c + 1]) {
+            c = c + 1;
+        }
+        if lower_bid(a, a.low[c], last) {
+            break;
+        }
+        a.low[i] = a.low[c];
+        i = c;
+        c = 2 * i + 1;
+    }
+    if n > 0 {
+        a.low[i] = last;
+    }
+    top
+}
+
+/// Removes and returns the position of the lowest bid in `high`, which
+/// must not be empty.
+fn cut_high(mut a: Auction) -> Int {
+    let top = a.high[0];
+    let n = std::array::len(a.high) - 1;
+    let last = a.high[n];
+    std::array::pop(a.high);
+    var i = 0;
+    var c = 1;
+    while c < n {
+        if c + 1 < n && lower_bid(a, a.high[c + 1], a.high[c]) {
+            c = c + 1;
+        }
+        if lower_bid(a, last, a.high[c]) {
+            break;
+        }
+        a.high[i] = a.high[c];
+        i = c;
+        c = 2 * i + 1;
+    }
+    if n > 0 {
+        a.high[i] = last;
+    }
+    top
+}
+
+/// Stores a bid and files its position. Time O(log n). Invariant: every
+/// bid in `low` comes before every bid in `high`, and `low` holds as many
+/// as `high` or one more. A bid equal in amount to the median arrived
+/// later, so it goes to `high`.
+fn place_bid(mut a: Auction, take amount: Int, take bidder: Int) -> () {
+    let p = std::array::len(a.bids);
+    std::array::push(a.bids, Bid { amount: amount, bidder: bidder });
+    if p == 0 || lower_bid(a, p, a.low[0]) {
+        add_low(a, p);
+    } else {
+        add_high(a, p);
+    }
+    if std::array::len(a.low) > std::array::len(a.high) + 1 {
+        let up = cut_low(a);
+        add_high(a, up);
+    } else if std::array::len(a.high) > std::array::len(a.low) {
+        let down = cut_high(a);
+        add_low(a, down);
+    }
+}
+
+/// Who made the median bid, or `None` before the first bid. Time O(1).
+fn median_bidder(in a: Auction) -> Option[Int] {
+    if std::array::len(a.low) == 0 {
+        return None;
+    }
+    Some { value: a.bids[a.low[0]].bidder }
+}
+
+/// Whether `low` holds as many bids as `high` or one more and each of its
+/// bids comes before each bid in `high`.
+fn halves_hold(in a: Auction) -> Bool {
+    let spare = std::array::len(a.low) - std::array::len(a.high);
+    if spare < 0 || spare > 1 {
+        return false;
+    }
+    for p in a.low {
+        for q in a.high {
+            if !lower_bid(a, p, q) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+spec place_bid {
+    when var a = new_auction();
+    when place_bid(a, 50, 1);
+    then std::core::unwrap_or(median_bidder(a), 0) == 1;
+    then halves_hold(a);
+    when place_bid(a, 50, 2);
+    then std::core::unwrap_or(median_bidder(a), 0) == 1;
+    then halves_hold(a);
+    when place_bid(a, 50, 3);
+    then std::core::unwrap_or(median_bidder(a), 0) == 2;
+    then halves_hold(a);
+    when place_bid(a, 20, 4);
+    then std::core::unwrap_or(median_bidder(a), 0) == 1;
+    then halves_hold(a);
+    when place_bid(a, 20, 5);
+    then std::core::unwrap_or(median_bidder(a), 0) == 1;
+    then halves_hold(a);
+    when place_bid(a, 10, 6);
+    then std::core::unwrap_or(median_bidder(a), 0) == 5;
+    then halves_hold(a);
+    when place_bid(a, 90, 7);
+    then std::core::unwrap_or(median_bidder(a), 0) == 1;
+    then halves_hold(a);
+}
+
+spec "the first bids" {
+    when var a = new_auction();
+    then std::core::is_none(median_bidder(a));
+    then halves_hold(a);
+    when place_bid(a, 30, 8);
+    when place_bid(a, 10, 9);
+    then std::core::unwrap_or(median_bidder(a), 0) == 9;
+    then halves_hold(a);
+}
+
+spec lower_bid {
+    when let a = Auction { bids: [Bid { amount: 5, bidder: 1 }, Bid { amount: 3, bidder: 2 }, Bid { amount: 5, bidder: 3 }], low: [], high: [] };
+    then lower_bid(a, 1, 0);
+    then lower_bid(a, 0, 1) == false;
+    then lower_bid(a, 0, 2);
+    then lower_bid(a, 2, 0) == false;
+}
+
+spec "the heap of low bids" {
+    when var a = Auction { bids: [Bid { amount: 5, bidder: 1 }, Bid { amount: 9, bidder: 2 }, Bid { amount: 7, bidder: 3 }, Bid { amount: 9, bidder: 4 }], low: [], high: [] };
+    when add_low(a, 0);
+    when add_low(a, 1);
+    when add_low(a, 2);
+    when add_low(a, 3);
+    when let first = cut_low(a);
+    when let second = cut_low(a);
+    when let third = cut_low(a);
+    when let fourth = cut_low(a);
+    then first == 3;
+    then second == 1;
+    then third == 2;
+    then fourth == 0;
+    then std::array::len(a.low) == 0;
+}
+
+spec "the heap of high bids" {
+    when var a = Auction { bids: [Bid { amount: 5, bidder: 1 }, Bid { amount: 3, bidder: 2 }, Bid { amount: 4, bidder: 3 }, Bid { amount: 3, bidder: 4 }], low: [], high: [] };
+    when add_high(a, 0);
+    when add_high(a, 3);
+    when add_high(a, 2);
+    when add_high(a, 1);
+    when let first = cut_high(a);
+    when let second = cut_high(a);
+    when let third = cut_high(a);
+    then first == 1;
+    then second == 3;
+    then third == 2;
+    then a.high[0] == 0;
+}
+
+spec halves_hold {
+    when let bids_low_high = Auction { bids: [Bid { amount: 2, bidder: 1 }, Bid { amount: 2, bidder: 2 }], low: [0], high: [1] };
+    then halves_hold(bids_low_high);
+    when let crossed = Auction { bids: [Bid { amount: 2, bidder: 1 }, Bid { amount: 2, bidder: 2 }], low: [1], high: [0] };
+    then halves_hold(crossed) == false;
+    when let lopsided = Auction { bids: [Bid { amount: 2, bidder: 1 }, Bid { amount: 2, bidder: 2 }], low: [1, 0], high: [] };
+    then halves_hold(lopsided) == false;
+}
