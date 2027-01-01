@@ -1,0 +1,239 @@
+/// The fast version's state: `below` is a max-heap of the lower half and
+/// `above` a min-heap of the upper half.
+struct Twin {
+    below: Array[Int],
+    above: Array[Int],
+}
+
+/// Inserts `value` into the ascending array `sorted`, after any equal
+/// values. Time O(n).
+fn file_in(mut sorted: Array[Int], take value: Int) -> () {
+    std::array::push(sorted, value);
+    var gap = std::array::len(sorted) - 1;
+    while gap > 0 && sorted[gap - 1] > value {
+        sorted[gap] = sorted[gap - 1];
+        gap = gap - 1;
+    }
+    sorted[gap] = value;
+}
+
+/// The lower median of an ascending array, or `None` when it is empty.
+fn middle_of(in sorted: Array[Int]) -> Option[Int] {
+    let n = std::array::len(sorted);
+    if n == 0 {
+        return None;
+    }
+    Some { value: sorted[(n - 1) / 2] }
+}
+
+/// Whether `a` belongs nearer the top than `b`, in a min-heap when `up` is
+/// true and in a max-heap when it is false.
+fn comes_first(take a: Int, take b: Int, take up: Bool) -> Bool {
+    if up {
+        a < b
+    } else {
+        a > b
+    }
+}
+
+/// Adds `value` to the heap whose direction is `up`.
+fn put(mut heap: Array[Int], take value: Int, take up: Bool) -> () {
+    std::array::push(heap, value);
+    var at = std::array::len(heap) - 1;
+    while at > 0 && comes_first(value, heap[(at - 1) / 2], up) {
+        heap[at] = heap[(at - 1) / 2];
+        at = (at - 1) / 2;
+    }
+    heap[at] = value;
+}
+
+/// Removes and returns the top of the heap whose direction is `up`, or
+/// `None` when it is empty.
+fn take_top(mut heap: Array[Int], take up: Bool) -> Option[Int] {
+    let n = std::array::len(heap) - 1;
+    if n < 0 {
+        return None;
+    }
+    let top = heap[0];
+    heap[0] = heap[n];
+    let same = std::array::pop(heap);
+    var at = 0;
+    var moving = n > 1;
+    while moving {
+        var first = at;
+        for child in [2 * at + 1, 2 * at + 2] {
+            if child < n && comes_first(heap[child], heap[first], up) {
+                first = child;
+            }
+        }
+        moving = first != at;
+        let held = heap[at];
+        heap[at] = heap[first];
+        heap[first] = held;
+        at = first;
+    }
+    Some { value: top }
+}
+
+/// Adds `value` to the fast version. Time O(log n). Invariant: `below`
+/// holds as many values as `above` or one more, and because every value
+/// passes through `below` on its way up, none in `below` exceeds one in
+/// `above`.
+fn feed(mut t: Twin, take value: Int) -> () {
+    put(t.below, value, false);
+    match take_top(t.below, false) {
+        Some { value } => put(t.above, value, true),
+        None => (),
+    }
+    if std::array::len(t.above) > std::array::len(t.below) {
+        match take_top(t.above, true) {
+            Some { value } => put(t.below, value, false),
+            None => (),
+        }
+    }
+}
+
+/// The lower median held by the fast version, or `None` before the first
+/// value.
+fn twin_median(in t: Twin) -> Option[Int] {
+    if std::array::len(t.below) == 0 {
+        return None;
+    }
+    Some { value: t.below[0] }
+}
+
+/// Whether `below` is as long as `above` or one longer, with none of its
+/// values above any of theirs.
+fn twin_ok(in t: Twin) -> Bool {
+    let spare = std::array::len(t.below) - std::array::len(t.above);
+    for b in t.below {
+        for a in t.above {
+            if b > a {
+                return false;
+            }
+        }
+    }
+    spare == 0 || spare == 1
+}
+
+/// Feeds `xs` to both versions and counts the values after which they
+/// agree on the median. Time O(n^2), all of it the slow version's.
+fn agreements(in xs: Array[Int]) -> Int {
+    var t = Twin { below: [], above: [] };
+    var sorted: Array[Int] = [];
+    var same = 0;
+    for x in xs {
+        feed(t, x);
+        file_in(sorted, x);
+        match twin_median(t) {
+            Some { value } => {
+                if value == std::core::unwrap_or(middle_of(sorted), value - 1) {
+                    same = same + 1;
+                }
+            },
+            None => (),
+        }
+    }
+    same
+}
+
+spec agreements {
+    then agreements([5, 2, 8, 1, 9, 3]) == 6;
+    then agreements([4, 4, 1, 4, 7, 7, 1, 1, 4]) == 9;
+    then agreements([-1, -7, 0, 12, -7, 30, 2, -40]) == 8;
+    then agreements([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]) == 10;
+}
+
+spec "agreements on the smallest streams" {
+    then agreements([]) == 0;
+    then agreements([3]) == 1;
+    then agreements([3, 3]) == 2;
+}
+
+spec feed {
+    when var t = Twin { below: [], above: [] };
+    then std::core::is_none(twin_median(t));
+    when feed(t, 6);
+    then std::core::unwrap_or(twin_median(t), 0) == 6;
+    then twin_ok(t);
+    when feed(t, 6);
+    then std::core::unwrap_or(twin_median(t), 0) == 6;
+    then twin_ok(t);
+    when feed(t, 2);
+    then std::core::unwrap_or(twin_median(t), 0) == 6;
+    then twin_ok(t);
+    when feed(t, 1);
+    then std::core::unwrap_or(twin_median(t), 0) == 2;
+    then twin_ok(t);
+    when feed(t, 2);
+    then std::core::unwrap_or(twin_median(t), 0) == 2;
+    then twin_ok(t);
+    when feed(t, 9);
+    then std::core::unwrap_or(twin_median(t), 0) == 2;
+    then twin_ok(t);
+    when feed(t, 7);
+    then std::core::unwrap_or(twin_median(t), 0) == 6;
+    then twin_ok(t);
+}
+
+spec file_in {
+    when var sorted: Array[Int] = [2, 4, 4, 9];
+    when file_in(sorted, 5);
+    then sorted[2] == 4;
+    then sorted[3] == 5;
+    then sorted[4] == 9;
+    when file_in(sorted, 1);
+    then sorted[0] == 1;
+    then std::collections::is_sorted(sorted);
+}
+
+spec middle_of {
+    then std::core::is_none(middle_of([]));
+    then std::core::unwrap_or(middle_of([1, 4, 9]), 0) == 4;
+    then std::core::unwrap_or(middle_of([1, 4, 9, 9]), 0) == 4;
+}
+
+spec comes_first {
+    then comes_first(1, 2, true);
+    then comes_first(2, 1, false);
+    then comes_first(2, 2, true) == false;
+    then comes_first(2, 2, false) == false;
+}
+
+spec put {
+    when var smallest: Array[Int] = [3, 7];
+    when put(smallest, 1, true);
+    then smallest[0] == 1;
+    then smallest[2] == 3;
+    when var largest: Array[Int] = [7, 3];
+    when put(largest, 8, false);
+    then largest[0] == 8;
+    then largest[2] == 7;
+}
+
+spec take_top {
+    when var heap: Array[Int] = [9, 5, 8, 1];
+    when let a = take_top(heap, false);
+    when let b = take_top(heap, false);
+    when let c = take_top(heap, false);
+    when let d = take_top(heap, false);
+    when let e = take_top(heap, false);
+    then std::core::unwrap_or(a, 0) == 9;
+    then std::core::unwrap_or(b, 0) == 8;
+    then std::core::unwrap_or(c, 0) == 5;
+    then std::core::unwrap_or(d, 0) == 1;
+    then std::core::is_none(e);
+}
+
+spec twin_median {
+    then std::core::is_none(twin_median(Twin { below: [], above: [] }));
+    then std::core::unwrap_or(twin_median(Twin { below: [4, 2], above: [6, 8] }), 0) == 4;
+}
+
+spec twin_ok {
+    then twin_ok(Twin { below: [], above: [] });
+    then twin_ok(Twin { below: [4, 2], above: [4] });
+    then twin_ok(Twin { below: [4], above: [3] }) == false;
+    then twin_ok(Twin { below: [4, 2], above: [] }) == false;
+    then twin_ok(Twin { below: [], above: [4] }) == false;
+}

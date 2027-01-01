@@ -1,0 +1,200 @@
+/// The `k` largest values seen so far, in a min-heap: the smallest of them
+/// is in slot 0, ready to be replaced.
+struct TopK {
+    k: Int,
+    heap: Array[Int],
+}
+
+/// A tracker that has seen nothing and will keep at most `k` values.
+fn keep_top(take k: Int) -> TopK {
+    TopK { k: k, heap: [] }
+}
+
+/// Swaps the value in slot `i` with its parent while the parent is larger,
+/// one level per call.
+fn rise(mut heap: Array[Int], take i: Int) -> () {
+    if i == 0 {
+        return;
+    }
+    let up = (i - 1) / 2;
+    let value = heap[i];
+    if value < heap[up] {
+        heap[i] = heap[up];
+        heap[up] = value;
+        rise(heap, up);
+    }
+}
+
+/// Swaps the value in slot `i` of `heap[0..size]` with its smaller child
+/// while that child is smaller, one level per call.
+fn sink(mut heap: Array[Int], take size: Int, take i: Int) -> () {
+    let left = 2 * i + 1;
+    if left >= size {
+        return;
+    }
+    let child = if left + 1 < size && heap[left + 1] < heap[left] {
+        left + 1
+    } else {
+        left
+    };
+    let value = heap[i];
+    if heap[child] < value {
+        heap[i] = heap[child];
+        heap[child] = value;
+        sink(heap, size, child);
+    }
+}
+
+/// Whether every value below slot `i` is at least its parent.
+fn least_first(in heap: Array[Int], take i: Int) -> Bool {
+    let n = std::array::len(heap);
+    let left = 2 * i + 1;
+    if left >= n {
+        return true;
+    }
+    if heap[left] < heap[i] || (left + 1 < n && heap[left + 1] < heap[i]) {
+        return false;
+    }
+    least_first(heap, left) && least_first(heap, left + 1)
+}
+
+/// Shows the tracker one more value. Time O(log k). Invariant: `heap` holds
+/// the `k` largest values offered so far, or all of them while there are
+/// fewer, and never more than `k`.
+fn offer(mut t: TopK, take value: Int) -> () {
+    let held = std::array::len(t.heap);
+    if held <= t.k {
+        std::array::push(t.heap, value);
+        rise(t.heap, held);
+    } else if held > 0 && value > t.heap[0] {
+        t.heap[0] = value;
+        sink(t.heap, held, 0);
+    }
+}
+
+/// The values kept, from largest to smallest. Time O(k log k): the smallest
+/// of a shrinking copy of the heap goes to its last free slot each time.
+fn ranking(in t: TopK) -> Array[Int] {
+    var out: Array[Int] = [];
+    for v in t.heap {
+        std::array::push(out, v);
+    }
+    var size = std::array::len(out);
+    while size > 1 {
+        size = size - 1;
+        let least = out[0];
+        out[0] = out[size];
+        out[size] = least;
+        sink(out, size, 0);
+    }
+    out
+}
+
+spec offer {
+    when var t = keep_top(3);
+    when offer(t, 4);
+    then t.heap[0] == 4;
+    when offer(t, 9);
+    then t.heap[0] == 4;
+    when offer(t, 6);
+    then t.heap[0] == 4;
+    then std::array::len(t.heap) == 3;
+    then least_first(t.heap, 0);
+    when offer(t, 4);
+    then t.heap[0] == 4;
+    then std::array::len(t.heap) == 3;
+    when offer(t, 5);
+    then t.heap[0] == 5;
+    then std::array::len(t.heap) == 3;
+    then least_first(t.heap, 0);
+    when offer(t, 9);
+    then t.heap[0] == 6;
+    then std::array::len(t.heap) == 3;
+    then least_first(t.heap, 0);
+    when offer(t, 1);
+    then t.heap[0] == 6;
+    then std::array::len(t.heap) == 3;
+    when let best = ranking(t);
+    then best[0] == 9;
+    then best[1] == 9;
+    then best[2] == 6;
+}
+
+spec "fewer than k values, and k below 1" {
+    when var few = keep_top(5);
+    then std::array::len(ranking(few)) == 0;
+    when offer(few, 2);
+    when offer(few, 8);
+    when let all = ranking(few);
+    then std::array::len(all) == 2;
+    then all[0] == 8;
+    then all[1] == 2;
+    when var zero = keep_top(0);
+    when offer(zero, 7);
+    when offer(zero, 9);
+    then std::array::len(zero.heap) == 0;
+    then std::array::len(ranking(zero)) == 0;
+    when var below = keep_top(-2);
+    when offer(below, 7);
+    then std::array::len(ranking(below)) == 0;
+    when var one = keep_top(1);
+    when offer(one, -5);
+    when offer(one, -9);
+    when offer(one, -4);
+    then std::array::len(one.heap) == 1;
+    then one.heap[0] == -4;
+}
+
+spec ranking {
+    when let t = TopK { k: 4, heap: [3, 5, 4, 8] };
+    when let down = ranking(t);
+    then down[0] == 8;
+    then down[1] == 5;
+    then down[2] == 4;
+    then down[3] == 3;
+    then t.heap[0] == 3;
+    then std::array::len(t.heap) == 4;
+}
+
+spec rise {
+    when var heap: Array[Int] = [3, 5, 4, 1];
+    when rise(heap, 3);
+    then heap[0] == 1;
+    then heap[1] == 3;
+    then heap[3] == 5;
+}
+
+spec sink {
+    when var heap: Array[Int] = [9, 3, 4, 5, 0];
+    when sink(heap, 4, 0);
+    then heap[0] == 3;
+    then heap[1] == 5;
+    then heap[3] == 9;
+    then heap[4] == 0;
+}
+
+spec least_first {
+    then least_first([], 0);
+    then least_first([1, 3, 2, 3], 0);
+    then least_first([1, 3, 2, 2], 0) == false;
+    then least_first([2, 3, 1], 0) == false;
+}
+
+spec keep_top {
+    then keep_top(4).k == 4;
+    then std::array::len(keep_top(4).heap) == 0;
+}
+
+/// Offers nine values, keeps the three largest and exits with them read as
+/// digits: 987 mod 256 = 219.
+fn main() -> Int {
+    var t = keep_top(3);
+    for v in [2, 7, 1, 8, 6, 9, 4, 5, 3] {
+        offer(t, v);
+    }
+    var digits = 0;
+    for v in ranking(t) {
+        digits = digits * 10 + v;
+    }
+    digits % 256
+}

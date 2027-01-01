@@ -1,0 +1,28 @@
+task = """
+Keep a running median in one fixed block of memory: both heaps share a \
+single `[Int; 9]`. `struct Tray { cells: [Int; 9], low: Int, high: Int }` \
+counts the values in each heap. The max-heap of the lower half grows from \
+the left end, its slot i being cell i, and the min-heap of the upper half \
+grows from the right end, its slot i being cell 8 - i; together they \
+never need more than nine cells. `record(mut t: Tray, take value: Int) -> \
+Bool` adds a value and returns true, or returns false and changes nothing \
+when nine values are already in. `middle(in t: Tray) -> Option[Int]` is \
+the lower median, in cell 0, or `None` while the tray is empty. Write the \
+helpers `empty_tray() -> Tray`, \
+`cell_of(take slot: Int, take left: Bool) -> Int`, \
+`ahead(take a: Int, take b: Int, take left: Bool) -> Bool` (whether `a` \
+belongs above `b`), `seat(mut t: Tray, take value: Int, take left: Bool) \
+-> ()`, which adds to one heap, `unseat(mut t: Tray, take left: Bool) -> \
+Int`, which removes the top of a heap that is not empty, and \
+`tray_ok(in t: Tray) -> Bool`, which checks both heap orders, the sizes \
+(`low` equal to `high` or one more) and that the left top is at most the \
+right one. `record_all(mut t: Tray, in xs: Array[Int]) -> Int` records \
+several values and returns how many were accepted. `main` records the ten values 6 1 8 1 7 3 9 2 5 4 and exits \
+with ten times the final median plus the number accepted, 59."""
+notes = """
+A `[Int; 9]` is part of the struct itself, so a `Tray` never touches the \
+heap allocator and a full one has nowhere to grow. That is an ordinary \
+outcome, not an error to trap on, and a `Bool` result reports it."""
+run_exit = 59
+tier = "executable"
+difficulty = 4

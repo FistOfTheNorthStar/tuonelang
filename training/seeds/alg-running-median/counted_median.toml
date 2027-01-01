@@ -1,0 +1,30 @@
+task = """
+Instrument a two-heap running median so that its specs can hold it to \
+O(log n). `struct Metered { low: Array[Int], high: Array[Int] }` is a \
+binary max-heap of the lower half and a binary min-heap of the upper \
+half. Every function that compares two values returns how many \
+comparisons it made: `climb(mut heap: Array[Int], take max: Bool) -> Int` \
+moves the last value up to its place, \
+`descend(mut heap: Array[Int], take max: Bool) -> Int` moves the first \
+value down, `shift_top(mut from: Array[Int], mut to: Array[Int], take \
+from_max: Bool) -> Int` carries the top of one heap to the other (the \
+caller guarantees `from` is not empty), and \
+`metered_add(mut m: Metered, take value: Int) -> Int` adds a value, one \
+equal to the median going to `low`, and counts the comparison that picks \
+the heap too. Tests of indices and lengths do not count. The add that \
+brings the stream to n values may make at most \
+`add_limit(n)` = 1 + 4 * `floor_log2(n)` comparisons, with \
+`add_limit(take n: Int) -> Int` and `floor_log2(take n: Int) -> Int` (0 \
+for n below 2). `adds_over_limit(in xs: Array[Int]) -> Int` streams `xs` \
+and counts the adds that exceed it, always 0 for a correct program. \
+`metered_median(in m: Metered) -> Option[Int]` is the lower median or \
+`None` when empty and compares nothing; `metered_ok(in m: Metered) -> \
+Bool` checks the sizes and that no low value exceeds a high one. `main` \
+adds 4 6 5 1 5 9 2 6 and exits with the total number of comparisons, 19."""
+notes = """
+The count is a return value rather than a global: tuonelang has no \
+mutable globals, so a helper hands its count back and the caller adds it \
+up, which also lets a spec check the cost of a single call."""
+run_exit = 19
+tier = "executable"
+difficulty = 4

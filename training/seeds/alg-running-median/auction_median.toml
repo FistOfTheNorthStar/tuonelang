@@ -1,0 +1,26 @@
+task = """
+Report the lower median of a stream of records, by a key field and with a \
+fixed rule for ties. A bid is `struct Bid { amount: Int, bidder: Int }` \
+and the state is `struct Auction { bids: Array[Bid], low: Array[Int], \
+high: Array[Int] }`: every bid is stored once in `bids`, in order of \
+arrival, and the two binary heaps hold positions in that array. Of two \
+bids with equal amounts the earlier one counts as the lower, so the order \
+is total and the median is always one particular bid. Write \
+`lower_bid(in a: Auction, take p: Int, take q: Int) -> Bool`, whether the \
+bid at position `p` comes before the one at `q`, \
+`place_bid(mut a: Auction, take amount: Int, take bidder: Int) -> ()`, \
+`median_bidder(in a: Auction) -> Option[Int]`, the bidder at index \
+`(n - 1) / 2` of all bids in that order or `None` before the first bid, \
+and `halves_hold(in a: Auction) -> Bool`, which checks the sizes (`low` \
+equal to `high` or one more) and that every low bid comes before every \
+high one. The heap steps are `add_low(mut a: Auction, take p: Int) -> ()`, \
+`add_high(mut a: Auction, take p: Int) -> ()`, \
+`cut_low(mut a: Auction) -> Int` and `cut_high(mut a: Auction) -> Int`; \
+the cuts return the position they remove and need a heap that is not \
+empty. `new_auction() -> Auction` has no bids."""
+notes = """
+The heaps hold positions, which are plain `Int`s and `Copy`, while each \
+`Bid` is stored once. Comparing reads one field through the index, \
+`a.bids[p].amount`, so sifting never copies a record."""
+tier = "executable"
+difficulty = 4

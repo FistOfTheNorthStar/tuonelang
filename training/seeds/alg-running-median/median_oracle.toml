@@ -1,0 +1,27 @@
+task = """
+Check a two-heap running median against the obvious slow one, in a single \
+program. The slow version keeps every value in one ascending array: \
+`file_in(mut sorted: Array[Int], take value: Int) -> ()` inserts by \
+shifting larger values right (written by hand, no library sort or \
+insert) and `middle_of(in sorted: Array[Int]) -> Option[Int]` reads the \
+element at index `(n - 1) / 2`, the lower median, or `None` when there is \
+none. The fast version is `struct Twin { below: Array[Int], above: \
+Array[Int] }`, two binary heaps that share their code: \
+`comes_first(take a: Int, take b: Int, take up: Bool) -> Bool` is `a < b` \
+for a min-heap (`up`) and `a > b` for a max-heap, \
+`put(mut heap: Array[Int], take value: Int, take up: Bool) -> ()` adds, \
+and `take_top(mut heap: Array[Int], take up: Bool) -> Option[Int]` \
+removes the top or returns `None`. `feed(mut t: Twin, take value: Int) -> ()` \
+sends each value through `below` into `above` and one back when `above` \
+has become the larger; `twin_median(in t: Twin) -> Option[Int]` is the \
+top of `below`. `twin_ok(in t: Twin) -> Bool` checks the sizes and that \
+nothing below exceeds anything above. `agreements(in xs: Array[Int]) -> \
+Int` feeds both versions value by value and counts after how many values \
+they give the same median; for correct code that is the length of `xs`."""
+notes = """
+`up` is a plain `Bool` that selects the direction at run time, so one \
+`put` and one `take_top` serve both halves. Storing negated values in a \
+min-heap would also share the code, but `0 - v` traps for the smallest \
+`Int`."""
+tier = "executable"
+difficulty = 3

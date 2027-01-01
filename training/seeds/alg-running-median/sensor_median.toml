@@ -1,0 +1,25 @@
+task = """
+Keep the running median of `Float` samples in two heaps and refuse the \
+samples that would break them. `struct Sensor { low: Array[Float], high: \
+Array[Float] }`: both arrays are binary min-heaps, `high` of the upper \
+half and `low` of the negated lower half. \
+`sample(mut s: Sensor, take x: Float) -> Result[Int, Str]` adds `x` and \
+returns how many samples are held, or changes nothing and returns \
+`Err { error: "not a number" }` for a NaN and `Err { error: "infinite" }` \
+for an infinity of either sign. `typical(in s: Sensor) -> Option[Float]` \
+is the lower median of the accepted samples, one of them and never an \
+average, or `None` before the first. Helpers: \
+`fault(take x: Float) -> Str`, the error text or "" for a finite sample, \
+`insert_least(mut heap: Array[Float], take x: Float) -> ()`, \
+`remove_least(mut heap: Array[Float]) -> Option[Float]`, \
+`sensor_ok(in s: Sensor) -> Bool`, which checks the sizes (`low` equal to \
+`high` or one more) and that no low sample exceeds a high one, and \
+`count_or(in r: Result[Int, Str], take fallback: Int) -> Int` and \
+`float_or(in o: Option[Float], take fallback: Float) -> Float` to unwrap."""
+notes = """
+Every comparison with a NaN is false, so a NaN inside a heap would stop \
+each sift early without an error and corrupt the order for good. Hence the \
+check at the door, where `x != x` is the test. Negating a finite `Float` is \
+exact and never traps, unlike negating the smallest `Int`."""
+tier = "executable"
+difficulty = 3

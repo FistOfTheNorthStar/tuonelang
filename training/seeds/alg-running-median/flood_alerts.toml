@@ -1,0 +1,32 @@
+task = """
+A river gauge reports its water level in millimetres once an hour, and \
+the office wants an alert whenever a level stands more than `margin` above \
+the usual one. The usual level is the lower median of all earlier \
+readings. `flood_alerts(in levels: Array[Int], take margin: Int) -> Int` \
+returns how many readings raise an alert; the first reading never does, \
+having nothing before it, a level exactly `margin` above the usual one \
+does not either, no readings give 0, and a negative margin counts as 0. \
+Solve it with a running median in two binary heaps, in O(log n) a \
+reading: `struct Gauge { calm: Array[Int], rough: Array[Int] }` holds the \
+lower readings with the highest on top and the higher ones with the \
+lowest on top. Number the heap slots from 1, so that the parent of slot i \
+is i / 2, and keep in slot 0 a guard that no reading can pass, the \
+largest `Int` in `calm` and the smallest in `rough`. Write \
+`new_gauge() -> Gauge`, `log_level(mut g: Gauge, take level: Int) -> ()`, \
+`usual_level(in g: Gauge) -> Option[Int]` (`None` before the first \
+reading), `calm_in(mut calm: Array[Int], take level: Int) -> ()`, \
+`calm_out(mut calm: Array[Int]) -> Int`, \
+`rough_in(mut rough: Array[Int], take level: Int) -> ()`, \
+`rough_out(mut rough: Array[Int]) -> Int`, whose callers see to it that \
+there is a reading to take out, and `gauge_ok(in g: Gauge) -> Bool` for \
+the sizes (`calm` has as many readings as `rough` or one more) and the \
+border between them. `main` runs eight readings with a margin of 20 and \
+exits with the number of alerts, 3."""
+notes = """
+An index out of range traps, so a climbing loop usually tests `i > 0` \
+before it looks at the parent. A guard in slot 0 makes that test \
+unnecessary: no reading is above the largest `Int`, so the loop stops at \
+the top by itself."""
+run_exit = 3
+tier = "executable"
+difficulty = 4

@@ -1,0 +1,248 @@
+/// The two halves of a stream: a max-heap of the smaller values and a
+/// min-heap of the larger ones, `lower` as long as `upper` or one longer.
+struct Middles {
+    lower: Array[Int],
+    upper: Array[Int],
+}
+
+/// Returns the smallest of `value` and the min-heap `heap`, and leaves the
+/// others in the heap, whose size does not change.
+fn trade_min(mut heap: Array[Int], take value: Int) -> Int {
+    let n = std::array::len(heap);
+    if n == 0 || value <= heap[0] {
+        return value;
+    }
+    let out = heap[0];
+    var i = 0;
+    while 2 * i + 1 < n {
+        let left = 2 * i + 1;
+        let next = if left + 1 < n && heap[left + 1] < heap[left] {
+            left + 1
+        } else {
+            left
+        };
+        if heap[next] >= value {
+            break;
+        }
+        heap[i] = heap[next];
+        i = next;
+    }
+    heap[i] = value;
+    out
+}
+
+/// Returns the largest of `value` and the max-heap `heap`, and leaves the
+/// others in the heap, whose size does not change.
+fn trade_max(mut heap: Array[Int], take value: Int) -> Int {
+    let n = std::array::len(heap);
+    if n == 0 || value >= heap[0] {
+        return value;
+    }
+    let out = heap[0];
+    var i = 0;
+    while 2 * i + 1 < n {
+        let left = 2 * i + 1;
+        let next = if left + 1 < n && heap[left + 1] > heap[left] {
+            left + 1
+        } else {
+            left
+        };
+        if heap[next] <= value {
+            break;
+        }
+        heap[i] = heap[next];
+        i = next;
+    }
+    heap[i] = value;
+    out
+}
+
+/// Adds `value` to the max-heap `heap`.
+fn lodge_max(mut heap: Array[Int], take value: Int) -> () {
+    std::array::push(heap, value);
+    var i = std::array::len(heap) - 1;
+    while i > 0 && heap[(i - 1) / 2] < value {
+        heap[i] = heap[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    heap[i] = value;
+}
+
+/// Adds `value` to the min-heap `heap`.
+fn lodge_min(mut heap: Array[Int], take value: Int) -> () {
+    std::array::push(heap, value);
+    var i = std::array::len(heap) - 1;
+    while i > 0 && heap[(i - 1) / 2] > value {
+        heap[i] = heap[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    heap[i] = value;
+}
+
+/// Adds `value` to the stream. Time O(log n). Invariant: no value in
+/// `lower` exceeds one in `upper`, since whatever enters a half has first
+/// been traded against the top of the other, and the halves grow in turn.
+fn include(mut m: Middles, take value: Int) -> () {
+    if std::array::len(m.lower) == std::array::len(m.upper) {
+        let smallest = trade_min(m.upper, value);
+        lodge_max(m.lower, smallest);
+    } else {
+        let largest = trade_max(m.lower, value);
+        lodge_min(m.upper, largest);
+    }
+}
+
+/// The median as a `Float`: the middle value of an odd count, the mean of
+/// the two middle values of an even one, `None` for an empty stream. Time
+/// O(1).
+fn average_median(in m: Middles) -> Option[Float] {
+    if std::array::len(m.lower) == 0 {
+        return None;
+    }
+    if std::array::len(m.lower) > std::array::len(m.upper) {
+        return Some { value: m.lower[0] as Float };
+    }
+    Some { value: ((m.lower[0] + m.upper[0]) / 2) as Float }
+}
+
+/// Whether `lower` is as long as `upper` or one longer and none of its
+/// values exceeds a value in `upper`.
+fn parted(in m: Middles) -> Bool {
+    let small = std::array::len(m.lower);
+    let large = std::array::len(m.upper);
+    if small != large && small != large + 1 {
+        return false;
+    }
+    var crossings = 0;
+    for x in m.lower {
+        for y in m.upper {
+            if y < x {
+                crossings = crossings + 1;
+            }
+        }
+    }
+    crossings == 0
+}
+
+/// The number inside `o`, or `fallback` for `None`.
+fn float_or(in o: Option[Float], take fallback: Float) -> Float {
+    match o {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+spec average_median {
+    when var m = Middles { lower: [], upper: [] };
+    when include(m, 4);
+    then float_or(average_median(m), 0.0) == 4.0;
+    then parted(m);
+    when include(m, 3);
+    then float_or(average_median(m), 0.0) == 3.5;
+    then parted(m);
+    when include(m, 9);
+    then float_or(average_median(m), 0.0) == 4.0;
+    then parted(m);
+    when include(m, 9);
+    then float_or(average_median(m), 0.0) == 6.5;
+    then parted(m);
+    when include(m, 1);
+    then float_or(average_median(m), 0.0) == 4.0;
+    then parted(m);
+    when include(m, 1);
+    then float_or(average_median(m), 0.0) == 3.5;
+    then parted(m);
+    when include(m, 4);
+    then float_or(average_median(m), 0.0) == 4.0;
+    then parted(m);
+    when include(m, 4);
+    then float_or(average_median(m), 0.0) == 4.0;
+    then parted(m);
+}
+
+spec "average_median boundary cases" {
+    when let empty = average_median(Middles { lower: [], upper: [] });
+    then float_or(empty, -1.0) == -1.0;
+    then float_or(empty, -2.0) == -2.0;
+    when var huge = Middles { lower: [], upper: [] };
+    when include(huge, 9000000000000000000);
+    when include(huge, 9000000000000000000);
+    then float_or(average_median(huge), 0.0) == 9000000000000000000.0;
+    when var signs = Middles { lower: [], upper: [] };
+    when include(signs, -4);
+    when include(signs, 1);
+    then float_or(average_median(signs), 0.0) == -1.5;
+}
+
+spec include {
+    when var m = Middles { lower: [2], upper: [] };
+    when include(m, 1);
+    then m.lower[0] == 1;
+    then m.upper[0] == 2;
+    when include(m, 7);
+    then m.lower[0] == 2;
+    then m.upper[0] == 7;
+    then std::array::len(m.lower) == 2;
+}
+
+spec trade_min {
+    when var heap: Array[Int] = [2, 4, 3];
+    when let kept = trade_min(heap, 1);
+    then kept == 1;
+    then heap[0] == 2;
+    when let swapped = trade_min(heap, 5);
+    then swapped == 2;
+    then heap[0] == 3;
+    then heap[2] == 5;
+    when var empty: Array[Int] = [];
+    then trade_min(empty, 8) == 8;
+}
+
+spec trade_max {
+    when var heap: Array[Int] = [9, 4, 6];
+    when let kept = trade_max(heap, 10);
+    then kept == 10;
+    then heap[0] == 9;
+    when let swapped = trade_max(heap, 5);
+    then swapped == 9;
+    then heap[0] == 6;
+    then heap[2] == 5;
+    when var empty: Array[Int] = [];
+    then trade_max(empty, 8) == 8;
+}
+
+spec lodge_max {
+    when var heap: Array[Int] = [5, 3];
+    when lodge_max(heap, 8);
+    then heap[0] == 8;
+    then heap[2] == 5;
+}
+
+spec lodge_min {
+    when var heap: Array[Int] = [5, 7];
+    when lodge_min(heap, 2);
+    then heap[0] == 2;
+    then heap[2] == 5;
+}
+
+spec parted {
+    then parted(Middles { lower: [], upper: [] });
+    then parted(Middles { lower: [4, 2], upper: [4] });
+    then parted(Middles { lower: [4, 2], upper: [3] }) == false;
+    then parted(Middles { lower: [], upper: [3] }) == false;
+}
+
+spec float_or {
+    then float_or(Some { value: 2.5 }, 0.0) == 2.5;
+    then float_or(None, 7.0) == 7.0;
+}
+
+/// Streams four values and exits with ten times their averaged median:
+/// (3 + 4) / 2 = 3.5, so 35.
+fn main() -> Int {
+    var m = Middles { lower: [], upper: [] };
+    for v in [4, 3, 9, 1] {
+        include(m, v);
+    }
+    (float_or(average_median(m), 0.0) * 10.0) as Int
+}

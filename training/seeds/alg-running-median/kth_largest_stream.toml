@@ -1,0 +1,22 @@
+task = """
+After every value of an integer stream, report the k-th largest value \
+seen so far. Keep only the `k` largest in \
+`struct Podium { k: Int, best: Array[Int] }`, where `best` is sorted \
+ascending, so that the answer stands in slot 0. Write \
+`podium(take k: Int) -> Podium`, \
+`admit(mut p: Podium, take value: Int) -> ()`, \
+`kth(in p: Podium) -> Option[Int]` and \
+`report(mut p: Podium, take value: Int) -> Option[Int]`, which admits the \
+value and returns the new k-th largest. `k` counts from 1, so `k = 1` \
+reports the maximum, and equal values each take a place: after 5 5 3 the \
+2nd largest is 5. The answer is `None` until `k` values have arrived, and \
+always when `k` is below 1. `ascending(in xs: Array[Int]) -> Bool` checks \
+the order of `best`. `main` streams 4 5 8 2 3 5 10 9 4 with `k = 3` and \
+exits with the sum of the reported values, 38."""
+notes = """
+`admit` never removes an element from the array. Once `best` is full the \
+smallest value is overwritten by the shift towards slot 0, so the array \
+keeps its length and the loop needs one index, not a pop and a push."""
+run_exit = 38
+tier = "executable"
+difficulty = 2

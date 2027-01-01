@@ -1,0 +1,275 @@
+/// A stream in two 4-ary min-heaps: `high` holds the upper half, `low` the
+/// complements of the lower half, so the top of `low` is the complement of
+/// its largest value.
+struct Engine {
+    low: Array[Int],
+    high: Array[Int],
+}
+
+/// The next state of a linear congruential generator with 31-bit states.
+fn step(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// The first `n` values from 0 to 99 that the generator gives from `seed`.
+/// The low bits of its states follow a short cycle, so they are left out.
+fn readings(take seed: Int, take n: Int) -> Array[Int] {
+    var out: Array[Int] = [];
+    var state = seed;
+    while std::array::len(out) < n {
+        state = step(state);
+        std::array::push(out, state / 65536 % 100);
+    }
+    out
+}
+
+/// Adds `key` to the 4-ary min-heap `heap`.
+fn push4(mut heap: Array[Int], take key: Int) -> () {
+    var i = std::array::len(heap);
+    std::array::push(heap, key);
+    while i > 0 && heap[(i - 1) / 4] > key {
+        heap[i] = heap[(i - 1) / 4];
+        i = (i - 1) / 4;
+    }
+    heap[i] = key;
+}
+
+/// Removes and returns the smallest key of the 4-ary min-heap `heap`, or
+/// `None` when it is empty.
+fn pop4(mut heap: Array[Int]) -> Option[Int] {
+    let key = match std::array::pop(heap) {
+        Some { value } => value,
+        None => return None,
+    };
+    let n = std::array::len(heap);
+    if n == 0 {
+        return Some { value: key };
+    }
+    let least = heap[0];
+    var i = 0;
+    loop {
+        var best = 4 * i + 1;
+        var child = best + 1;
+        while child < n && child <= 4 * i + 4 {
+            if heap[child] < heap[best] {
+                best = child;
+            }
+            child = child + 1;
+        }
+        if best >= n || heap[best] >= key {
+            break;
+        }
+        heap[i] = heap[best];
+        i = best;
+    }
+    heap[i] = key;
+    Some { value: least }
+}
+
+/// Adds `v` to the stream. Time O(log n). Invariant: no value of the lower
+/// half exceeds one of the upper half, and the lower half has as many
+/// values as the upper one or one more.
+fn engine_add(mut e: Engine, take v: Int) -> () {
+    if std::array::len(e.low) == std::array::len(e.high) {
+        push4(e.high, v);
+        match pop4(e.high) {
+            Some { value } => push4(e.low, ~value),
+            None => (),
+        }
+    } else {
+        push4(e.low, ~v);
+        match pop4(e.low) {
+            Some { value } => push4(e.high, ~value),
+            None => (),
+        }
+    }
+}
+
+/// Whether both heaps are in order, their sizes follow the rule, and the
+/// largest low value is at most the smallest high one.
+fn engine_ok(in e: Engine) -> Bool {
+    let lows = std::array::len(e.low);
+    let highs = std::array::len(e.high);
+    var i = 1;
+    while i < lows {
+        if e.low[i] < e.low[(i - 1) / 4] || (i < highs && e.high[i] < e.high[(i - 1) / 4]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    (lows == highs || lows == highs + 1) && (highs == 0 || ~e.low[0] <= e.high[0])
+}
+
+/// The lower median of `xs` after each of its values. Time O(n log n).
+/// Loop invariant: `out` has one median for every value added.
+fn running(in xs: Array[Int]) -> Array[Int] {
+    var e = Engine { low: [], high: [] };
+    var out: Array[Int] = [];
+    for x in xs {
+        engine_add(e, x);
+        std::array::push(out, ~e.low[0]);
+    }
+    out
+}
+
+/// Whether `m` is at index `(n - 1) / 2` of the first `n` values of `xs`
+/// in sorted order: at most that many of them are smaller than `m`, and
+/// more than that many are smaller or equal. Time O(n).
+fn is_lower_median(in xs: Array[Int], take n: Int, take m: Int) -> Bool {
+    let rank = (n - 1) / 2;
+    var less = 0;
+    var equal = 0;
+    var i = 0;
+    while i < n {
+        if xs[i] < m {
+            less = less + 1;
+        } else if xs[i] == m {
+            equal = equal + 1;
+        }
+        i = i + 1;
+    }
+    less <= rank && rank < less + equal
+}
+
+/// How many values of `xs` have a wrong median in `medians`, or none at
+/// all. Time O(n^2).
+fn wrong_medians(in xs: Array[Int], in medians: Array[Int]) -> Int {
+    var wrong = 0;
+    var i = 0;
+    while i < std::array::len(xs) {
+        if i >= std::array::len(medians) || !is_lower_median(xs, i + 1, medians[i]) {
+            wrong = wrong + 1;
+        }
+        i = i + 1;
+    }
+    wrong
+}
+
+spec running {
+    when let m = running([7, 7, 2, 9, 4, 4, 8, 1]);
+    then std::array::len(m) == 8;
+    then m[0] == 7;
+    then m[1] == 7;
+    then m[2] == 7;
+    then m[3] == 7;
+    then m[4] == 7;
+    then m[5] == 4;
+    then m[6] == 7;
+    then m[7] == 4;
+    when let xs = readings(5, 30);
+    then wrong_medians(xs, running(xs)) == 0;
+}
+
+spec "running on the smallest streams" {
+    then std::array::len(running([])) == 0;
+    then running([-3])[0] == -3;
+    then running([-3, -6])[1] == -6;
+}
+
+spec engine_add {
+    when var e = Engine { low: [], high: [] };
+    then engine_ok(e);
+    when engine_add(e, 6);
+    then ~e.low[0] == 6;
+    then engine_ok(e);
+    when engine_add(e, 3);
+    then ~e.low[0] == 3;
+    then engine_ok(e);
+    when engine_add(e, 3);
+    then ~e.low[0] == 3;
+    then engine_ok(e);
+    when engine_add(e, 8);
+    then ~e.low[0] == 3;
+    then engine_ok(e);
+    when engine_add(e, 7);
+    then ~e.low[0] == 6;
+    then engine_ok(e);
+    when engine_add(e, 9);
+    then ~e.low[0] == 6;
+    then engine_ok(e);
+    when engine_add(e, 7);
+    then ~e.low[0] == 7;
+    then engine_ok(e);
+    then std::array::len(e.low) == 4;
+    then std::array::len(e.high) == 3;
+}
+
+spec engine_ok {
+    then engine_ok(Engine { low: [~4, ~1], high: [4, 9] });
+    then engine_ok(Engine { low: [~4, ~5], high: [6, 9] }) == false;
+    then engine_ok(Engine { low: [~4, ~1], high: [9, 6] }) == false;
+    then engine_ok(Engine { low: [~4, ~1], high: [] }) == false;
+    then engine_ok(Engine { low: [], high: [4] }) == false;
+    then engine_ok(Engine { low: [~4], high: [3] }) == false;
+}
+
+spec push4 {
+    when var heap: Array[Int] = [2, 5, 6, 7, 8, 9];
+    when push4(heap, 1);
+    then heap[0] == 1;
+    then heap[1] == 2;
+    then heap[6] == 5;
+}
+
+spec pop4 {
+    when var heap: Array[Int] = [1, 8, 3, 6, 5, 9];
+    when let a = pop4(heap);
+    when let b = pop4(heap);
+    when let c = pop4(heap);
+    when let d = pop4(heap);
+    when let e = pop4(heap);
+    when let f = pop4(heap);
+    when let g = pop4(heap);
+    then std::core::unwrap_or(a, 0) == 1;
+    then std::core::unwrap_or(b, 0) == 3;
+    then std::core::unwrap_or(c, 0) == 5;
+    then std::core::unwrap_or(d, 0) == 6;
+    then std::core::unwrap_or(e, 0) == 8;
+    then std::core::unwrap_or(f, 0) == 9;
+    then std::core::is_none(g);
+}
+
+spec is_lower_median {
+    then is_lower_median([4, 1, 9, 6], 4, 4);
+    then is_lower_median([4, 1, 9, 6], 4, 6) == false;
+    then is_lower_median([4, 1, 9, 6], 3, 4);
+    then is_lower_median([4, 1, 9, 6], 4, 5) == false;
+    then is_lower_median([2, 2, 2], 3, 2);
+}
+
+spec wrong_medians {
+    then wrong_medians([5, 2, 8], [5, 2, 5]) == 0;
+    then wrong_medians([5, 2, 8], [5, 5, 5]) == 1;
+    then wrong_medians([5, 2, 8], [5]) == 2;
+    then wrong_medians([], []) == 0;
+}
+
+spec readings {
+    when let xs = readings(1, 3);
+    then std::array::len(xs) == 3;
+    then xs[0] == 38;
+    then xs[1] == 58;
+    then xs[2] == 13;
+    then std::array::len(readings(1, 0)) == 0;
+}
+
+spec step {
+    then step(0) == 12345;
+    then step(1) == 1103527590;
+}
+
+/// Computes the medians of 200 readings, has every one of them checked by
+/// counting, and exits with 255 when one is wrong or with their sum mod 251
+/// when none is.
+fn main() -> Int {
+    let xs = readings(2024, 200);
+    let medians = running(xs);
+    if wrong_medians(xs, medians) > 0 {
+        return 255;
+    }
+    var sum = 0;
+    for m in medians {
+        sum = sum + m;
+    }
+    sum % 251
+}

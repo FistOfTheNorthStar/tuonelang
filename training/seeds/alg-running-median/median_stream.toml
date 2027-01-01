@@ -1,0 +1,30 @@
+task = """
+Implement the running median of a stream with two binary heaps: \
+`struct MedianStream { low: Array[Int], high: Array[Int] }`, where `low` \
+is a max-heap of the lower half and `high` a min-heap of the upper half, \
+and `low` always holds as many values as `high` or one more. Write \
+`new_stream() -> MedianStream`, \
+`add(mut s: MedianStream, take value: Int) -> ()` in O(log n), and \
+`median(in s: MedianStream) -> Option[Int]` in O(1), which returns the \
+lower median (index `(n - 1) / 2` of the values in sorted order) and \
+`None` for an empty stream. `add` calls \
+`place(mut s: MedianStream, take value: Int) -> ()`, which pushes the \
+value onto `low` when it is less than or equal to the current median (or \
+the stream is empty) and onto `high` otherwise, and then \
+`rebalance(mut s: MedianStream) -> ()`. The heaps are \
+`push_max(mut heap: Array[Int], take value: Int) -> ()`, \
+`pop_max(mut heap: Array[Int]) -> Option[Int]`, \
+`push_min(mut heap: Array[Int], take value: Int) -> ()` and \
+`pop_min(mut heap: Array[Int]) -> Option[Int]`, the pops returning \
+`None` on an empty heap. `in_balance(in s: MedianStream) -> Bool` checks \
+the size rule and that no low value exceeds a high one. `main` adds the \
+eight values 5 2 8 1 9 3 5 5 and exits with the sum of the medians after \
+each, 32."""
+notes = """
+`place` and `rebalance` lend one field at a time: `push_min(s.high, \
+value)` borrows only `s.high` for the call, so the value popped from \
+`s.low` one line earlier can go straight into the other half without \
+taking the struct apart."""
+run_exit = 32
+tier = "executable"
+difficulty = 3

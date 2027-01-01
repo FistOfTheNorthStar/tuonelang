@@ -1,0 +1,35 @@
+task = """
+Generalise the two-heap running median to any order the caller supplies. \
+The order is a function value \
+`before: fn(take Int, take Int) -> Bool`, a strict order: false in both \
+directions means the two values rank alike. \
+`struct Ranked { low: Array[Int], high: Array[Int], before: fn(take Int, \
+take Int) -> Bool }` keeps the values that rank first in `low`, with the \
+last-ranked of them on top, and the rest in `high`, with the first-ranked \
+on top. `ranked(take before: fn(take Int, take Int) -> Bool) -> Ranked` \
+starts empty, `rank_in(mut r: Ranked, take value: Int) -> ()` adds a \
+value, one that ranks alike with the median going to `low`, and \
+`rank_middle(in r: Ranked) -> Option[Int]` is the value at index \
+`(n - 1) / 2` in the given order, or `None` when there are no values. \
+Write the sifts recursively, each with a `flip` flag that reverses the \
+order for the heap `low`, decided in `on_top(take a: Int, take b: Int, \
+take before: fn(take Int, take Int) -> Bool, take flip: Bool) -> Bool`: \
+`lift(mut heap: Array[Int], take i: Int, take before: fn(take Int, take \
+Int) -> Bool, take flip: Bool) -> ()` and \
+`settle_down(mut heap: Array[Int], take i: Int, take before: fn(take Int, \
+take Int) -> Bool, take flip: Bool) -> ()`, and \
+`pull(mut heap: Array[Int], take before: fn(take Int, take Int) -> Bool, \
+take flip: Bool) -> Option[Int]`, which removes the top or returns \
+`None`. `ranked_ok(in r: Ranked) -> Bool` checks the sizes and that no \
+value of `high` ranks before one of `low`. Supply the orders \
+`smaller(take a: Int, take b: Int) -> Bool`, \
+`larger(take a: Int, take b: Int) -> Bool` and \
+`last_digit(take a: Int, take b: Int) -> Bool`, which compares `a % 10` \
+with `b % 10` and nothing else."""
+notes = """
+A function value is a `Copy` code pointer that captures nothing, so it \
+can sit in a struct field next to the heaps. Reading it into a local, \
+`let before = r.before;`, ends the use of `r` before its heaps are lent \
+out with `mut`."""
+tier = "executable"
+difficulty = 4
