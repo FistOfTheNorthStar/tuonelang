@@ -1,0 +1,27 @@
+task = """
+An electronics kit comes with assembly plans. A digit in a plan puts a \
+resistor of that many ohms on the bench; `+` takes the two pieces finished \
+last and connects them one after the other, which adds their resistances; \
+`|` connects them side by side, which gives a * b / (a + b), or 0 when \
+either piece has no resistance. So `36|5+` is 3 beside 6, followed by 5: 7 \
+ohms. Write `total_ohms(in plan: Str) -> Result[Float, Str]`, the resistance \
+of the one circuit a plan leaves on the bench. The first step that fails \
+decides the error: "nothing to join" when fewer than two pieces lie there, \
+"unknown step" for any other byte. At the end an empty bench, as after the \
+empty plan, is "no parts" and more than one piece is "loose parts". The \
+bench is a stack, `Array[Float]`, and `join(mut parts: Array[Float], take \
+rule: fn(take Float, take Float) -> Float) -> Bool` replaces its last two \
+entries by what `rule` makes of them, or returns false and leaves it alone. \
+The two rules are `series(take a: Float, take b: Float) -> Float` and \
+`side_by_side(take a: Float, take b: Float) -> Float`. For the specs, \
+`measures(in plan: Str, take ohms: Float) -> Bool` allows an error of a \
+millionth, and `verdict(in plan: Str) -> Str` is the error or "works". \
+`main` exits with ten times the resistance of `63|88|+22|+`, 70."""
+notes = """
+A top-level function's bare name is a value of type `fn(take Float, take \
+Float) -> Float`, so one `join` does the work on the stack for every kind of \
+connection. Dividing a `Float` by zero does not trap as it does for `Int`: \
+0.0 / 0.0 is not a number, so the rule tests for a bare wire itself."""
+run_exit = 70
+tier = "executable"
+difficulty = 3
