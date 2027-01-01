@@ -1,0 +1,31 @@
+task = """
+Reorder a linked list so that it reads first, last, second, second to last, \
+and so on towards the middle, by cutting it in half, reversing the second \
+half and weaving the two together. The list is a pile of cards, `struct Card \
+{ number: Int, below: Option[Box[Card]] }`, and the main function is \
+`fold_in(take cards: Option[Box[Card]]) -> Option[Box[Card]]`; no cards give \
+no cards, and one or two stay as they are. Its steps are `height(in cards: \
+Option[Box[Card]]) -> Int` with `height_from(in card: Card, take above: Int) \
+-> Int`; `part(take cards: Option[Box[Card]], take keep: Int, take turned: \
+Option[Box[Card]]) -> Parted`, where `struct Parted { upper: \
+Option[Box[Card]], turned: Option[Box[Card]] }` has the top `keep` cards in \
+order and the others reversed onto `turned`; and `weave(take a: \
+Option[Box[Card]], take b: Option[Box[Card]]) -> Option[Box[Card]]`, cards \
+in turn, `a` first, then whatever one pile has left. The upper half gets the \
+middle card of an odd pile. Helpers: `put(take number: Int, take below: \
+Option[Box[Card]]) -> Option[Box[Card]]`, `pile(take first: Int, take last: \
+Int) -> Option[Box[Card]]` and `faces(take cards: Option[Box[Card]]) -> \
+Int`, the numbers read as decimal digits. To verify without the same code, \
+`expected(take i: Int, take n: Int) -> Int` gives by arithmetic the card at \
+position i when 1, ..., n is folded, and `folded_from(in cards: \
+Option[Box[Card]], take i: Int, take n: Int) -> Bool` with `card_fits(in \
+card: Card, take i: Int, take n: Int) -> Bool` compares a whole pile with \
+it. `main` checks the piles of 0 to 199 cards and exits with the number that \
+are right, 200."""
+notes = """
+`weave(b, below)` swaps its two arguments instead of keeping a flag for \
+whose turn it is. Both are `take` parameters, so each call owns both piles, \
+and when one is empty the other is returned whole without being walked."""
+run_exit = 200
+tier = "executable"
+difficulty = 5

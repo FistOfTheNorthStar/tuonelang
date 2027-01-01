@@ -1,0 +1,224 @@
+module app;
+
+/// One card of a pile, and the pile under it.
+struct Card {
+    number: Int,
+    below: Option[Box[Card]],
+}
+
+/// A pile parted in two: its upper cards in their old order, and the lower
+/// ones turned over, so that the card that was at the bottom is on top.
+struct Parted {
+    upper: Option[Box[Card]],
+    turned: Option[Box[Card]],
+}
+
+/// A new pile with `number` on top of `below`.
+fn put(take number: Int, take below: Option[Box[Card]]) -> Option[Box[Card]] {
+    Some { value: std::boxed::new(Card { number, below }) }
+}
+
+/// The pile with cards `first`, `first + 1`, ..., `last` from the top on,
+/// empty when `last` is below `first`.
+fn pile(take first: Int, take last: Int) -> Option[Box[Card]] {
+    var cards: Option[Box[Card]] = None;
+    var number = last;
+    while number >= first {
+        cards = put(number, cards);
+        number = number - 1;
+    }
+    cards
+}
+
+/// The number of cards in the pile under and including `card`, added to
+/// `above`.
+fn height_from(in card: Card, take above: Int) -> Int {
+    match card.below {
+        None => above + 1,
+        Some { value } => height_from(std::boxed::get(value), above + 1),
+    }
+}
+
+/// The number of cards in `cards`. Time O(n).
+fn height(in cards: Option[Box[Card]]) -> Int {
+    match cards {
+        None => 0,
+        Some { value } => height_from(std::boxed::get(value), 0),
+    }
+}
+
+/// Parts `cards` after the top `keep` cards and turns the rest over onto
+/// `turned`. Time O(n), each card being lifted once.
+fn part(take cards: Option[Box[Card]], take keep: Int, take turned: Option[Box[Card]]) -> Parted {
+    match cards {
+        None => Parted { upper: None, turned },
+        Some { value: boxed } => {
+            let Card { number, below } = std::boxed::into(boxed);
+            if keep > 0 {
+                let Parted { upper, turned: rest } = part(below, keep - 1, turned);
+                Parted { upper: put(number, upper), turned: rest }
+            } else {
+                part(below, 0, put(number, turned))
+            }
+        },
+    }
+}
+
+/// The cards of `a` and `b` taken in turn from the two tops, `a` first.
+/// When one pile is used up the other follows as it is.
+///
+/// Recursion invariant: after one card of `a` the piles swap roles, so the
+/// first argument is always the pile whose turn it is.
+fn weave(take a: Option[Box[Card]], take b: Option[Box[Card]]) -> Option[Box[Card]] {
+    match a {
+        None => b,
+        Some { value: boxed } => {
+            let Card { number, below } = std::boxed::into(boxed);
+            put(number, weave(b, below))
+        },
+    }
+}
+
+/// Folds the lower half of the pile into the upper one: the order becomes
+/// first, last, second, second to last, and so on to the middle. Uses the
+/// pile up.
+///
+/// Running time: O(n) for n cards, in three passes: count, part, weave.
+/// What keeps the order right: the two piles differ by at most one card, so
+/// weaving never lays two cards of the same pile side by side.
+fn fold_in(take cards: Option[Box[Card]]) -> Option[Box[Card]] {
+    let n = height(cards);
+    let Parted { upper, turned } = part(cards, (n + 1) / 2, None);
+    weave(upper, turned)
+}
+
+/// The card that belongs at position `i`, from 0, when the pile 1, ..., `n`
+/// is folded in: even positions count up from 1 and odd ones down from `n`.
+fn expected(take i: Int, take n: Int) -> Int {
+    if i % 2 == 0 {
+        i / 2 + 1
+    } else {
+        n - i / 2
+    }
+}
+
+/// Whether `cards` is exactly the pile 1, ..., `n` folded in, from position
+/// `i` to the end.
+fn folded_from(in cards: Option[Box[Card]], take i: Int, take n: Int) -> Bool {
+    match cards {
+        None => i == n,
+        Some { value } => card_fits(std::boxed::get(value), i, n),
+    }
+}
+
+/// Whether `card` is the one expected at position `i`, and the cards under
+/// it those at the positions after.
+fn card_fits(in card: Card, take i: Int, take n: Int) -> Bool {
+    i < n && card.number == expected(i, n) && folded_from(card.below, i + 1, n)
+}
+
+/// The cards from the top on, read as decimal digits. For cards 1 to 9.
+fn faces(take cards: Option[Box[Card]]) -> Int {
+    var seen = 0;
+    var left = cards;
+    loop {
+        match left {
+            None => return seen,
+            Some { value } => {
+                let Card { number, below } = std::boxed::into(value);
+                seen = seen * 10 + number;
+                left = below;
+            },
+        }
+    }
+}
+
+spec fold_in {
+    then faces(fold_in(pile(1, 5))) == 15243;
+    then faces(fold_in(pile(1, 6))) == 162534;
+    then faces(fold_in(pile(4, 7))) == 4756;
+}
+
+spec "small piles" {
+    then faces(fold_in(None)) == 0;
+    then faces(fold_in(pile(1, 1))) == 1;
+    then faces(fold_in(pile(1, 2))) == 12;
+    then faces(fold_in(pile(1, 3))) == 132;
+}
+
+spec put {
+    then faces(put(3, pile(1, 2))) == 312;
+    then faces(put(3, None)) == 3;
+}
+
+spec pile {
+    then faces(pile(2, 5)) == 2345;
+    then faces(pile(2, 1)) == 0;
+}
+
+spec height_from {
+    then height_from(Card { number: 9, below: pile(1, 3) }, 0) == 4;
+    then height_from(Card { number: 9, below: None }, 5) == 6;
+}
+
+spec height {
+    then height(None) == 0;
+    then height(pile(1, 8)) == 8;
+}
+
+spec part {
+    when let some = part(pile(1, 5), 3, None);
+    when let Parted { upper, turned } = some;
+    then faces(upper) == 123;
+    then faces(turned) == 54;
+    then faces(part(pile(1, 3), 0, pile(8, 9)).turned) == 32189;
+    then faces(part(pile(1, 3), 7, None).upper) == 123;
+}
+
+spec weave {
+    then faces(weave(pile(1, 3), pile(7, 9))) == 172839;
+    then faces(weave(pile(1, 3), None)) == 123;
+    then faces(weave(None, pile(7, 9))) == 789;
+    then faces(weave(pile(1, 1), pile(7, 9))) == 1789;
+}
+
+spec expected {
+    then expected(0, 6) == 1;
+    then expected(1, 6) == 6;
+    then expected(4, 6) == 3;
+    then expected(5, 6) == 4;
+    then expected(4, 5) == 3;
+}
+
+spec folded_from {
+    then folded_from(put(1, put(3, put(2, None))), 0, 3);
+    then !folded_from(pile(1, 3), 0, 3);
+    then !folded_from(pile(1, 1), 0, 2);
+    then folded_from(None, 0, 0);
+}
+
+spec card_fits {
+    then card_fits(Card { number: 1, below: pile(2, 2) }, 0, 2);
+    then !card_fits(Card { number: 2, below: pile(1, 1) }, 0, 2);
+    then !card_fits(Card { number: 1, below: pile(2, 2) }, 0, 1);
+}
+
+spec faces {
+    then faces(None) == 0;
+    then faces(pile(6, 8)) == 678;
+}
+
+/// Folds the piles of 0 to 199 cards and compares each with the order that
+/// `expected` computes by arithmetic. Exits with the number of piles that
+/// agree, 200; anything less means a wrong order or a lost card.
+fn main() -> Int {
+    var right = 0;
+    var n = 0;
+    while n < 200 {
+        if folded_from(fold_in(pile(1, n)), 0, n) {
+            right = right + 1;
+        }
+        n = n + 1;
+    }
+    right
+}

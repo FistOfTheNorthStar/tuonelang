@@ -42,29 +42,31 @@ fn chain(in words: Array[Str]) -> Option[Box[Cell]] {
     list
 }
 
-/// Adds the words of `list` in order to `line`, each with a space after it.
-/// Time O(n) appends.
-fn say(in list: Option[Box[Cell]], mut line: String) -> () {
-    match list {
-        None => {},
-        Some { value } => say_cell(std::boxed::get(value), line),
+/// The words of `list` in order, each with a space after it. Uses the list
+/// up. Time O(n) appends.
+fn spoken(take list: Option[Box[Cell]]) -> String {
+    var line = std::string::empty();
+    var left = list;
+    loop {
+        match left {
+            None => return line,
+            Some { value: boxed } => {
+                let Cell { word, next } = std::boxed::into(boxed);
+                std::string::append(line, word);
+                std::string::append(line, " ");
+                left = next;
+            },
+        }
     }
-}
-
-/// Adds the word of `cell` and those behind it to `line`, as `say` does.
-fn say_cell(in cell: Cell, mut line: String) -> () {
-    std::string::append(line, cell.word);
-    std::string::append(line, " ");
-    say(cell.next, line);
 }
 
 /// The odd half of the list of `words`, a bar, and the even half, as text.
 fn both(in words: Array[Str]) -> String {
     let Halves { odd, even } = split(chain(words));
-    var line = std::string::empty();
-    say(odd, line);
+    var line = spoken(odd);
     std::string::append(line, "| ");
-    say(even, line);
+    let evens = spoken(even);
+    std::string::append(line, std::string::as_str(evens));
     line
 }
 
@@ -85,23 +87,15 @@ spec "split of no cells, of one and of two" {
 }
 
 spec chain {
-    when var line = std::string::empty();
-    when say(chain(["p", "q", "r"]), line);
+    when let line = spoken(chain(["p", "q", "r"]));
     then std::string::as_str(line) == "p q r ";
 }
 
-spec say {
-    when var line = std::string::from_str("> ");
-    when say(None, line);
-    then std::string::as_str(line) == "> ";
-    when say(chain(["go"]), line);
-    then std::string::as_str(line) == "> go ";
-}
-
-spec say_cell {
-    when var line = std::string::empty();
-    when say_cell(Cell { word: "m", next: chain(["n"]) }, line);
-    then std::string::as_str(line) == "m n ";
+spec spoken {
+    when let silence = spoken(None);
+    then std::string::as_str(silence) == "";
+    when let word = spoken(chain(["go"]));
+    then std::string::as_str(word) == "go ";
 }
 
 spec both {

@@ -6,9 +6,8 @@ result is `struct Halves { odd: Option[Box[Cell]], even: Option[Box[Cell]] \
 }`. `split(take list: Option[Box[Cell]]) -> Halves` should be recursive and \
 move the cells; the empty list gives two empty halves, and a list of one \
 gives an empty even half. Around it write `chain(in words: Array[Str]) -> \
-Option[Box[Cell]]`, which builds a list in order, `say(in list: \
-Option[Box[Cell]], mut line: String) -> ()` with `say_cell(in cell: Cell, \
-mut line: String) -> ()`, which append every word and a space after it, and \
+Option[Box[Cell]]`, which builds a list in order, `spoken(take list: \
+Option[Box[Cell]]) -> String`, the words with a space after each, and \
 `both(in words: Array[Str]) -> String`, which shows the odd half, "| " and \
 the even half of a split: a b c becomes "a c | b "."""
 notes = """
