@@ -1,7 +1,7 @@
 # The tuonelang runtime ABI (v0)
 
 - **Status:** accepted (unstable — versioned, not yet frozen)
-- **ABI version:** `18` (see `tuo_runtime::abi::ABI_VERSION`)
+- **ABI version:** `19` (see `tuo_runtime::abi::ABI_VERSION`)
 - **Companion crate:** [`tuo-runtime`](../crates/tuo-runtime), which is the
   single normative *implementation* of this document. Where prose and crate
   disagree, the crate's `abi` module — and the tests that pin it — win, and
@@ -863,19 +863,29 @@ same observable behavior in its deterministic sandbox (growth counts against its
 program can observe (length, contents, and `pop`'s `Option`), never on
 buffer identity or capacity, which nothing observes.
 
-**The release backend inlines the seam.** The LLVM backend links a copy of
-both bodies into every module as `available_externally` IR
-(`tuo-codegen-llvm`'s `link_alloc_seam`), built from the same constants as the
-C source (`ZERO_SIZE_SENTINEL`, `MALLOC_ALIGN`, `ALLOC_FAILURE_TRAP`). The
-optimizer may inline it, so a hot `Box` allocation becomes a direct `malloc`
-call. No symbol is emitted for the copy, so the C shim remains the one
-definition linked into the binary, and an unoptimized build calls it as
-before. On `binary-trees`, which allocates and frees about fifteen million
-nodes, the out-of-line pair cost about a tenth of the run (174 → 153 ms, C
-144 ms, measured 2026-10-22). The price: replacing the allocator now means
-changing **both** definitions. `alloc.rs`'s tests pin the C source to the
-policy constants, and `lower.rs`'s `the_allocator_body_is_inlinable_but_never_emitted`
-pins the IR to the same constants.
+**Small blocks come from a pool** (ADR-0055, ABI 19). A request of at most 256
+bytes (`SMALL_MAX`) whose alignment `malloc` already guarantees is served from
+a per-thread free list for its 16-byte size class; anything else goes to
+`malloc` or `aligned_alloc`. So `size` and `align` in `tuo_rt_dealloc` are
+**load-bearing**: they select the free list, and a wrong one corrupts the heap.
+`tuo-cli/tests/alloc_sizes.rs` checks that both backends and the C runtime free
+every block as it was allocated. The rules the pool follows:
+
+- A block may be freed on a different thread from the one that allocated it, as
+  `par_map` results are.
+- A thread caches at most two batches of each class (a batch is up to 128
+  blocks or 8 KiB) and passes the rest to a shared pool under a lock.
+- A runtime thread calls `tuo_rt_alloc_thread_exit()` last, which returns its
+  cache to that pool. A thread that skipped it would leak what it held.
+- Pooled memory is reused by the program and never returned to the host, so a
+  process keeps its peak of small blocks. Larger blocks are returned by `free`.
+- A reused block holds whatever it held before. The contents of a fresh block
+  are unspecified, as they always were, and freeing one erases nothing.
+
+Both backends call the C shim; there is no second definition. The release
+backend marks `tuo_rt_alloc`'s result `noalias`, which LLVM knows of `malloc`
+but not of this symbol. (Before ABI 19 the release backend also carried an
+inlinable copy of the shim; ADR-0055 records why it was removed.)
 
 ## Destruction
 
@@ -921,7 +931,7 @@ drop point — there are no runtime drop flags.
 
 ## Versioning
 
-`ABI_VERSION` is `18`. Any change that alters a layout, an offset, a
+`ABI_VERSION` is `19`. Any change that alters a layout, an offset, a
 discriminant numbering, a calling-convention rule, or the meaning of a runtime
 symbol **must** increment it, in the same commit that changes the tests pinning
 the affected layout. Additive, non-layout-affecting clarifications do not bump
@@ -980,6 +990,8 @@ that path changed. Version `17` (ADR-0052) added `tuo_rt_read_into`; no layout
 changed, but the shim now grows a `String`'s buffer itself, so the header and
 the size it was allocated with are a contract with the runtime too. Version
 `18` (ADR-0034 D2) replaced `tuo_rt_par_map` with the type-agnostic
-`tuo_rt_par_for`; no layout changed.
+`tuo_rt_par_for`; no layout changed. Version `19` (ADR-0055) made the size and
+alignment passed to `tuo_rt_dealloc` load-bearing and added
+`tuo_rt_alloc_thread_exit`; no layout changed.
 The version is asserted by the crate's tests so a silent reinterpretation of
 bytes is impossible.

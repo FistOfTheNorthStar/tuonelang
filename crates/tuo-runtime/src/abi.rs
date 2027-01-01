@@ -128,7 +128,12 @@ use tuo_types::{FloatKind, IntKind, Ty, TypeckResult, WrapperKind};
 ///
 /// `18` — replaces `tuo_rt_par_map` with `tuo_rt_par_for` (ADR-0034 D2), which
 /// runs a backend-generated body per task and knows no element type.
-pub const ABI_VERSION: u32 = 18;
+///
+/// `19` — the small-block pool (ADR-0055) makes the `size` and `align` passed
+/// to `tuo_rt_dealloc` load-bearing, where they were informational, and adds
+/// `tuo_rt_alloc_thread_exit`, which every runtime thread calls last. No
+/// layout changed.
+pub const ABI_VERSION: u32 = 19;
 
 /// The pointer width, in bytes, of the ABI's supported hosts.
 ///
@@ -581,7 +586,7 @@ mod tests {
         // Version 16 added the owned `String` map value and its
         // per-live-entry `drop_value` callback to `tuo_rt_map_drop`
         // (ADR-0023 Stage B2.2).
-        assert_eq!(ABI_VERSION, 18);
+        assert_eq!(ABI_VERSION, 19);
     }
 
     #[test]

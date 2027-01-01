@@ -1065,13 +1065,16 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   `Option[Box[T]]` as a nullable pointer, read through `abi::tag_repr`) carry no
   Cranelift or LLVM type: a backend *consults* them, never defines its own, so the two
   backends and the interpreter cannot drift into incompatible memory models. The ABI
-  carries an explicit `abi::ABI_VERSION` (currently `18`), bumped on any
+  carries an explicit `abi::ABI_VERSION` (currently `19`), bumped on any
   layout-affecting change in the same commit that moves the pinning tests. The heap
   allocator is one swappable seam — the C-ABI `tuo_rt_alloc`/`tuo_rt_dealloc`
   (`alloc_runtime_c_source`, OOM traps, never returns null) — through which every
-  `Box`/`Shared`/`String`/`Array` allocation flows (the LLVM release backend links
-  an `available_externally` copy of its body for inlining, built from the same
-  constants, so swapping the allocator means changing both). ABI layout tests
+  `Box`/`Shared`/`String`/`Array` allocation flows. Since ADR-0055 blocks of up to
+  256 bytes come from a per-thread pool, so the size passed to `tuo_rt_dealloc`
+  must be the one allocated (`tuo-cli/tests/alloc_sizes.rs` checks it on both
+  backends; `tuo-runtime/tests/alloc_pool.rs` stresses the pool under the
+  sanitizers), and a new runtime thread must end with
+  `tuo_rt_alloc_thread_exit`. ABI layout tests
   (`tuo-runtime/tests/abi_layout.rs`, checked against real `#[repr(C)]` Rust types) and
   interpreter⇄ABI equivalence tests (`tuo-cli/tests/abi_equivalence.rs`) pin the
   contract; the crate stays independent of any concrete backend.

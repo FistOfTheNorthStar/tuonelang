@@ -288,8 +288,9 @@ std::rt::par_map_with(take f: fn(in C, in T) -> R, in ctx: C,
   capture: ADR-0024 D4 keeps `par_map` non-capturing, and this ADR agrees.
 - **Results** move into disjoint slots. An `R` that owns heap memory is
   allocated on the worker and freed on whichever thread drops it. That's
-  sound because `tuo_rt_alloc`/`tuo_rt_dealloc` are `malloc`/`free`
-  (`crates/tuo-runtime/src/alloc.rs`), which are thread-safe.
+  sound because `tuo_rt_alloc`/`tuo_rt_dealloc`
+  (`crates/tuo-runtime/src/alloc.rs`) allow it: they were `malloc`/`free` when
+  this was written, and ADR-0055's pool keeps the guarantee.
 
 The runtime stays monomorphic. The backends generate one trampoline per
 instantiation, `void body(void *env, long long i)`, which performs the typed

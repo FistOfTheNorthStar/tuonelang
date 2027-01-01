@@ -89,10 +89,9 @@ fn write_string_writes_an_owned_string_to_stdout_on_both_backends() {
 /// and drops it at scope end, freeing the buffer through `tuo_rt_dealloc`. If a
 /// buffer were *not* freed (a leak) or freed *twice* (a double-free / crash),
 /// this program would either exhaust memory or abort; a clean, correct exit is
-/// the evidence that every buffer is freed exactly once. (For a hard,
-/// tool-verified check, `leaks --atExit` on macOS reports 0 leaked bytes on
-/// this program — see the crate's Stage B report; here we assert the observable
-/// completion, which is what CI can rely on without a leak-checker.)
+/// the evidence that every buffer is freed exactly once. (The
+/// exact count is `alloc_sizes.rs`'s: platform leak checkers cannot see a
+/// leaked block of the ADR-0055 pool.)
 const LEAK_PROXY_PROGRAM: &str = r#"
 fn build_str(take n: Int) -> Int {
     var s = std::string::empty();
