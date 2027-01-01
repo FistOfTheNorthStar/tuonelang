@@ -1,0 +1,35 @@
+task = """
+Write a complete program that exercises a direct-address table and \
+proves the outcome right. The table is \
+`struct PackedTable { bits: Array[Int], values: Array[Int], held: Int }`: \
+key `k` is present when bit `k % 62` of `bits[k / 62]` is 1, and `held` \
+counts the keys present. The work is a log of operations, \
+`struct Log { keys: Array[Int], amounts: Array[Int] }`, in which an \
+amount of 0 or more stores it under the key and -1 deletes the key. \
+Write `next_random(take state: Int) -> Int` \
+(`(state * 1103515245 + 12345) % 2147483648`); \
+`random_log(take n: Int, take m: Int, take seed: Int) -> Log`, where \
+each entry draws the key as `state / 65536 % m` and then `r = state / \
+65536 % 100`, a deletion if `r < 40` and otherwise the amount `r`; \
+`packed_table(take m: Int) -> PackedTable`; \
+`holds(in t: PackedTable, take key: Int) -> Bool`; \
+`put(mut t: PackedTable, take key: Int, take value: Int) -> Bool` and \
+`drop_key(mut t: PackedTable, take key: Int) -> Bool`, both false for a \
+key outside `0..m`, `drop_key` also for an absent one; and \
+`replay(in log: Log, take m: Int) -> PackedTable`. The check must not \
+trust the table: `last_amount(in log: Log, take key: Int) -> Int` \
+searches the log backwards for the last entry of a key, -1 when it was \
+deleted or never stored, and \
+`verify(in log: Log, in t: PackedTable) -> Bool` compares every key and \
+`held` with that. An empty log leaves an empty table. `main` replays \
+`random_log(200, 130, 159)` and exits with `held`, 61, or 255 if \
+verification fails."""
+notes = """
+The log is one value, made once and lent with `in` to both the table and \
+the checker, so the two are sure to have seen the same operations. The \
+checker is deliberately slow and shares no bit arithmetic with the \
+table: a mistake in `k / 62` or `k % 62` cannot hide by being made on \
+both sides."""
+run_exit = 61
+tier = "executable"
+difficulty = 5

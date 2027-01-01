@@ -1,0 +1,267 @@
+module app;
+
+/// The keys held by one word of the presence bits.
+const WORD: Int = 62;
+
+/// The amount that stands for a deletion in a log.
+const GONE: Int = -1;
+
+/// A direct-address table over `0..m`, m being the length of `values`. Key
+/// `k` is present when bit `k % WORD` of `bits[k / WORD]` is 1; `held` is
+/// the number of keys present.
+struct PackedTable {
+    bits: Array[Int],
+    values: Array[Int],
+    held: Int,
+}
+
+/// Operations in the order they were made: entry `i` stores `amounts[i]`
+/// under `keys[i]`, or deletes that key when the amount is `GONE`.
+struct Log {
+    keys: Array[Int],
+    amounts: Array[Int],
+}
+
+/// The next state of a 31-bit linear congruential generator.
+fn next_random(take state: Int) -> Int {
+    (state * 1103515245 + 12345) % 2147483648
+}
+
+/// A log of `n` operations on keys from `0..m`, for an `m` of at least 1:
+/// two in five delete, the others store an amount from 40 to 99.
+fn random_log(take n: Int, take m: Int, take seed: Int) -> Log {
+    var log = Log { keys: [], amounts: [] };
+    var state = seed;
+    var i = 0;
+    while i < n {
+        state = next_random(state);
+        std::array::push(log.keys, state / 65536 % m);
+        state = next_random(state);
+        let r = state / 65536 % 100;
+        std::array::push(log.amounts, if r < 40 {
+            GONE
+        } else {
+            r
+        });
+        i = i + 1;
+    }
+    log
+}
+
+/// The table over `0..m` without any keys.
+fn packed_table(take m: Int) -> PackedTable {
+    PackedTable { bits: std::array::filled((m + WORD - 1) / WORD, 0), values: std::array::filled(m, 0), held: 0 }
+}
+
+/// Whether `key` is present; false outside the universe.
+fn holds(in t: PackedTable, take key: Int) -> Bool {
+    if key < 0 || key >= std::array::len(t.values) {
+        return false;
+    }
+    (t.bits[key / WORD] >> (key % WORD)) & 1 == 1
+}
+
+/// Stores `value` under `key`, over any earlier value. Returns false when the
+/// key is outside the universe.
+fn put(mut t: PackedTable, take key: Int, take value: Int) -> Bool {
+    if key < 0 || key >= std::array::len(t.values) {
+        return false;
+    }
+    if !holds(t, key) {
+        t.bits[key / WORD] = t.bits[key / WORD] | (1 << (key % WORD));
+        t.held = t.held + 1;
+    }
+    t.values[key] = value;
+    true
+}
+
+/// Deletes `key`. Returns false when it was not present.
+fn drop_key(mut t: PackedTable, take key: Int) -> Bool {
+    if !holds(t, key) {
+        return false;
+    }
+    t.bits[key / WORD] = t.bits[key / WORD] & ~(1 << (key % WORD));
+    t.held = t.held - 1;
+    true
+}
+
+/// The table over `0..m` after all operations of `log`. Operations on keys
+/// outside the universe have no effect.
+///
+/// Running time: O(m + n) for n operations, each of them O(1). Loop
+/// invariant: `t` holds exactly the keys whose last entry among the first
+/// `i` stored an amount, each with that amount.
+fn replay(in log: Log, take m: Int) -> PackedTable {
+    var t = packed_table(m);
+    var i = 0;
+    while i < std::array::len(log.keys) {
+        if log.amounts[i] == GONE {
+            let was_there = drop_key(t, log.keys[i]);
+        } else {
+            let stored = put(t, log.keys[i], log.amounts[i]);
+        }
+        i = i + 1;
+    }
+    t
+}
+
+/// What the log alone says about `key`: the amount of its last entry, which
+/// is `GONE` for a deletion, or `GONE` when it has no entry.
+fn last_amount(in log: Log, take key: Int) -> Int {
+    var i = 0;
+    while i < std::array::len(log.keys) {
+        if log.keys[i] == key {
+            return log.amounts[i];
+        }
+        i = i + 1;
+    }
+    GONE
+}
+
+/// Whether `t` is the right table for `log`: each key of the universe is
+/// present exactly when its last entry stored something, with that amount,
+/// and `held` is their number. Takes O(m n) steps.
+fn verify(in log: Log, in t: PackedTable) -> Bool {
+    var expected = 0;
+    var key = 0;
+    while key < std::array::len(t.values) {
+        let amount = last_amount(log, key);
+        if holds(t, key) != (amount != GONE) {
+            return false;
+        }
+        if amount != GONE {
+            if t.values[key] != amount {
+                return false;
+            }
+            expected = expected + 1;
+        }
+        key = key + 1;
+    }
+    t.held == expected
+}
+
+spec replay {
+    when let log = Log { keys: [4, 9, 4, 9, 2], amounts: [50, 60, 70, -1, 80] };
+    when let t = replay(log, 10);
+    then t.held == 2;
+    then holds(t, 4) && t.values[4] == 70;
+    then holds(t, 2) && t.values[2] == 80;
+    then !holds(t, 9);
+    when let big = random_log(150, 90, 7);
+    then verify(big, replay(big, 90));
+}
+
+spec "replay of an empty log, of one key and of keys outside" {
+    when let empty = Log { keys: [], amounts: [] };
+    then replay(empty, 5).held == 0;
+    then verify(empty, replay(empty, 5));
+    then verify(empty, replay(empty, 0));
+    when let one = random_log(30, 1, 3);
+    then verify(one, replay(one, 1));
+    when let outside = Log { keys: [-1, 5, 0, 4], amounts: [41, 42, 43, 44] };
+    when let t = replay(outside, 5);
+    then t.held == 2;
+    then holds(t, 0) && holds(t, 4);
+    then !holds(t, -1) && !holds(t, 5);
+}
+
+spec "the bits around the end of the first word" {
+    when let log = Log { keys: [61, 62, 63, 64, 62, 64], amounts: [41, 42, 43, 44, -1, -1] };
+    when let t = replay(log, 130);
+    then holds(t, 61) && holds(t, 63);
+    then !holds(t, 62) && !holds(t, 64);
+    then !holds(t, 0) && !holds(t, 1) && !holds(t, 2);
+    then t.held == 2;
+    when let others = Log { keys: [61, 62, 63, 64, 61, 63], amounts: [41, 42, 43, 44, -1, -1] };
+    when let u = replay(others, 130);
+    then holds(u, 62) && holds(u, 64);
+    then !holds(u, 61) && !holds(u, 63);
+}
+
+spec put {
+    when var t = packed_table(70);
+    when let low = put(t, 0, 5);
+    when let high = put(t, 69, 6);
+    when let over = put(t, 69, 7);
+    when let below = put(t, -1, 8);
+    when let above = put(t, 70, 8);
+    then low && high && over;
+    then !below && !above;
+    then t.held == 2;
+    then t.values[69] == 7;
+}
+
+spec drop_key {
+    when var t = packed_table(70);
+    when let stored = put(t, 69, 6) && put(t, 7, 1);
+    when let removed = drop_key(t, 69);
+    when let again = drop_key(t, 69);
+    when let outside = drop_key(t, 70) || drop_key(t, -1);
+    then stored && removed;
+    then !again && !outside;
+    then !holds(t, 69) && holds(t, 7);
+    then t.held == 1;
+}
+
+spec holds {
+    when let t = PackedTable { bits: [1, 2], values: std::array::filled(64, 0), held: 2 };
+    then holds(t, 0);
+    then !holds(t, 62);
+    then holds(t, 63);
+    then !holds(t, 64);
+    then !holds(t, -1);
+}
+
+spec packed_table {
+    then std::array::len(packed_table(62).bits) == 1;
+    then std::array::len(packed_table(63).bits) == 2;
+    then std::array::len(packed_table(63).values) == 63;
+    then packed_table(63).held == 0;
+}
+
+spec last_amount {
+    when let log = Log { keys: [3, 1, 3, 1], amounts: [50, 60, 55, -1] };
+    then last_amount(log, 3) == 55;
+    then last_amount(log, 1) == -1;
+    then last_amount(log, 0) == -1;
+}
+
+spec verify {
+    when let log = Log { keys: [0, 2, 0], amounts: [50, 60, -1] };
+    then verify(log, PackedTable { bits: [4], values: [0, 0, 60], held: 1 });
+    then !verify(log, PackedTable { bits: [5], values: [50, 0, 60], held: 2 });
+    then !verify(log, PackedTable { bits: [0], values: [0, 0, 60], held: 0 });
+    then !verify(log, PackedTable { bits: [4], values: [0, 0, 61], held: 1 });
+    then !verify(log, PackedTable { bits: [4], values: [0, 0, 60], held: 2 });
+}
+
+spec random_log {
+    when let log = random_log(50, 6, 11);
+    then std::array::len(log.keys) == 50;
+    then std::array::len(log.amounts) == 50;
+    then std::core::unwrap_or(std::collections::min_of(log.keys), -1) >= 0;
+    then std::core::unwrap_or(std::collections::max_of(log.keys), 6) < 6;
+    then std::core::unwrap_or(std::collections::min_of(log.amounts), 0) == -1;
+    then std::array::len(random_log(0, 6, 11).keys) == 0;
+}
+
+spec next_random {
+    then next_random(0) == 12345;
+    then next_random(1) == 1103527590;
+}
+
+spec main {
+    then main() == 61;
+}
+
+/// Replays 200 random operations on 130 keys and verifies the table. Exits
+/// with the number of keys held, 61, or 255 when the check fails.
+fn main() -> Int {
+    let log = random_log(200, 130, 159);
+    let t = replay(log, 130);
+    if verify(log, t) {
+        t.held
+    } else {
+        255
+    }
+}
