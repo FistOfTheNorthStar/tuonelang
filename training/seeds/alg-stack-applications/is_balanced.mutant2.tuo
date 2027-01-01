@@ -1,0 +1,108 @@
+module app;
+
+const OPEN_PAREN: Int = 40;
+const CLOSE_PAREN: Int = 41;
+const OPEN_SQUARE: Int = 91;
+const CLOSE_SQUARE: Int = 93;
+const OPEN_CURLY: Int = 123;
+const CLOSE_CURLY: Int = 125;
+
+/// The byte that has to close a bracket opened by `b`, or `None` when `b`
+/// opens nothing.
+fn closer_for(take b: Int) -> Option[Int] {
+    if b == OPEN_PAREN {
+        Some { value: CLOSE_PAREN }
+    } else if b == OPEN_SQUARE {
+        Some { value: CLOSE_SQUARE }
+    } else if b == OPEN_CURLY {
+        Some { value: CLOSE_CURLY }
+    } else {
+        None
+    }
+}
+
+/// Whether `b` is one of the three closing brackets.
+fn is_closer(take b: Int) -> Bool {
+    b == CLOSE_PAREN || b == CLOSE_SQUARE || b == CLOSE_CURLY
+}
+
+/// Whether every bracket in `text` is closed by its own kind, in the right
+/// order. Time O(n), space O(d) for brackets nested d deep. Loop invariant:
+/// `expected` holds the closers the text before `i` still owes, the one that
+/// is due first on top.
+fn is_balanced(in text: Str) -> Bool {
+    var expected: Array[Int] = [];
+    var i = 0;
+    while i < std::str::len(text) {
+        let b = std::str::byte_at(text, i);
+        match closer_for(b) {
+            Some { value } => std::array::push(expected, value),
+            None => {
+                if is_closer(b) && std::core::unwrap_or(std::array::pop(expected), 0) != b {
+                    return false;
+                }
+            },
+        }
+        i = i + 1;
+    }
+    true
+}
+
+spec is_balanced {
+    then is_balanced("()");
+    then is_balanced("[]");
+    then is_balanced("{}");
+    then is_balanced("{[()]}");
+    then is_balanced("()[]{}");
+    then is_balanced("total(rows[i], {key: (1)})");
+    then !is_balanced("(]");
+    then !is_balanced("([)]");
+    then !is_balanced("{(})");
+}
+
+spec "is_balanced with nothing to match, or with one side missing" {
+    then is_balanced("");
+    then is_balanced("no brackets");
+    then !is_balanced(")");
+    then !is_balanced("a]");
+    then !is_balanced("())");
+    then !is_balanced("(");
+    then !is_balanced("{[]");
+    then !is_balanced(")(");
+}
+
+spec closer_for {
+    then std::core::unwrap_or(closer_for(OPEN_PAREN), 0) == CLOSE_PAREN;
+    then std::core::unwrap_or(closer_for(OPEN_SQUARE), 0) == CLOSE_SQUARE;
+    then std::core::unwrap_or(closer_for(OPEN_CURLY), 0) == CLOSE_CURLY;
+    then std::core::is_none(closer_for(CLOSE_PAREN));
+    then std::core::is_none(closer_for(97));
+}
+
+spec is_closer {
+    then is_closer(CLOSE_PAREN);
+    then is_closer(CLOSE_SQUARE);
+    then is_closer(CLOSE_CURLY);
+    then !is_closer(OPEN_CURLY);
+    then !is_closer(0);
+}
+
+/// Checks four lines of source code and exits with the sum of 1, 2, 4 and 8
+/// for the first to the fourth that is balanced. Only the first and the
+/// third are, so it exits 5.
+fn main() -> Int {
+    var score = 0;
+    if is_balanced("while (i < len(xs[0])) { i = next(i); }") {
+        score = score + 1;
+    }
+    if is_balanced("let pair = [(1, 2], 3);") {
+        score = score + 2;
+    }
+    if is_balanced("{}") {
+        score = score + 4;
+    }
+    if is_balanced("if (ready) { start();") {
+        score = score + 8;
+    }
+    score
+}
