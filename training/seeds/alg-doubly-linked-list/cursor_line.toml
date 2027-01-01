@@ -13,18 +13,20 @@ Option[Box[Letter]]) -> Option[Box[Letter]]` puts a letter before a chain. \
 `erase(take l: Line) -> Line` removes the letter before the cursor. All four \
 are O(1), and the last three return the line as it was when there is no \
 letter on that side. `text(in l: Line) -> String` is the whole line, \"\" \
-when it is empty; it uses the recursive `spell_left(in side: \
-Option[Box[Letter]], mut out: String) -> ()` and `spell_right`, which append \
-a chain in reading order. `edit(in keys: Str) -> String` starts from a blank \
-line and obeys one key per byte: `<` and `>` move, `#` erases, anything else \
-is typed. `main` fixes a typing mistake and exits with the second byte of the \
-result."""
+when it is empty; it takes O(n) for n letters. It uses the recursive \
+`spell(in side: Option[Box[Letter]]) -> String`, the letters of a chain from \
+its far end to the cursor, and `spell_to(in letter: Letter) -> String`, the \
+same for a letter and the chain behind it. Their calls nest as deep as the \
+chain is long. `edit(in keys: Str) -> String` starts from a blank line and \
+obeys one key per byte: `<` and `>` move, `#` erases, anything else is typed. \
+`main` fixes a typing mistake and exits with the second byte of the result."""
 notes = """
-Moving the cursor moves a letter from one owner to the other. `let Letter { \
-byte, rest } = std::boxed::into(value);` takes the box apart, and both parts \
-are used exactly once, in the two new chains. This only works because the \
-functions `take` the whole line: behind a `mut` parameter the box could not \
-be moved out."""
+`std::boxed::get(value)` copies the boxed letter and everything behind it, \
+unless the result goes straight to an `in` parameter and every other argument \
+is an `in` borrow or a `Copy` value: then it is lent. Passing `mut out: \
+String` beside it, or reading `std::boxed::get(value).rest`, would copy the \
+rest of the chain at every letter and make `text` O(n * n). That is why \
+`spell` returns its `String`."""
 run_exit = 111
 tier = "executable"
 difficulty = 4

@@ -360,7 +360,7 @@ spec run_day {
     when let none = run_day(y, b, 0, 1);
     then none == 0;
     when let left = run_day(y, b, 40, 1);
-    then left >= 0;
+    then left == 20;
     then bad_track(y, b) == -1;
 }
 

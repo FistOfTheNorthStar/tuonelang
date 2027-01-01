@@ -71,35 +71,30 @@ fn erase(take l: Line) -> Line {
     }
 }
 
-/// Appends the letters of a left chain to `out` in reading order, which is
-/// the far end of the chain first.
-fn spell_left(in side: Option[Box[Letter]], mut out: String) -> () {
+/// The letters of a chain from its far end to the cursor. Time O(n) for n
+/// letters, with calls nested n deep.
+fn spell(in side: Option[Box[Letter]]) -> String {
     match side {
-        None => (),
-        Some { value } => {
-            std::string::push_byte(out, std::boxed::get(value).byte);
-            spell_left(std::boxed::get(value).rest, out);
-        },
+        None => std::string::empty(),
+        Some { value } => spell_to(std::boxed::get(value)),
     }
 }
 
-/// Appends the letters of a right chain to `out` in reading order, which is
-/// the order of the chain.
-fn spell_right(in side: Option[Box[Letter]], mut out: String) -> () {
-    match side {
-        None => (),
-        Some { value } => {
-            std::string::push_byte(out, std::boxed::get(value).byte);
-            spell_right(std::boxed::get(value).rest, out);
-        },
-    }
+/// The letters behind `letter`, far end first, and then `letter` itself.
+fn spell_to(in letter: Letter) -> String {
+    var out = spell(letter.rest);
+    std::string::push_byte(out, letter.byte);
+    out
 }
 
-/// The whole line in reading order, wherever the cursor is. Time O(n).
+/// The whole line in reading order, wherever the cursor is. Time O(n). The
+/// far end of `left` is the beginning of the line, but the far end of
+/// `right` is its end, so those letters are added last one first. Loop
+/// invariant: `out` is the line without its last `i` letters.
 fn text(in l: Line) -> String {
-    var out = std::string::empty();
-    spell_left(l.left, out);
-    spell_right(l.right, out);
+    var out = spell(l.left);
+    let behind = spell(l.right);
+    std::string::append(out, std::string::as_str(behind));
     out
 }
 
@@ -167,20 +162,14 @@ spec "walking over the line and back leaves the text alone" {
 
 spec go_left {
     when let l = go_left(put(put(blank(), 97), 98));
-    when var before = std::string::empty();
-    when spell_left(l.left, before);
-    when var behind = std::string::empty();
-    when spell_right(l.right, behind);
-    then std::string::as_str(before) == "a";
-    then std::string::as_str(behind) == "b";
+    then std::string::as_str(spell(l.left)) == "a";
+    then std::string::as_str(spell(l.right)) == "b";
     then std::string::len(text(go_left(blank()))) == 0;
 }
 
 spec go_right {
     when let l = go_right(go_left(go_left(put(put(blank(), 97), 98))));
-    when var before = std::string::empty();
-    when spell_left(l.left, before);
-    then std::string::as_str(before) == "a";
+    then std::string::as_str(spell(l.left)) == "a";
     then std::string::as_str(text(l)) == "ab";
     then std::string::len(text(go_right(blank()))) == 0;
 }
@@ -190,20 +179,15 @@ spec put {
     then std::string::as_str(text(put(go_left(put(blank(), 97)), 98))) == "ba";
 }
 
-spec spell_left {
-    when var out = std::string::empty();
-    when spell_left(chain(99, chain(98, chain(97, None))), out);
-    then std::string::as_str(out) == "abc";
-    when spell_left(None, out);
-    then std::string::as_str(out) == "abc";
+spec spell {
+    then std::string::as_str(spell(chain(99, chain(98, chain(97, None))))) == "abc";
+    then std::string::as_str(spell(chain(97, None))) == "a";
+    then std::string::as_str(spell(None)) == "";
 }
 
-spec spell_right {
-    when var out = std::string::empty();
-    when spell_right(chain(99, chain(98, chain(97, None))), out);
-    then std::string::as_str(out) == "cba";
-    when spell_right(None, out);
-    then std::string::as_str(out) == "cba";
+spec spell_to {
+    then std::string::as_str(spell_to(Letter { byte: 99, rest: chain(98, chain(97, None)) })) == "abc";
+    then std::string::as_str(spell_to(Letter { byte: 99, rest: None })) == "c";
 }
 
 spec text {
