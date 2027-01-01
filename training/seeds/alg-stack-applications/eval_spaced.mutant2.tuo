@@ -1,0 +1,221 @@
+module app;
+
+const SPACE: Int = 32;
+const TIMES: Int = 42;
+const PLUS: Int = 43;
+const MINUS: Int = 45;
+const DIVIDE: Int = 47;
+const ZERO: Int = 48;
+
+/// How many values can wait at once.
+const DEPTH: Int = 16;
+
+/// A stack of waiting values in a fixed array: `slots[0]` up to, not
+/// including, `slots[count]` are in use, the top one last.
+struct Waiting {
+    slots: [Int; 16],
+    count: Int,
+}
+
+/// Puts `value` on top of `w`. Returns false, changing nothing, when all
+/// `DEPTH` slots are in use.
+fn put(mut w: Waiting, take value: Int) -> Bool {
+    if w.count == DEPTH {
+        return false;
+    }
+    w.slots[w.count] = value;
+    w.count = w.count + 1;
+    true
+}
+
+/// The position of the first space in `text` at or after `from`, or the
+/// length of `text` when there is none.
+fn word_end(in text: Str, take from: Int) -> Int {
+    var i = from;
+    while i < std::str::len(text) && std::str::byte_at(text, i) != SPACE {
+        i = i + 1;
+    }
+    i
+}
+
+/// The number written in decimal from `start` up to `end`, or the error "bad
+/// word" for a byte that is no digit and "too large" for a number `Int`
+/// cannot hold. Loop invariant: `number` is the value of the digits before
+/// `i`.
+fn read_number(in text: Str, take start: Int, take end: Int) -> Result[Int, Str] {
+    var number = 0;
+    var i = start;
+    while i < end {
+        let b = std::str::byte_at(text, i);
+        if !std::str::is_digit(b) {
+            return Err { error: "bad word" };
+        }
+        match std::int::checked_mul(number, 10) {
+            Some { value: shifted } => match std::int::checked_add(shifted, b - ZERO) {
+                Some { value } => {
+                    number = value;
+                },
+                None => return Err { error: "too large" },
+            },
+            None => return Err { error: "too large" },
+        }
+        i = i + 1;
+    }
+    Ok { value: number }
+}
+
+/// Replaces the top two values of `w` by the result of `op` on them. Returns
+/// "", or the reason it could not: "too few values", "division by zero" or
+/// "too large".
+fn operate(mut w: Waiting, take op: Int) -> Str {
+    if w.count < 2 {
+        return "too few values";
+    }
+    let left = w.slots[w.count - 1];
+    let right = w.slots[w.count - 2];
+    if op == DIVIDE && right == 0 {
+        return "division by zero";
+    }
+    let result = if op == PLUS {
+        std::int::checked_add(left, right)
+    } else if op == MINUS {
+        std::int::checked_sub(left, right)
+    } else if op == TIMES {
+        std::int::checked_mul(left, right)
+    } else if right == 0 - 1 {
+        std::int::checked_mul(left, right)
+    } else {
+        Some { value: left / right }
+    };
+    match result {
+        Some { value } => {
+            w.slots[w.count - 2] = value;
+            w.count = w.count - 1;
+            ""
+        },
+        None => "too large",
+    }
+}
+
+/// The value of `text`, a postfix expression whose words are separated by
+/// spaces, or what is wrong with the first bad word. Time O(n), and a fixed
+/// amount of space. Loop invariant: `w` holds the results of the words before
+/// `i` that no operator has used yet.
+fn eval_spaced(in text: Str) -> Result[Int, Str] {
+    var w = Waiting { slots: [0; 16], count: 0 };
+    var i = 0;
+    while i < std::str::len(text) {
+        let end = word_end(text, i);
+        let first = std::str::byte_at(text, i);
+        if end - i == 1 && (first == PLUS || first == MINUS || first == TIMES || first == DIVIDE) {
+            let fault = operate(w, first);
+            if fault != "" {
+                return Err { error: fault };
+            }
+        } else if end > i {
+            match read_number(text, i, end) {
+                Ok { value } => {
+                    if !put(w, value) {
+                        return Err { error: "too deep" };
+                    }
+                },
+                Err { error } => return Err { error: error },
+            }
+        }
+        i = end + 1;
+    }
+    if w.count == 0 {
+        return Err { error: "too few values" };
+    }
+    if w.count > 1 {
+        return Err { error: "too many values" };
+    }
+    Ok { value: w.slots[0] }
+}
+
+/// What is wrong in `r`, or "nothing".
+fn wrong_with(in r: Result[Int, Str]) -> Str {
+    match r {
+        Ok { value } => "nothing",
+        Err { error } => error,
+    }
+}
+
+spec eval_spaced {
+    then std::core::ok_or(eval_spaced("8 3 -"), 99) == 5;
+    then std::core::ok_or(eval_spaced("8 3 /"), 99) == 2;
+    then std::core::ok_or(eval_spaced("12 345 +"), 99) == 357;
+    then std::core::ok_or(eval_spaced("1 2 345 * +"), 99) == 691;
+    then std::core::ok_or(eval_spaced("1000 10 / 7 -"), 99) == 93;
+    then std::core::ok_or(eval_spaced("100 20 5 - -"), 99) == 85;
+    then std::core::ok_or(eval_spaced("  12   3 *  "), 99) == 36;
+    then std::core::ok_or(eval_spaced("007"), 99) == 7;
+}
+
+spec "eval_spaced on malformed texts" {
+    then wrong_with(eval_spaced("")) == "too few values";
+    then wrong_with(eval_spaced("   ")) == "too few values";
+    then wrong_with(eval_spaced("-")) == "too few values";
+    then wrong_with(eval_spaced("12 -")) == "too few values";
+    then wrong_with(eval_spaced("12 3")) == "too many values";
+    then wrong_with(eval_spaced("12 3 4 +")) == "too many values";
+    then wrong_with(eval_spaced("12 3+")) == "bad word";
+    then wrong_with(eval_spaced("12 x +")) == "bad word";
+    then wrong_with(eval_spaced("12 -3 +")) == "bad word";
+    then wrong_with(eval_spaced("12 0 /")) == "division by zero";
+}
+
+spec "eval_spaced at the ends of Int and of its stack" {
+    then std::core::ok_or(eval_spaced("9223372036854775807"), 0) == 9223372036854775807;
+    then wrong_with(eval_spaced("9223372036854775808")) == "too large";
+    then wrong_with(eval_spaced("99999999999999999999 1 -")) == "too large";
+    then wrong_with(eval_spaced("9223372036854775807 1 +")) == "too large";
+    // The smallest Int is a value, but dividing it by -1 gives none.
+    then std::core::ok_or(eval_spaced("0 9223372036854775807 - 1 - 1 /"), 0) == 0 - 9223372036854775807 - 1;
+    then wrong_with(eval_spaced("0 9223372036854775807 - 1 - 0 1 - /")) == "too large";
+    then wrong_with(eval_spaced("1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16")) == "too many values";
+    then wrong_with(eval_spaced("1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17")) == "too deep";
+}
+
+spec put {
+    when var w = Waiting { slots: [0; 16], count: 15 };
+    when let fits = put(w, 70);
+    when let refused = put(w, 71);
+    then fits && !refused;
+    then w.slots[15] == 70;
+    then w.count == 16;
+}
+
+spec word_end {
+    then word_end("12 345", 0) == 2;
+    then word_end("12 345", 3) == 6;
+    then word_end("12 345", 2) == 2;
+}
+
+spec read_number {
+    then std::core::ok_or(read_number("x120 ", 1, 4), 99) == 120;
+    then wrong_with(read_number("1-2", 0, 3)) == "bad word";
+}
+
+spec operate {
+    when var w = Waiting { slots: [0; 16], count: 0 };
+    when let first = put(w, 9);
+    when let early = operate(w, MINUS);
+    when let second = put(w, 4);
+    when let done = operate(w, MINUS);
+    then early == "too few values";
+    then done == "";
+    then w.count == 1;
+    then w.slots[0] == 5;
+}
+
+spec wrong_with {
+    then wrong_with(Ok { value: 0 }) == "nothing";
+    then wrong_with(Err { error: "too deep" }) == "too deep";
+}
+
+/// Works out the change for 3 items at 125 cents and 2 at 240 paid with
+/// 1000 cents, and exits with it: 145. Exits 255 when the text is refused.
+fn main() -> Int {
+    std::core::ok_or(eval_spaced("1000 3 125 * 2 240 * + -"), 255)
+}
