@@ -1,0 +1,92 @@
+/// The number of different byte values, and so of slots.
+const BYTES: Int = 256;
+
+/// A flag for each byte value: true when that byte occurs in `text`.
+///
+/// Running time: O(n) for a text of n bytes, plus the 256 flags. Loop
+/// invariant: `table[c]` is true exactly when `c` is one of the first `i`
+/// bytes of `text`.
+fn presence(in text: Str) -> Array[Bool] {
+    var table = std::array::filled(BYTES, false);
+    var i = 1;
+    while i < std::str::len(text) {
+        table[std::str::byte_at(text, i)] = true;
+        i = i + 1;
+    }
+    table
+}
+
+/// Whether `byte` occurs in the text `table` was made from; false for a
+/// number that is not a byte.
+fn occurs(in table: Array[Bool], take byte: Int) -> Bool {
+    byte >= 0 && byte < BYTES && table[byte]
+}
+
+/// The position in `word` of the first byte that the text lacks, or `None`
+/// when the text has them all.
+fn first_absent(in table: Array[Bool], in word: Str) -> Option[Int] {
+    var i = 0;
+    while i < std::str::len(word) {
+        if !occurs(table, std::str::byte_at(word, i)) {
+            return Some { value: i };
+        }
+        i = i + 1;
+    }
+    None
+}
+
+/// Whether every byte of `word` occurs in the text, in any order and
+/// however often `word` repeats it.
+fn spells(in table: Array[Bool], in word: Str) -> Bool {
+    std::core::is_none(first_absent(table, word))
+}
+
+spec presence {
+    when let table = presence("banana bread");
+    then std::array::len(table) == 256;
+    then table[97];
+    then table[98];
+    then table[32];
+    then table[100];
+    then !table[65];
+    then !table[99];
+}
+
+spec "presence of the empty text and of one character" {
+    when let none = presence("");
+    then std::array::len(none) == 256;
+    then !occurs(none, 97);
+    then !occurs(none, 0);
+    then !occurs(none, 255);
+    when let one = presence("z");
+    then occurs(one, 122);
+    then !occurs(one, 121);
+}
+
+spec occurs {
+    when var table = std::array::filled(256, false);
+    when table[0] = true;
+    when table[255] = true;
+    then occurs(table, 0);
+    then occurs(table, 255);
+    then !occurs(table, 128);
+    then !occurs(table, -1);
+    then !occurs(table, 256);
+}
+
+spec spells {
+    when let table = presence("the quick fox");
+    then spells(table, "fix");
+    then spells(table, "toothtooth");
+    then spells(table, "");
+    then !spells(table, "The");
+    then !spells(table, "foxes!");
+}
+
+spec first_absent {
+    when let table = presence("stone");
+    then std::core::unwrap_or(first_absent(table, "notary"), -1) == 3;
+    then std::core::unwrap_or(first_absent(table, "x"), -1) == 0;
+    then std::core::is_none(first_absent(table, "tones"));
+    then std::core::is_none(first_absent(table, ""));
+}

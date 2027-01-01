@@ -1,0 +1,23 @@
+task = """
+Pack a set of small integers into machine words, one bit per possible \
+member. A bit vector for the universe `0..m` is \
+`struct Bits { size: Int, words: Array[Int] }` with 62 members to a \
+word: member `i` is bit `i % 62` of `words[i / 62]`. Provide \
+`new_bits(take size: Int) -> Bits` for an empty set (`size` is 0 or \
+more), `set(mut b: Bits, take i: Int) -> Bool` and \
+`clear(mut b: Bits, take i: Int) -> Bool`, which put `i` in and take it \
+out and answer whether `i` lies in the universe, \
+`test(in b: Bits, take i: Int) -> Bool`, `ones(take word: Int) -> Int` \
+for the number of 1 bits in a non-negative word, and \
+`count(in b: Bits) -> Int` for the number of members. For an `i` outside \
+`0..size` the two updates return false and leave the set alone, and \
+`test` returns false. In `main` put every multiple of 7 below 200 into a \
+set, take the multiples of 21 out again, and return the count, 19."""
+notes = """
+An `Int` is signed and has 64 bits, and a shift amount outside 0 to 63 \
+traps. Using 62 bits of each word and reducing the index with `% 62` \
+before the shift keeps every amount legal and every word non-negative, \
+so the arithmetic `>>` never drags a sign bit into the count."""
+run_exit = 19
+tier = "executable"
+difficulty = 2

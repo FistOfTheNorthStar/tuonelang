@@ -1,0 +1,229 @@
+module app;
+
+/// The largest number of slots a vault may have.
+const MAX_SIZE: Int = 1000000;
+
+/// Why a call was refused.
+enum TableError {
+    BadSize { size: Int },
+    NoSuchKey { key: Int },
+    Vacant { key: Int },
+}
+
+/// A direct-address table of amounts. `held` is the number of true flags.
+struct Vault {
+    filled: Array[Bool],
+    amounts: Array[Int],
+    held: Int,
+}
+
+/// An empty vault for the keys `0..size`, or `BadSize` when `size` is not
+/// between 1 and `MAX_SIZE`.
+fn open_vault(take size: Int) -> Result[Vault, TableError] {
+    if size < 1 || size > MAX_SIZE {
+        return Err { error: TableError::BadSize { size: size } };
+    }
+    Ok { value: Vault { filled: std::array::filled(size, false), amounts: std::array::filled(size, 0), held: 0 } }
+}
+
+/// The slot of a key that is present: the key itself. `NoSuchKey` outside
+/// the universe, `Vacant` when the key is absent.
+fn find_slot(in v: Vault, take key: Int) -> Result[Int, TableError] {
+    if key < 0 || key >= std::array::len(v.filled) {
+        Err { error: TableError::NoSuchKey { key: key } }
+    } else if !v.filled[key] {
+        Err { error: TableError::Vacant { key: key } }
+    } else {
+        Ok { value: key }
+    }
+}
+
+/// Stores `amount` under `key`, over any earlier amount, and returns how
+/// many keys are then present. `NoSuchKey` outside the universe.
+///
+/// Running time: O(1), as for `fetch` and `erase`. Invariant: every index
+/// that reaches an array has been compared with its length first, in this
+/// function or in `find_slot`, so no call can trap; and `held` is the number
+/// of keys present.
+fn store(mut v: Vault, take key: Int, take amount: Int) -> Result[Int, TableError] {
+    if key < 0 || key >= std::array::len(v.filled) {
+        return Err { error: TableError::NoSuchKey { key: key } };
+    }
+    v.filled[key] = true;
+    v.held = v.held + 1;
+    v.amounts[key] = amount;
+    Ok { value: v.held }
+}
+
+/// The amount under `key`, or the reason there is none.
+fn fetch(in v: Vault, take key: Int) -> Result[Int, TableError] {
+    match find_slot(v, key) {
+        Ok { value: slot } => Ok { value: v.amounts[slot] },
+        Err { error } => Err { error: error },
+    }
+}
+
+/// Removes `key` and returns the amount it had, or the reason there is
+/// nothing to remove.
+fn erase(mut v: Vault, take key: Int) -> Result[Int, TableError] {
+    match find_slot(v, key) {
+        Ok { value: slot } => {
+            v.filled[slot] = false;
+            v.held = v.held - 1;
+            Ok { value: v.amounts[slot] }
+        },
+        Err { error } => Err { error: error },
+    }
+}
+
+/// The number in `r`, or `fallback` when it is an error.
+fn value_or(in r: Result[Int, TableError], take fallback: Int) -> Int {
+    match r {
+        Ok { value } => value,
+        Err { error: _ } => fallback,
+    }
+}
+
+/// 1 for a bad size, 2 for a key that does not exist, 3 for a vacant one.
+fn error_code(in e: TableError) -> Int {
+    match e {
+        TableError::BadSize { size: _ } => 1,
+        TableError::NoSuchKey { key: _ } => 2,
+        TableError::Vacant { key: _ } => 3,
+    }
+}
+
+/// The code of the error in `r`, or 0 when the call succeeded.
+fn failure(in r: Result[Int, TableError]) -> Int {
+    match r {
+        Ok { value: _ } => 0,
+        Err { error } => error_code(error),
+    }
+}
+
+/// The code of the error `open_vault` gave, or 0 when it gave a vault.
+fn open_failure(in r: Result[Vault, TableError]) -> Int {
+    match r {
+        Ok { value: _ } => 0,
+        Err { error } => error_code(error),
+    }
+}
+
+/// The vault in `r`, or one without any slots when there is none.
+fn vault_or_tiny(take r: Result[Vault, TableError]) -> Vault {
+    match r {
+        Ok { value } => value,
+        Err { error: _ } => Vault { filled: [], amounts: [], held: 0 },
+    }
+}
+
+spec store {
+    when var v = vault_or_tiny(open_vault(8));
+    when let first = store(v, 3, 40);
+    when let second = store(v, 6, 0);
+    when let over = store(v, 3, 41);
+    then value_or(first, -1) == 1;
+    then value_or(second, -1) == 2;
+    then value_or(over, -1) == 2;
+    then value_or(fetch(v, 3), -1) == 41;
+    then value_or(fetch(v, 6), -1) == 0;
+}
+
+spec "store at the first and last key and outside" {
+    when var v = vault_or_tiny(open_vault(8));
+    when let low = store(v, 0, 1);
+    when let high = store(v, 7, 2);
+    when let below = store(v, -1, 9);
+    when let above = store(v, 8, 9);
+    then failure(low) == 0;
+    then failure(high) == 0;
+    then failure(below) == 2;
+    then failure(above) == 2;
+    then value_or(fetch(v, 0), -1) == 1;
+    then value_or(fetch(v, 7), -1) == 2;
+    then v.held == 2;
+}
+
+spec open_vault {
+    then open_failure(open_vault(-1)) == 1;
+    then open_failure(open_vault(-9223372036854775807)) == 1;
+    then open_failure(open_vault(0)) == 1;
+    then open_failure(open_vault(1)) == 0;
+    then open_failure(open_vault(1000001)) == 1;
+    then open_failure(open_vault(9223372036854775807)) == 1;
+}
+
+spec fetch {
+    when let v = vault_or_tiny(open_vault(4));
+    then failure(fetch(v, 2)) == 3;
+    then failure(fetch(v, -1)) == 2;
+    then failure(fetch(v, 4)) == 2;
+    when let tiny = vault_or_tiny(open_vault(-4));
+    then failure(fetch(tiny, 0)) == 2;
+}
+
+spec erase {
+    when var v = vault_or_tiny(open_vault(4));
+    when let stored = store(v, 2, 17);
+    when let removed = erase(v, 2);
+    then failure(stored) == 0;
+    then value_or(removed, -1) == 17;
+    then failure(fetch(v, 2)) == 3;
+    then v.held == 0;
+    when let again = erase(v, 2);
+    when let below = erase(v, -1);
+    when let above = erase(v, 4);
+    then failure(again) == 3;
+    then failure(below) == 2;
+    then failure(above) == 2;
+    then v.held == 0;
+}
+
+spec find_slot {
+    when let v = Vault { filled: [false, true], amounts: [5, 6], held: 1 };
+    then value_or(find_slot(v, 1), -1) == 1;
+    then failure(find_slot(v, 0)) == 3;
+    then failure(find_slot(v, 2)) == 2;
+    then failure(find_slot(v, -1)) == 2;
+}
+
+spec value_or {
+    then value_or(Ok { value: 4 }, 9) == 4;
+    then value_or(Err { error: TableError::Vacant { key: 1 } }, 9) == 9;
+}
+
+spec error_code {
+    then error_code(TableError::BadSize { size: -3 }) == 1;
+    then error_code(TableError::NoSuchKey { key: 8 }) == 2;
+    then error_code(TableError::Vacant { key: 0 }) == 3;
+}
+
+spec failure {
+    then failure(Ok { value: 3 }) == 0;
+    then failure(Err { error: TableError::Vacant { key: 0 } }) == 3;
+}
+
+spec open_failure {
+    then open_failure(Ok { value: Vault { filled: [], amounts: [], held: 0 } }) == 0;
+    then open_failure(Err { error: TableError::BadSize { size: 0 } }) == 1;
+}
+
+spec vault_or_tiny {
+    then std::array::len(vault_or_tiny(open_vault(5)).filled) == 5;
+    then std::array::len(vault_or_tiny(open_vault(0)).filled) == 0;
+}
+
+spec main {
+    then main() == 48;
+}
+
+/// Stores and fetches 42, then asks for a vault of size -5, a key that does
+/// not exist and a vacant key. Exits with 42 + 1 + 2 + 3 = 48.
+fn main() -> Int {
+    var v = vault_or_tiny(open_vault(10));
+    let held = store(v, 4, 42);
+    let wrong_size = open_failure(open_vault(-5));
+    let wrong_key = failure(store(v, 10, 1));
+    let vacant = failure(erase(v, value_or(held, 0)));
+    value_or(fetch(v, 4), 0) + wrong_size + wrong_key + vacant
+}

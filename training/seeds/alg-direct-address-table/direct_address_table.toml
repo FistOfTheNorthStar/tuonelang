@@ -1,0 +1,24 @@
+task = """
+Implement a direct-address table: a dictionary whose keys are the small \
+integers `0` to `m - 1` and whose slot number is the key itself. Use \
+`struct Table { present: Array[Bool], values: Array[Int] }` and write \
+`empty_table(take m: Int) -> Table` (no keys; `m` is at least 0), \
+`insert(mut t: Table, take key: Int, take value: Int) -> Bool`, which \
+stores the value or replaces the old one and returns true, \
+`search(in t: Table, take key: Int) -> Option[Int]`, and \
+`delete(mut t: Table, take key: Int) -> Bool`, which returns true only \
+when the key was there. A key outside `0..m` is never an error that \
+stops the program: `insert` and `delete` return false and change \
+nothing, and `search` returns `None`, as it does for an absent key. \
+Write `in_universe(in t: Table, take key: Int) -> Bool` for that test. \
+`main` stores squares under the keys 0 to 9, deletes the odd keys and \
+exits with the sum of what it can still find, 120."""
+notes = """
+The flags are a second array because `0` is a value like any other: \
+`search` returns `Some { value: 0 }` for a stored zero and `None` for an \
+empty slot, and the type `Option[Int]` makes the caller tell the two \
+apart. `delete` only has to lower the flag; the stale number left in \
+`values` can never be read again."""
+run_exit = 120
+tier = "executable"
+difficulty = 1

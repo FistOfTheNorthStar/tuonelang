@@ -1,0 +1,137 @@
+module app;
+
+/// Marks a key that has not been met yet.
+const UNSEEN: Int = -1;
+
+/// What a scan from the left ended with.
+enum Scan {
+    Distinct,
+    Repeat { key: Int, first: Int, again: Int },
+    OutOfRange { at: Int },
+}
+
+/// Finds the earliest position in `keys` whose key occurred before, or
+/// whose key lies outside `0..m`, whichever comes first.
+///
+/// Running time: O(m + n) for n keys: O(m) to prepare the table and O(1)
+/// for each key read. Loop invariant: the keys before position `i` are in
+/// range and distinct, and `met_at[k]` is the position of `k` among them or
+/// `UNSEEN`.
+fn first_repeat(in keys: Array[Int], take m: Int) -> Scan {
+    var met_at = std::array::filled(std::core::max(m, 0), UNSEEN);
+    var i = 0;
+    while i < std::array::len(keys) {
+        let key = keys[i];
+        if key < 0 || key >= m {
+            return Scan::OutOfRange { at: i };
+        }
+        if met_at[key] != UNSEEN {
+            return Scan::Repeat { key: key, first: met_at[key], again: i };
+        }
+        met_at[key] = i;
+        i = i + 1;
+    }
+    Scan::Distinct
+}
+
+/// The position of the second occurrence, or -1 when no key repeated.
+fn again_at(in s: Scan) -> Int {
+    match s {
+        Scan::Distinct => -1,
+        Scan::Repeat { key: _, first: _, again } => again,
+        Scan::OutOfRange { at: _ } => -1,
+    }
+}
+
+/// The position of the first occurrence of the repeated key, or -1.
+fn first_at(in s: Scan) -> Int {
+    match s {
+        Scan::Distinct => -1,
+        Scan::Repeat { key: _, first, again: _ } => first,
+        Scan::OutOfRange { at: _ } => -1,
+    }
+}
+
+/// The position of the key that was out of range, or -1.
+fn bad_at(in s: Scan) -> Int {
+    match s {
+        Scan::Distinct => -1,
+        Scan::Repeat { key: _, first: _, again: _ } => -1,
+        Scan::OutOfRange { at } => at,
+    }
+}
+
+/// Whether the scan reached the end without finding anything.
+fn all_distinct(in s: Scan) -> Bool {
+    match s {
+        Scan::Distinct => true,
+        Scan::Repeat { key: _, first: _, again: _ } => false,
+        Scan::OutOfRange { at: _ } => false,
+    }
+}
+
+spec first_repeat {
+    when let s = first_repeat([2, 5, 3, 5, 2], 6);
+    then first_at(s) == 1;
+    then again_at(s) == 3;
+    then !all_distinct(s);
+    then all_distinct(first_repeat([2, 5, 3, 0], 6));
+    then again_at(first_repeat([1, 1, 1], 6)) == 1;
+}
+
+spec "the ends of the range and short lists" {
+    when let low = first_repeat([0, 3, 0], 4);
+    then first_at(low) == 0;
+    then again_at(low) == 2;
+    when let high = first_repeat([1, 3, 2, 3], 4);
+    then first_at(high) == 1;
+    then again_at(high) == 3;
+    then all_distinct(first_repeat([], 4));
+    then all_distinct(first_repeat([0], 1));
+    then all_distinct(first_repeat([], 0));
+}
+
+spec "keys outside the range stop the scan" {
+    when let above = first_repeat([1, 4, 1], 4);
+    then bad_at(above) == 1;
+    then again_at(above) == -1;
+    then bad_at(first_repeat([2, 0, -1], 4)) == 2;
+    then bad_at(first_repeat([1, 1, 4], 4)) == -1;
+    then bad_at(first_repeat([0], 0)) == 0;
+    then bad_at(first_repeat([0], -5)) == 0;
+}
+
+spec again_at {
+    then again_at(Scan::Repeat { key: 8, first: 2, again: 6 }) == 6;
+    then again_at(Scan::Distinct) == -1;
+    then again_at(Scan::OutOfRange { at: 3 }) == -1;
+}
+
+spec first_at {
+    then first_at(Scan::Repeat { key: 8, first: 2, again: 6 }) == 2;
+    then first_at(Scan::Distinct) == -1;
+    then first_at(Scan::OutOfRange { at: 3 }) == -1;
+}
+
+spec bad_at {
+    then bad_at(Scan::OutOfRange { at: 3 }) == 3;
+    then bad_at(Scan::Distinct) == -1;
+    then bad_at(Scan::Repeat { key: 8, first: 2, again: 6 }) == -1;
+}
+
+spec all_distinct {
+    then all_distinct(Scan::Distinct);
+    then !all_distinct(Scan::OutOfRange { at: 0 });
+    then !all_distinct(Scan::Repeat { key: 0, first: 0, again: 1 });
+}
+
+spec main {
+    then main() == 14;
+}
+
+/// Key 9 is met at positions 1 and 4, before key 4 comes round again, so
+/// the program exits with 10 * 1 + 4 = 14.
+fn main() -> Int {
+    let s = first_repeat([4, 9, 1, 7, 9, 4], 10);
+    10 * first_at(s) + again_at(s)
+}

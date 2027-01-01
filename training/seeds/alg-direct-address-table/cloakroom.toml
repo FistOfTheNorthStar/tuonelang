@@ -1,0 +1,31 @@
+task = """
+A theatre cloakroom has a row of hooks numbered from 1. Each coat goes on \
+the free hook with the lowest number, the guest gets that number as a \
+ticket, and a returned ticket frees its hook for the next coat. Since \
+ticket `t` always means slot `t - 1`, this is a direct-address table. \
+Model it as \
+`struct Cloakroom { taken: Array[Bool], guests: Array[String], from: Int }`, \
+where every slot below `from` is taken. Write \
+`open_cloakroom(take hooks: Int) -> Cloakroom`, \
+`has_hook(in c: Cloakroom, take ticket: Int) -> Bool`, \
+`hang_up(mut c: Cloakroom, in guest: Str) -> Option[Int]`, which gives \
+the ticket or `None` when every hook is taken, \
+`whose_coat(in c: Cloakroom, take ticket: Int) -> Option[String]`, \
+`hand_back(mut c: Cloakroom, take ticket: Int) -> Bool` and \
+`ticket_or(in t: Option[Int], take fallback: Int) -> Int`. For a ticket \
+nobody holds, 0 and numbers past the last hook included, `whose_coat` is \
+`None` and `hand_back` returns false; \
+`belongs_to(in c: Cloakroom, take ticket: Int, in guest: Str) -> Bool` \
+compares a name, and `name_length(in o: Option[String]) -> Int` is -1 \
+for `None`. In `main` five guests arrive, tickets 4 and 2 come \
+back, three more guests arrive, and the exit status is their tickets as \
+the digits of one number, 246."""
+notes = """
+The name arrives as a borrowed `in guest: Str`, but the table has to keep \
+it after the call, so `std::string::from_str` makes an owned `String` \
+for the slot. Elements that own memory are replaced with \
+`std::array::set`; the short form `c.taken[i] = true` is for `Copy` \
+elements such as `Bool`."""
+run_exit = 246
+tier = "executable"
+difficulty = 3

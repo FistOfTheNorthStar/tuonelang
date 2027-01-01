@@ -1,0 +1,160 @@
+module app;
+
+/// A set of keys from `0..m` that knows its largest member: `top` is that
+/// key, or -1 while the set is empty.
+struct MaxSet {
+    present: Array[Bool],
+    top: Int,
+}
+
+/// The empty set over the keys `0..m`, for an `m` of 0 or more.
+fn max_set(take m: Int) -> MaxSet {
+    MaxSet { present: std::array::filled(m, false), top: -1 }
+}
+
+/// Whether `key` is in the set; false outside `0..m`.
+fn contains(in s: MaxSet, take key: Int) -> Bool {
+    key >= 0 && key < std::array::len(s.present) && s.present[key]
+}
+
+/// The largest key at or below `start` whose flag is set, or -1. `start` is
+/// less than the number of flags.
+fn highest_from(in present: Array[Bool], take start: Int) -> Int {
+    var key = start;
+    while key >= 0 && !present[key] {
+        key = key - 1;
+    }
+    key
+}
+
+/// Adds `key`. Returns false when it was already there or is outside `0..m`.
+fn insert(mut s: MaxSet, take key: Int) -> Bool {
+    if key < 0 || key >= std::array::len(s.present) || s.present[key] {
+        return false;
+    }
+    s.present[key] = true;
+    s.top = std::core::max(s.top, key);
+    true
+}
+
+/// Removes `key`. Returns false when it was not in the set.
+///
+/// Running time: O(1) unless `key` is the maximum; then the scan down to the
+/// next member takes O(g) steps for a gap of g keys, at most m. `insert` and
+/// `maximum` are O(1). Invariant: no key above `top` is present, and `top`
+/// itself is present unless it is -1. So only the keys below an old maximum
+/// need to be looked at.
+fn delete(mut s: MaxSet, take key: Int) -> Bool {
+    if !contains(s, key) {
+        return false;
+    }
+    s.present[key] = false;
+    if key == s.top {
+        s.top = key - 1;
+    }
+    true
+}
+
+/// The largest key in the set, or `None` when it is empty.
+fn maximum(in s: MaxSet) -> Option[Int] {
+    if s.top < 0 {
+        None
+    } else {
+        Some { value: s.top }
+    }
+}
+
+spec delete {
+    when var s = max_set(20);
+    when let filled = insert(s, 3) && insert(s, 15) && insert(s, 8);
+    then filled;
+    when let middle = delete(s, 8);
+    then middle;
+    then std::core::unwrap_or(maximum(s), -1) == 15;
+    when let largest = delete(s, 15);
+    then largest;
+    then !contains(s, 15);
+    then std::core::unwrap_or(maximum(s), -1) == 3;
+    when let last = delete(s, 3);
+    then last;
+    then std::core::is_none(maximum(s));
+}
+
+spec "delete leaves the set alone when the key is absent" {
+    when var s = max_set(5);
+    when let one = insert(s, 2);
+    when let absent = delete(s, 4);
+    when let below = delete(s, -1);
+    when let above = delete(s, 5);
+    then one;
+    then !absent && !below && !above;
+    then std::core::unwrap_or(maximum(s), -1) == 2;
+    when let first = delete(s, 2);
+    when let again = delete(s, 2);
+    then first;
+    then !again;
+}
+
+spec insert {
+    when var s = max_set(5);
+    when let high = insert(s, 4);
+    when let low = insert(s, 0);
+    then high && low;
+    then contains(s, 4) && contains(s, 0);
+    then std::core::unwrap_or(maximum(s), -1) == 4;
+    when let again = insert(s, 4);
+    when let below = insert(s, -1);
+    when let above = insert(s, 5);
+    then !again && !below && !above;
+    then std::core::unwrap_or(maximum(s), -1) == 4;
+    when let removed = delete(s, 4);
+    then removed;
+    then std::core::unwrap_or(maximum(s), -1) == 0;
+}
+
+spec maximum {
+    then std::core::is_none(maximum(max_set(4)));
+    then std::core::is_none(maximum(max_set(0)));
+    when let only_zero = MaxSet { present: [true, false], top: 0 };
+    then std::core::is_some(maximum(only_zero));
+    then std::core::unwrap_or(maximum(only_zero), -1) == 0;
+}
+
+spec contains {
+    when let s = MaxSet { present: [true, false, true], top: 2 };
+    then contains(s, 0);
+    then !contains(s, 1);
+    then contains(s, 2);
+    then !contains(s, 3);
+    then !contains(s, -1);
+}
+
+spec highest_from {
+    then highest_from([true, false, true, false], 3) == 2;
+    then highest_from([true, false, true, false], 2) == 2;
+    then highest_from([true, false, true, false], 1) == 0;
+    then highest_from([false, false], 1) == -1;
+    then highest_from([], -1) == -1;
+}
+
+spec max_set {
+    then std::array::len(max_set(6).present) == 6;
+    then max_set(6).top == -1;
+}
+
+spec main {
+    then main() == 33;
+}
+
+/// Inserts 12, 40, 7 and 33, deletes the maximum 40 and then 12, which is
+/// not the maximum. Exits with the maximum that is left, 33.
+fn main() -> Int {
+    var s = max_set(41);
+    let stored = insert(s, 12) && insert(s, 40) && insert(s, 7) && insert(s, 33);
+    let removed = delete(s, 40) && delete(s, 12);
+    if stored && removed {
+        std::core::unwrap_or(maximum(s), 255)
+    } else {
+        255
+    }
+}

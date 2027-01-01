@@ -1,0 +1,34 @@
+task = """
+Store whole records in a direct-address table, each at the index given \
+by its own key field, and let the caller choose the order in which they \
+are ranked. A starter is \
+`struct Runner { bib: Int, name: String, seconds: Float }`, a slot is \
+`enum Lane { Empty, Taken { runner: Runner } }`, and the table for the \
+bibs `0..m` is `struct Race { lanes: Array[Lane] }`. Write \
+`new_race(take m: Int) -> Race`, \
+`enter(mut r: Race, take who: Runner) -> Bool`, false when the bib is \
+taken or outside `0..m`, \
+`entry(in r: Race, take bib: Int) -> Option[Runner]`, a copy of the \
+record, \
+`withdraw(mut r: Race, take bib: Int) -> Option[Runner]`, which empties \
+the slot and hands the record over, both `None` for a free bib or one \
+outside, and \
+`leader(in r: Race, take ahead: fn(in Runner, in Runner) -> Bool) -> Option[Int]`, \
+the bib of the runner that no other is ahead of, the lowest bib on a \
+tie, or `None` for an empty race. Supply the orders \
+`faster(in a: Runner, in b: Runner) -> Bool` by `seconds` and \
+`longer_name(in a: Runner, in b: Runner) -> Bool`, and the helpers \
+`runner(take bib: Int, in name: Str, take seconds: Float) -> Runner`, \
+`is_entered(in o: Option[Runner]) -> Bool`, \
+`is_called(in o: Option[Runner], in name: Str) -> Bool`, false for \
+`None`, and \
+`replaces(in a: Option[Runner], in b: Option[Runner], take ahead: fn(in Runner, in Runner) -> Bool) -> Bool`, \
+whether `a` should take the lead from `b`, where `None` loses to anyone."""
+notes = """
+A `Runner` owns a `String`, so it is moved, not copied. `enter` takes \
+the record and the table becomes its owner; its bib has to be read \
+before that move. The orders borrow with `in`, which is also part of the \
+function type `fn(in Runner, in Runner) -> Bool`, so ranking never takes \
+a record away from the table."""
+tier = "executable"
+difficulty = 3

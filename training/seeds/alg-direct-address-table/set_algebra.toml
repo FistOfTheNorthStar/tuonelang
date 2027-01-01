@@ -1,0 +1,29 @@
+task = """
+Two sets of small integers are stored as bit vectors, and they have to \
+be combined a whole word at a time rather than member by member. With \
+`struct BitSet { m: Int, words: Array[Int] }`, where member `x` of the \
+universe `0..m` is bit `x % 62` of word `x / 62`, write \
+`union(in a: BitSet, in b: BitSet) -> BitSet`, \
+`intersection(in a: BitSet, in b: BitSet) -> BitSet` and \
+`difference(in a: BitSet, in b: BitSet) -> BitSet` (the members of `a` \
+that are not in `b`). The universes may differ in size. A set has no \
+members beyond its own universe, so the union gets the larger universe, \
+the intersection the smaller one, and the difference that of `a`. Also \
+write `set_of(take m: Int, in members: Array[Int]) -> BitSet`, which \
+skips members outside `0..m`, `has(in s: BitSet, take x: Int) -> Bool`, \
+false outside the universe, `size(in s: BitSet) -> Int`, \
+`words_for(take m: Int) -> Int`, the number of words for a universe, and \
+`word_or_zero(in s: BitSet, take w: Int) -> Int`, which reads 0 past the \
+last word. `main` checks \
+`|A or B| = |A - B| + |B - A| + |A and B|` on the multiples of 2 and of \
+3 below 150 and exits with the size of the union, 100, or 255 if the \
+sizes disagree."""
+notes = """
+Both operands are `in` parameters, so neither set is used up and the \
+same pair can go through all three operations. The result is a new set \
+whose words start at zero. Reading a missing word as 0 through \
+`word_or_zero` turns "the universes differ" into ordinary arithmetic \
+instead of an index that traps."""
+run_exit = 100
+tier = "executable"
+difficulty = 3

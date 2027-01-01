@@ -1,0 +1,20 @@
+task = """
+Record which characters a text contains in a direct-address table with \
+one flag per byte value, so that asking about a character never reads \
+the text again. Write `presence(in text: Str) -> Array[Bool]`, which \
+always returns 256 flags, \
+`occurs(in table: Array[Bool], take byte: Int) -> Bool`, which is false \
+for a byte outside `0..256`, \
+`spells(in table: Array[Bool], in word: Str) -> Bool`, whether every \
+character of `word` occurs in the text (true for an empty word), and \
+`first_absent(in table: Array[Bool], in word: Str) -> Option[Int]`, the \
+position in `word` of its first character that does not occur, or \
+`None`. A character is one byte and is compared exactly, so `A` and `a` \
+differ and a space counts. The empty text has no characters at all."""
+notes = """
+`std::str::byte_at` gives an `Int` from 0 to 255, so the byte is the \
+index as it stands and 256 slots cover every text there is. Only \
+`occurs` needs a range test, because its `byte` comes from a caller and \
+not from a string: put the check where the unchecked value enters."""
+tier = "executable"
+difficulty = 2

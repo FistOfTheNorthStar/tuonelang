@@ -1,0 +1,27 @@
+task = """
+A direct-address set that caches its size and its largest key can go \
+wrong quietly when an update forgets one of the two. Write a checker for \
+that invariant. For `struct Roster { present: Array[Bool], size: Int, top: Int }`, \
+with `top` -1 when the set is empty, \
+`roster_fault(in r: Roster) -> Fault` returns the first thing wrong, in \
+this order, from \
+`enum Fault { Sound, WrongSize { actual: Int }, TopAbsent, KeyAbove { key: Int } }`: \
+`size` is not the number of true flags; `top` is neither a present key \
+nor the -1 of an empty set; a key larger than `top` is present, in which \
+case `key` is the smallest such key. A `top` outside the flags, -2 or \
+the length for instance, is `TopAbsent` and never an index error. Use \
+`count_present(in present: Array[Bool]) -> Int`, \
+`key_above(in present: Array[Bool], take top: Int) -> Int` (-1 if there \
+is none) and `fault_code(in f: Fault) -> Int`: 0 for `Sound`, 1 for \
+`WrongSize`, 2 for `TopAbsent` and `100 + key` for `KeyAbove`. `main` \
+checks a sound roster and one of each broken kind and exits with the sum \
+of the codes, 108."""
+notes = """
+The checker takes `in r: Roster`, so it can look but not repair, and \
+code under test cannot be changed by being tested. It recomputes \
+everything from `present`, the one field that is not derived. Since \
+`&&` and `||` stop early, the range test guards the index in the same \
+condition."""
+run_exit = 108
+tier = "executable"
+difficulty = 2

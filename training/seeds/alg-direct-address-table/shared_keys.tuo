@@ -1,0 +1,238 @@
+module app;
+
+/// The end of a list, and the key of a node that holds no item.
+const NIL: Int = -1;
+
+/// A table over the keys `0..m` that keeps any number of items under one
+/// key. Node `h` is `(keys[h], items[h])` between `prev[h]` and `next[h]` in
+/// the list that starts at `heads[keys[h]]`. Unused nodes have the key `NIL`
+/// and form a list of their own from `free` through `next`.
+struct Shelf {
+    heads: Array[Int],
+    keys: Array[Int],
+    items: Array[Int],
+    next: Array[Int],
+    prev: Array[Int],
+    free: Int,
+}
+
+/// A table for the keys `0..m` without any items.
+fn new_shelf(take m: Int) -> Shelf {
+    Shelf { heads: std::array::filled(m, NIL), keys: [], items: [], next: [], prev: [], free: NIL }
+}
+
+/// Whether `key` has a slot in the table.
+fn is_key(in s: Shelf, take key: Int) -> Bool {
+    key >= 0 && key < std::array::len(s.heads)
+}
+
+/// An unused node: the first of the free list, or a new one at the end of
+/// the arena.
+fn fresh_node(mut s: Shelf) -> Int {
+    if s.free != NIL {
+        let h = s.free;
+        s.free = s.next[h];
+        return h;
+    }
+    std::array::push(s.keys, NIL);
+    std::array::push(s.items, 0);
+    std::array::push(s.next, NIL);
+    std::array::push(s.prev, NIL);
+    std::array::len(s.keys) - 1
+}
+
+/// Puts `item` at the front of the list of `key` and returns its handle, or
+/// `NIL` when the key is outside the universe.
+fn put(mut s: Shelf, take key: Int, take item: Int) -> Int {
+    if !is_key(s, key) {
+        return NIL;
+    }
+    let h = fresh_node(s);
+    let second = s.heads[key];
+    s.keys[h] = key;
+    s.items[h] = item;
+    s.next[h] = second;
+    s.prev[h] = NIL;
+    if second != NIL {
+        s.prev[second] = h;
+    }
+    s.heads[key] = h;
+    h
+}
+
+/// The item put last under `key` among those present, or `None`.
+fn newest(in s: Shelf, take key: Int) -> Option[Int] {
+    if !is_key(s, key) || s.heads[key] == NIL {
+        return None;
+    }
+    Some { value: s.items[s.heads[key]] }
+}
+
+/// Takes the item with this `handle` out of its list. Returns false when no
+/// present item has the handle.
+///
+/// Running time: O(1) however long the list is, because the node names both
+/// neighbours; `put` is O(1) too, averaged over the growth of the arena.
+/// Invariant: for linked nodes `a` and `b`, `next[a] == b` exactly when
+/// `prev[b] == a`, and a node without a predecessor is the head of its key.
+fn take_out(mut s: Shelf, take handle: Int) -> Bool {
+    if handle < 0 || handle >= std::array::len(s.keys) || s.keys[handle] == NIL {
+        return false;
+    }
+    let before = s.prev[handle];
+    let after = s.next[handle];
+    if before == NIL {
+        s.heads[s.keys[handle]] = after;
+    } else {
+        s.next[before] = after;
+    }
+    if after != NIL {
+        s.prev[after] = before;
+    }
+    s.keys[handle] = NIL;
+    s.next[handle] = s.free;
+    s.free = handle;
+    true
+}
+
+/// The number of items under `key`, by walking its list; 0 for a key outside
+/// the universe.
+fn how_many(in s: Shelf, take key: Int) -> Int {
+    if !is_key(s, key) {
+        return 0;
+    }
+    var found = 0;
+    var h = s.heads[key];
+    while h != NIL {
+        found = found + 1;
+        h = s.next[h];
+    }
+    found
+}
+
+spec take_out {
+    when var s = new_shelf(5);
+    when let a = put(s, 2, 70);
+    when let b = put(s, 2, 71);
+    when let c = put(s, 2, 72);
+    when let middle = take_out(s, b);
+    then middle;
+    then how_many(s, 2) == 2;
+    then std::core::unwrap_or(newest(s, 2), -1) == 72;
+    when let front = take_out(s, c);
+    then front;
+    then std::core::unwrap_or(newest(s, 2), -1) == 70;
+    when let only = take_out(s, a);
+    then only;
+    then std::core::is_none(newest(s, 2));
+    then how_many(s, 2) == 0;
+}
+
+spec "a handle is good for one removal" {
+    when var s = new_shelf(3);
+    when let h = put(s, 1, 8);
+    when let first = take_out(s, h);
+    when let second = take_out(s, h);
+    when let unknown = take_out(s, 9);
+    when let negative = take_out(s, -1);
+    then first;
+    then !second;
+    then !unknown;
+    then !negative;
+}
+
+spec "the ends of the universe and keys outside it" {
+    when var s = new_shelf(4);
+    when let low = put(s, 0, 5);
+    when let high = put(s, 3, 6);
+    when let below = put(s, -1, 7);
+    when let above = put(s, 4, 7);
+    then low != -1 && high != -1;
+    then below == -1;
+    then above == -1;
+    then std::core::unwrap_or(newest(s, 0), -1) == 5;
+    then std::core::unwrap_or(newest(s, 3), -1) == 6;
+    then std::core::is_none(newest(s, -1));
+    then std::core::is_none(newest(s, 4));
+}
+
+spec put {
+    when var s = new_shelf(2);
+    when let a = put(s, 1, 10);
+    when let b = put(s, 1, 11);
+    then std::core::unwrap_or(newest(s, 1), -1) == 11;
+    then how_many(s, 1) == 2;
+    then s.next[b] == a;
+    then s.prev[a] == b;
+}
+
+spec newest {
+    when var s = new_shelf(3);
+    then std::core::is_none(newest(s, 0));
+    when let a = put(s, 0, 0);
+    then a != -1;
+    then std::core::is_some(newest(s, 0));
+    then std::core::is_none(newest(s, 1));
+}
+
+spec fresh_node {
+    when var s = new_shelf(2);
+    when let a = put(s, 0, 1);
+    when let b = put(s, 1, 2);
+    when let freed = take_out(s, a);
+    then freed;
+    when let again = fresh_node(s);
+    then again == a;
+    when let grown = fresh_node(s);
+    then grown != a && grown != b;
+    then std::array::len(s.keys) == 3;
+}
+
+spec how_many {
+    when var s = new_shelf(3);
+    when let a = put(s, 2, 4);
+    when let b = put(s, 2, 4);
+    then a != b;
+    then how_many(s, 2) == 2;
+    then how_many(s, 1) == 0;
+    then how_many(s, 3) == 0;
+    then how_many(s, -1) == 0;
+}
+
+spec is_key {
+    when let s = new_shelf(3);
+    then is_key(s, 0);
+    then is_key(s, 2);
+    then !is_key(s, 3);
+    then !is_key(s, -1);
+}
+
+spec new_shelf {
+    when let s = new_shelf(3);
+    then std::array::len(s.heads) == 3;
+    then s.heads[2] == -1;
+    then s.free == -1;
+    then std::array::len(s.keys) == 0;
+}
+
+spec main {
+    then main() == 57;
+}
+
+/// Puts the items 1 to 9 under their remainder by 3, takes out 4 and 9, and
+/// puts 30 under key 0. The newest items are then 30 and 7, and the key 1
+/// has two items, 1 and 7: 30 + 7 + 2 * 10 = 57.
+fn main() -> Int {
+    var s = new_shelf(3);
+    var handles: Array[Int] = [];
+    var item = 1;
+    while item <= 9 {
+        std::array::push(handles, put(s, item % 3, item));
+        item = item + 1;
+    }
+    let removed = take_out(s, handles[3]) && take_out(s, handles[8]);
+    if !removed || put(s, 0, 30) == NIL {
+        return 255;
+    }
+    std::core::unwrap_or(newest(s, 0), 0) + std::core::unwrap_or(newest(s, 1), 0) + how_many(s, 1) * 10
+}

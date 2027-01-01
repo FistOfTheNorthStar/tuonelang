@@ -1,0 +1,21 @@
+task = """
+A multiset may hold the same key several times. Build one for the keys \
+`0..m` as a direct-address table whose slots are counters: \
+`struct Bag { copies: Array[Int], total: Int, kinds: Int }`, where \
+`total` is the number of copies in the bag and `kinds` the number of \
+different keys. The functions are `new_bag(take m: Int) -> Bag`, \
+`add(mut b: Bag, take key: Int) -> Bool` for one more copy, \
+`remove_one(mut b: Bag, take key: Int) -> Bool` for one copy fewer, and \
+`copies_of(in b: Bag, take key: Int) -> Int`. `remove_one` on a key with \
+no copies returns false and the count stays 0; it can never become \
+negative. Outside `0..m`, `add` and `remove_one` return false without a \
+change and `copies_of` returns 0. `total` and `kinds` stay right after \
+every call."""
+notes = """
+`b` is a `mut` parameter, so the counter and the two cached sums are \
+updated in the caller's own bag and no copy of it is handed back. \
+Nothing in the type ties `total` and `kinds` to `copies`: the function \
+must move all three together, which is why the early return comes before \
+the first write."""
+tier = "executable"
+difficulty = 2

@@ -1,0 +1,25 @@
+task = """
+Apply `x -> (mult * x + add) % m` over and over and the values must \
+repeat, since there are only `m` of them. Find out when, with a \
+direct-address table that stores for each value the step at which it was \
+first met, and count the table lookups. Return \
+`struct Orbit { tail: Int, period: Int, lookups: Int }` from \
+`orbit(take start: Int, take mult: Int, take add: Int, take m: Int) -> Orbit`: \
+`tail` is the number of steps before the first value that comes back, \
+`period` the length of the loop, and `lookups` how many values were \
+looked up, the repeated one included, which is never more than `m + 1`. \
+The arguments `start`, `mult` and `add` must lie in `0..m` and `m` in \
+`1..=1000000`; otherwise nothing is looked up and all three fields are \
+0, which no real orbit has. One step is \
+`next_value(take x: Int, take mult: Int, take add: Int, take m: Int) -> Int`, \
+and `is_value(take n: Int, take m: Int) -> Bool` tests for `0..m`. \
+`main` follows `x -> (2x + 0) % 96` from 1 and exits with \
+`tail * 10 + period`, 52."""
+notes = """
+`mult * x + add` is ordinary `Int` arithmetic, which traps when it \
+overflows instead of wrapping to a wrong value. With every operand below \
+a million the product stays under 10^12, so the limit on `m` is what \
+makes the step safe, and it also keeps the table to a sensible size."""
+run_exit = 52
+tier = "executable"
+difficulty = 3

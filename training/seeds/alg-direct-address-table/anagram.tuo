@@ -1,0 +1,98 @@
+module app;
+
+/// Adds `step` to `counts[c]` for every byte `c` of `text`. `counts` has
+/// 256 slots.
+fn tally(mut counts: Array[Int], in text: Str, take step: Int) -> () {
+    var i = 0;
+    while i < std::str::len(text) {
+        let c = std::str::byte_at(text, i);
+        counts[c] = counts[c] + step;
+        i = i + 1;
+    }
+}
+
+/// Whether every slot of `counts` is 0.
+fn all_zero(in counts: Array[Int]) -> Bool {
+    for left_over in counts {
+        if left_over != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether `a` and `b` hold the same bytes, each equally often.
+///
+/// Running time: O(n) for texts of n bytes, plus one pass over the 256
+/// slots. Invariant: after any part of the two tallies, `counts[c]` is the
+/// number of `c` counted in `a` minus the number counted in `b`, so the
+/// texts are anagrams exactly when every slot ends at 0.
+fn is_anagram(in a: Str, in b: Str) -> Bool {
+    if std::str::len(a) != std::str::len(b) {
+        return false;
+    }
+    var counts = std::array::filled(256, 0);
+    tally(counts, a, 1);
+    tally(counts, b, -1);
+    all_zero(counts)
+}
+
+spec is_anagram {
+    then is_anagram("listen", "silent");
+    then is_anagram("a gentleman", "elegant man");
+    then !is_anagram("aab", "abb");
+    then !is_anagram("abcd", "abce");
+    then !is_anagram("Listen", "silent");
+}
+
+spec "is_anagram on empty, equal and unequal lengths" {
+    then is_anagram("", "");
+    then !is_anagram("", "a");
+    then !is_anagram("a", "");
+    then is_anagram("x", "x");
+    then !is_anagram("ab", "aab");
+    then !is_anagram("tones", "note");
+}
+
+spec tally {
+    when var counts = std::array::filled(256, 0);
+    when tally(counts, "noon", 1);
+    then counts[110] == 2;
+    then counts[111] == 2;
+    when tally(counts, "on", -1);
+    then counts[110] == 1;
+    then counts[111] == 1;
+    when tally(counts, "", 1);
+    then counts[110] == 1;
+    then counts[97] == 0;
+}
+
+spec all_zero {
+    then all_zero([]);
+    then all_zero([0, 0, 0]);
+    then !all_zero([0, 0, 1]);
+    then !all_zero([-1, 1]);
+}
+
+spec main {
+    then main() == 5;
+}
+
+/// Tests four pairs and exits with the sum of 1, 2, 4 and 8 for those that
+/// are anagrams: the first and the third, so 5.
+fn main() -> Int {
+    var score = 0;
+    if is_anagram("listen", "silent") {
+        score = score + 1;
+    }
+    if is_anagram("aab", "abb") {
+        score = score + 2;
+    }
+    if is_anagram("stressed", "desserts") {
+        score = score + 4;
+    }
+    if is_anagram("note", "tones") {
+        score = score + 8;
+    }
+    score
+}

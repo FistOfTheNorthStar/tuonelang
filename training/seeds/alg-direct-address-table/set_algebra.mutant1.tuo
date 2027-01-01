@@ -1,0 +1,234 @@
+module app;
+
+const WORD: Int = 62;
+
+/// A subset of `0..m`, packed 62 members to a word. Bits past `m` in the
+/// last word are always 0.
+struct BitSet {
+    m: Int,
+    words: Array[Int],
+}
+
+/// How many words hold the universe `0..m`.
+fn words_for(take m: Int) -> Int {
+    (m + WORD - 1) / WORD
+}
+
+/// The set over `0..m` holding those `members` that lie in the universe.
+fn set_of(take m: Int, in members: Array[Int]) -> BitSet {
+    var words = std::array::filled(words_for(m), 0);
+    for x in members {
+        if x >= 0 && x < m {
+            words[x / WORD] = words[x / WORD] | (1 << (x % WORD));
+        }
+    }
+    BitSet { m: m, words: words }
+}
+
+/// Whether `x` is a member of `s`; false outside its universe.
+fn has(in s: BitSet, take x: Int) -> Bool {
+    if x < 0 || x >= s.m {
+        return false;
+    }
+    (s.words[x / WORD] >> (x % WORD)) & 1 == 1
+}
+
+/// Word `w` of `s`, or 0 past its last word, where it has no members.
+fn word_or_zero(in s: BitSet, take w: Int) -> Int {
+    if w < std::array::len(s.words) {
+        s.words[w]
+    } else {
+        0
+    }
+}
+
+/// The members of `a`, of `b` or of both, over the larger universe.
+///
+/// Running time: O(m / 62) for the larger universe m, however many members
+/// there are; `intersection` and `difference` cost the same for the universe
+/// of their result. Loop invariant: the first `w` words of `out` hold
+/// exactly the members of the result below `62 * w`.
+fn union(in a: BitSet, in b: BitSet) -> BitSet {
+    let m = std::core::max(a.m, b.m);
+    var out = std::array::filled(words_for(m), 0);
+    var w = 0;
+    while w < std::array::len(out) {
+        out[w] = word_or_zero(a, w) | word_or_zero(b, w);
+        w = w + 1;
+    }
+    BitSet { m: m, words: out }
+}
+
+/// The members `a` and `b` share, over the smaller universe.
+fn intersection(in a: BitSet, in b: BitSet) -> BitSet {
+    let m = std::core::min(a.m, b.m);
+    var out = std::array::filled(words_for(m), 0);
+    var w = 0;
+    while w < std::array::len(out) {
+        out[w] = a.words[w] & b.words[w];
+        w = w + 1;
+    }
+    BitSet { m: m, words: out }
+}
+
+/// The members of `a` that are not in `b`, over the universe of `a`.
+fn difference(in a: BitSet, in b: BitSet) -> BitSet {
+    var out = std::array::filled(words_for(a.m), 0);
+    var w = 0;
+    while w < std::array::len(out) {
+        out[w] = a.words[w] ^ word_or_zero(b, w);
+        w = w + 1;
+    }
+    BitSet { m: a.m, words: out }
+}
+
+/// The number of members of `s`, testing each bit of each word.
+fn size(in s: BitSet) -> Int {
+    var found = 0;
+    for word in s.words {
+        var rest = word;
+        while rest > 0 {
+            found = found + (rest & 1);
+            rest = rest >> 1;
+        }
+    }
+    found
+}
+
+spec union {
+    when let a = set_of(130, [0, 5, 61, 62, 100]);
+    when let b = set_of(130, [5, 62, 63, 64, 129]);
+    when let u = union(a, b);
+    then size(u) == 8;
+    then has(u, 0) && has(u, 5) && has(u, 61) && has(u, 62);
+    then has(u, 63) && has(u, 64) && has(u, 100) && has(u, 129);
+    then !has(u, 1) && !has(u, 65);
+}
+
+spec intersection {
+    when let a = set_of(130, [0, 5, 61, 62, 100]);
+    when let b = set_of(130, [5, 62, 63, 64, 129]);
+    when let both = intersection(a, b);
+    then size(both) == 2;
+    then has(both, 5) && has(both, 62);
+    then !has(both, 0) && !has(both, 61) && !has(both, 63) && !has(both, 64);
+}
+
+spec difference {
+    when let a = set_of(130, [0, 5, 61, 62, 100]);
+    when let b = set_of(130, [5, 62, 63, 64, 129]);
+    when let only_a = difference(a, b);
+    then size(only_a) == 3;
+    then has(only_a, 0) && has(only_a, 61) && has(only_a, 100);
+    then !has(only_a, 5) && !has(only_a, 62) && !has(only_a, 63);
+    when let only_b = difference(b, a);
+    then size(only_b) == 3;
+    then has(only_b, 63) && has(only_b, 64) && has(only_b, 129);
+    then !has(only_b, 61) && !has(only_b, 62);
+}
+
+spec "an empty operand" {
+    when let a = set_of(100, [0, 63, 99]);
+    when let none = set_of(100, []);
+    then size(union(a, none)) == 3;
+    then size(union(none, a)) == 3;
+    then size(intersection(a, none)) == 0;
+    then size(difference(a, none)) == 3;
+    then size(difference(none, a)) == 0;
+    then size(union(none, none)) == 0;
+}
+
+spec "universes of different sizes" {
+    when let small = set_of(10, [0, 4, 9]);
+    when let large = set_of(200, [4, 9, 64, 199]);
+    when let u = union(small, large);
+    then u.m == 200;
+    then size(u) == 5;
+    then has(u, 0) && has(u, 199);
+    when let both = intersection(large, small);
+    then both.m == 10;
+    then size(both) == 2;
+    then !has(both, 64);
+    when let rest = difference(large, small);
+    then rest.m == 200;
+    then size(rest) == 2;
+    then has(rest, 64) && has(rest, 199);
+    when let left = difference(small, large);
+    then left.m == 10;
+    then size(left) == 1;
+    then has(left, 0);
+}
+
+spec set_of {
+    when let s = set_of(125, [0, 124, 124, -1, 125]);
+    then s.m == 125;
+    then size(s) == 2;
+    then has(s, 0);
+    then has(s, 124);
+    then size(set_of(0, [0, 1])) == 0;
+}
+
+spec has {
+    when let s = set_of(65, [61, 63]);
+    then has(s, 61);
+    then !has(s, 62);
+    then has(s, 63);
+    then !has(s, 64);
+    then !has(s, -1);
+    then !has(s, 65);
+    when let t = set_of(65, [62, 64]);
+    then !has(t, 61);
+    then has(t, 62);
+    then !has(t, 63);
+    then has(t, 64);
+}
+
+spec word_or_zero {
+    when let s = set_of(70, [1, 62]);
+    then word_or_zero(s, 0) == 2;
+    then word_or_zero(s, 1) == 1;
+    then word_or_zero(s, 2) == 0;
+}
+
+spec words_for {
+    then words_for(0) == 0;
+    then words_for(62) == 1;
+    then words_for(63) == 2;
+}
+
+spec size {
+    then size(set_of(190, [3, 4, 5, 189])) == 4;
+    then size(set_of(190, [62, 189])) == 2;
+    then size(set_of(0, [])) == 0;
+}
+
+spec main {
+    then main() == 100;
+}
+
+/// Splits the numbers below 150 by divisibility: 75 are even, 50 are
+/// multiples of 3 and 25 are both. Exits with the size of the union, 100,
+/// or 255 when the three disjoint parts do not add up to it.
+fn main() -> Int {
+    var evens: Array[Int] = [];
+    var threes: Array[Int] = [];
+    var x = 0;
+    while x < 150 {
+        if x % 2 == 0 {
+            std::array::push(evens, x);
+        }
+        if x % 3 == 0 {
+            std::array::push(threes, x);
+        }
+        x = x + 1;
+    }
+    let a = set_of(150, evens);
+    let b = set_of(150, threes);
+    let either = size(union(a, b));
+    let parts = size(difference(a, b)) + size(difference(b, a)) + size(intersection(a, b));
+    if either == parts {
+        either
+    } else {
+        255
+    }
+}

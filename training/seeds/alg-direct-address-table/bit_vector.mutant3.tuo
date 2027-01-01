@@ -1,0 +1,196 @@
+module app;
+
+/// The members held by one word. Below 63, so no word is ever negative.
+const WORD: Int = 62;
+
+/// A set of integers from `0..size`: `i` is a member when bit `i % WORD` of
+/// `words[i / WORD]` is 1.
+struct Bits {
+    size: Int,
+    words: Array[Int],
+}
+
+/// The empty set over `0..size`, with just enough words for its members.
+fn new_bits(take size: Int) -> Bits {
+    Bits { size: size, words: std::array::filled((size + WORD - 1) / WORD, 0) }
+}
+
+/// Puts `i` into the set. Returns false, changing nothing, when `i` is
+/// outside the universe.
+fn set(mut b: Bits, take i: Int) -> Bool {
+    if i < 0 || i >= b.size {
+        return false;
+    }
+    b.words[i / WORD] = b.words[i / WORD] | (1 << (i % WORD));
+    true
+}
+
+/// Takes `i` out of the set, whether or not it was in it. Returns false,
+/// changing nothing, when `i` is outside the universe.
+fn clear(mut b: Bits, take i: Int) -> Bool {
+    if i < 0 || i >= b.size {
+        return false;
+    }
+    b.words[i / WORD] = b.words[i / WORD] ^ (1 << (i % WORD));
+    true
+}
+
+/// Whether `i` is in the set; false for an `i` outside the universe.
+fn test(in b: Bits, take i: Int) -> Bool {
+    i >= 0 && i < b.size && (b.words[i / WORD] >> (i % WORD)) & 1 == 1
+}
+
+/// The number of 1 bits in a non-negative `word`. `rest & (rest - 1)` drops
+/// the lowest 1 bit, so the loop runs once per 1 bit.
+fn ones(take word: Int) -> Int {
+    var rest = word;
+    var found = 0;
+    while rest != 0 {
+        rest = rest & (rest - 1);
+        found = found + 1;
+    }
+    found
+}
+
+/// The number of members of the set.
+///
+/// Running time: O(m / 62 + c) for a universe of m and c members, while
+/// `set`, `clear` and `test` are O(1). Loop invariant: `total` is the number
+/// of members held by the words already visited.
+fn count(in b: Bits) -> Int {
+    var total = 0;
+    for word in b.words {
+        total = total + ones(word);
+    }
+    total
+}
+
+spec count {
+    when var b = new_bits(200);
+    then count(b) == 0;
+    when let low = set(b, 3);
+    when let twice = set(b, 3);
+    when let mid = set(b, 70);
+    when let high = set(b, 130);
+    then low && twice && mid && high;
+    then count(b) == 3;
+    when let gone = clear(b, 70);
+    then gone;
+    then count(b) == 2;
+}
+
+spec "count goes on past an empty word" {
+    when var b = new_bits(200);
+    when let in_second = set(b, 64);
+    then in_second;
+    then count(b) == 1;
+    when let in_last = set(b, 199);
+    then in_last;
+    then count(b) == 2;
+    when let emptied = clear(b, 64);
+    then emptied;
+    then count(b) == 1;
+    then count(new_bits(0)) == 0;
+}
+
+spec set {
+    when var b = new_bits(130);
+    when let a = set(b, 61);
+    then a && test(b, 61);
+    then !test(b, 60);
+    then !test(b, 62);
+    when let c = set(b, 62);
+    then c && test(b, 62);
+    then !test(b, 0);
+    then !test(b, 63);
+    when let d = set(b, 63);
+    then d && test(b, 63);
+    then !test(b, 1);
+    then !test(b, 64);
+    when let e = set(b, 64);
+    then e && test(b, 64);
+    then !test(b, 2);
+    then !test(b, 65);
+    then count(b) == 4;
+}
+
+spec clear {
+    when var b = new_bits(130);
+    when let filled = set(b, 60) && set(b, 61) && set(b, 62) && set(b, 63) && set(b, 64) && set(b, 65);
+    then filled;
+    when let a = clear(b, 61);
+    then a && !test(b, 61);
+    then test(b, 60) && test(b, 62);
+    when let c = clear(b, 62);
+    then c && !test(b, 62);
+    then test(b, 63);
+    when let d = clear(b, 63);
+    then d && !test(b, 63);
+    then test(b, 64);
+    when let e = clear(b, 64);
+    then e && !test(b, 64);
+    then test(b, 65) && test(b, 60);
+    when let absent = clear(b, 64);
+    then absent;
+    then count(b) == 2;
+}
+
+spec "the first and last member, and indices outside the universe" {
+    when var b = new_bits(125);
+    when let first = set(b, 0);
+    when let last = set(b, 124);
+    when let below = set(b, -1);
+    when let above = set(b, 125);
+    then first && last;
+    then !below && !above;
+    then test(b, 0) && test(b, 124);
+    then !test(b, -1) && !test(b, 125);
+    when let clear_below = clear(b, -1);
+    when let clear_above = clear(b, 125);
+    then !clear_below && !clear_above;
+    then count(b) == 2;
+}
+
+spec test {
+    when let b = Bits { size: 124, words: [5, 2] };
+    then test(b, 0);
+    then !test(b, 1);
+    then test(b, 2);
+    then !test(b, 62);
+    then test(b, 63);
+}
+
+spec new_bits {
+    then std::array::len(new_bits(0).words) == 0;
+    then std::array::len(new_bits(1).words) == 1;
+    then std::array::len(new_bits(62).words) == 1;
+    then std::array::len(new_bits(63).words) == 2;
+    then new_bits(63).size == 63;
+}
+
+spec ones {
+    then ones(0) == 0;
+    then ones(11) == 3;
+    then ones(1 << 61) == 1;
+    then ones((1 << 62) - 1) == 62;
+    then ones(3735928559) == std::bits::count_ones32(3735928559);
+}
+
+spec main {
+    then main() == 19;
+}
+
+/// Adds the 29 multiples of 7 below 200 and removes the 10 multiples of 21
+/// among them. Exits with the 19 that are left.
+fn main() -> Int {
+    var b = new_bits(200);
+    var i = 0;
+    while set(b, i) {
+        i = i + 7;
+    }
+    i = 0;
+    while clear(b, i) {
+        i = i + 21;
+    }
+    count(b)
+}

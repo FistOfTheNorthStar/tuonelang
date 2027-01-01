@@ -1,0 +1,233 @@
+/// One starter, filed under the key field `bib`.
+struct Runner {
+    bib: Int,
+    name: String,
+    seconds: Float,
+}
+
+/// A slot of the table.
+enum Lane {
+    Empty,
+    Taken { runner: Runner },
+}
+
+/// The starters with bibs `0..m`, where `m` is the number of lanes. The
+/// runner with bib `b` can only be in `lanes[b]`.
+struct Race {
+    lanes: Array[Lane],
+}
+
+/// A race for the bibs `0..m` that nobody has entered.
+fn new_race(take m: Int) -> Race {
+    var lanes: Array[Lane] = [];
+    while std::array::len(lanes) < m {
+        std::array::push(lanes, Lane::Empty);
+    }
+    Race { lanes: lanes }
+}
+
+/// A copy of the record with this `bib`, or `None` when the bib is free or
+/// outside `0..m`.
+fn entry(in r: Race, take bib: Int) -> Option[Runner] {
+    if bib < 0 || bib >= std::array::len(r.lanes) {
+        return None;
+    }
+    match std::array::get(r.lanes, bib) {
+        Lane::Empty => None,
+        Lane::Taken { runner } => Some { value: runner },
+    }
+}
+
+/// Whether there is a record in `o`.
+fn is_entered(in o: Option[Runner]) -> Bool {
+    match o {
+        Some { value: _ } => true,
+        None => false,
+    }
+}
+
+/// Files `who` under their bib. Returns false when the bib is already taken
+/// or outside `0..m`.
+fn enter(mut r: Race, take who: Runner) -> Bool {
+    let bib = who.bib;
+    if bib < 0 || bib >= std::array::len(r.lanes) {
+        return false;
+    }
+    std::array::set(r.lanes, bib, Lane::Taken { runner: who });
+    true
+}
+
+/// Empties the slot of `bib` and returns the record that was there, or
+/// `None` when there was none.
+fn withdraw(mut r: Race, take bib: Int) -> Option[Runner] {
+    let who = entry(r, bib);
+    if is_entered(who) {
+        std::array::set(r.lanes, bib, Lane::Empty);
+    }
+    who
+}
+
+/// Whether `a` holds a runner who should replace `b`: always when `b` is
+/// empty, otherwise when `ahead` puts the runner in `a` first.
+fn replaces(in a: Option[Runner], in b: Option[Runner], take ahead: fn(in Runner, in Runner) -> Bool) -> Bool {
+    match a {
+        None => false,
+        Some { value: challenger } => {
+            match b {
+                None => true,
+                Some { value: holder } => ahead(challenger, holder),
+            }
+        },
+    }
+}
+
+/// The bib of the first runner in the order `ahead`, the lowest such bib on
+/// a tie, or `None` when nobody is entered.
+///
+/// Running time: one pass over the m lanes with at most m calls of `ahead`;
+/// `enter`, `entry` and `withdraw` go straight to one lane. Loop invariant:
+/// `best` is the bib of the leader among the bibs below `bib`, or -1 while
+/// none of them is entered.
+fn leader(in r: Race, take ahead: fn(in Runner, in Runner) -> Bool) -> Option[Int] {
+    var best = -1;
+    var bib = 0;
+    while bib < std::array::len(r.lanes) {
+        if replaces(entry(r, bib), entry(r, best), ahead) {
+            best = bib;
+        }
+        bib = bib + 1;
+    }
+    if best < 0 {
+        None
+    } else {
+        Some { value: best }
+    }
+}
+
+/// The order by time, fastest first.
+fn faster(in a: Runner, in b: Runner) -> Bool {
+    a.seconds < b.seconds
+}
+
+/// The order by length of name, longest first.
+fn longer_name(in a: Runner, in b: Runner) -> Bool {
+    std::string::len(a.name) > std::string::len(b.name)
+}
+
+/// A record with the given fields.
+fn runner(take bib: Int, in name: Str, take seconds: Float) -> Runner {
+    Runner { bib: bib, name: std::string::from_str(name), seconds: seconds }
+}
+
+/// Whether `o` holds a runner called `name`.
+fn is_called(in o: Option[Runner], in name: Str) -> Bool {
+    match o {
+        Some { value } => std::string::as_str(value.name) == name,
+        None => false,
+    }
+}
+
+spec leader {
+    when var r = new_race(10);
+    when let filled = enter(r, runner(8, "Ilta", 11.25)) && enter(r, runner(2, "Aurora", 12.5)) && enter(r, runner(5, "Oiva", 10.75));
+    then filled;
+    then std::core::unwrap_or(leader(r, faster), -1) == 5;
+    then std::core::unwrap_or(leader(r, longer_name), -1) == 2;
+    when let gone = withdraw(r, 5);
+    then is_called(gone, "Oiva");
+    then std::core::unwrap_or(leader(r, faster), -1) == 8;
+}
+
+spec "leader of an empty race, of one runner and on a tie" {
+    then std::core::is_none(leader(new_race(4), faster));
+    then std::core::is_none(leader(new_race(0), faster));
+    when var r = new_race(4);
+    when let last = enter(r, runner(3, "Vieno", 9.5));
+    then last;
+    then std::core::unwrap_or(leader(r, faster), -1) == 3;
+    when let first = enter(r, runner(0, "Toivo", 9.5));
+    then first;
+    then std::core::unwrap_or(leader(r, faster), -1) == 0;
+}
+
+spec enter {
+    when var r = new_race(4);
+    when let low = enter(r, runner(0, "Aino", 10.0));
+    when let high = enter(r, runner(3, "Eino", 11.0));
+    when let taken = enter(r, runner(3, "Otso", 9.0));
+    when let below = enter(r, runner(-1, "Otso", 9.0));
+    when let above = enter(r, runner(4, "Otso", 9.0));
+    then low && high;
+    then !taken && !below && !above;
+    then is_called(entry(r, 0), "Aino");
+    then is_called(entry(r, 3), "Eino");
+}
+
+spec entry {
+    when var r = new_race(3);
+    when let stored = enter(r, runner(1, "Lempi", 10.0));
+    then stored;
+    then is_called(entry(r, 1), "Lempi");
+    then is_called(entry(r, 1), "Lempi");
+    then !is_entered(entry(r, 2));
+    then !is_entered(entry(r, -1));
+    then !is_entered(entry(r, 3));
+}
+
+spec withdraw {
+    when var r = new_race(3);
+    when let stored = enter(r, runner(2, "Sulo", 10.0));
+    when let out = withdraw(r, 2);
+    then stored;
+    then is_called(out, "Sulo");
+    then !is_entered(entry(r, 2));
+    then !is_entered(withdraw(r, 2));
+    then !is_entered(withdraw(r, -1));
+    then !is_entered(withdraw(r, 3));
+    when let reused = enter(r, runner(2, "Impi", 12.0));
+    then reused;
+    then is_called(entry(r, 2), "Impi");
+}
+
+spec replaces {
+    when let quick = Some { value: runner(1, "a", 1.0) };
+    when let slow = Some { value: runner(2, "b", 2.0) };
+    then replaces(quick, slow, faster);
+    then !replaces(slow, quick, faster);
+    then !replaces(quick, quick, faster);
+    then replaces(slow, None, faster);
+    then !replaces(None, slow, faster);
+}
+
+spec faster {
+    then faster(runner(1, "a", 9.75), runner(2, "b", 10.0));
+    then !faster(runner(1, "a", 10.0), runner(2, "b", 10.0));
+}
+
+spec longer_name {
+    then longer_name(runner(1, "abc", 1.0), runner(2, "ab", 1.0));
+    then !longer_name(runner(1, "ab", 1.0), runner(2, "cd", 1.0));
+}
+
+spec runner {
+    when let who = runner(7, "Helmi", 8.5);
+    then who.bib == 7;
+    then who.seconds == 8.5;
+    then std::string::as_str(who.name) == "Helmi";
+}
+
+spec is_entered {
+    then is_entered(Some { value: runner(0, "", 0.0) });
+    then !is_entered(None);
+}
+
+spec is_called {
+    then is_called(Some { value: runner(0, "Aino", 0.0) }, "Aino");
+    then !is_called(Some { value: runner(0, "Aino", 0.0) }, "Eino");
+    then !is_called(None, "");
+}
+
+spec new_race {
+    then std::array::len(new_race(6).lanes) == 6;
+    then !is_entered(entry(new_race(6), 5));
+}

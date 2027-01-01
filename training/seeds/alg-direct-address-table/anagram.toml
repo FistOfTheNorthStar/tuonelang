@@ -1,0 +1,21 @@
+task = """
+Decide whether two texts are anagrams, that is, whether one is a \
+rearrangement of the other, by counting characters in a direct-address \
+table instead of sorting. `is_anagram(in a: Str, in b: Str) -> Bool` \
+compares bytes exactly, spaces and case included; two empty texts are \
+anagrams, and texts of different lengths never are. Keep a single table \
+of differences: `tally(mut counts: Array[Int], in text: Str, take step: Int) -> ()` \
+adds `step` to the slot of every byte of `text`, in a table of 256 \
+slots, and `all_zero(in counts: Array[Int]) -> Bool` tells whether \
+nothing is left over (true for an empty array). `main` tests `listen` \
+against `silent`, `aab` against `abb`, `stressed` against `desserts` and \
+`note` against `tones`, and exits with 1, 2, 4 and 8 added up for the \
+pairs that are anagrams, 5."""
+notes = """
+Passing the table as `mut counts` lets one `tally` function run twice \
+over the same slots, once with a step of 1 and once with -1, so the two \
+texts cancel each other out and there is no second table to compare. \
+`tally` returns `()`: its whole effect is on the array it was lent."""
+run_exit = 5
+tier = "executable"
+difficulty = 2

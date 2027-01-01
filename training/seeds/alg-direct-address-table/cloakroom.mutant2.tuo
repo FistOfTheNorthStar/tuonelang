@@ -1,0 +1,215 @@
+module app;
+
+/// The hooks of a cloakroom. Hook `t`, counted from 1, is slot `t - 1`:
+/// `guests` has the owner's name while `taken` is true. Every slot below
+/// `from` is taken.
+struct Cloakroom {
+    taken: Array[Bool],
+    guests: Array[String],
+    from: Int,
+}
+
+/// A cloakroom with this many free hooks, 0 or more.
+fn open_cloakroom(take hooks: Int) -> Cloakroom {
+    var guests: Array[String] = [];
+    while std::array::len(guests) < hooks {
+        std::array::push(guests, std::string::empty());
+    }
+    Cloakroom { taken: std::array::filled(hooks, false), guests: guests, from: 0 }
+}
+
+/// Whether there is a hook with the number on `ticket`.
+fn has_hook(in c: Cloakroom, take ticket: Int) -> Bool {
+    ticket >= 1 && ticket <= std::array::len(c.taken)
+}
+
+/// Hangs a coat on the free hook with the lowest number and returns that
+/// number, or `None` when every hook is taken.
+///
+/// Running time: O(1) plus one step for each taken hook passed on the way
+/// from `from` to the free one; at most all of them. Invariant: no hook
+/// below slot `i` is free, so the first free slot found has the lowest
+/// number, and the next search may start after it.
+fn hang_up(mut c: Cloakroom, in guest: Str) -> Option[Int] {
+    var i = c.from;
+    while i < std::array::len(c.taken) && c.taken[i] {
+        i = i + 1;
+    }
+    c.from = i;
+    if i == std::array::len(c.taken) {
+        return None;
+    }
+    c.taken[i] = true;
+    std::array::set(c.guests, i, std::string::from_str(guest));
+    c.from = i + 1;
+    Some { value: i + 1 }
+}
+
+/// The name of the guest whose coat hangs on the hook of `ticket`, or `None`
+/// when the hook is free or does not exist.
+fn whose_coat(in c: Cloakroom, take ticket: Int) -> Option[String] {
+    if has_hook(c, ticket) && c.taken[ticket - 1] {
+        Some { value: std::array::get(c.guests, ticket - 1) }
+    } else {
+        None
+    }
+}
+
+/// Takes the coat off the hook of `ticket`. Returns false when no coat was
+/// there.
+fn hand_back(mut c: Cloakroom, take ticket: Int) -> Bool {
+    if !has_hook(c, ticket) || !c.taken[ticket - 1] {
+        return false;
+    }
+    c.taken[ticket - 1] = false;
+    c.from = ticket - 1;
+    true
+}
+
+/// Whether the coat on the hook of `ticket` belongs to `guest`.
+fn belongs_to(in c: Cloakroom, take ticket: Int, in guest: Str) -> Bool {
+    match whose_coat(c, ticket) {
+        Some { value } => std::string::as_str(value) == guest,
+        None => false,
+    }
+}
+
+/// The length of the name in `o`, or -1 when there is none.
+fn name_length(in o: Option[String]) -> Int {
+    match o {
+        Some { value } => std::string::len(value),
+        None => -1,
+    }
+}
+
+/// The ticket in `t`, or `fallback` when there is none.
+fn ticket_or(in t: Option[Int], take fallback: Int) -> Int {
+    match t {
+        Some { value } => value,
+        None => fallback,
+    }
+}
+
+spec hang_up {
+    when var c = open_cloakroom(4);
+    when let first = hang_up(c, "Irja");
+    when let second = hang_up(c, "Matti");
+    then ticket_or(first, 0) == 1;
+    then ticket_or(second, 0) == 2;
+    then belongs_to(c, 1, "Irja");
+    then belongs_to(c, 2, "Matti");
+    when let back = hand_back(c, 1);
+    when let third = hang_up(c, "Kerttu");
+    then back;
+    then ticket_or(third, 0) == 1;
+    then belongs_to(c, 1, "Kerttu");
+    when let fourth = hang_up(c, "Onni");
+    then ticket_or(fourth, 0) == 3;
+}
+
+spec "a full cloakroom and one without hooks" {
+    when var c = open_cloakroom(2);
+    when let a = hang_up(c, "Irja");
+    when let b = hang_up(c, "Matti");
+    when let refused = hang_up(c, "Kerttu");
+    then ticket_or(a, 0) == 1 && ticket_or(b, 0) == 2;
+    then ticket_or(refused, 0) == 0;
+    when let back = hand_back(c, 2);
+    when let again = hang_up(c, "Kerttu");
+    then back;
+    then ticket_or(again, 0) == 2;
+    when var none = open_cloakroom(0);
+    when let nowhere = hang_up(none, "Irja");
+    then ticket_or(nowhere, 0) == 0;
+}
+
+spec hand_back {
+    when var c = open_cloakroom(3);
+    when let a = hang_up(c, "Irja");
+    when let b = hang_up(c, "Matti");
+    when let d = hang_up(c, "Onni");
+    then ticket_or(a, 0) + ticket_or(b, 0) + ticket_or(d, 0) == 6;
+    when let low = hand_back(c, 1);
+    when let high = hand_back(c, 3);
+    then low && high;
+    then !belongs_to(c, 1, "Irja");
+    then !belongs_to(c, 3, "Onni");
+    then belongs_to(c, 2, "Matti");
+    when let twice = hand_back(c, 3);
+    when let zero = hand_back(c, 0);
+    when let past = hand_back(c, 4);
+    when let negative = hand_back(c, -1);
+    then !twice && !zero && !past && !negative;
+    when let lowest = hang_up(c, "Kerttu");
+    then ticket_or(lowest, 0) == 1;
+}
+
+spec whose_coat {
+    when var c = open_cloakroom(2);
+    when let t = hang_up(c, "Irja");
+    then ticket_or(t, 0) == 1;
+    then name_length(whose_coat(c, 1)) == 4;
+    then name_length(whose_coat(c, 2)) == -1;
+    then name_length(whose_coat(c, 0)) == -1;
+    then name_length(whose_coat(c, 3)) == -1;
+}
+
+spec name_length {
+    then name_length(Some { value: std::string::from_str("Onni") }) == 4;
+    then name_length(Some { value: std::string::empty() }) == 0;
+    then name_length(None) == -1;
+}
+
+spec belongs_to {
+    when var c = open_cloakroom(2);
+    when let t = hang_up(c, "Irja");
+    then ticket_or(t, 0) == 1;
+    then belongs_to(c, 1, "Irja");
+    then !belongs_to(c, 1, "Matti");
+    then !belongs_to(c, 2, "");
+    then !belongs_to(c, 0, "");
+    then !belongs_to(c, 3, "");
+}
+
+spec has_hook {
+    when let c = open_cloakroom(3);
+    then has_hook(c, 1);
+    then has_hook(c, 3);
+    then !has_hook(c, 0);
+    then !has_hook(c, 4);
+    then !has_hook(c, -1);
+}
+
+spec open_cloakroom {
+    when let c = open_cloakroom(3);
+    then std::array::len(c.taken) == 3;
+    then std::array::len(c.guests) == 3;
+    then !belongs_to(c, 1, "");
+}
+
+spec ticket_or {
+    then ticket_or(Some { value: 5 }, 9) == 5;
+    then ticket_or(None, 9) == 9;
+}
+
+spec main {
+    then main() == 246;
+}
+
+/// Five guests get the tickets 1 to 5; 4 and then 2 come back. The next
+/// three coats go on the hooks 2, 4 and 6, so the program exits with 246,
+/// or with 255 when a ticket is refused.
+fn main() -> Int {
+    var c = open_cloakroom(8);
+    var arrived = 0;
+    while arrived < 5 {
+        arrived = ticket_or(hang_up(c, "early guest"), 99);
+    }
+    if arrived != 5 || !hand_back(c, 4) || !hand_back(c, 2) {
+        return 255;
+    }
+    let first = ticket_or(hang_up(c, "Irja"), 0);
+    let second = ticket_or(hang_up(c, "Matti"), 0);
+    let third = ticket_or(hang_up(c, "Kerttu"), 0);
+    first * 100 + second * 10 + third
+}

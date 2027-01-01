@@ -1,0 +1,30 @@
+task = """
+Several items may carry the same key, and an item must be removable in \
+constant time by someone who remembers where it was put. Solve this with \
+a direct-address table whose slots are heads of doubly linked lists, all \
+of them stored in one index arena: \
+`struct Shelf { heads: Array[Int], keys: Array[Int], items: Array[Int], next: Array[Int], prev: Array[Int], free: Int }`. \
+`heads[key]` is the node most recently put under `key`; -1 ends a list; \
+nodes given back are linked through `next` from `free` and used again. \
+Write `new_shelf(take m: Int) -> Shelf`, \
+`put(mut s: Shelf, take key: Int, take item: Int) -> Int`, returning the \
+handle of the new node or -1 for a key outside `0..m`, \
+`newest(in s: Shelf, take key: Int) -> Option[Int]`, the item put there \
+last among those still present, `None` for an empty slot or a key \
+outside, `take_out(mut s: Shelf, take handle: Int) -> Bool`, false for a \
+handle that names no present item, and \
+`how_many(in s: Shelf, take key: Int) -> Int`, 0 for a key outside. Two \
+helpers carry the details: `is_key(in s: Shelf, take key: Int) -> Bool`, \
+and `fresh_node(mut s: Shelf) -> Int`, which hands out a free node or \
+grows the arena by one. `main` puts items 1 to 9 \
+under `item % 3`, takes out item 4 and item 9 by handle, puts 30 under \
+key 0, and exits with `newest(0) + newest(1) + how_many(1) * 10`, 57."""
+notes = """
+A `Box` has one owner, so a node reachable from both neighbours cannot \
+be built from boxes. In an index arena a link is just an `Int` into \
+parallel arrays, which any number of nodes may hold. What the compiler \
+then no longer checks is a stale handle, so a freed node gets the key -1 \
+and `take_out` tests for it."""
+run_exit = 57
+tier = "executable"
+difficulty = 4

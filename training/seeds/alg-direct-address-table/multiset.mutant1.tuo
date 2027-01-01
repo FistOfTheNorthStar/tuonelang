@@ -1,0 +1,120 @@
+/// A multiset of the keys `0..m`: `copies[key]` is how often `key` is in it.
+struct Bag {
+    copies: Array[Int],
+    total: Int,
+    kinds: Int,
+}
+
+/// A bag for the keys `0..m` with nothing in it. `m` is 0 or more.
+fn new_bag(take m: Int) -> Bag {
+    Bag { copies: std::array::filled(m, 0), total: 0, kinds: 0 }
+}
+
+/// How many copies of `key` the bag holds; 0 for a key outside `0..m`.
+fn copies_of(in b: Bag, take key: Int) -> Int {
+    if key < 0 || key >= std::array::len(b.copies) {
+        return 0;
+    }
+    b.copies[key]
+}
+
+/// Puts one more copy of `key` into the bag. Returns false when the key is
+/// outside `0..m`.
+fn add(mut b: Bag, take key: Int) -> Bool {
+    if key < 0 || key >= std::array::len(b.copies) {
+        return false;
+    }
+    if b.copies[key] == 0 {
+        b.kinds = b.kinds + 1;
+    }
+    b.copies[key] = b.copies[key] + 1;
+    b.total = b.total + 1;
+    true
+}
+
+/// Takes one copy of `key` out of the bag. Returns false, with the bag
+/// unchanged, when it holds none or the key is outside `0..m`.
+///
+/// Running time: O(1), like `add` and `copies_of`. Invariant that `add` and
+/// `remove_one` keep: no count is negative, `total` is the sum of the counts
+/// and `kinds` is how many of them are above 0.
+fn remove_one(mut b: Bag, take key: Int) -> Bool {
+    if key < 0 || key >= std::array::len(b.copies) {
+        return false;
+    }
+    b.copies[key] = b.copies[key] - 1;
+    b.total = b.total - 1;
+    if b.copies[key] == 0 {
+        b.kinds = b.kinds - 1;
+    }
+    true
+}
+
+spec remove_one {
+    when var b = new_bag(6);
+    when let filled = add(b, 4) && add(b, 4) && add(b, 2);
+    then filled;
+    when let once = remove_one(b, 4);
+    then once;
+    then copies_of(b, 4) == 1;
+    then b.total == 2;
+    then b.kinds == 2;
+    when let twice = remove_one(b, 4);
+    then twice;
+    then copies_of(b, 4) == 0;
+    then b.total == 1;
+    then b.kinds == 1;
+}
+
+spec "removing what is not there" {
+    when var b = new_bag(6);
+    when let one = add(b, 1);
+    when let absent = remove_one(b, 3);
+    then one;
+    then !absent;
+    then copies_of(b, 3) == 0;
+    when let emptied = remove_one(b, 1);
+    when let below_zero = remove_one(b, 1);
+    then emptied;
+    then !below_zero;
+    then copies_of(b, 1) == 0;
+    then b.total == 0;
+    then b.kinds == 0;
+    when let low = remove_one(b, -1);
+    when let high = remove_one(b, 6);
+    then !low && !high;
+    then b.total == 0;
+}
+
+spec add {
+    when var b = new_bag(3);
+    when let low = add(b, 0);
+    when let high = add(b, 2) && add(b, 2) && add(b, 2);
+    then low && high;
+    then copies_of(b, 0) == 1;
+    then copies_of(b, 2) == 3;
+    then b.total == 4;
+    then b.kinds == 2;
+    when let below = add(b, -1);
+    when let above = add(b, 3);
+    then !below && !above;
+    then b.total == 4;
+}
+
+spec copies_of {
+    when let b = Bag { copies: [7, 0, 9], total: 16, kinds: 2 };
+    then copies_of(b, 0) == 7;
+    then copies_of(b, 1) == 0;
+    then copies_of(b, 2) == 9;
+    then copies_of(b, -1) == 0;
+    then copies_of(b, 3) == 0;
+}
+
+spec new_bag {
+    when let b = new_bag(4);
+    then std::array::len(b.copies) == 4;
+    then copies_of(b, 3) == 0;
+    then b.total == 0;
+    then b.kinds == 0;
+    then std::array::len(new_bag(0).copies) == 0;
+}
