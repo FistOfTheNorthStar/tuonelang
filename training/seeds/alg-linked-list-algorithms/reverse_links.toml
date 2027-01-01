@@ -1,0 +1,20 @@
+task = """
+An index arena stores a linked list in an array of links: `nexts[i]` is the \
+slot that follows slot i, and -1 means no next node. Reverse such a list by \
+turning its links round, using three cursors and no second array. The \
+function is `reverse_links(mut nexts: Array[Int], take head: Int) -> Int`: \
+it takes the slot of the first node, changes only the links of that list, \
+and returns the slot of the new first node. An empty list has head -1 and \
+returns -1. Also write `spelled(in labels: Array[Str], in nexts: \
+Array[Int], take head: Int) -> String`, which joins the labels of the list \
+in order and is the empty text for head -1. `main` reverses the list that \
+visits slots 3, 1, 4, 0, 2 and exits with the slots of the result read as \
+base-5 digits modulo 251, which is 103."""
+notes = """
+An arena list is rewired in place through one `mut` array, with no box \
+opened or built. Two things change, the links and where the list begins, and \
+only the links travel back through the `mut` parameter, so the new head has \
+to be the return value."""
+run_exit = 103
+tier = "executable"
+difficulty = 2

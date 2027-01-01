@@ -1,0 +1,87 @@
+module app;
+
+/// Turns round the list that starts at slot `head` of an arena, by
+/// rewriting its links, and returns the slot of the new first node.
+/// `nexts[i]` is the slot after slot `i` and -1 ends the list; `head` is -1
+/// for the empty list, which stays empty.
+///
+/// Running time: O(n) for n nodes on the list, one link written for each,
+/// and no extra storage. Invariant: the nodes before `at` already point
+/// backwards and `behind` is the last of them, while the links from `at` on
+/// are untouched.
+fn reverse_links(mut nexts: Array[Int], take head: Int) -> Int {
+    var behind = -1;
+    var at = head;
+    while at != -1 {
+        nexts[at] = behind;
+        behind = at;
+        at = nexts[at];
+    }
+    behind
+}
+
+/// The letters on the list from `head`, in list order. `labels[i]` is the
+/// letter at slot `i`. Time O(n) appends.
+fn spelled(in labels: Array[Str], in nexts: Array[Int], take head: Int) -> String {
+    var word = std::string::empty();
+    var at = head;
+    while at != -1 {
+        std::string::append(word, labels[at]);
+        at = nexts[at];
+    }
+    word
+}
+
+spec reverse_links {
+    when let labels: Array[Str] = ["r", "t", "s", "a"];
+    when var nexts: Array[Int] = [-1, 3, 1, 0];
+    when let before = spelled(labels, nexts, 2);
+    then std::string::as_str(before) == "star";
+    when let head = reverse_links(nexts, 2);
+    then head == 0;
+    when let after = spelled(labels, nexts, head);
+    then std::string::as_str(after) == "rats";
+    then nexts[2] == -1;
+}
+
+spec "reversing twice gives the original links" {
+    when var nexts: Array[Int] = [4, -1, 0, 1, 3];
+    when let back = reverse_links(nexts, 2);
+    when let again = reverse_links(nexts, back);
+    then again == 2;
+    then nexts[2] == 0;
+    then nexts[0] == 4;
+    then nexts[4] == 3;
+    then nexts[3] == 1;
+    then nexts[1] == -1;
+}
+
+spec "the empty list, one node, and a neighbour list" {
+    when var nexts: Array[Int] = [-1, 2, -1];
+    then reverse_links(nexts, -1) == -1;
+    then reverse_links(nexts, 0) == 0;
+    then nexts[0] == -1;
+    then nexts[1] == 2;
+    then nexts[2] == -1;
+}
+
+spec spelled {
+    when let word = spelled(["b", "a"], [-1, 0], 1);
+    then std::string::as_str(word) == "ab";
+    when let none = spelled(["b", "a"], [-1, 0], -1);
+    then std::string::as_str(none) == "";
+}
+
+/// Reverses a list that visits slots 3, 1, 4, 0, 2 and reads the slots of
+/// the result as base-5 digits modulo 251. The order 2, 0, 4, 1, 3 is the
+/// number 1358, so the exit status is 103.
+fn main() -> Int {
+    var nexts: Array[Int] = [2, 4, -1, 1, 0];
+    var at = reverse_links(nexts, 3);
+    var code = 0;
+    while at != -1 {
+        code = code * 5 + at;
+        at = nexts[at];
+    }
+    code % 251
+}

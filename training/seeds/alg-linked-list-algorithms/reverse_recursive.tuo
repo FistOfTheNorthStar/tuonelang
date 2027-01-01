@@ -1,0 +1,99 @@
+module app;
+
+/// A link of a chain of numbers; `Stop` is the end of the chain.
+enum Chain {
+    Stop,
+    Link { value: Int, rest: Box[Chain] },
+}
+
+/// The links of `chain` poured one by one in front of `poured`.
+///
+/// Recursion invariant: reading `chain` backwards and then `poured` gives
+/// the same sequence in every call, so once `chain` is used up `poured` is
+/// the answer. Time O(length of `chain`).
+fn pour(take chain: Chain, take poured: Chain) -> Chain {
+    match chain {
+        Chain::Stop => poured,
+        Chain::Link { value, rest } => pour(std::boxed::into(rest), Chain::Link { value, rest: std::boxed::new(poured) }),
+    }
+}
+
+/// `chain` back to front, by recursion alone.
+///
+/// Running time: O(n) for n links, one call of `pour` each, and recursion
+/// n calls deep. Invariant: see `pour`, which starts with nothing poured.
+fn reverse(take chain: Chain) -> Chain {
+    pour(chain, Chain::Stop)
+}
+
+/// The chain of the decimal digits of `n`, last digit first, so 120 is the
+/// chain 0, 2, 1. Zero and below give the empty chain.
+fn digits_up(take n: Int) -> Chain {
+    if n <= 0 {
+        Chain::Stop
+    } else {
+        Chain::Link { value: n % 10, rest: std::boxed::new(digits_up(n / 10)) }
+    }
+}
+
+/// The number read by appending the values of `chain`, first to last, as
+/// decimal digits to `so_far`.
+fn read_on(in chain: Chain, take so_far: Int) -> Int {
+    match chain {
+        Chain::Stop => so_far,
+        Chain::Link { value, rest } => read_on(std::boxed::get(rest), so_far * 10 + value),
+    }
+}
+
+/// The number of links in `chain`.
+fn links(in chain: Chain) -> Int {
+    match chain {
+        Chain::Stop => 0,
+        Chain::Link { value, rest } => 1 + links(std::boxed::get(rest)),
+    }
+}
+
+spec reverse {
+    then read_on(reverse(digits_up(5172)), 0) == 5172;
+    then read_on(reverse(digits_up(12)), 0) == 12;
+    then links(reverse(digits_up(90210))) == 5;
+}
+
+spec "reversing twice gives the original" {
+    then read_on(reverse(reverse(digits_up(4931))), 0) == 1394;
+    then read_on(digits_up(4931), 0) == 1394;
+}
+
+spec "reverse of no links and of one" {
+    then links(reverse(Chain::Stop)) == 0;
+    then links(reverse(digits_up(8))) == 1;
+    then read_on(reverse(digits_up(8)), 0) == 8;
+}
+
+spec pour {
+    then read_on(pour(digits_up(21), digits_up(43)), 0) == 2134;
+    then read_on(pour(Chain::Stop, digits_up(43)), 0) == 34;
+    then read_on(pour(digits_up(21), Chain::Stop), 0) == 21;
+}
+
+spec digits_up {
+    then links(digits_up(0)) == 0;
+    then links(digits_up(-3)) == 0;
+    then read_on(digits_up(123), 0) == 321;
+}
+
+spec read_on {
+    then read_on(Chain::Stop, 7) == 7;
+    then read_on(digits_up(65), 4) == 456;
+}
+
+spec links {
+    then links(Chain::Stop) == 0;
+    then links(digits_up(1000)) == 4;
+}
+
+/// Writes 142 as a chain of digits, last one first, reverses the chain and
+/// exits with the number it now reads, 142.
+fn main() -> Int {
+    read_on(reverse(digits_up(142)), 0)
+}

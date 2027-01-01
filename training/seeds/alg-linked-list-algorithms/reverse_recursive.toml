@@ -1,0 +1,21 @@
+task = """
+Write the recursive reversal of a linked list, with no loop anywhere. The \
+list is an enum this time: `enum Chain { Stop, Link { value: Int, rest: \
+Box[Chain] } }`, where `Chain::Stop` is the empty list. `pour(take chain: \
+Chain, take poured: Chain) -> Chain` moves the links of `chain` one at a \
+time to the front of `poured` by calling itself, and `reverse(take chain: \
+Chain) -> Chain` starts it with nothing poured; reversing `Chain::Stop` \
+gives `Chain::Stop`. For the specs add `digits_up(take n: Int) -> Chain`, \
+the decimal digits of n from the last to the first (empty for n <= 0), \
+`read_on(in chain: Chain, take so_far: Int) -> Int`, which appends the \
+values of the chain to `so_far` as decimal digits, and `links(in chain: \
+Chain) -> Int`, the length. `main` turns 142 into digits, reverses them and \
+exits with the number they read, 142."""
+notes = """
+Passing the finished part down as an argument makes each call O(1). The \
+textbook form, which reverses the rest and then appends the first value at \
+its end, would walk the rest again in every call. Since `poured` is a `take` \
+parameter it moves straight into the new link and nothing is copied."""
+run_exit = 142
+tier = "executable"
+difficulty = 3

@@ -1,0 +1,19 @@
+task = """
+Reverse a singly linked list with a loop: move every node from the front of \
+what is left of the list onto the front of an accumulator. \
+A list is an `Option[Box[Node]]` over `struct Node { value: Int, next: \
+Option[Box[Node]] }`, and `None` is the empty list. Write `reverse(take \
+list: Option[Box[Node]]) -> Option[Box[Node]]`; the empty list gives `None`. \
+Two helpers make the order visible: `from_values(in xs: Array[Int]) -> \
+Option[Box[Node]]` builds a list in the order of `xs`, and `drawn(take \
+list: Option[Box[Node]]) -> String` writes each value followed by " -> " \
+and finally "end", so 1, 2 is "1 -> 2 -> end" and the empty list is "end". \
+`main` reverses 2, 4, 6 and exits with the value at the new head, 6."""
+notes = """
+Destructuring `let Node { value, next } = std::boxed::into(boxed);` hands \
+out both fields as owned values, so the old `next` can become `left` while \
+the value moves into a new cell. `done` is moved into that cell and assigned \
+again in the same statement, which the ownership checker accepts."""
+run_exit = 6
+tier = "executable"
+difficulty = 3
