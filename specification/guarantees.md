@@ -53,6 +53,8 @@ Each gap names what narrows it.
   the values written in it, or, after a `given` without a value, on 100
   generated ones (ADR-0053). A hundred passing cases are evidence and not a
   proof, unless the report says `all N cases`, which means there are no others.
+  Generated floats are finite, and generated arrays and texts have at most 16
+  elements, so NaN, infinity and long inputs need values of their own.
   *Narrow it:* write a property over a `given` without a value, which finds
   inputs neither the code nor the examples considered, and search further with
   `tuo spec --cases N`. `tuo spec --mutate` lists the one-token edits to each function

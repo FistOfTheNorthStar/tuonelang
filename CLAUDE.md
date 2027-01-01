@@ -163,14 +163,19 @@ plus `benchmarks/`, `corpus/`, `examples/`, and `specification/adr/`.
   latency promise; `verify --affected-by <file>` runs only the specs whose semantic
   dependency closure touches a symbol defined in `<file>` — the specs an edit to it could
   have changed, selected through the incremental dependency graph — and a cold `verify`
-  with no such flag runs every spec; since ADR-0053 Stage A a `given` **without
-  a value** means "for every value of the type", or of its `in lo..hi` range:
+  with no such flag runs every spec; since ADR-0053 a `given` **without
+  a value** means "for every value of the type":
   it lowers to a parameter of the spec's synthetic assertion functions
-  (`SpecAssertion::inputs`), and `tuo-spec`'s `generate` module supplies 100
+  (`SpecAssertion::inputs`, each an `InputDomain` mirroring its type), and
+  `tuo-spec`'s `generate` module supplies 100
   deterministic cases — every combination when there are no more than that —
   seeded from the spec's name and position, never a clock, then shrinks a
-  failure and prints it as pasteable literals; `Bool` and the integer types
-  only, `T0042` otherwise and `T0043` for a bad range; `--cases`/`--seed` on
+  failure and prints it as pasteable source; `Bool`, integers, finite floats,
+  `Char`, `Str`/`String`, and `Option`/`Result`/arrays/structs/enums of those
+  (`T0042` otherwise), an `in lo..hi` range limiting every integer inside
+  (`T0043` for a bad one); a generated value is a `Tree` of plain numbers read
+  through its domain, and the integer shrinker knows nothing of the shape
+  around them; `--cases`/`--seed` on
   `spec` and `test` search further; pinned by `crates/tuo-spec/tests/generated.rs`),
   `tuo spec --mutate [--target <name>] <files>`
   (measures the *specs* rather than the program — `tuo_spec::mutate`: one

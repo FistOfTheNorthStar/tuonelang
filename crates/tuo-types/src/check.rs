@@ -112,7 +112,8 @@ use crate::ty::{
 /// - `T0040` — `I::m(x, …)` where the type of `x` has no `impl I`.
 /// - `T0041` — `impl X for T` where `X` is not an interface.
 /// - `T0042` — a `given` without a value whose type a spec cannot generate
-///   (ADR-0053 Stage A generates `Bool` and the integer types).
+///   (ADR-0053): a wrapper, a map, a function, an enum with no variants, or
+///   anything holding one.
 /// - `T0043` — a `given` range that is not `lo..hi` over integer literals, is
 ///   empty, or is on a type other than an integer.
 fn code(number: u16) -> DiagnosticCode {
@@ -200,6 +201,19 @@ fn ungrouped(expr: Expr<'_>) -> Expr<'_> {
         Expr::Group(group) => group.inner().map_or(expr, ungrouped),
         other => other,
     }
+}
+
+/// The most values a generated input may be made of (ADR-0053): enough for any
+/// input worth reading in a failure, and few enough to build a hundred of.
+const MAX_GENERATED_VALUES: u64 = 1024;
+
+/// What a generated input is made of.
+#[derive(Default)]
+struct GeneratedParts {
+    /// How many values, counting a growable array as one element.
+    values: u64,
+    /// The integer types among them, each once.
+    ints: Vec<IntKind>,
 }
 
 /// The value of a `given` range bound: an integer literal, possibly negated.
@@ -2048,11 +2062,12 @@ impl<'a> Checker<'a> {
 
     /// A `given` without a value stands for every value of its type
     /// (ADR-0053): `T0042` when the runner cannot generate that type,
-    /// `T0043` when its `in lo..hi` range is not over integers or is empty.
+    /// `T0043` when its `in lo..hi` range has no integer to limit or is empty.
     fn check_generated_input(&mut self, binding: GivenBinding<'_>, declared: &Ty) {
         let name = binding.name().unwrap_or("x");
         let ty_span = self.at(binding.ty().and_then(TypeRef::span));
-        if !matches!(declared, Ty::Int(_) | Ty::Bool | Ty::Error) {
+        let mut parts = GeneratedParts::default();
+        if let Err(reason) = self.generated_parts(declared, 1, &mut parts) {
             let ty = self.render(declared);
             self.push(
                 Diagnostic::error(
@@ -2060,10 +2075,11 @@ impl<'a> Checker<'a> {
                     format!("a spec cannot generate values of type `{ty}`"),
                     ty_span,
                 )
-                .with_primary_label("a `given` without a value is generated")
+                .with_primary_label(reason)
                 .with_help(format!(
                     "write the value, `given {name}: {ty} = ...;`; values are generated for \
-                     `Bool` and the integer types"
+                     `Bool`, integers, floats, `Char`, `Str` and `String`, and for `Option`, \
+                     `Result`, arrays, structs and enums of those"
                 ))
                 .with_actual(StructuredValue::Name(ty)),
             );
@@ -2072,21 +2088,30 @@ impl<'a> Checker<'a> {
         let Some(range) = binding.range() else {
             return;
         };
+        if matches!(declared, Ty::Error) {
+            return;
+        }
         let range_span = self.at(range.span());
-        if matches!(declared, Ty::Bool) {
+        let Some(&first) = parts.ints.first() else {
+            let ty = self.render(declared);
+            let help = match declared {
+                Ty::Float(_) => format!(
+                    "generate an integer and convert it: `given n: Int in 0..1000;`, then \
+                     `n as {ty} / 10.0`"
+                ),
+                _ => format!("drop the range: `given {name}: {ty};`"),
+            };
             self.push(
                 Diagnostic::error(
                     code(43),
-                    "a `given` range needs an integer type",
+                    "a `given` range limits integers, and this type has none",
                     range_span,
                 )
-                .with_primary_label("`Bool` has no range")
-                .with_help(format!(
-                    "drop the range: `given {name}: Bool;` tries both values"
-                )),
+                .with_primary_label(format!("`{ty}` has no integer to limit"))
+                .with_help(help),
             );
             return;
-        }
+        };
         let bounds = match range {
             Expr::Range(range) => range.lhs().zip(range.rhs()),
             _ => None,
@@ -2108,12 +2133,17 @@ impl<'a> Checker<'a> {
             );
             return;
         };
-        // Each bound is an ordinary literal of the declared type, so an
-        // out-of-range one is `T0027`.
-        for bound in [lo, hi] {
+        // Each bound is an ordinary literal of the type of every integer it
+        // limits, so one that does not fit them all is `T0027`.
+        for (bound, value) in [(lo, low), (hi, high)] {
+            let fits = |kind: &IntKind| {
+                let (min, max) = kind.range();
+                (min..=max).contains(&value)
+            };
+            let kind = parts.ints.iter().copied().find(|kind| !fits(kind));
             let span = self.at(bound.span());
             let actual = self.expr(bound);
-            self.expect_ty(declared, &actual, span);
+            self.expect_ty(&Ty::Int(kind.unwrap_or(first)), &actual, span);
         }
         if low >= high {
             self.push(
@@ -2121,6 +2151,66 @@ impl<'a> Checker<'a> {
                     .with_primary_label(format!("no value is at least {low} and below {high}"))
                     .with_help("the upper bound is excluded, as in a `for` range"),
             );
+        }
+    }
+
+    /// Walk what a generated value of `ty` is made of, `copies` times over, or
+    /// say why it cannot be generated. The walk ends even over a type that
+    /// contains itself (`T0016`), since every struct it enters counts.
+    fn generated_parts(
+        &self,
+        ty: &Ty,
+        copies: u64,
+        parts: &mut GeneratedParts,
+    ) -> Result<(), String> {
+        parts.values = parts.values.saturating_add(copies);
+        if parts.values > MAX_GENERATED_VALUES {
+            return Err(format!(
+                "it is made of more than {MAX_GENERATED_VALUES} values"
+            ));
+        }
+        let fields =
+            |fields: &[(String, Ty)], map: &HashMap<SymbolId, Ty>, parts: &mut GeneratedParts| {
+                fields.iter().try_for_each(|(_, ty)| {
+                    self.generated_parts(&substitute(ty, map), copies, parts)
+                })
+            };
+        match ty {
+            Ty::Bool | Ty::Float(_) | Ty::Char | Ty::Str | Ty::String | Ty::Error => Ok(()),
+            Ty::Int(kind) => {
+                if !parts.ints.contains(kind) {
+                    parts.ints.push(*kind);
+                }
+                Ok(())
+            }
+            Ty::Option(item) => self.generated_parts(item, copies, parts),
+            Ty::Result(ok, err) => {
+                self.generated_parts(ok, copies, parts)?;
+                self.generated_parts(err, copies, parts)
+            }
+            Ty::FixedArray(item, len) => {
+                self.generated_parts(item, copies.saturating_mul((*len).max(1)), parts)
+            }
+            Ty::Array(item) if self.is_supported_array_element(item) => {
+                self.generated_parts(item, copies, parts)
+            }
+            Ty::Struct(symbol, args) => match self.structs.get(symbol) {
+                Some(def) => fields(&def.fields, &substitution(&def.type_params, args), parts),
+                None => Ok(()),
+            },
+            Ty::Enum(symbol, args) => match self.enums.get(symbol) {
+                Some(def) if def.variants.is_empty() => {
+                    Err(format!("`{}` has no values", self.render(ty)))
+                }
+                Some(def) => {
+                    let map = substitution(&def.type_params, args);
+                    def.variants
+                        .iter()
+                        .try_for_each(|(_, payload)| fields(payload, &map, parts))
+                }
+                None => Ok(()),
+            },
+            _ => Err(format!("no `{}` can be generated", self.render(ty))),
         }
     }
 

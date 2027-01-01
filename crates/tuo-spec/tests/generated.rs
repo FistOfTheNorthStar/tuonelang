@@ -243,6 +243,89 @@ fn a_property_kills_a_mutant_the_examples_let_live() {
     assert_eq!(after, ["<=", ">="]);
 }
 
+#[test]
+fn a_type_from_another_module_is_named_by_its_path() {
+    let shapes = "module lib::shapes;\n\
+         pub struct Size { pub w: Int, pub h: Int }\n\
+         pub enum Shape { Dot, Box2 { size: Size } }\n\
+         pub fn width(in s: Shape) -> Int {\n\
+             match s { Shape::Dot => 0, Shape::Box2 { size } => size.w }\n\
+         }\n";
+    let given = |given: &str| {
+        let main = format!(
+            "module app;\n\
+             import lib::shapes;\n\
+             spec \"flat\" {{ given s: lib::shapes::Shape{given}; then lib::shapes::width(s) < 3; }}\n"
+        );
+        let mut map = SourceMap::new();
+        let ids = [("shapes.tuo", shapes.to_owned()), ("app.tuo", main)].map(|(name, text)| {
+            let file = map.intern_file(name);
+            map.add_source(file, text).expect("source interns")
+        });
+        match tuo_spec::run(&map, &ids, &Selection::All, Limits::default()) {
+            RunOutcome::Ran(report) => report,
+            RunOutcome::NotChecked(problems) => panic!("{problems:#?}"),
+        }
+    };
+    let report = given("");
+    let literal = "lib::shapes::Shape::Box2 { size: lib::shapes::Size { w: 3, h: 0 } }";
+    assert_eq!(counterexample(only(&report)), [format!("s = {literal}")]);
+    let pasted = given(&format!(" = {literal}"));
+    assert!(matches!(only(&pasted).outcome, Outcome::Failed(_)));
+}
+
+#[test]
+fn a_mutant_only_a_generated_array_notices_is_killed() {
+    let count = "fn count(in xs: Array[Int], take x: Int) -> Int {\n\
+             var n = 0;\n\
+             for v in xs { if v == x { n = n + 1; } }\n\
+             n\n\
+         }\n";
+    let survivors = |spec: &str| {
+        let mut map = SourceMap::new();
+        let file = map.intern_file("test.tuo");
+        let id = map
+            .add_source(file, format!("{count}{spec}"))
+            .expect("source interns");
+        match tuo_spec::mutate(&map, &[id], &[id], None, Limits::default()) {
+            MutationOutcome::Ran(report) => report
+                .mutants
+                .iter()
+                .filter(|mutant| matches!(mutant.status, MutantStatus::Survived))
+                .count(),
+            other => panic!("{other:#?}"),
+        }
+    };
+    let weak = "spec count { given none: Array[Int] = []; then count(none, 1) == 0; }\n";
+    let property = "spec \"bounded\" {\n\
+             given xs: Array[Int], x: Int;\n\
+             then count(xs, x) >= 0 && count(xs, x) <= std::array::len(xs);\n\
+             then std::array::len(xs) == 0 || count(xs, xs[0]) >= 1;\n\
+         }\n";
+    assert!(survivors(weak) >= 2);
+    assert_eq!(survivors(&format!("{weak}{property}")), 0);
+}
+
+#[test]
+fn a_long_fixed_array_shrinks_to_the_elements_that_matter() {
+    let sum = "fn sum(in xs: [Int; 32]) -> Int { var t = 0; for x in xs { t = t + x; } t }\n";
+    let found = |condition: &str, range: &str| {
+        let report = run(&format!(
+            "{sum}spec \"s\" {{ given xs: [Int; 32] {range}; then {condition}; }}\n"
+        ));
+        counterexample(only(&report)).concat()
+    };
+    let zeros = |count: usize| "0, ".repeat(count);
+    assert_eq!(
+        found("xs[17] < 1000", ""),
+        format!("xs = [{}1000, {}0]", zeros(17), zeros(13))
+    );
+    assert_eq!(
+        found("sum(xs) < 5000", "in 0..1000"),
+        format!("xs = [{}5, 999, 999, 999, 999, 999]", zeros(26))
+    );
+}
+
 /// A planted bug: helper functions, the inputs (`name`, type, range), the
 /// condition, and the simplest inputs that break it, worked out by hand.
 type Planted = (
@@ -364,14 +447,210 @@ const PLANTED: &[Planted] = &[
     ),
 ];
 
+/// The same for Stage B's types, written down with their simplest inputs
+/// before the search that finds them. "Simplest" goes on inside a value: a
+/// shorter list or text before a longer one and then element by element; a
+/// variant without fields before one with, then in declaration order; a
+/// struct field by field; a letter from `a` before any other character; and a
+/// whole number before a fraction, which has as few digits as it can.
+const PLANTED_VALUES: &[Planted] = &[
+    ("", &[("x", "Float", "")], "x <= 1000.5", &["1001.0"]),
+    ("", &[("x", "Float", "")], "x >= -2.0", &["-3.0"]),
+    (
+        "",
+        &[("x", "Float", "")],
+        "x < 1.0 || x >= 2.0 || x == 1.0",
+        &["1.1"],
+    ),
+    (
+        "",
+        &[("x", "Float", "")],
+        "x + 1.0 != x",
+        &["9007199254740992.0"],
+    ),
+    (
+        "",
+        &[("a", "Float", ""), ("b", "Float", "")],
+        "a != b",
+        &["0.0", "0.0"],
+    ),
+    (
+        "",
+        &[("a", "Float", ""), ("b", "Float", "")],
+        "a <= b",
+        &["0.0", "-1.0"],
+    ),
+    (
+        "",
+        &[("s", "Str", "")],
+        "std::str::len(s) < 5",
+        &["\"aaaaa\""],
+    ),
+    (
+        "fn has(in s: Str, take b: Int) -> Bool {\n\
+             var i = 0;\n\
+             var found = false;\n\
+             while i < std::str::len(s) {\n\
+                 if std::str::byte_at(s, i) == b { found = true; }\n\
+                 i = i + 1;\n\
+             }\n\
+             found\n\
+         }\n",
+        &[("s", "Str", "")],
+        "!has(s, 55)",
+        &["\"7\""],
+    ),
+    (
+        "fn doubled(in s: Str) -> Bool {\n\
+             var i = 1;\n\
+             var found = false;\n\
+             while i < std::str::len(s) {\n\
+                 if std::str::byte_at(s, i) == std::str::byte_at(s, i - 1) { found = true; }\n\
+                 i = i + 1;\n\
+             }\n\
+             found\n\
+         }\n",
+        &[("s", "Str", "")],
+        "!doubled(s)",
+        &["\"aa\""],
+    ),
+    (
+        "",
+        &[("a", "Str", ""), ("b", "Str", "")],
+        "a != b || std::str::len(a) < 2",
+        &["\"aa\"", "\"aa\""],
+    ),
+    (
+        "fn size(in s: String) -> Int { std::string::len(s) }\n",
+        &[("s", "String", "")],
+        "size(s) != 3",
+        &["std::string::from_str(\"aaa\")"],
+    ),
+    (
+        "fn total(in xs: Array[Int]) -> Int { var t = 0; for x in xs { t = t + x; } t }\n",
+        &[("xs", "Array[Int]", "in 0..100")],
+        "total(xs) <= 150",
+        &["[52, 99]"],
+    ),
+    (
+        "fn total(in xs: Array[Int]) -> Int { var t = 0; for x in xs { t = t + x; } t }\n",
+        &[("xs", "Array[Int]", "")],
+        "total(xs) == total(xs)",
+        &["[1, 9223372036854775807]"],
+    ),
+    (
+        "fn sorted(in xs: Array[Int]) -> Bool {\n\
+             var i = 1;\n\
+             var ok = true;\n\
+             while i < std::array::len(xs) {\n\
+                 if xs[i] < xs[i - 1] { ok = false; }\n\
+                 i = i + 1;\n\
+             }\n\
+             ok\n\
+         }\n",
+        &[("xs", "Array[Int]", "in -50..50")],
+        "sorted(xs)",
+        &["[0, -1]"],
+    ),
+    (
+        "",
+        &[("xs", "Array[Bool]", ""), ("i", "Int", "in 0..20")],
+        "i >= std::array::len(xs) || !xs[i]",
+        &["[true]", "0"],
+    ),
+    (
+        "fn at(in xs: Array[Int], take i: Int) -> Int { if i > std::array::len(xs) { 0 } else { xs[i] } }\n",
+        &[("xs", "Array[Int]", ""), ("i", "Int", "in 0..20")],
+        "at(xs, i) == at(xs, i)",
+        &["[]", "0"],
+    ),
+    (
+        "fn repeats(in xs: Array[Int]) -> Bool {\n\
+             var i = 0;\n\
+             var found = false;\n\
+             while i < std::array::len(xs) {\n\
+                 var j = i + 1;\n\
+                 while j < std::array::len(xs) {\n\
+                     if xs[i] == xs[j] && xs[i] > 10 { found = true; }\n\
+                     j = j + 1;\n\
+                 }\n\
+                 i = i + 1;\n\
+             }\n\
+             found\n\
+         }\n",
+        &[("xs", "Array[Int]", "")],
+        "!repeats(xs)",
+        &["[11, 11]"],
+    ),
+    (
+        "",
+        &[("xs", "[Int; 3]", "in 0..1000")],
+        "xs[0] < xs[1] || xs[1] < xs[2] || xs[2] < 5",
+        &["[5, 5, 5]"],
+    ),
+    (
+        "struct Point { x: Int, y: Int }\n",
+        &[("p", "Point", "in 0..1000")],
+        "p.x + p.y <= 100",
+        &["Point { x: 0, y: 101 }"],
+    ),
+    (
+        "enum Shape { Dot, Square { side: Int }, Oblong { w: Int, h: Int } }\n\
+         fn area(in s: Shape) -> Int {\n\
+             match s { Shape::Dot => 0, Shape::Square { side } => side * side, Shape::Oblong { w, h } => w * h }\n\
+         }\n",
+        &[("s", "Shape", "in 0..1000")],
+        "area(s) <= 50",
+        &["Shape::Square { side: 8 }"],
+    ),
+    (
+        "fn or(in o: Option[Int], take d: Int) -> Int { match o { Some { value } => value, None => d } }\n",
+        &[("o", "Option[Int]", ""), ("d", "Int", "")],
+        "or(o, d) == d",
+        &["Some { value: 0 }", "1"],
+    ),
+    (
+        "struct Row { id: Int, tag: Str }\n\
+         fn longest(in rows: Array[Row]) -> Int {\n\
+             var n = 0;\n\
+             var i = 0;\n\
+             while i < std::array::len(rows) {\n\
+                 let k = std::str::len(rows[i].tag);\n\
+                 if k > n { n = k; }\n\
+                 i = i + 1;\n\
+             }\n\
+             n\n\
+         }\n",
+        &[("rows", "Array[Row]", "")],
+        "longest(rows) < 3",
+        &["[Row { id: 0, tag: \"aaa\" }]"],
+    ),
+];
+
 #[test]
 #[expect(
     clippy::print_stdout,
     reason = "the measured share is the benchmark's result, shown with --nocapture"
 )]
 fn failures_shrink_to_the_simplest_inputs() {
+    for (types, planted) in [("integers and Bool", PLANTED), ("the rest", PLANTED_VALUES)] {
+        let missed = missed(planted);
+        println!(
+            "{types}: {} of {} shrunk to the simplest inputs\n{}",
+            planted.len() - missed.len(),
+            planted.len(),
+            missed.join("\n")
+        );
+        // ADR-0053 asks for at least 90%.
+        assert!(missed.len() * 10 <= planted.len(), "{missed:#?}");
+    }
+}
+
+/// The planted bugs whose reported inputs are not the simplest, having checked
+/// that every report fails the same way when pasted back.
+fn missed(planted: &[Planted]) -> Vec<String> {
     let mut missed = Vec::new();
-    for (functions, inputs, condition, simplest) in PLANTED {
+    for (functions, inputs, condition, simplest) in planted {
         let spec = |given: Vec<String>| {
             format!(
                 "{functions}spec \"planted\" {{ given {}; then {condition}; }}\n",
@@ -385,11 +664,14 @@ fn failures_shrink_to_the_simplest_inputs() {
                 .collect(),
         ));
         let assertion = only(&report);
-        let found = assertion
+        let Some(found) = assertion
             .cases
             .as_ref()
             .and_then(|cases| cases.counterexample.as_ref())
-            .unwrap_or_else(|| panic!("no failing input found for `{condition}`"));
+        else {
+            missed.push(format!("`{condition}`: no failing input found"));
+            continue;
+        };
         let values: Vec<&str> = found.inputs.iter().map(|i| i.value.as_str()).collect();
         if values != *simplest {
             missed.push(format!("`{condition}`: {values:?}, not {simplest:?}"));
@@ -414,12 +696,5 @@ fn failures_shrink_to_the_simplest_inputs() {
             other => panic!("`{condition}` does not reproduce: {other:#?}"),
         }
     }
-    println!(
-        "shrunk to the simplest inputs: {} of {}\n{}",
-        PLANTED.len() - missed.len(),
-        PLANTED.len(),
-        missed.join("\n")
-    );
-    // ADR-0053 asks for at least 90%.
-    assert!(missed.len() * 10 <= PLANTED.len(), "{missed:#?}");
+    missed
 }

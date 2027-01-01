@@ -451,20 +451,63 @@ fn a_given_without_a_value_must_have_a_type_the_runner_generates() {
     assert_clean(&result);
 
     let (_, result) = check_one(
-        "struct P { x: Int }\n\
-         spec \"no\" { given s: Str, f: Float, p: P, o: Option[Int]; then true; }\n\
-         spec \"given a value\" { given s: Str = \"a\"; then s == \"a\"; }\n",
+        "struct P { x: Int, s: String }\n\
+         struct Pair[T] { a: T, b: T }\n\
+         enum E { A, B { p: P, f: F32 } }\n\
+         spec \"ok\" {\n\
+             given s: Str, t: String, f: Float, c: Char, p: P, e: E, q: Pair[E],\n\
+                 o: Option[Int], r: Result[P, Str], xs: Array[P], ys: [[U8; 2]; 3];\n\
+             then true;\n\
+         }\n",
     );
-    assert_eq!(codes(&result), ["T0042"; 4]);
-    let diagnostic = &result.diagnostics()[0];
-    assert!(diagnostic.message.contains("`Str`"), "{diagnostic:?}");
-    assert!(
-        diagnostic
-            .help
-            .iter()
-            .any(|help| help.contains("given s: Str = ...;")),
-        "{diagnostic:?}"
-    );
+    assert_clean(&result);
+
+    for (ty, reason) in [
+        ("Map[Int, Int]", "no `Map[I64, I64]` can be generated"),
+        ("Node", "no `Box[Node]` can be generated"),
+        ("Option[Node]", "no `Box[Node]` can be generated"),
+        (
+            "fn(take Int) -> Int",
+            "no `fn(take I64) -> I64` can be generated",
+        ),
+        (
+            "Array[Array[Int]]",
+            "no `Array[Array[I64]]` can be generated",
+        ),
+        ("Nope", "`Nope` has no values"),
+        ("Result[Int, Nope]", "`Nope` has no values"),
+        ("[Int; 1024]", "it is made of more than 1024 values"),
+        ("[[Bool; 40]; 40]", "it is made of more than 1024 values"),
+    ] {
+        let (_, result) = check_one(&format!(
+            "struct Node {{ next: Option[Box[Node]] }}\n\
+             enum Nope {{}}\n\
+             spec \"no\" {{ given x: {ty}; then true; }}\n"
+        ));
+        assert_eq!(codes(&result), ["T0042"], "{ty}");
+        let diagnostic = &result.diagnostics()[0];
+        assert!(
+            format!("{diagnostic:?}").contains(reason),
+            "{ty}: {diagnostic:?}"
+        );
+        assert!(
+            diagnostic
+                .help
+                .iter()
+                .any(|help| help.contains("write the value, `given x: ")),
+            "{diagnostic:?}"
+        );
+    }
+}
+
+#[test]
+fn a_type_that_contains_itself_is_reported_once_and_not_walked_forever() {
+    for field in ["A", "Array[A]", "[A; 0]", "Option[A]"] {
+        let (_, result) = check_one(&format!(
+            "struct A {{ x: {field} }}\nspec \"s\" {{ given a: A; then true; }}\n"
+        ));
+        assert!(codes(&result).iter().any(|code| code == "T0016"), "{field}");
+    }
 }
 
 #[test]
@@ -481,11 +524,27 @@ fn a_given_range_is_two_ordered_integer_literals_of_its_type() {
         ("x: Int in 0..1.5", "T0043"),
         ("x: I8 in 0..200", "T0027"),
         ("x: U8 in -1..20", "T0027"),
-        ("x: Str in 0..1", "T0042"),
+        ("x: Str in 0..1", "T0043"),
+        ("x: Float in 0..1", "T0043"),
+        ("x: Array[Bool] in 0..1", "T0043"),
+        ("x: Map[Int, Int] in 0..1", "T0042"),
+        ("x: Array[Int] in 1..1", "T0043"),
+        // A range limits every integer inside, so it must fit them all.
+        ("x: M in 0..200", "T0027"),
+        ("x: M in -1..100", "T0027"),
     ] {
-        let (_, result) = check_one(&format!("spec \"r\" {{ given {given}; then true; }}\n"));
+        let (_, result) = check_one(&format!(
+            "struct M {{ a: Int, b: I8, c: U8, s: Str }}\n\
+             spec \"r\" {{ given {given}; then true; }}\n"
+        ));
         assert_eq!(codes(&result), [expected], "{given}");
     }
+    let (_, result) = check_one(
+        "struct M { a: Int, b: I8, c: U8, s: Str }\n\
+         spec \"ok\" { given m: M in 0..100, xs: Array[M] in 5..6, o: Option[Int] in -3..3;\n\
+             then true; }\n",
+    );
+    assert_clean(&result);
 }
 
 #[test]
