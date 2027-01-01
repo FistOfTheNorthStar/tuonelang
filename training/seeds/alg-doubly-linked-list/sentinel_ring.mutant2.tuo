@@ -1,0 +1,229 @@
+module app;
+
+/// A circular doubly linked list. Node 0 is the sentinel: `nexts[0]` is the
+/// first node, `prevs[0]` the last, and both are 0 when the ring is empty.
+struct Ring {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+}
+
+/// A ring with no nodes but the sentinel, linked to itself.
+fn new_ring() -> Ring {
+    Ring { values: [0], prevs: [0], nexts: [0] }
+}
+
+/// Whether `node` is in the ring, which it is exactly when the node before
+/// it leads to it. True for the sentinel.
+fn is_linked(in r: Ring, take node: Int) -> Bool {
+    node >= 0 && node < std::array::len(r.nexts) && r.nexts[r.prevs[node]] == node
+}
+
+/// Puts a new node holding `value` after node `at` and returns its index, or
+/// returns -1 when `at` is not linked. Time O(1), amortized.
+fn insert_next(mut r: Ring, take at: Int, take value: Int) -> Int {
+    if !is_linked(r, at) {
+        return -1;
+    }
+    let node = std::array::len(r.values);
+    let after = r.nexts[at];
+    std::array::push(r.values, value);
+    std::array::push(r.prevs, at);
+    std::array::push(r.nexts, after);
+    r.nexts[at] = node;
+    r.prevs[after] = node;
+    node
+}
+
+/// Adds `value` as the first node, which is the one after the sentinel.
+fn add_first(mut r: Ring, take value: Int) -> Int {
+    insert_next(r, 0, value)
+}
+
+/// Adds `value` as the last node, the one before the sentinel.
+fn add_last(mut r: Ring, take value: Int) -> Int {
+    let last = r.prevs[0];
+    insert_next(r, last, value)
+}
+
+/// Removes `node` and returns `true`, or returns `false` for the sentinel
+/// and for a node that is not linked. Time O(1). Structural invariant: every
+/// linked node has two linked neighbours, the sentinel standing in at both
+/// ends, so the two assignments are right wherever `node` is.
+fn unlink(mut r: Ring, take node: Int) -> Bool {
+    if node == 0 || !is_linked(r, node) {
+        return false;
+    }
+    let before = r.prevs[node];
+    let after = r.nexts[node];
+    if before != 0 {
+        r.nexts[before] = after;
+    }
+    r.prevs[after] = before;
+    r.prevs[node] = 0;
+    r.nexts[node] = 0;
+    true
+}
+
+/// The values from first to last as the digits of one number.
+fn clockwise(in r: Ring) -> Int {
+    var number = 0;
+    var node = r.nexts[0];
+    while node != 0 {
+        number = number * 10 + r.values[node];
+        node = r.nexts[node];
+    }
+    number
+}
+
+/// The values from last to first as the digits of one number.
+fn counterclockwise(in r: Ring) -> Int {
+    var number = 0;
+    var node = r.prevs[0];
+    while node != 0 {
+        number = number * 10 + r.values[node];
+        node = r.prevs[node];
+    }
+    number
+}
+
+spec unlink {
+    when var r = new_ring();
+    when let a = add_last(r, 1);
+    when let b = add_last(r, 2);
+    when let c = add_last(r, 3);
+    when let d = add_last(r, 4);
+    when let middle = unlink(r, c);
+    then middle;
+    then clockwise(r) == 124;
+    then counterclockwise(r) == 421;
+    when let first = unlink(r, a);
+    then first;
+    then clockwise(r) == 24;
+    then counterclockwise(r) == 42;
+    when let last = unlink(r, d);
+    then last;
+    then clockwise(r) == 2;
+    then counterclockwise(r) == 2;
+    then r.nexts[0] == b;
+    then r.prevs[0] == b;
+}
+
+spec "the emptied ring links the sentinel to itself and can be used again" {
+    when var r = new_ring();
+    when let only = add_first(r, 5);
+    when let gone = unlink(r, only);
+    then gone;
+    then r.nexts[0] == 0;
+    then r.prevs[0] == 0;
+    then clockwise(r) == 0;
+    then counterclockwise(r) == 0;
+    when let six = add_last(r, 6);
+    when let seven = add_last(r, 7);
+    then six == 2;
+    then seven == 3;
+    then clockwise(r) == 67;
+    then counterclockwise(r) == 76;
+}
+
+spec "the sentinel and absent nodes cannot be removed" {
+    when var r = new_ring();
+    when let empty = unlink(r, 0);
+    then empty == false;
+    when let a = add_last(r, 8);
+    when add_last(r, 9);
+    when let sentinel = unlink(r, 0);
+    when let negative = unlink(r, -1);
+    when let past_end = unlink(r, 3);
+    then sentinel == false;
+    then negative == false;
+    then past_end == false;
+    then clockwise(r) == 89;
+    when let once = unlink(r, a);
+    when let twice = unlink(r, a);
+    then once;
+    then twice == false;
+    then clockwise(r) == 9;
+    then counterclockwise(r) == 9;
+}
+
+spec insert_next {
+    when var r = new_ring();
+    when let two = insert_next(r, 0, 2);
+    when let four = insert_next(r, two, 4);
+    when let three = insert_next(r, two, 3);
+    when let one = insert_next(r, 0, 1);
+    then four == 2;
+    then one == 4;
+    then clockwise(r) == 1234;
+    then counterclockwise(r) == 4321;
+    when unlink(r, three);
+    when let refused = insert_next(r, three, 9);
+    when let outside = insert_next(r, 5, 9);
+    then refused == -1;
+    then outside == -1;
+    then clockwise(r) == 124;
+    then counterclockwise(r) == 421;
+}
+
+spec add_first {
+    when var r = new_ring();
+    when let a = add_first(r, 2);
+    when let b = add_first(r, 1);
+    then a == 1;
+    then b == 2;
+    then clockwise(r) == 12;
+    then counterclockwise(r) == 21;
+}
+
+spec add_last {
+    when var r = new_ring();
+    when add_last(r, 2);
+    when add_last(r, 1);
+    then clockwise(r) == 21;
+    then counterclockwise(r) == 12;
+}
+
+spec is_linked {
+    when var r = new_ring();
+    then is_linked(r, 0);
+    then is_linked(r, 1) == false;
+    when let a = add_first(r, 3);
+    then is_linked(r, a);
+    when unlink(r, a);
+    then is_linked(r, a) == false;
+    then is_linked(r, 0);
+    then is_linked(r, -1) == false;
+}
+
+spec clockwise {
+    then clockwise(new_ring()) == 0;
+    then clockwise(Ring { values: [0, 7, 5, 6], prevs: [1, 3, 0, 2], nexts: [2, 0, 3, 1] }) == 567;
+}
+
+spec counterclockwise {
+    then counterclockwise(new_ring()) == 0;
+    then counterclockwise(Ring { values: [0, 7, 5, 6], prevs: [1, 3, 0, 2], nexts: [2, 0, 3, 1] }) == 765;
+}
+
+spec new_ring {
+    then std::array::len(new_ring().values) == 1;
+    then new_ring().prevs[0] == 0;
+    then new_ring().nexts[0] == 0;
+}
+
+/// Fills a ring, empties it in an order that removes the last node first,
+/// and fills it again with 1 and 2. Exits with 12 read clockwise plus 21
+/// read counterclockwise, 33, or with 255 if a removal goes wrong.
+fn main() -> Int {
+    var r = new_ring();
+    let five = add_last(r, 5);
+    let four = add_first(r, 4);
+    let six = add_last(r, 6);
+    if !unlink(r, six) || !unlink(r, four) || !unlink(r, five) || unlink(r, 0) {
+        return 255;
+    }
+    add_last(r, 2);
+    add_first(r, 1);
+    clockwise(r) + counterclockwise(r)
+}

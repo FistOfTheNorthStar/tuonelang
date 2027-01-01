@@ -1,0 +1,255 @@
+module app;
+
+/// The index that stands for "no node".
+const NIL: Int = -1;
+
+/// A doubly linked list in an index arena. Node `i` holds `values[i]`, with
+/// node `prevs[i]` before it and node `nexts[i]` after it. `head` and `tail`
+/// are its two ends, both `NIL` when the list is empty.
+struct DList {
+    values: Array[Int],
+    prevs: Array[Int],
+    nexts: Array[Int],
+    head: Int,
+    tail: Int,
+}
+
+/// A list with no nodes.
+fn empty_list() -> DList {
+    DList { values: [], prevs: [], nexts: [], head: NIL, tail: NIL }
+}
+
+/// Adds a node holding `value` before the first one and returns its index.
+/// Time O(1), amortized over the growth of the arrays.
+fn push_front(mut l: DList, take value: Int) -> Int {
+    let node = std::array::len(l.values);
+    let first = l.head;
+    std::array::push(l.values, value);
+    std::array::push(l.prevs, NIL);
+    std::array::push(l.nexts, first);
+    if first == NIL {
+        l.tail = node;
+    } else {
+        l.prevs[first] = node;
+    }
+    l.head = node;
+    node
+}
+
+/// Adds a node holding `value` after the last one and returns its index.
+/// Time O(1), amortized over the growth of the arrays.
+fn push_back(mut l: DList, take value: Int) -> Int {
+    let node = std::array::len(l.values);
+    let last = l.tail;
+    std::array::push(l.values, value);
+    std::array::push(l.prevs, last);
+    std::array::push(l.nexts, NIL);
+    if last == NIL {
+        l.head = node;
+    } else {
+        l.nexts[last] = node;
+    }
+    l.tail = node;
+    node
+}
+
+/// Whether `node` is in the list now: it has a slot, and it is either the
+/// head or has a node before it.
+fn in_list(in l: DList, take node: Int) -> Bool {
+    node >= 0 && node < std::array::len(l.values) && (node == l.head || l.prevs[node] != NIL)
+}
+
+/// Takes `node` out of the list and returns `true`, or returns `false` and
+/// changes nothing when `node` is not in it. Time O(1): the node names both
+/// its neighbours, so nothing is searched. Structural invariant: for every
+/// node with a successor, `prevs[nexts[node]] == node`; the head has no
+/// predecessor and the tail no successor.
+fn remove(mut l: DList, take node: Int) -> Bool {
+    if !in_list(l, node) {
+        return false;
+    }
+    let before = l.prevs[node];
+    let after = l.nexts[node];
+    if before != NIL {
+        l.nexts[before] = after;
+    }
+    if after == NIL {
+        l.tail = before;
+    } else {
+        l.prevs[after] = before;
+    }
+    l.prevs[node] = NIL;
+    l.nexts[node] = NIL;
+    true
+}
+
+/// The values from head to tail. Time O(n). Loop invariant: `out` holds the
+/// values of every node before `node`.
+fn to_array(in l: DList) -> Array[Int] {
+    var out: Array[Int] = [];
+    var node = l.head;
+    while node != NIL {
+        std::array::push(out, l.values[node]);
+        node = l.nexts[node];
+    }
+    out
+}
+
+/// The values from tail to head, read through the other set of links.
+fn to_array_back(in l: DList) -> Array[Int] {
+    var out: Array[Int] = [];
+    var node = l.tail;
+    while node != NIL {
+        std::array::push(out, l.values[node]);
+        node = l.prevs[node];
+    }
+    out
+}
+
+/// The digits in `xs` read as one decimal number, 0 when there are none.
+fn digits(in xs: Array[Int]) -> Int {
+    var number = 0;
+    for x in xs {
+        number = number * 10 + x;
+    }
+    number
+}
+
+spec remove {
+    when var l = empty_list();
+    when let a = push_back(l, 1);
+    when let b = push_back(l, 2);
+    when let c = push_back(l, 3);
+    when let d = push_back(l, 4);
+    then digits(to_array(l)) == 1234;
+    then digits(to_array_back(l)) == 4321;
+    when let middle = remove(l, b);
+    then middle;
+    then digits(to_array(l)) == 134;
+    then digits(to_array_back(l)) == 431;
+    when let first = remove(l, a);
+    then first;
+    then digits(to_array(l)) == 34;
+    then digits(to_array_back(l)) == 43;
+    when let last = remove(l, d);
+    then last;
+    then digits(to_array(l)) == 3;
+    then digits(to_array_back(l)) == 3;
+    then l.head == c;
+    then l.tail == c;
+}
+
+spec "removing the only node leaves a list that can be filled again" {
+    when var l = empty_list();
+    when let only = push_front(l, 7);
+    when let gone = remove(l, only);
+    then gone;
+    then l.head == NIL;
+    then l.tail == NIL;
+    then std::array::len(to_array(l)) == 0;
+    then std::array::len(to_array_back(l)) == 0;
+    when push_front(l, 8);
+    when push_back(l, 9);
+    then digits(to_array(l)) == 89;
+    then digits(to_array_back(l)) == 98;
+}
+
+spec "a node that is not in the list is refused" {
+    when var l = empty_list();
+    when let nothing = remove(l, 0);
+    then nothing == false;
+    when let a = push_back(l, 5);
+    when let b = push_back(l, 6);
+    when let c = push_back(l, 7);
+    when let negative = remove(l, -1);
+    then negative == false;
+    when let past_end = remove(l, 3);
+    then past_end == false;
+    then digits(to_array(l)) == 567;
+    when let once = remove(l, b);
+    when let twice = remove(l, b);
+    then once;
+    then twice == false;
+    then digits(to_array(l)) == 57;
+    then digits(to_array_back(l)) == 75;
+    when remove(l, a);
+    when let old_head = remove(l, a);
+    then old_head == false;
+    then digits(to_array(l)) == 7;
+    then digits(to_array_back(l)) == 7;
+}
+
+spec push_front {
+    when var l = empty_list();
+    when let a = push_front(l, 3);
+    then a == 0;
+    then l.tail == 0;
+    when let b = push_front(l, 2);
+    then b == 1;
+    then l.head == 1;
+    then l.tail == 0;
+    then digits(to_array(l)) == 23;
+    then digits(to_array_back(l)) == 32;
+}
+
+spec push_back {
+    when var l = empty_list();
+    when let a = push_back(l, 3);
+    then a == 0;
+    then l.head == 0;
+    when let b = push_back(l, 2);
+    then b == 1;
+    then l.head == 0;
+    then l.tail == 1;
+    then digits(to_array(l)) == 32;
+    then digits(to_array_back(l)) == 23;
+}
+
+spec in_list {
+    when let l = DList { values: [5, 6, 7], prevs: [-1, 0, -1], nexts: [1, -1, -1], head: 0, tail: 1 };
+    then in_list(l, 0);
+    then in_list(l, 1);
+    then in_list(l, 2) == false;
+    then in_list(l, 3) == false;
+    then in_list(l, -1) == false;
+}
+
+spec to_array {
+    then std::array::len(to_array(empty_list())) == 0;
+    when let l = DList { values: [6, 4, 5], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    then digits(to_array(l)) == 456;
+}
+
+spec to_array_back {
+    then std::array::len(to_array_back(empty_list())) == 0;
+    when let l = DList { values: [6, 4, 5], prevs: [2, -1, 1], nexts: [-1, 2, 0], head: 1, tail: 0 };
+    then digits(to_array_back(l)) == 654;
+}
+
+spec digits {
+    then digits([]) == 0;
+    then digits([4, 0, 7]) == 407;
+}
+
+spec empty_list {
+    then empty_list().head == NIL;
+    then empty_list().tail == NIL;
+    then std::array::len(empty_list().values) == 0;
+}
+
+/// Builds 9 2 4 7, removes the 9 at the head and the 7 at the tail, and
+/// exits with the digits left: 24 read forward plus 42 read backward, 66.
+fn main() -> Int {
+    var l = empty_list();
+    let four = push_back(l, 4);
+    let seven = push_back(l, 7);
+    push_front(l, 2);
+    let nine = push_front(l, 9);
+    if !remove(l, nine) || !remove(l, seven) || remove(l, seven) {
+        return 255;
+    }
+    if l.tail != four {
+        return 254;
+    }
+    digits(to_array(l)) + digits(to_array_back(l))
+}
