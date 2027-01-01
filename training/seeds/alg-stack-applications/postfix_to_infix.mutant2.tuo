@@ -1,0 +1,194 @@
+module app;
+
+const OPEN: Int = 40;
+const CLOSE: Int = 41;
+const TIMES: Int = 42;
+const PLUS: Int = 43;
+const MINUS: Int = 45;
+const DIVIDE: Int = 47;
+const LETTER_A: Int = 97;
+const LETTER_Z: Int = 122;
+
+/// The child of a node that has none.
+const NOTHING: Int = -1;
+
+/// The nodes of one or more expression trees. Node k has the byte
+/// `symbol[k]`, and an operator's operands are the nodes `left[k]` and
+/// `right[k]`, which were added before it.
+struct Arena {
+    symbol: Array[Int],
+    left: Array[Int],
+    right: Array[Int],
+}
+
+/// An arena without nodes.
+fn no_nodes() -> Arena {
+    Arena { symbol: [], left: [], right: [] }
+}
+
+/// Adds a node to `a` and returns its index.
+fn add_node(mut a: Arena, take symbol: Int, take left: Int, take right: Int) -> Int {
+    std::array::push(a.symbol, symbol);
+    std::array::push(a.left, left);
+    std::array::push(a.right, right);
+    std::array::len(a.symbol) - 1
+}
+
+/// How tightly the formula with the symbol `s` at its root holds together: 1
+/// for a sum or difference, 2 for a product or quotient, 3 for a letter.
+fn tightness(take s: Int) -> Int {
+    if s == PLUS || s == MINUS {
+        1
+    } else if s == TIMES || s == DIVIDE {
+        2
+    } else {
+        3
+    }
+}
+
+/// Builds the tree of the postfix formula `text` in `a` and returns its
+/// root, or `None` when `text` is malformed. Time O(n). Loop invariant:
+/// `roots` holds the trees of the complete subformulas before `i` that no
+/// operator has joined yet, the latest on top.
+fn build(in text: Str, mut a: Arena) -> Option[Int] {
+    var roots: Array[Int] = [];
+    var i = 0;
+    while i < std::str::len(text) {
+        let b = std::str::byte_at(text, i);
+        if b >= LETTER_A && b <= LETTER_Z {
+            std::array::push(roots, add_node(a, b, NOTHING, NOTHING));
+        } else if tightness(b) < 3 && std::array::len(roots) > 1 {
+            let right = std::core::unwrap_or(std::array::pop(roots), NOTHING);
+            let left = std::core::unwrap_or(std::array::pop(roots), NOTHING);
+            std::array::push(roots, add_node(a, b, right, left));
+        } else {
+            return None;
+        }
+        i = i + 1;
+    }
+    if std::array::len(roots) == 1 {
+        std::array::pop(roots)
+    } else {
+        None
+    }
+}
+
+/// Appends the formula of the tree at `node` to `out`, inside parentheses if
+/// it holds together less tightly than `needed`. An operator asks its own
+/// tightness of its left operand and one more of its right one, so that
+/// `a-(b-c)` keeps its parentheses and `(a-b)-c` loses them.
+fn write(in a: Arena, take node: Int, take needed: Int, mut out: String) -> () {
+    let symbol = a.symbol[node];
+    let own = tightness(symbol);
+    if own == 3 {
+        std::string::push_byte(out, symbol);
+        return ();
+    }
+    if own < needed {
+        std::string::push_byte(out, OPEN);
+    }
+    write(a, a.left[node], own, out);
+    std::string::push_byte(out, symbol);
+    write(a, a.right[node], own + 1, out);
+    if own < needed {
+        std::string::push_byte(out, CLOSE);
+    }
+}
+
+/// The infix form of the postfix formula `text`, with only the parentheses
+/// that keep its order of operations, or `None` when `text` is malformed.
+/// Time O(n): one node for every byte, each written once.
+fn postfix_to_infix(in text: Str) -> Option[String] {
+    var a = no_nodes();
+    match build(text, a) {
+        Some { value } => {
+            var out = std::string::empty();
+            write(a, value, 1, out);
+            Some { value: out }
+        },
+        None => None,
+    }
+}
+
+/// The infix form of `text`, or "none".
+fn shown(in text: Str) -> String {
+    match postfix_to_infix(text) {
+        Some { value } => value,
+        None => std::string::from_str("none"),
+    }
+}
+
+spec postfix_to_infix {
+    then std::string::as_str(shown("ab-")) == "a-b";
+    then std::string::as_str(shown("ab-c-")) == "a-b-c";
+    then std::string::as_str(shown("abc--")) == "a-(b-c)";
+    then std::string::as_str(shown("ab/c/")) == "a/b/c";
+    then std::string::as_str(shown("abc*/")) == "a/(b*c)";
+    then std::string::as_str(shown("abc*+")) == "a+b*c";
+    then std::string::as_str(shown("ab+c*")) == "(a+b)*c";
+    then std::string::as_str(shown("ab+cd-*ef/-")) == "(a+b)*(c-d)-e/f";
+}
+
+spec "postfix_to_infix on the shortest and on malformed texts" {
+    then std::string::as_str(shown("x")) == "x";
+    then std::string::as_str(shown("")) == "none";
+    then std::string::as_str(shown("+")) == "none";
+    then std::string::as_str(shown("a+")) == "none";
+    then std::string::as_str(shown("ab")) == "none";
+    then std::string::as_str(shown("abc+")) == "none";
+    then std::string::as_str(shown("a b+")) == "none";
+    then std::string::as_str(shown("aB+")) == "none";
+}
+
+spec build {
+    when var a = no_nodes();
+    when let root = std::core::unwrap_or(build("abc*-", a), NOTHING);
+    then root == 4;
+    then a.symbol[root] == MINUS;
+    then a.symbol[a.left[root]] == LETTER_A;
+    then a.symbol[a.right[root]] == TIMES;
+}
+
+spec write {
+    when var a = no_nodes();
+    when let root = std::core::unwrap_or(build("ab+", a), NOTHING);
+    when var loose = std::string::empty();
+    when write(a, root, 1, loose);
+    when var tight = std::string::empty();
+    when write(a, root, 2, tight);
+    then std::string::as_str(loose) == "a+b";
+    then std::string::as_str(tight) == "(a+b)";
+}
+
+spec add_node {
+    when var a = no_nodes();
+    when let first = add_node(a, LETTER_A, NOTHING, NOTHING);
+    when let second = add_node(a, LETTER_Z, NOTHING, NOTHING);
+    when let sum = add_node(a, PLUS, first, second);
+    then first == 0 && second == 1 && sum == 2;
+    then a.left[sum] == 0 && a.right[sum] == 1;
+}
+
+spec no_nodes {
+    then std::array::len(no_nodes().symbol) == 0;
+}
+
+spec tightness {
+    then tightness(MINUS) == 1;
+    then tightness(DIVIDE) == 2;
+    then tightness(LETTER_A) == 3;
+}
+
+spec shown {
+    then std::string::as_str(shown("ab*")) == "a*b";
+    then std::string::as_str(shown("*")) == "none";
+}
+
+/// Writes one formula in infix and exits with the length of the result,
+/// "a*(b-(c-d))/(e+f)", 17 bytes, or with 255 when it is refused.
+fn main() -> Int {
+    match postfix_to_infix("abcd--*ef+/") {
+        Some { value } => std::string::len(value),
+        None => 255,
+    }
+}
